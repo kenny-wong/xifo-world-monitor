@@ -20,6 +20,9 @@ Where the data comes from:
     the RAM and VRAM they use.
   * Ollama's own log and the AI helpers' logs (world_monitor_ollama.py, /api/ai/activity): every AI answer while you
     played, who asked, how long it took, prompt size, reading / writing speed, model loads and full re-reads.
+  * <server>/log/squad_chat_feed.log, written by squad.lua (squadChatLog): every line your squad mates say in party
+    chat or on the linkshell, marked AI (the chat helper's model wrote it) or built-in, and what you said to them
+    (/api/party, the Party chat feed).
 
 It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
@@ -48,7 +51,8 @@ import world_monitor_perf as perf
 #   1.4.0 Commands page: where each command comes from (LSB, Phoenix, XIFO, self-made) as a badge and a filter
 #   1.5.0 server status from the running programs (a stopped server says so) and the local AI: Ollama, models, RAM, VRAM
 #   1.6.0 AI activity: every answer Ollama gave (who asked, wait, tokens, speed, model loads), from its log
-VERSION = "1.6.0"
+#   1.7.0 Party chat feed: every squad line in party chat or on the linkshell, AI-written or built-in, and yours
+VERSION = "1.7.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -84,6 +88,7 @@ def server_paths(cfg):
         "story": os.path.join(lua, "bots_story.txt"),
         "retired": os.path.join(lua, "bots_retired.lua"),
         "map_log": os.path.join(server, "log", "map-server.log"),
+        "feed": os.path.join(server, "log", "squad_chat_feed.log"),
     }
 
 
@@ -139,6 +144,52 @@ def read_retired(path):
             return parse_retired(f.read())
     except OSError:
         return set()
+
+
+FEED_KINDS = ("ai", "line", "call", "you")
+FEED_READ_MOST = 400_000        # the end of the feed file is enough for the page
+
+
+def parse_feed(text):
+    """squad_chat_feed.log lines: time<TAB>kind<TAB>channel<TAB>name<TAB>text -> [dict] oldest first. kind: ai (the chat
+    helper's model wrote it), line (built-in), call (a pull or skillchain call), you. Broken lines are skipped."""
+    out = []
+    for line in text.splitlines():
+        parts = line.split("\t", 4)
+        if len(parts) < 5 or parts[1] not in FEED_KINDS:
+            continue
+        try:
+            t, channel = int(parts[0]), int(parts[2])
+        except ValueError:
+            continue
+        out.append({"t": t, "kind": parts[1], "channel": channel, "name": parts[3], "text": parts[4]})
+    return out
+
+
+def read_feed(path, most=FEED_READ_MOST):
+    """The end of the feed file (and of the older one when the file was just started again)."""
+    text = ""
+    for p in (path + ".1", path):
+        try:
+            size = os.path.getsize(p)
+            with open(p, "rb") as f:
+                f.seek(max(0, size - most))
+                chunk = f.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        if size > most:
+            chunk = chunk.split("\n", 1)[-1]
+        text += chunk if chunk.endswith("\n") or not chunk else chunk + "\n"
+    return parse_feed(text)
+
+
+def feed_report(rows, now, limit=300, since_s=3600):
+    """The newest `limit` lines (newest first) and how many of each kind came in the last `since_s` seconds."""
+    counts = {k: 0 for k in FEED_KINDS}
+    for r in rows:
+        if r["t"] >= now - since_s:
+            counts[r["kind"]] += 1
+    return {"lines": list(reversed(rows[-limit:])), "counts": counts, "total": len(rows)}
 
 
 # ---------------------------------------------------------------- putting it together (tested)
@@ -384,6 +435,13 @@ class Monitor:
         out["version"] = VERSION
         return out
 
+    def party(self, limit=300):
+        """The Party chat feed: what the squad (and you) said, newest first."""
+        out = feed_report(read_feed(self.paths["feed"]), time.time(), limit)
+        out["file"] = self.paths["feed"]
+        out["exists"] = os.path.exists(self.paths["feed"])
+        return out
+
     def news(self, limit=60):
         lines = read_story(self.paths["story"])[-limit:]
         return [{"t": t, "name": n, "text": text} for t, n, text in reversed(lines)]
@@ -429,6 +487,8 @@ def make_handler(monitor):
                     return self.send(200, monitor.status.read()["ai"])
                 if url.path == "/api/commands":
                     return self.send(200, monitor.commands())
+                if url.path == "/api/party":
+                    return self.send(200, monitor.party())
                 if url.path == "/api/news":
                     return self.send(200, monitor.news())
                 if url.path == "/api/bot":
