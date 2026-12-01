@@ -1,0 +1,148 @@
+"""World monitor (world_monitor.py): the live file, the life stories, retired bots, merging the database with the live
+rows, the area summary and the web routes. No server, database or screen needed (a stand-in database is used).
+
+    python dev/launcher-tests/test_world_monitor.py
+"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+import world_monitor as wm  # noqa: E402
+
+passed = failed = 0
+
+
+def check(cond, label):
+    global passed, failed
+    if cond:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL:", label)
+
+
+tmp = tempfile.mkdtemp()
+
+print("== the live file")
+r = wm.read_live(os.path.join(tmp, "missing.json"))
+check(r["ok"] is False and "log in" in r["reason"], "no file yet: not ok, and it says to log in")
+live_path = os.path.join(tmp, "world_status.json")
+live = {"time": 1000, "every": 5,
+        "bots": [{"id": 16000001, "name": "Ayame", "lvl": 22, "job": "WAR", "zone": 103, "area": "Valkurm Dunes",
+                  "kind": "hunt", "doing": "hunting monsters", "hpp": 80, "fight": True, "gil": 999},
+                 {"id": 16000005, "name": "Newbie", "lvl": 1, "job": "WHM", "zone": 238, "area": "Windurst Waters",
+                  "kind": "town", "doing": "hanging around town"}],
+        "players": [{"name": "Kurami", "lvl": 30, "job": "RDM", "zone": 103, "area": "Valkurm Dunes"}],
+        "crowds": {"238": {"crowd": 12}, "103": {"field": [{"lvl": 15, "jobs": "WAR/WHM", "state": "fight", "kills": 3, "alive": 5}]}}}
+with open(live_path, "w", encoding="utf-8") as f:
+    json.dump(live, f)
+r = wm.read_live(live_path, now=1004)
+check(r["ok"] and r["age"] == 4 and r["stale"] is False, "a fresh file: ok, 4 s old")
+check(wm.read_live(live_path, now=1100)["stale"] is True, "a file 100 s old is stale")
+with open(os.path.join(tmp, "bad.json"), "w") as f:
+    f.write("{half")
+check(wm.read_live(os.path.join(tmp, "bad.json"))["ok"] is False, "half a file: not ok, no crash")
+
+print("== life stories and retired bots")
+story = wm.parse_story("100\tAyame\treached level 20\nbroken line\n200\tBobo\tjoined the linkshell Tea\n")
+check(story == [(100, "Ayame", "reached level 20"), (200, "Bobo", "joined the linkshell Tea")], "story lines, broken ones skipped")
+check(wm.parse_retired("return {\n    [16000002] = true,\n    [16000009] = true,\n}\n") == {16000002, 16000009}, "retired ids")
+check(wm.read_story(os.path.join(tmp, "none.txt")) == [] and wm.read_retired(os.path.join(tmp, "none.lua")) == set(),
+      "missing files are empty, not errors")
+check(wm.area_name("Valkurm_Dunes") == "Valkurm Dunes" and wm.area_name("") == "?", "area names")
+check(wm.area_name("Port_San_dOria") == "Port San d'Oria", "San d'Oria gets its apostrophe back")
+
+print("== merging the database with the live rows")
+roster = [{"id": 16000001, "name": "Ayame", "lvl": 21, "job": "WAR", "zone": 230, "area": "Southern San d'Oria", "gil": 500},
+          {"id": 16000002, "name": "Bobo", "lvl": 40, "job": "BLM", "zone": 241, "area": "Windurst Woods", "gil": 10},
+          {"id": 16000003, "name": "Cid", "lvl": 12, "job": "THF", "zone": 235, "area": "Bastok Markets", "gil": 0}]
+live_ok = wm.read_live(live_path, now=1004)
+rows = wm.merge(roster, live_ok, retired={16000002})
+by = {x["id"]: x for x in rows}
+check(len(rows) == 4, "three from the database plus one made a moment ago")
+check(by[16000001]["online"] and by[16000001]["lvl"] == 22 and by[16000001]["area"] == "Valkurm Dunes",
+      "an online bot takes its live level and area")
+check(by[16000001]["gil"] == 999 and by[16000001]["kind"] == "hunt", "and its live gil and activity")
+check(by[16000002]["retired"] and not by[16000002]["online"], "a retired bot")
+check(not by[16000003]["online"] and by[16000003]["area"] == "Bastok Markets", "an offline bot keeps its last area")
+check(by[16000005]["online"] and by[16000005]["name"] == "Newbie", "a bot only in the live file is still shown")
+check(all(not x["online"] for x in wm.merge(roster, {"ok": False})), "no live file and no sessions: everyone offline")
+with_session = [dict(roster[0], session=True), dict(roster[2], session=False)]
+m = {x["id"]: x for x in wm.merge(with_session, {"ok": False})}
+check(m[16000001]["online"] and not m[16000003]["online"], "no live file: a logged-in session means online")
+check(not wm.merge(with_session, {"ok": True, "bots": []})[0]["online"], "with a live file, the live file decides")
+t0, _ = wm.summarize(list(m.values()), {"ok": False})
+check(t0["kinds"] == {"online": 1}, "an online bot with no live details counts as plain online")
+
+print("== the summary")
+totals, zones = wm.summarize(rows, live_ok, {103: "Valkurm Dunes", 238: "Windurst Waters"})
+check(totals["roster"] == 3 and totals["retired"] == 1, "roster counts without the retired one")
+check(totals["online"] == 2 and totals["players"] == 1 and totals["fighting"] == 1, "online, real players, fighting")
+check(totals["kinds"] == {"hunt": 1, "town": 1}, "activities")
+check(totals["avg_lvl"] == 11.5 and totals["max_lvl"] == 22, "average level online, highest of the roster")
+check(totals["levels"][0] == 1 and totals["levels"][2] == 1 and totals["levels"][4] == 1 and sum(totals["levels"]) == 3,
+      "level brackets of 5 (the retired one left out)")
+zv = {z["zone"]: z for z in zones}
+check(zones[0]["zone"] == 103, "the area you are in comes first")
+check(zv[103]["bots"] == 1 and zv[103]["hunting"] == 1 and zv[103]["players"] == 1, "Valkurm: one bot hunting, and you")
+check(len(zv[103]["field"]) == 1 and zv[103]["field"][0]["jobs"] == "WAR/WHM", "Valkurm's field party")
+check(zv[238]["crowd"] == 12 and zv[238]["town"] == 1, "Windurst Waters: its crowd and one bot in town")
+
+print("== the web routes (stand-in database)")
+
+
+class FakeDb:
+    def roster(self):
+        return roster
+
+    def zones(self):
+        return {103: "Valkurm Dunes"}
+
+    def job_levels(self, cid):
+        return {"WAR": 22, "THF": 11} if cid == 16000001 else {}
+
+
+mon = wm.Monitor({"server_dir": tmp})
+mon.paths = {"live": live_path, "story": os.path.join(tmp, "story.txt"), "retired": os.path.join(tmp, "none.lua")}
+mon.db = FakeDb()
+with open(mon.paths["story"], "w", encoding="utf-8") as f:
+    f.write("100\tAyame\treached level 20\n200\tBobo\tjoined the linkshell Tea\n300\tAyame\tbecame a THF\n")
+httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+base = "http://127.0.0.1:%d" % httpd.server_address[1]
+
+
+def get(path):
+    try:
+        with urllib.request.urlopen(base + path, timeout=5) as res:
+            return res.status, res.headers, res.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, e.read()
+
+
+code, headers, body = get("/api/world")
+w = json.loads(body)
+check(code == 200 and w["totals"]["roster"] == 4 and len(w["bots"]) == 4, "/api/world answers with the world")
+check("no-store" in headers.get("Cache-Control", "") and "default-src 'self'" in headers.get("Content-Security-Policy", ""),
+      "no caching, and a content security policy")
+code, _, body = get("/api/bot?id=16000001")
+b = json.loads(body)
+check(code == 200 and b["jobs"] == {"WAR": 22, "THF": 11}, "/api/bot: job levels")
+check([s["text"] for s in b["story"]] == ["became a THF", "reached level 20"], "/api/bot: its own story, newest first")
+check(get("/api/bot?id=42")[0] == 404 and get("/api/bot?id=x")[0] == 400, "unknown or bad bot id")
+code, _, body = get("/api/news")
+check(code == 200 and json.loads(body)[0]["text"] == "became a THF", "/api/news: newest first")
+code, headers, body = get("/")
+check(code == 200 and b"World monitor" in body and "text/html" in headers.get("Content-Type", ""), "the page itself")
+check(get("/app.js")[0] == 200 and get("/style.css")[0] == 200, "its script and style sheet")
+check(get("/../world_monitor.py")[0] == 404 and get("/%2e%2e/config.json")[0] == 404, "nothing outside the page folder")
+httpd.shutdown()
+
+print("\n%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)

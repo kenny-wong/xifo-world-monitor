@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World monitor - XI: Forever Offline</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>World monitor</h1>
+    <span class="sub">XI: Forever Offline bot players</span>
+  </div>
+  <div id="live" class="live off" role="status">Connecting...</div>
+</header>
+
+<section id="tiles" class="tiles" aria-label="Totals"></section>
+<p id="notice" class="notice" hidden></p>
+
+<main class="layout">
+  <section class="panel areas">
+    <div class="panel-head">
+      <h2>Areas</h2>
+      <span class="hint">click an area to filter</span>
+    </div>
+    <div class="scroll">
+      <table id="areas" class="grid">
+        <thead><tr>
+          <th>Area</th><th class="num" title="Bot players online here">Bots</th>
+          <th class="num" title="Hunting (solo or bot party)">Hunt</th><th class="num" title="Average level of the bots here">Avg</th>
+          <th class="num" title="Town crowd (scenery, not bot players)">Crowd</th><th class="num" title="Field parties (scenery, not bot players)">Field</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel bots">
+    <div class="panel-head toolbar">
+      <h2>Bot players <span id="count" class="muted"></span></h2>
+      <input id="q" type="search" placeholder="Search name, area, doing..." aria-label="Search">
+      <select id="show" aria-label="Which bots">
+        <option value="online">Online</option>
+        <option value="all">All</option>
+        <option value="offline">Offline</option>
+        <option value="retired">Retired</option>
+      </select>
+      <select id="kind" aria-label="Activity"><option value="">Any activity</option></select>
+      <select id="job" aria-label="Job"><option value="">Any job</option></select>
+      <button id="clear-zone" class="chip" hidden></button>
+    </div>
+    <div class="scroll">
+      <table id="bots" class="grid">
+        <thead><tr>
+          <th data-sort="name">Name</th>
+          <th data-sort="lvl" class="num">Lv</th>
+          <th data-sort="job">Job</th>
+          <th data-sort="area">Area</th>
+          <th data-sort="kind">Doing</th>
+          <th data-sort="hpp" class="num">HP</th>
+          <th data-sort="gil" class="num">Gil</th>
+          <th data-sort="nation">Nation</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="side">
+    <div class="panel">
+      <div class="panel-head"><h2>What they are doing</h2></div>
+      <div id="kinds" class="bars"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Levels</h2><span class="hint">whole roster</span></div>
+      <div id="levels" class="hist"></div>
+    </div>
+    <div class="panel news">
+      <div class="panel-head"><h2>World news</h2><span class="hint">from the bots' life stories</span></div>
+      <ol id="news" class="feed"></ol>
+    </div>
+  </section>
+</main>
+
+<aside id="detail" class="detail" hidden aria-label="Bot details">
+  <button id="close" class="close" aria-label="Close">&times;</button>
+  <div id="detail-body"></div>
+</aside>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+// World monitor page: asks world_monitor.py for the world every 5 s and draws it.
+const REFRESH_MS = 5000;
+
+const KINDS = {
+  'hunt': { label: 'Hunting', cls: 'k-hunt' },
+  'party hunt': { label: 'Bot party', cls: 'k-party' },
+  'your party': { label: 'Your party', cls: 'k-you' },
+  'town': { label: 'In town', cls: 'k-town' },
+  'idle': { label: 'Idle', cls: 'k-idle' },
+  'craft': { label: 'Crafting', cls: 'k-craft' },
+  'gather': { label: 'Gathering', cls: 'k-craft' },
+  'fish': { label: 'Fishing', cls: 'k-craft' },
+  'market': { label: 'Auction house', cls: 'k-market' },
+  'quest': { label: 'Quest', cls: 'k-quest' },
+  'battlefield': { label: 'Battlefield', cls: 'k-quest' },
+  'online': { label: 'Online', cls: 'k-idle' }, // (no live file: the database only knows it is logged in)
+};
+const kindOf = (k) => KINDS[k] || { label: k || 'Offline', cls: 'k-idle' };
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n || 0).toLocaleString();
+
+// filters live in the address (#show=online&kind=hunt...), so a reload or a bookmark keeps them
+const params = new URLSearchParams(location.hash.slice(1));
+const view = {
+  q: params.get('q') || '',
+  show: params.get('show') || 'online',
+  kind: params.get('kind') || '',
+  job: params.get('job') || '',
+  zone: params.get('zone') ? Number(params.get('zone')) : null,
+  sort: params.get('sort') || 'lvl',
+  dir: params.get('dir') === 'asc' ? 1 : -1,
+  selected: params.get('bot') ? Number(params.get('bot')) : null,
+};
+let world = null;
+
+function saveView() {
+  const p = new URLSearchParams();
+  if (view.q) p.set('q', view.q);
+  if (view.show !== 'online') p.set('show', view.show);
+  if (view.kind) p.set('kind', view.kind);
+  if (view.job) p.set('job', view.job);
+  if (view.zone != null) p.set('zone', view.zone);
+  if (view.sort !== 'lvl') p.set('sort', view.sort);
+  if (view.dir === 1) p.set('dir', 'asc');
+  if (view.selected) p.set('bot', view.selected);
+  history.replaceState(null, '', p.toString() ? `#${p}` : location.pathname);
+}
+
+// ------------------------------------------------------------------ header and tiles
+function drawLive(w) {
+  const el = $('#live');
+  if (!w) {
+    el.className = 'live off';
+    el.textContent = 'World monitor program not running';
+    return;
+  }
+  if (!w.live.ok) {
+    el.className = 'live off';
+    el.textContent = 'Server not live';
+    el.title = w.live.reason || '';
+  } else if (w.live.stale) {
+    el.className = 'live warn';
+    el.textContent = `Last update ${w.live.age}s ago`;
+    el.title = 'The server writes every 5 s while you are logged in. Logged out, or the server stopped?';
+  } else {
+    el.className = 'live on';
+    el.textContent = `Live, updated ${w.live.age}s ago`;
+    el.title = '';
+  }
+  const notice = $('#notice');
+  const text = w.db_error || (!w.live.ok ? `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).` : '');
+  notice.hidden = !text;
+  notice.textContent = text;
+}
+
+function drawTiles(t) {
+  const k = t.kinds || {};
+  const busy = Object.entries(k).filter(([n]) => !['hunt', 'party hunt', 'town', 'idle', 'your party', 'online'].includes(n)).reduce((a, [, v]) => a + v, 0);
+  const tiles = [
+    ['Roster', fmt(t.roster), t.retired ? `${fmt(t.retired)} retired` : 'bot characters'],
+    ['Online', fmt(t.online), t.roster ? `${Math.round((100 * t.online) / t.roster)}% of the roster` : ''],
+    ['Hunting', fmt((k.hunt || 0) + (k['party hunt'] || 0)), `${fmt(k['party hunt'] || 0)} in bot parties`],
+    ['In town', fmt((k.town || 0) + (k.idle || 0)), ''],
+    ['Crafting / other', fmt(busy), 'craft, gather, fish, AH, quests'],
+    ['Fighting now', fmt(t.fighting), ''],
+    ['In your party', fmt(k['your party'] || 0), `${fmt(t.players)} real player${t.players === 1 ? '' : 's'} on`],
+    ['Average level', t.avg_lvl || '-', `online bots; highest ${t.max_lvl || '-'}`],
+  ];
+  $('#tiles').innerHTML = tiles.map(([label, value, note]) =>
+    `<div class="tile"><span class="t-label">${esc(label)}</span><span class="t-value">${esc(value)}</span><span class="t-note">${esc(note)}</span></div>`).join('');
+}
+
+// ------------------------------------------------------------------ areas
+function drawAreas(zones) {
+  $('#areas tbody').innerHTML = zones.map((z) => {
+    const field = (z.field || []).map((p) => `Lv${p.lvl} ${p.jobs} (${p.alive} up, ${p.kills} kills, ${p.state})`).join('\n');
+    const you = z.players ? ' <span class="you" title="You are here">you</span>' : '';
+    return `<tr data-zone="${z.zone}" class="${view.zone === z.zone ? 'sel' : ''}">
+      <td>${esc(z.area)}${you}</td><td class="num">${z.bots || ''}</td><td class="num">${z.hunting || ''}</td>
+      <td class="num">${z.avg_lvl || ''}</td><td class="num">${z.crowd || ''}</td>
+      <td class="num" title="${esc(field)}">${(z.field || []).length || ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="empty">No one online</td></tr>';
+}
+
+// ------------------------------------------------------------------ bots
+function filtered(bots) {
+  const q = view.q.trim().toLowerCase();
+  return bots.filter((b) => {
+    if (view.show === 'online' && !b.online) return false;
+    if (view.show === 'offline' && (b.online || b.retired)) return false;
+    if (view.show === 'retired' && !b.retired) return false;
+    if (view.show !== 'retired' && view.show !== 'all' && b.retired) return false;
+    if (view.kind && (b.kind || '') !== view.kind) return false;
+    if (view.job && b.job !== view.job) return false;
+    if (view.zone != null && b.zone !== view.zone) return false;
+    if (q && !`${b.name} ${b.area} ${b.doing || ''} ${b.job} ${b.ls || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function sorted(rows) {
+  const key = view.sort;
+  return rows.slice().sort((a, b) => {
+    const x = a[key] ?? '';
+    const y = b[key] ?? '';
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * view.dir || a.name.localeCompare(b.name);
+    return String(x).localeCompare(String(y)) * view.dir || a.name.localeCompare(b.name);
+  });
+}
+
+function drawBots(bots) {
+  const rows = sorted(filtered(bots));
+  $('#count').textContent = `${fmt(rows.length)} shown`;
+  const LIMIT = 600; // a few hundred rows keep the page quick; search or filter for the rest
+  const html = rows.slice(0, LIMIT).map((b) => {
+    const k = kindOf(b.online ? (b.kind || 'online') : null);
+    const doing = b.online ? (b.doing || '') : (b.retired ? 'retired' : `offline, last seen ${b.last_seen || '?'}`);
+    const hp = b.online && b.hpp != null ? `<span class="hp"><i style="width:${Math.max(0, Math.min(100, b.hpp))}%"></i></span>` : '';
+    return `<tr data-id="${b.id}" class="${b.online ? '' : 'dim'} ${view.selected === b.id ? 'sel' : ''}">
+      <td><span class="dot ${b.online ? (b.fight ? 'fight' : 'on') : ''}"></span>${esc(b.name)}</td>
+      <td class="num">${b.lvl || ''}</td>
+      <td>${esc(b.job)}${b.sub ? `<span class="muted">/${esc(b.sub)}${b.slvl || ''}</span>` : ''}</td>
+      <td>${esc(b.area)}</td>
+      <td><span class="tag ${k.cls}">${esc(b.online ? k.label : '-')}</span> <span class="doing">${esc(doing)}</span></td>
+      <td class="num">${hp}</td>
+      <td class="num">${b.gil != null ? fmt(b.gil) : ''}</td>
+      <td>${esc(b.nation || '')}</td></tr>`;
+  }).join('');
+  const more = rows.length > LIMIT ? `<tr><td colspan="8" class="empty">${fmt(rows.length - LIMIT)} more: search or filter to see them</td></tr>` : '';
+  $('#bots tbody').innerHTML = html + more || '<tr><td colspan="8" class="empty">No bots match</td></tr>';
+  document.querySelectorAll('#bots th').forEach((th) => {
+    th.classList.toggle('sorted', th.dataset.sort === view.sort);
+    th.dataset.dir = th.dataset.sort === view.sort ? (view.dir === 1 ? 'asc' : 'desc') : '';
+  });
+  const zone = world.zones.find((z) => z.zone === view.zone);
+  const chip = $('#clear-zone');
+  chip.hidden = view.zone == null;
+  chip.textContent = `${zone ? zone.area : `Area ${view.zone}`}  ×`;
+}
+
+function fillSelect(sel, values, current, label) {
+  const opts = [`<option value="">${label}</option>`].concat(values.map(([v, text]) => `<option value="${esc(v)}">${esc(text)}</option>`));
+  const html = opts.join('');
+  if (sel.dataset.html !== html) {
+    sel.innerHTML = html;
+    sel.dataset.html = html;
+  }
+  sel.value = current;
+}
+
+// ------------------------------------------------------------------ side panels
+function drawKinds(t) {
+  const entries = Object.entries(t.kinds || {}).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...entries.map(([, v]) => v));
+  $('#kinds').innerHTML = entries.map(([k, v]) => {
+    const info = kindOf(k);
+    return `<button class="bar ${view.kind === k ? 'sel' : ''}" data-kind="${esc(k)}" title="Show only: ${esc(info.label)}">
+      <span class="b-label">${esc(info.label)}</span>
+      <span class="b-track"><i class="${info.cls}" style="width:${(100 * v) / max}%"></i></span>
+      <span class="b-value">${fmt(v)}</span></button>`;
+  }).join('') || '<p class="empty">No one online</p>';
+}
+
+function drawLevels(t) {
+  const levels = t.levels || [];
+  const max = Math.max(1, ...levels);
+  $('#levels').innerHTML = levels.map((n, i) => `<div class="h-col" title="Levels ${i * 5 + 1}-${i * 5 + 5}: ${fmt(n)} bots">
+      <span class="h-bar" style="height:${(100 * n) / max}%"></span><span class="h-label">${i * 5 + 1}</span></div>`).join('');
+}
+
+async function drawNews() {
+  try {
+    const items = await (await fetch('/api/news')).json();
+    $('#news').innerHTML = items.map((n) => `<li><time>${esc(new Date(n.t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}</time>
+      <b>${esc(n.name)}</b> ${esc(n.text)}</li>`).join('') || '<li class="empty">Nothing yet</li>';
+  } catch {
+    /* the next refresh tries again */
+  }
+}
+
+// ------------------------------------------------------------------ one bot
+async function drawDetail() {
+  const box = $('#detail');
+  if (!view.selected) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  let b;
+  try {
+    const res = await fetch(`/api/bot?id=${view.selected}`);
+    if (!res.ok) throw new Error();
+    b = await res.json();
+  } catch {
+    $('#detail-body').innerHTML = '<p class="empty">This bot could not be read.</p>';
+    return;
+  }
+  const k = kindOf(b.online ? (b.kind || 'online') : null);
+  const jobs = Object.entries(b.jobs || {}).sort((x, y) => y[1] - x[1])
+    .map(([j, l]) => `<span class="job ${j === b.job ? 'main' : ''}">${esc(j)} ${l}</span>`).join('') || '<span class="muted">-</span>';
+  const facts = [
+    ['Status', b.online ? (b.fight ? 'Online, fighting' : 'Online') : (b.retired ? 'Retired (stopped playing)' : 'Offline')],
+    ['Doing', b.online ? (b.doing || 'logged in') : '-'],
+    ['Area', `${b.area}${b.online && b.x != null ? `  (x ${b.x}, z ${b.z})` : ''}`],
+    ['HP / MP', b.online && b.hpp != null ? `${b.hpp}% / ${b.mpp}%` : '-'],
+    ['Party leader', b.leader || '-'],
+    ['Linkshell', b.ls || '-'],
+    ['Race / nation', `${b.race || '?'} / ${b.nation || '?'}${b.rank ? `, rank ${b.rank}` : ''}`],
+    ['Gil', fmt(b.gil)],
+    ['Joined', b.created || '-'],
+    ['Last seen', b.online ? 'now' : (b.last_seen || '-')],
+  ];
+  $('#detail-body').innerHTML = `
+    <h2>${esc(b.name)}</h2>
+    <p class="d-sub">Lv${b.lvl} ${esc(b.job)}${b.sub ? `/${esc(b.sub)}${b.slvl}` : ''} <span class="tag ${k.cls}">${esc(b.online ? k.label : (b.retired ? 'Retired' : 'Offline'))}</span></p>
+    <dl class="facts">${facts.map(([d, v]) => `<dt>${esc(d)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <h3>Job levels</h3><div class="jobs">${jobs}</div>
+    <h3>Life story</h3>
+    <ol class="feed">${(b.story || []).map((s) => `<li><time>${esc(new Date(s.t * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</time> ${esc(s.text)}</li>`).join('') || '<li class="empty">Nothing worth remembering yet</li>'}</ol>`;
+}
+
+// ------------------------------------------------------------------ refresh
+function drawAll() {
+  if (!world) return;
+  drawLive(world);
+  drawTiles(world.totals);
+  drawAreas(world.zones);
+  const jobs = [...new Set(world.bots.map((b) => b.job).filter((j) => j && j !== '?'))].sort();
+  fillSelect($('#job'), jobs.map((j) => [j, j]), view.job, 'Any job');
+  const kinds = Object.keys(world.totals.kinds || {}).sort();
+  if (view.kind && !kinds.includes(view.kind)) kinds.push(view.kind);
+  fillSelect($('#kind'), kinds.map((k) => [k, kindOf(k).label]), view.kind, 'Any activity');
+  drawBots(world.bots);
+  drawKinds(world.totals);
+  drawLevels(world.totals);
+}
+
+async function refresh() {
+  try {
+    const res = await fetch('/api/world');
+    world = await res.json();
+    drawAll();
+  } catch {
+    drawLive(null);
+  }
+  drawNews();
+  if (view.selected) drawDetail();
+}
+
+// ------------------------------------------------------------------ controls
+$('#q').value = view.q;
+$('#show').value = view.show;
+$('#q').addEventListener('input', (e) => { view.q = e.target.value; saveView(); drawAll(); });
+$('#show').addEventListener('change', (e) => { view.show = e.target.value; saveView(); drawAll(); });
+$('#kind').addEventListener('change', (e) => { view.kind = e.target.value; saveView(); drawAll(); });
+$('#job').addEventListener('change', (e) => { view.job = e.target.value; saveView(); drawAll(); });
+$('#clear-zone').addEventListener('click', () => { view.zone = null; saveView(); drawAll(); });
+$('#areas tbody').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-zone]');
+  if (!tr) return;
+  const z = Number(tr.dataset.zone);
+  view.zone = view.zone === z ? null : z;
+  saveView();
+  drawAll();
+});
+$('#kinds').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-kind]');
+  if (!b) return;
+  view.kind = view.kind === b.dataset.kind ? '' : b.dataset.kind;
+  saveView();
+  drawAll();
+});
+document.querySelector('#bots thead').addEventListener('click', (e) => {
+  const th = e.target.closest('th[data-sort]');
+  if (!th) return;
+  if (view.sort === th.dataset.sort) view.dir = -view.dir;
+  else { view.sort = th.dataset.sort; view.dir = ['name', 'job', 'area', 'kind', 'nation'].includes(view.sort) ? 1 : -1; }
+  saveView();
+  drawAll();
+});
+$('#bots tbody').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-id]');
+  if (!tr) return;
+  view.selected = Number(tr.dataset.id);
+  saveView();
+  drawAll();
+  drawDetail();
+});
+$('#close').addEventListener('click', () => { view.selected = null; saveView(); drawAll(); drawDetail(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && view.selected) { view.selected = null; saveView(); drawAll(); drawDetail(); }
+});
+
+refresh();
+setInterval(refresh, REFRESH_MS);
