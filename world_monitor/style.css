@@ -178,7 +178,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 #areas td:first-child { white-space: normal; }
 
 /* ---------------- server performance strip ---------------- */
-.perf { margin: 12px 18px 0; }
+.perf { margin: 12px 18px 0; flex: none; }
 .perf .panel-head .hint { margin-left: 0; }
 .perf .seg { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .perf .seg button { background: var(--panel-2); color: var(--muted); border: 0; padding: 3px 10px; font: inherit; cursor: pointer; }
@@ -391,7 +391,7 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
 .changed { color: var(--warn); }
 
 /* ---------------- server and local AI ---------------- */
-.sys { margin: 12px 18px 0; }
+.sys { margin: 12px 18px 0; flex: none; }   /* (the page is a flex column: a short window must not squeeze it) */
 .sys-body { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr); gap: 18px; padding: 10px 12px 12px; }
 .sys-col { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .sys-state { margin: 0; font-weight: 650; font-size: 15px; display: flex; align-items: center; gap: 8px; }
@@ -408,7 +408,7 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
 .schip.off i { background: var(--off); }
 .schip.off { border-color: rgba(208, 96, 94, .45); }
 .ai-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.ai-tiles .t-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-tiles .t-note { overflow-wrap: anywhere; }
 .models td, .models th { padding: 4px 8px; }
 .models tbody tr { cursor: default; }
 .split { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: var(--hunt); overflow: hidden; vertical-align: middle; }
