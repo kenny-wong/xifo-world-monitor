@@ -427,3 +427,38 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
   .sys-body { grid-template-columns: 1fr; }
   .ai-tiles { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------------- AI activity ---------------- */
+.activity.collapsed .seg, .activity.collapsed #act-note { display: none; }
+.act-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.act-body[hidden] { display: none; }
+.act-top { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1.6fr) minmax(220px, 1fr); gap: 14px; }
+.act-tiles { grid-template-columns: 1fr 1fr; }
+.act-tiles .ptile:last-child:nth-child(odd) { grid-column: span 2; }
+#act-chart { min-height: 220px; }
+.act-side h3, .act-table-head h3 { margin: 0 0 6px; }
+.act-side .bars { padding: 0; }
+.act-side .bar { grid-template-columns: 170px 1fr 70px; cursor: default; }
+.act-legend { color: var(--muted); font-size: 11px; margin-top: 8px; }
+.ring-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--text); margin-right: 6px; vertical-align: -1px; }
+.sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.src-squad { background: var(--you); fill: var(--you); }
+.src-town { background: var(--town); fill: var(--town); }
+.src-bots { background: var(--craft); fill: var(--craft); }
+.src-other { background: var(--idle); fill: #8b93a7; }
+.c-dot { fill-opacity: .85; }
+.c-dot.load { stroke: var(--text); stroke-width: 2; }
+.c-dot.err { stroke: var(--off); stroke-width: 2; }
+.act-warn { list-style: none; margin: 0; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 8px; background: rgba(224, 164, 64, .06); display: flex; flex-direction: column; gap: 4px; }
+.act-warn li.warn { color: var(--warn); }
+.act-warn li.err { color: var(--off); }
+.act-warn time { color: var(--muted); font-size: 11px; margin-right: 6px; }
+.act-table-head { display: flex; align-items: baseline; gap: 10px; }
+.act-table-head .hint { margin-left: auto; }
+.act-scroll { max-height: 360px; border: 1px solid var(--line); border-radius: 8px; }
+#act-table tbody tr { cursor: default; }
+#act-table td.slow { color: var(--hunt); font-weight: 600; }
+@media (max-width: 1150px) {
+  .act-top { grid-template-columns: 1fr; }
+}
+.c-zero { stroke: var(--line); stroke-width: 1; }

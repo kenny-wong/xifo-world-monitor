@@ -18,6 +18,8 @@ Where the data comes from:
   * this PC's process list (world_monitor_ai.py): which of the five server programs run, so a stopped server says so
     instead of showing the last live file; and the local AI (/api/ai): Ollama running or not, the models it holds and
     the RAM and VRAM they use.
+  * Ollama's own log and the AI helpers' logs (world_monitor_ollama.py, /api/ai/activity): every AI answer while you
+    played, who asked, how long it took, prompt size, reading / writing speed, model loads and full re-reads.
 
 It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
@@ -35,6 +37,7 @@ from urllib.parse import parse_qs, urlparse
 
 import world_monitor_ai as ai_info
 import world_monitor_commands as commands_info
+import world_monitor_ollama as ollama_log
 import world_monitor_perf as perf
 
 # The World monitor's own version, shown on the page (1.x.0 = a new feature, 1.0.x = a small fix):
@@ -44,7 +47,8 @@ import world_monitor_perf as perf
 #   1.3.0 Commands page: every in-game command of the server by GM level, how to use it and what it does
 #   1.4.0 Commands page: where each command comes from (LSB, Phoenix, XIFO, self-made) as a badge and a filter
 #   1.5.0 server status from the running programs (a stopped server says so) and the local AI: Ollama, models, RAM, VRAM
-VERSION = "1.5.0"
+#   1.6.0 AI activity: every answer Ollama gave (who asked, wait, tokens, speed, model loads), from its log
+VERSION = "1.6.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -319,6 +323,7 @@ class Monitor:
         self.db = Database(cfg)
         self.commands_cache, self.commands_at = None, 0
         self.status = ai_info.Status(HERE)
+        self.activity = ollama_log.Activity(HERE)
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online)
 
@@ -413,6 +418,13 @@ def make_handler(monitor):
                     except ValueError:
                         return self.send(400, {"error": "bad hours"})
                     return self.send(200, monitor.perf.report(hours))
+                if url.path == "/api/ai/activity":
+                    q = parse_qs(url.query)
+                    try:
+                        hours = min(168, max(1, int((q.get("hours") or ["2"])[0])))
+                    except ValueError:
+                        return self.send(400, {"error": "bad hours"})
+                    return self.send(200, monitor.activity.report(hours))
                 if url.path == "/api/ai":
                     return self.send(200, monitor.status.read()["ai"])
                 if url.path == "/api/commands":

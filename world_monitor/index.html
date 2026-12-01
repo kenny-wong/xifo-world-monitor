@@ -36,6 +36,42 @@
   </div>
 </section>
 
+<section id="activity" class="perf activity panel" aria-label="AI activity">
+  <div class="panel-head">
+    <h2>AI activity</h2>
+    <span class="hint" id="act-note">every answer the local AI gave: who asked, how long it took, how fast it read and wrote</span>
+    <div class="seg" role="group" aria-label="Time range" id="act-range">
+      <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
+    </div>
+    <button id="act-toggle" class="link">Hide</button>
+  </div>
+  <div class="act-body" id="act-body">
+    <div class="act-top">
+      <div class="perf-tiles act-tiles" id="act-tiles"></div>
+      <div class="chart" id="act-chart"></div>
+      <div class="act-side">
+        <h3>Who asked</h3>
+        <div id="act-sources" class="bars"></div>
+        <div class="act-legend"><span><i class="ring-dot"></i>big dot: loaded the model first</span></div>
+      </div>
+    </div>
+    <ul id="act-warn" class="act-warn" hidden></ul>
+    <div class="act-table-head"><h3>Answers <span class="muted" id="act-count"></span></h3><span class="hint" id="act-log"></span></div>
+    <div class="scroll act-scroll">
+      <table id="act-table" class="grid">
+        <thead><tr>
+          <th>Time</th><th>Who asked</th><th class="num" title="How long the helper waited for the answer">Took</th>
+          <th class="num" title="Prompt size in tokens, and how many were reused from the last prompt">Prompt</th>
+          <th class="num" title="Reply size in tokens">Reply</th>
+          <th class="num" title="Prompt tokens read a second">Read/s</th><th class="num" title="Reply tokens written a second">Write/s</th>
+          <th>Model</th><th>Notes</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
 <section id="perf" class="perf panel" aria-label="Server performance">
   <div class="panel-head">
     <h2>Server performance</h2>
