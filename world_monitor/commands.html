@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commands - World monitor - XI: Forever Offline</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="cmd-page">
+<header class="top">
+  <div class="brand">
+    <h1>World monitor</h1>
+    <span class="sub">XI: Forever Offline</span>
+    <span id="version" class="version" title="World monitor version"></span>
+  </div>
+  <nav class="tabs" aria-label="Pages">
+    <a href="./">World</a>
+    <a href="commands.html" aria-current="page">Commands</a>
+  </nav>
+  <label class="who">
+    <span class="muted">Show for</span>
+    <select id="char" aria-label="Character"><option value="">every GM level</option></select>
+  </label>
+</header>
+
+<p id="notice" class="notice" hidden></p>
+
+<section class="levels" aria-label="GM levels">
+  <div class="levels-head">
+    <h2>GM levels</h2>
+    <span class="hint">Each level can use its own commands and every level below it. Click a level to list only its commands.</span>
+    <details class="howto">
+      <summary>How to change a character's GM level</summary>
+      <ul id="set-level"></ul>
+    </details>
+  </div>
+  <div id="level-cards" class="level-cards"></div>
+  <div id="level-detail" class="level-detail" hidden></div>
+</section>
+
+<main class="cmd-layout">
+  <section class="panel cmd-list">
+    <div class="panel-head toolbar">
+      <h2>Commands <span id="count" class="muted"></span></h2>
+      <input id="q" type="search" placeholder="Search: name, what it does..." aria-label="Search commands">
+      <select id="group" aria-label="Group"><option value="">Every group</option></select>
+      <label class="check"><input id="mine" type="checkbox"> <span id="mine-label">only what I can use</span></label>
+    </div>
+    <div id="list" class="scroll" role="list"></div>
+  </section>
+
+  <aside id="cmd" class="panel cmd-detail" aria-label="Command details" aria-live="polite">
+    <div class="empty">Pick a command to see how to use it and what it does.</div>
+  </aside>
+</main>
+
+<script type="module" src="commands.js"></script>
+</body>
+</html>

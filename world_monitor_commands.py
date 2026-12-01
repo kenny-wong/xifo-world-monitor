@@ -1,0 +1,410 @@
+"""World monitor, Commands page: every in-game "!" command of this server, read from the server folder.
+
+Where the list comes from (nothing is changed, the files are only read):
+  * <server>/scripts/commands/*.lua: the stock commands. Each file is one command named after the file, with a
+    "-- func:" / "-- desc:" header and a cmdprops table (permission = the GM level it needs, parameters).
+  * the Lua files of the modules that <server>/modules/init.txt loads: each xi.module.registerCommand('name', ...)
+    is a command. A module command replaces a stock one of the same name. Files in folders init.txt does not list
+    (modules/custom/disabled, ...) are not loaded by the server, so they are left out here too.
+  * <server>/modules/custom/late/help_command.lua: the !help lines, used as usage lines and topics.
+  * <kit>/world_monitor/commands_notes.json: hand-written notes (how to use it, what it does, an example, a warning)
+    for the commands people use most, and the group each command is shown under.
+
+DOM-free and tested by dev/launcher-tests/test_world_monitor_commands.py.
+"""
+import json
+import os
+import re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NOTES_PATH = os.path.join(HERE, "world_monitor", "commands_notes.json")
+
+MAX_LEVEL = 5
+PARAM_KINDS = {"s": "word", "i": "number", "d": "decimal number", "b": "the rest of the line"}
+
+_PERMISSION = re.compile(r"permission\s*=\s*(\d+)")
+_PARAMETERS = re.compile(r"parameters\s*=\s*['\"]([a-z]*)['\"]")
+_REQUIRE = re.compile(r"require\s*[(,]?\s*['\"](modules/[\w/]+)['\"]")
+_REGISTER = re.compile(r"registerCommand\s*[(,]\s*(?:(['\"])(\w+)\1|([\w.]+))\s*,\s*(\{|[\w.]+)?")
+
+
+# ---------------------------------------------------------------- one file's header and props
+def header_lines(text):
+    """The comment block at the top of a Lua file, without the '--' marks and the ------ rules."""
+    out = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            if out:
+                out.append("")
+            continue
+        if not line.startswith("--"):
+            break
+        body = line[2:]
+        if body.startswith("-") and set(body) <= {"-", " "}:
+            continue
+        if body.startswith("[[") or body.startswith("-@"):
+            break
+        out.append(body[1:] if body.startswith(" ") else body.lstrip())
+    while out and out[-1] == "":
+        out.pop()
+    return out
+
+
+def comment_above(lines, index):
+    """The '--' lines just above line `index` (0-based), in order."""
+    out = []
+    i = index - 1
+    while i >= 0 and lines[i].strip().startswith("--"):
+        body = lines[i].strip()[2:]
+        if not (body.startswith("-") and set(body) <= {"-", " "}) and not body.startswith("-@"):
+            out.append(body[1:] if body.startswith(" ") else body.lstrip())
+        i -= 1
+    return list(reversed(out))
+
+
+def split_header(lines, name):
+    """(summary, details, usage) from header lines. Understands the stock 'func:' / 'desc:' style and free text."""
+    summary, details, usage = "", [], []
+    in_desc = False
+    for line in lines:
+        low = line.lower()
+        if low.startswith("func:"):
+            func = line[5:].strip()
+            if func and (" " in func):
+                usage.append("!" + func.lstrip("!"))
+            in_desc = False
+            continue
+        if low.startswith("desc:"):
+            summary = line[5:].strip()
+            in_desc = True
+            continue
+        if low.startswith("note:"):
+            details.append(line[5:].strip())
+            continue
+        if in_desc and line:
+            details.append(line.strip())
+            continue
+        stripped = line.strip()
+        if stripped.startswith("!" + name) and not summary and not details:
+            usage.append(re.split(r"\s{2,}", stripped)[0])
+        details.append(line)
+    if not summary:
+        for i, line in enumerate(details):
+            if line.strip():
+                summary = line.strip()
+                details = details[i + 1:]
+                break
+    while details and not details[0].strip():
+        details.pop(0)
+    return summary, details, usage
+
+
+def usage_lines(text, name):
+    """The '!name ...' strings the command prints (its own help line), at most 4."""
+    out = []
+    pattern = re.compile(r"(['\"])(!%s(?:\s[^'\"\n]*)?)\1" % re.escape(name), re.IGNORECASE)
+    for m in pattern.finditer(text):
+        line = m.group(2).strip()
+        if "%" in line or line[len(name) + 1:].startswith(":") or (line.lower() == "!" + name.lower() and out):
+            continue
+        if line not in out:
+            out.append(line)
+        if len(out) == 4:
+            break
+    return out
+
+
+_PROSE = re.compile(r"(is|are|was|not|needs|has|have|the|you|your|did|does|can|will)", re.I)
+
+
+def looks_like_usage(line):
+    """'!zone <zone ID>' yes; '!gearup is not for hardcore characters.' no. Cuts a ' - meaning' or ': meaning' tail."""
+    head = re.split(r"\s+-\s+|:\s", line.replace("\\n", " "), 1)[0].strip()
+    if head.endswith("\\"):
+        return None
+    rest = head.split(None, 1)[1] if " " in head else ""
+    if "XI" in rest or re.search(r"(19|20)\d\d", rest) or len(rest.split()) > (14 if "<" in rest else 8) or head.endswith("."):
+        return None
+    if not rest or any(ch in rest for ch in "<[(|{") or (len(rest.split()) <= 3 and not _PROSE.search(rest)):
+        return head
+    return None
+
+
+def describe_params(params):
+    """'si' -> ['word', 'number']"""
+    return [PARAM_KINDS.get(p, p) for p in params or ""]
+
+
+def parse_stock(text, name, source):
+    """One scripts/commands/<name>.lua file."""
+    perm = _PERMISSION.search(text)
+    params = _PARAMETERS.search(text)
+    summary, details, usage = split_header(header_lines(text), name)
+    for line in usage_lines(text, name):
+        if line not in usage:
+            usage.append(line)
+    return {
+        "name": name,
+        "level": int(perm.group(1)) if perm else MAX_LEVEL,
+        "params": params.group(1) if params else "",
+        "summary": summary,
+        "details": details,
+        "usage": usage,
+        "source": source,
+        "kind": "stock",
+    }
+
+
+def _props_for(text, var, at):
+    """(permission, parameters) of the command table `var` registered at offset `at`."""
+    if var and var != "{":
+        short = var.split(".")[-1]
+        m = re.search(r"%s\.cmdprops\s*=\s*\{([^}]*)\}" % re.escape(var), text)
+        if not m:
+            m = re.search(r"\b%s\s*=\s*\{.*?cmdprops\s*=\s*\{([^}]*)\}" % re.escape(short), text, re.S)
+        if m:
+            perm, params = _PERMISSION.search(m.group(1)), _PARAMETERS.search(m.group(1))
+            if perm:
+                return int(perm.group(1)), params.group(1) if params else ""
+    else:
+        body = text[at:at + 600]
+        perm, params = _PERMISSION.search(body), _PARAMETERS.search(body)
+        if perm:
+            return int(perm.group(1)), params.group(1) if params else ""
+    before = list(_PERMISSION.finditer(text, 0, at))
+    perm = before[-1] if before else _PERMISSION.search(text, at)
+    params_before = list(_PARAMETERS.finditer(text, 0, at))
+    params = params_before[-1] if params_before else _PARAMETERS.search(text, at)
+    if not perm:
+        return MAX_LEVEL, ""
+    return int(perm.group(1)), params.group(1) if params else ""
+
+
+def parse_module(text, source):
+    """Every command a module file registers."""
+    out = []
+    lines = text.splitlines()
+    head = header_lines(text)
+    for m in _REGISTER.finditer(text):
+        name = m.group(2)
+        if not name:
+            # a name held in a variable (fpxport: M.config.commandName = 'port')
+            key = m.group(3).split(".")[-1]
+            found = re.search(r"\b%s\s*=\s*['\"](\w+)['\"]" % re.escape(key), text)
+            if not found:
+                continue
+            name = found.group(1)
+        level, params = _props_for(text, m.group(4), m.start())
+        own = []
+        var = m.group(4)
+        if var and var != "{":
+            short = var.split(".")[-1]
+            for i, line in enumerate(lines):
+                if re.match(r"\s*(local\s+)?%s\s*=" % re.escape(short), line):
+                    own = comment_above(lines, i)
+                    break
+        summary, details, usage = split_header(own or head, name)
+        if own:
+            _, more, more_usage = split_header(head, name)
+            usage += [u for u in more_usage if u not in usage]
+        for line in usage_lines(text, name):
+            if line not in usage:
+                usage.append(line)
+        out.append({"name": name, "level": level, "params": params, "summary": summary, "details": details[:40],
+                    "usage": usage, "source": source, "kind": "module", "table": var if var and var != "{" else None})
+    return out
+
+
+# ---------------------------------------------------------------- which module files the server loads
+def loaded_module_files(server):
+    """The .lua files modules/init.txt loads, in order (folders listed there are walked, tests left out)."""
+    root = os.path.join(server, "modules")
+    init = os.path.join(root, "init.txt")
+    files = []
+    try:
+        with open(init, "r", encoding="utf-8-sig") as f:
+            entries = [ln.split("#", 1)[0].strip() for ln in f]
+    except OSError:
+        return files
+    for entry in entries:
+        if not entry:
+            continue
+        path = os.path.normpath(os.path.join(root, entry.rstrip("/\\")))
+        if os.path.isfile(path):
+            if path.endswith(".lua"):
+                files.append(path)
+            continue
+        if not os.path.isdir(path):
+            continue
+        for dirpath, dirnames, filenames in os.walk(path):
+            dirnames[:] = sorted(d for d in dirnames if d not in ("tests", "test", "disabled"))
+            files += [os.path.join(dirpath, n) for n in sorted(filenames) if n.endswith(".lua")]
+    # files a loaded file requires (extras.lua: pcall(require, 'modules/custom/lua/extras') from crowds.lua)
+    seen, ordered, i = set(), [], 0
+    queue = list(files)
+    while i < len(queue):
+        f = queue[i]
+        i += 1
+        if f in seen:
+            continue
+        seen.add(f)
+        ordered.append(f)
+        try:
+            with open(f, "r", encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        for m in _REQUIRE.finditer(text):
+            target = os.path.normpath(os.path.join(server, m.group(1) + ".lua"))
+            if os.path.isfile(target) and target not in seen:
+                queue.append(target)
+    return ordered
+
+
+# ---------------------------------------------------------------- the !help lines
+def help_topics(text):
+    """{command: {'topic': name, 'lines': [...]}} from help_command.lua's TOPICS table."""
+    out = {}
+    for block in re.finditer(r"\{\s*'(\w+)',\s*'[^']*',\s*\{(.*?)\}\s*(?:,\s*gmOnly\s*=\s*true\s*)?\}", text, re.S):
+        topic = block.group(1)
+        for line in re.findall(r"'((?:[^'\\]|\\.)*)'", block.group(2)):
+            line = line.replace("\\'", "'")
+            # "  |  " (two spaces) separates commands; " | " is a choice inside one ("on | off")
+            for part in re.split(r"\s{2,}\|\s{2,}", line):
+                m = re.match(r"!(\w+)", part.strip())
+                if not m:
+                    continue
+                entry = out.setdefault(m.group(1), {"topic": topic, "lines": []})
+                if part.strip() not in entry["lines"]:
+                    entry["lines"].append(part.strip())
+    return out
+
+
+def load_notes(path=NOTES_PATH):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"levels": [], "groups": {}, "commands": {}}
+
+
+def _read(path):
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+# ---------------------------------------------------------------- everything together
+def read_commands(server, notes=None):
+    """Every command the server has, with its level, usage, description and notes. Sorted by level, then name."""
+    notes = notes if notes is not None else load_notes()
+    rel = lambda p: os.path.relpath(p, server).replace("\\", "/")  # noqa: E731
+    found, errors = {}, []
+
+    stock_dir = os.path.join(server, "scripts", "commands")
+    try:
+        names = sorted(n for n in os.listdir(stock_dir) if n.endswith(".lua"))
+    except OSError:
+        names = []
+        errors.append("no scripts/commands folder in %s" % server)
+    for n in names:
+        path = os.path.join(stock_dir, n)
+        try:
+            found[n[:-4]] = parse_stock(_read(path), n[:-4], rel(path))
+        except OSError as e:
+            errors.append("%s: %s" % (rel(path), e))
+
+    for path in loaded_module_files(server):
+        try:
+            text = _read(path)
+        except OSError as e:
+            errors.append("%s: %s" % (rel(path), e))
+            continue
+        if "registerCommand" not in text:
+            continue
+        tables = {}
+        for cmd in parse_module(text, rel(path)):
+            first = tables.get(cmd["table"]) if cmd["table"] else None
+            if first is not None:
+                # one command table under two names (!th and !TH): one entry, the other name an alias
+                first.setdefault("aliases", []).append(cmd["name"])
+                found.pop(cmd["name"], None)
+                continue
+            if cmd["table"]:
+                tables[cmd["table"]] = cmd
+            if cmd["name"] in found:
+                cmd["replaces"] = found[cmd["name"]]["source"]
+            found[cmd["name"]] = cmd
+
+    help_path = os.path.join(server, "modules", "custom", "late", "help_command.lua")
+    try:
+        topics = help_topics(_read(help_path))
+    except OSError:
+        topics = {}
+
+    group_of = {}
+    for group, members in (notes.get("groups") or {}).items():
+        for member in members:
+            group_of[member] = group
+    hand = notes.get("commands") or {}
+
+    out = []
+    for name, cmd in list(found.items()):
+        cmd.pop("table", None)
+        lower = [a for a in cmd.get("aliases", []) if a == a.lower()]
+        if name != name.lower() and lower:
+            # show !th rather than !TH
+            cmd["aliases"] = [a for a in cmd["aliases"] if a != lower[0]] + [name]
+            name = cmd["name"] = lower[0]
+        names = [name.lower()] + [a.lower() for a in cmd.get("aliases", [])]
+        usage = []
+        for u in cmd["usage"]:
+            u = looks_like_usage(u)
+            if u and u not in usage and any(u.lower() == "!" + n or u.lower().startswith("!" + n + " ") for n in names):
+                usage.append(u)
+        cmd["usage"] = usage
+        info = topics.get(name)
+        if info:
+            cmd["topic"] = info["topic"]
+            cmd["help"] = info["lines"]
+        cmd["param_kinds"] = describe_params(cmd["params"])
+        cmd["group"] = group_of.get(name) or guess_group(cmd)
+        note = hand.get(name)
+        if note:
+            cmd["note"] = note
+        cmd["level"] = max(0, min(MAX_LEVEL, cmd["level"]))
+        out.append(cmd)
+    out.sort(key=lambda c: (c["level"], c["name"].lower()))
+    return {"commands": out, "levels": notes.get("levels") or [], "errors": errors}
+
+
+_GUESS = [
+    ("Look-ups (read only)", r"^(get|check|has)|^where$|^time$|^uptime$|^build$|^debuginfo$|^dynavars$"),
+    ("Squad and party", r"squad|^sq|gambit|trust|^idle$|^actions$|^bard$|^gsq$|party|^date$"),
+    ("Server and debug", r"^reload|^rebuild|^gc_|crash|^sleep$|debug|^exec$|^check|navmesh|packet|^test|^cs$|^ls$|"
+                         r"^hotswap|^entity|getlocalvar|setlocalvar|^getmod$|^setmod$|^mobmod|watch|^logs?\b|^tracy"),
+    ("Moderation and accounts", r"jail|pardon|promote|^gm|togglegm|^hide|^kick|^ban|account|^mute"),
+    ("Items and gil", r"item|gil|^give|bag|^setbag|pearl|^tm(give|shop)?$|^extracasket|^deliverybox|^betagifts|"
+                      r"^startergear|^gearup|cbdl|^addfish|bazaar|storage"),
+    ("Travel and position", r"^zone|^goto|^pos|^speed|^return|^bring|^warp|home|^homepoints|mount|^choco|^port|"
+                            r"^tele|^jump|^up$|^down$|^setpos|^mog"),
+    ("Quests, missions and fame", r"quest|mission|fame|^skip|keyitem|^cb|^rse$|^completeall|title|^setrank|^nation|"
+                                  r"mentor|^dollpeek"),
+    ("Monsters and battle", r"mob|^spawn|^despawn|^npc|^th$|enmity|^stun|^hp$|^mp$|^tp$|^kill|^raise|battlefield|"
+                            r"^dyna|^treants|^naga|^fafnir|claim|^instakill|^godmode|effect|^reset|^sandbox|^nm"),
+    ("World, time and weather", r"time|weather|^bots|^crowd|^extras|^conquest|^campaign|^beseiged|^besieged|garrison|"
+                                r"^moon|^vana|^season|^spin"),
+    ("Your character", r"level|^job|^changejob|^changesjob|^cap|spell|skill|merit|^exp|^giveexp|^hardcore|^hcicons|"
+                       r"^dropsub|^race|^look|^costume|^animation|^setmerits|^addall|^help|^resetsp|^set|^get|^add|^del"),
+]
+
+
+def guess_group(cmd):
+    if cmd.get("topic") in ("squad", "gear", "fight", "camp", "chat"):
+        return "Items and gil" if cmd["name"] in ("startergear", "gearup") else "Squad and party"
+    if cmd.get("topic") == "bots":
+        return "World, time and weather"
+    for group, pattern in _GUESS:
+        if re.search(pattern, cmd["name"], re.I):
+            return group
+    return "Other"

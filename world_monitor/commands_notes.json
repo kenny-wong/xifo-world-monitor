@@ -1,0 +1,563 @@
+{
+  "levels": [
+    {
+      "level": 0,
+      "title": "Player",
+      "who": "Every character. New characters start here.",
+      "adds": "The XI: Forever Offline player commands: !help, !squad, !gearup, !resetsp, !deliverybox, !mounts, !choco, !bots, !tm and the rest. They only change your own character or your own world.",
+      "extra": []
+    },
+    {
+      "level": 1,
+      "title": "GM",
+      "who": "The main GM level. Almost every stock GM command is here.",
+      "adds": "Change your character (level, job, skills, spells, merits), make items, key items and gil, go anywhere (!zone, !goto, !pos, !speed), finish or skip quests and missions (!skip, !completequest), spawn monsters, !reset ability timers, !godmode.",
+      "extra": [
+        "The delivery box, auction house and Mog menu open in areas that normally refuse them.",
+        "A full area still lets you in.",
+        "A chat line that starts with # is sent to the whole server.",
+        "A mistyped ! command is dropped instead of being said in chat.",
+        "!togglegm shows the GM icon beside your name."
+      ]
+    },
+    {
+      "level": 2,
+      "title": "Senior GM",
+      "who": "Adds a few moderation and enmity tools.",
+      "adds": "!getenmity (a monster's hate towards you), !jailaccount and !pardonaccount (every character of an account at once).",
+      "extra": []
+    },
+    {
+      "level": 3,
+      "title": "Game data",
+      "who": "Reads and changes values the game keeps for a character or monster.",
+      "adds": "!setfamelevel / !getfame, !getmod, !setmobmod, !setlocalvar, !racechange, !stun, !addfish and the Dynamis controls (!dynastart, !dynaspawn, !dynareset ...).",
+      "extra": []
+    },
+    {
+      "level": 4,
+      "title": "Owner",
+      "who": "Can run any server code. The server's install guide suggests this level for the owner's own character.",
+      "adds": "!exec runs a line of Lua on the server (for example !exec player:setLevelCap(55) does a Limit Break). Also !reloadglobal, !setbattlefieldtime and !breaklinkshell.",
+      "extra": [
+        "!exec can change anything, including breaking a character. Type it carefully."
+      ]
+    },
+    {
+      "level": 5,
+      "title": "Developer",
+      "who": "Server tools for developers. Nothing here helps normal play.",
+      "adds": "Reload parts of the server without a restart (!reloadquest, !reloadrecipes, !reloadnavmesh ...), move the game clock (!addtime), memory clean-up (!gc_full), test spawns (!fafnir, !naga) and !crash, which stops the server on purpose.",
+      "extra": [
+        "!crash really stops every server program. Your progress since the last save can be lost."
+      ]
+    }
+  ],
+  "set_level": [
+    "In the xi_map console window: gm <character name> <level>  (works at once, the character sees a message).",
+    "Or, with the character logged out: UPDATE chars SET gmlevel = <level> WHERE charname = '<name>'; in the game database.",
+    "In game, a GM can give lower levels with !promote <player> <level>. Nobody can give a level as high as their own."
+  ],
+  "group_order": [
+    "Your character", "Squad and party", "Items and gil", "Travel and position", "Quests, missions and fame",
+    "Monsters and battle", "World, time and weather", "Games and events", "Look-ups (read only)",
+    "Moderation and accounts", "Server and debug", "Used by add-ons", "Other"
+  ],
+  "groups": {
+    "Your character": ["resetsp", "reset", "hardcore", "hcicons", "dropsub", "help", "masterjob", "cp", "takexp", "givexp",
+                       "monstrosity", "monunlock", "release", "betagifts", "godmode", "immortal", "setmusic", "racechange"],
+    "Squad and party": ["sandbox", "squadreload", "trustengage", "addalltrusts"],
+    "Items and gil": ["ah", "givels"],
+    "Travel and position": ["send", "wallhack", "instance", "posfix", "homepoints"],
+    "Quests, missions and fame": ["cnation", "completerecord", "rse", "skip", "skipmissions", "resetmissions"],
+    "Monsters and battle": ["petgodmode", "pettp", "provokeall", "rdyna"],
+    "World, time and weather": ["bots", "crowd", "extras", "addtime"],
+    "Games and events": ["tm", "tmgive", "tmshop", "date", "dollpeek", "spin", "treants", "naga", "fafnir", "cbdl", "cbfame",
+                         "cbfinish", "extracasket", "minigame"],
+    "Moderation and accounts": ["afkcheck", "logoff", "yell", "breaklinkshell"],
+    "Server and debug": ["animatenpc", "animatesubnpc", "cansee", "cs2", "inject", "injectaction", "inwater", "menu",
+                         "menu_paginated", "messagebasic", "messagespecial", "messagestandard", "rename", "entityvisual"],
+    "Used by add-ons": ["gambit", "gsq", "mobinfo", "fpx"]
+  },
+  "commands": {
+    "help": {
+      "what": "The in-game list of commands, by topic.",
+      "how": [["!help", "the topics"], ["!help <topic>", "squad, gear, fight, camp, chat, bots, me, addons, new (and gm for GM characters)"], ["!help hint off | on", "the reminder line at log in"]],
+      "effect": "Prints lines in your chat log. Changes nothing."
+    },
+    "gearup": {
+      "what": "Puts on the best ordinary gear for your job and level, at once.",
+      "how": [["!gearup", "upgrade every slot where something better exists"], ["!gearup preview", "only list what it would change"], ["!gearup <weapon type>", "use that weapon kind: sword, axe, greataxe, dagger, club, staff, h2h ..."]],
+      "effect": "New pieces are created in your bag and equipped. A piece you already carry is used instead of a new one. A worn piece is only replaced by one that rates higher, and reward or event items (Anniversary Ring ...) are never taken off. The old pieces stay in your bag.",
+      "example": "!gearup preview, then !gearup",
+      "warn": "Not for hardcore characters. Needs a few free bag slots."
+    },
+    "resetsp": {
+      "what": "Your SP ability (the \"2-hour\") is ready again now.",
+      "how": [["!resetsp", "no arguments"]],
+      "effect": "The recast timer of your SP ability (Mighty Strikes on Warrior, Hundred Fists on Monk ...) and of the second SP ability, where there is one, go back to 0. Every other ability keeps its timer.",
+      "warn": "Not for hardcore characters."
+    },
+    "deliverybox": {
+      "what": "Takes everything waiting in your delivery box at once.",
+      "how": [["!deliverybox", "no arguments"]],
+      "effect": "Every item in the incoming delivery box moves into your bag, as many as fit. What does not fit stays in the box and the reply says how many slots to free."
+    },
+    "betagifts": {
+      "what": "Gives back any Forever gift your character is missing.",
+      "how": [["!betagifts", "no arguments"]],
+      "effect": "The Forever Beta Shirt, Forever Patch, Forever Track Pants and Forever Gloves, one each, into your bag. A gift you already have anywhere (bags, Mog Safe, wardrobes, worn) is skipped. Free, any time.",
+      "warn": "A gift still waiting in the delivery box is not seen: take it out first."
+    },
+    "startergear": {
+      "what": "The basic level 1 gear for a job: the starter weapon and plain armor.",
+      "how": [["!startergear me", "for your own current job"], ["!startergear squad", "for your squad mates"]],
+      "effect": "The items go into your bag (or to your mates). Useful after changing to a new job."
+    },
+    "hardcore": {
+      "what": "Your hardcore run: mode, rates, deaths and milestones.",
+      "how": [["!hardcore", "your run"]],
+      "effect": "Prints the details. Characters become hardcore (Iron, Steel, Silver) only from the launcher, before their first level."
+    },
+    "hcicons": {
+      "what": "Switches the hardcore mode shields shown beside character names.",
+      "how": [["!hcicons", "on or off"]],
+      "effect": "Only changes what you see."
+    },
+    "dropsub": {
+      "what": "Randomized characters only: takes your support job off.",
+      "how": [["!dropsub", "what it would do"], ["!dropsub yes", "do it"]],
+      "effect": "Clears which job is your support job, so your two jobs can trade places at the Moogle. Nothing is lost: the job and its level stay.",
+      "warn": "Only in your Mog House or an area with a Nomad Moogle."
+    },
+    "mounts": {
+      "what": "The mounts you have, and how to earn the rest.",
+      "how": [["!mounts", "the list"], ["/mount", "the game's own mount menu, to ride one"]],
+      "effect": "Prints the list. Mounts are earned from drops, notorious monsters, battlefields and milestones. Riding needs level 20 and a Chocobo License."
+    },
+    "choco": {
+      "what": "Your raised chocobo as a companion.",
+      "how": [["!choco", "call it, or send it home"], ["!choco ride", "ride it"], ["!choco stable", "back to the stable"], ["!choco home", "send it home"], ["!choco looks", "its look"]],
+      "effect": "A chocobo you raised follows you and can be ridden."
+    },
+    "squad": {
+      "what": "Your squad mates: persistent party members that level with you.",
+      "how": [["!squad", "list your mates"], ["!squad new <name> <job> [level]", "make a mate, e.g. !squad new Bob WAR 10"], ["!squad call [slot | all]", "call them"], ["!squad dismiss [slot]", "send them away"], ["!squad job <slot> <job>", "change a mate's job"], ["!squad sync <name> | off", "Level Sync your party"], ["!squad help", "every squad command"]],
+      "effect": "The biggest help for a solo character: mates fight, heal and follow you. Changes apply when you call a mate again. See !help squad, gear, fight and camp for the rest."
+    },
+    "idle": {
+      "what": "One switch that stops every squad mate.",
+      "how": [["!idle on", "mates stop engaging, following and attacking"], ["!idle off", "back to normal"], ["!idle", "which it is"]],
+      "effect": "Mates let go of the fight. Their Gambits spells are not touched (use !squad sw for those)."
+    },
+    "actions": {
+      "what": "Checks which squad mates have every action switched off.",
+      "how": [["!actions", "lists the slots that are off"]],
+      "effect": "A mate with melee, ranged, abilities and magic all off does nothing at all. Switch them with !squad sw <slot> all on, or the Squads window."
+    },
+    "bard": {
+      "what": "Where a squad Bard stands while you fight.",
+      "how": [["!bard on | off", "switch the walking on or off"], ["!bard debug", "where she goes and why"], ["!bard", "status"]],
+      "effect": "In a fight a squad Bard walks to a spot where every party member hears her songs. Out of a fight she follows as usual."
+    },
+    "sqreq": {
+      "what": "Switches the fixes for party chat requests.",
+      "how": [["!sqreq", "status"], ["!sqreq off | on", "all fixes"]],
+      "effect": "With the fixes on, a party chat order like /p cure gets one answer, no double casts, and an honest reply when it fails."
+    },
+    "bots": {
+      "what": "The bot players of the living world.",
+      "how": [["!bots list", "who exists"], ["!bots online <n>", "how many are online"], ["!bots on | off", "switch them"], ["!bots invites on | off", "whether they invite you"], ["!bots story <Name>", "a bot's life story"], ["!bots party", "bots in your party"]],
+      "effect": "Bots are characters with no game window that level, hunt, craft and party like players. The World monitor page shows what they do."
+    },
+    "crowd": {
+      "what": "The town crowds (scenery adventurers in towns).",
+      "how": [["!crowd", "status for this area"], ["!crowd on | off", "switch them"], ["!crowd count", "how many"]],
+      "effect": "Crowd members are scenery, not bot players."
+    },
+    "extras": {
+      "what": "The living-world switches.",
+      "how": [["!extras", "the list"], ["!extras <name> on | off", "one switch"], ["!extras all on | off", "every switch"]],
+      "effect": "crowd_gates, crowd_meet, bot_social, bot_memory, bot_story, bot_gates. Holds until the launcher starts the game again."
+    },
+    "rse": {
+      "what": "Which race's gear the Goblin Tailor quest gives you.",
+      "how": [["!rse", "your choice, today's race and where the chest is"], ["!rse <race>", "humem humef elvaanm elvaanf tarum taruf mithra galka, or own"], ["!rse day", "the chests give the pattern on any day"]],
+      "effect": "Each race keeps its own record of the pieces you already have."
+    },
+    "th": {
+      "what": "The Treasure Hunter level on the monster you target.",
+      "how": [["!th", "target a monster first"]],
+      "effect": "Prints the level. Higher Treasure Hunter means better drop chances. Changes nothing."
+    },
+    "tm": {
+      "what": "Tetra Master, the card game against the computer.",
+      "how": [["!tm", "your cards and how to play"], ["!tm buy | sell", "at a card trader"], ["/tm play easy | normal | hard", "a match (the tetramaster add-on draws the board)"]],
+      "effect": "A free starter deck comes from Luto Mewrilah in Upper Jeuno."
+    },
+    "date": {
+      "what": "The romance menu for squad mates and bot players.",
+      "how": [["!date", "the menu"]],
+      "effect": "Affection grows while you party, with gifts and dates. Only in your own world, and only with the Weddings content switched on."
+    },
+    "dollpeek": {
+      "what": "Checks the Doll Festival decorations in this area.",
+      "how": [["!dollpeek", "status"]],
+      "effect": "A helper for the seasonal event. Changes nothing unless told to."
+    },
+    "sandbox": {
+      "what": "Training dummies for testing squads and Gambits.",
+      "how": [["!sandbox here <level>", "put a dummy where you stand"], ["!sandbox clear [level]", "remove one or all"], ["!sandbox go <level>", "go to that dummy"], ["!sandbox status", "which are up"]],
+      "effect": "Dummies in Rolanberry Fields take real damage, never die and never attack.",
+      "warn": "Off unless switched on."
+    },
+    "build": {
+      "what": "The server's build information.",
+      "how": [["!build", "no arguments"]],
+      "effect": "Prints the version and build. Changes nothing."
+    },
+    "debuginfo": {
+      "what": "Your area, position, level and target, for bug reports.",
+      "how": [["!debuginfo", "no arguments"]],
+      "effect": "Prints the details. Changes nothing."
+    },
+    "trustengage": {
+      "what": "When your Trusts join a fight.",
+      "how": [["!trustengage <type number>", "the number is listed when you type it without one"]],
+      "effect": "Changes when Trusts start attacking."
+    },
+    "gambit": {
+      "what": "Used by the Gambits add-on to read buffs on squad mates and Trusts.",
+      "how": [["(typed by the add-on)", "you do not need it"]],
+      "effect": "Answers with one hidden line."
+    },
+    "gsq": {
+      "what": "Used by the Gambits add-on's Squad tab to load and save Rule Sets.",
+      "how": [["(typed by the add-on)", "you do not need it"]],
+      "effect": "Answers with hidden lines."
+    },
+    "mobinfo": {
+      "what": "Used by add-ons to show monster levels and /check results.",
+      "how": [["!mobinfo <id>[,<id>...]", "up to 10 monster ids in your area"]],
+      "effect": "Answers with one line that the add-on hides."
+    },
+    "fpx": {
+      "what": "Used by the FFXIPort add-on.",
+      "how": [["(typed by the add-on)", "you do not need it"]],
+      "effect": "Answers the add-on."
+    },
+
+    "reset": {
+      "what": "Every ability timer back to 0, and bad status effects removed.",
+      "how": [["!reset", "yourself"], ["!reset <player>", "another logged-in character"]],
+      "effect": "All job ability and SP ability recasts are reset. Your own status effects are erased too, including food and medicine.",
+      "warn": "GM level 1. For only the SP ability, the player command !resetsp is enough."
+    },
+    "godmode": {
+      "what": "Makes you nearly unbeatable.",
+      "how": [["!godmode", "on or off"], ["!godmode 1", "a 'soft' version"]],
+      "effect": "Huge HP and MP boosts, Invincible, Perfect Dodge, Mighty Strikes, Hundred Fists, Chainspell, Manafont and more, until you type it again.",
+      "warn": "Makes every fight trivial and skews squad exp and drops while it is on."
+    },
+    "immortal": {
+      "what": "Your target (or you) can't be knocked out.",
+      "how": [["!immortal", "your cursor target, or yourself"], ["!immortal <player>", "a named character"]],
+      "effect": "HP never drops below 1. Type again to switch it off."
+    },
+    "setplayerlevel": {
+      "what": "Sets a character's level on the current job.",
+      "how": [["!setplayerlevel <level>", "yourself"], ["!setplayerlevel <player> <level>", "another character"]],
+      "effect": "The level changes at once. Gear above the new level comes off.",
+      "example": "!setplayerlevel 30",
+      "warn": "Skips the experience and the Limit Break quests. Above 50 you may also need !exec player:setLevelCap(75)."
+    },
+    "changejob": {
+      "what": "Changes your main job anywhere, optionally at a set level.",
+      "how": [["!changejob <job> (level) (master 0/1)", "job as an id or short name"]],
+      "example": "!changejob PLD 20",
+      "effect": "Like changing job at the Moogle, but anywhere and even for jobs you have not unlocked."
+    },
+    "changesjob": {
+      "what": "Changes your support job anywhere.",
+      "how": [["!changesjob <job> (level)", "job as an id or short name"]],
+      "effect": "Sets the support job, even before the support job quest."
+    },
+    "masterjob": {
+      "what": "Masters your current job.",
+      "how": [["!masterjob", "yourself"], ["!masterjob <player>", "another character"]],
+      "effect": "Marks the job as mastered (a later-era feature)."
+    },
+    "capallskills": {
+      "what": "Every combat and magic skill to the cap for your level.",
+      "how": [["!capallskills", "yourself"], ["!capallskills <player>", "another character"]],
+      "effect": "No more skill-ups needed at this level. Automaton skills too."
+    },
+    "capskill": {
+      "what": "One skill to the cap for your level.",
+      "how": [["!capskill <skill id>", "e.g. a weapon or magic skill"]],
+      "effect": "That skill is capped."
+    },
+    "addallspells": {
+      "what": "Learns every spell (not Trusts).",
+      "how": [["!addallspells", "yourself"], ["!addallspells <player>", "another character"]],
+      "effect": "Every spell is in your spell list at once. You still need the job and level to cast them."
+    },
+    "addallweaponskills": {
+      "what": "Learns every weapon skill that comes from quests.",
+      "how": [["!addallweaponskills", "yourself"], ["!addallweaponskills <player>", "another character"]],
+      "effect": "Quest weapon skills (Savage Blade and the rest) are learned. You still need the weapon skill level."
+    },
+    "addallmaps": {
+      "what": "Every area map.",
+      "how": [["!addallmaps", "yourself"]],
+      "effect": "All map key items are added."
+    },
+    "addallwarps": {
+      "what": "Every Survival Guide and Home Point unlocked.",
+      "how": [["!addallwarps", "yourself"], ["!addallwarps <player>", "another character"]],
+      "effect": "You can teleport anywhere a guide or crystal exists, including expansions switched off. !homepoints is the gentler version."
+    },
+    "homepoints": {
+      "what": "Unlocks every Home Point crystal (but not Survival Guides).",
+      "how": [["!homepoints", "yourself"], ["!homepoints <name>", "a logged-in character"], ["!homepoints <name> all", "also expansions this world has switched off"]],
+      "effect": "The new crystals show in the Home Point menu the next time you touch a crystal. Nothing else changes."
+    },
+    "addallmounts": {
+      "what": "Every mount at once.",
+      "how": [["!addallmounts", "yourself"]],
+      "effect": "All mount key items are added.",
+      "warn": "Skips earning them (see !mounts)."
+    },
+    "setmerits": {
+      "what": "Sets how many merit points you hold.",
+      "how": [["!setmerits <amount>", "yourself"], ["!setmerits <amount> <player>", "another character"]],
+      "effect": "The points can then be spent at a moogle."
+    },
+    "givexp": {
+      "what": "Gives experience points.",
+      "how": [["!givexp <amount>", "yourself"], ["!givexp <amount> <player>", "another character"]],
+      "effect": "Counts like earned experience: you level up through the normal level caps."
+    },
+    "takexp": {
+      "what": "Takes experience points away.",
+      "how": [["!takexp <amount> <player>", "can level a character down"]],
+      "effect": "Experience goes down."
+    },
+    "additem": {
+      "what": "Creates an item in your bag.",
+      "how": [["!additem <item id or name> (quantity)", "the basic use"], ["!additem <item> 1 <aug> <value> ...", "with augments"]],
+      "example": "!additem 4112 12  (12 Potions)",
+      "effect": "The item appears in your bag at once.",
+      "warn": "Rare and Ex items can't be doubled. Item ids are on the FFXI wikis or in the item_basic table."
+    },
+    "giveitem": {
+      "what": "Creates an item in another character's bag.",
+      "how": [["!giveitem <player> <item id> (amount)", "the character must be logged in"]],
+      "effect": "Like !additem, for someone else."
+    },
+    "addkeyitem": {
+      "what": "Gives a key item.",
+      "how": [["!addkeyitem <key item id or name> (player)", ""]],
+      "effect": "Key items unlock quests, areas and features (licenses, passes, mission keys)."
+    },
+    "delitem": {
+      "what": "Deletes one item from a character.",
+      "how": [["!delitem <item id> (player)", ""]],
+      "effect": "The item is gone for good."
+    },
+    "givegil": {
+      "what": "Adds gil.",
+      "how": [["!givegil <amount>", "yourself"], ["!givegil <amount> <player>", "another character"]],
+      "effect": "The gil is added to what you have."
+    },
+    "setgil": {
+      "what": "Sets your gil to an exact amount.",
+      "how": [["!setgil <amount>", "yourself"]],
+      "effect": "Replaces what you have."
+    },
+    "setbag": {
+      "what": "Sets your inventory (and satchel) size.",
+      "how": [["!setbag <30-80>", "in steps of 5"]],
+      "effect": "The bag grows or shrinks, and the Gobbiebag quests are marked to match."
+    },
+    "ah": {
+      "what": "Opens the auction house menu anywhere.",
+      "how": [["!ah", "no arguments"]],
+      "effect": "Buy and sell without walking to an auction house."
+    },
+    "zone": {
+      "what": "Teleports you to an area.",
+      "how": [["!zone <zone id>", "a number"], ["!zone <auto-translate phrase>", "press Tab on an area name, e.g. !zone {Port Bastok}"]],
+      "example": "!zone 236",
+      "effect": "You arrive at the area's entry point."
+    },
+    "goto": {
+      "what": "Goes to another character.",
+      "how": [["!goto <player>", "they must be logged in"]],
+      "effect": "You appear next to them, in any area."
+    },
+    "bring": {
+      "what": "Brings another character to you.",
+      "how": [["!bring <player>", "they must be logged in"]],
+      "effect": "They appear next to you."
+    },
+    "gotoname": {
+      "what": "Goes to a monster or NPC by name.",
+      "how": [["!gotoname <name> (index)", "in your current area"]],
+      "effect": "Handy for finding quest NPCs and notorious monsters."
+    },
+    "pos": {
+      "what": "Shows or sets your position.",
+      "how": [["!pos", "your x y z and area"], ["!pos <x> <y> <z> (zone)", "go there"]],
+      "effect": "Moves you instantly."
+    },
+    "speed": {
+      "what": "Sets your movement speed.",
+      "how": [["!speed", "current speed"], ["!speed <1-255>", "a fixed speed (normal is about 50)"], ["!speed 0", "back to normal"]],
+      "example": "!speed 80",
+      "effect": "Ignores the usual speed rules until you set it back to 0."
+    },
+    "return": {
+      "what": "Goes back to the area you were in before.",
+      "how": [["!return", "yourself"]],
+      "effect": "Useful after a !zone or a wrong teleport."
+    },
+    "homepoint": {
+      "what": "Sends you to your Home Point.",
+      "how": [["!homepoint", "yourself"]],
+      "effect": "Like a warp, with no spell needed."
+    },
+    "posfix": {
+      "what": "Unsticks a character that can't log in.",
+      "how": [["!posfix <player>", ""]],
+      "effect": "Clears the character's session and moves them to Jeuno."
+    },
+    "wallhack": {
+      "what": "Walk through walls.",
+      "how": [["!wallhack", "on or off"]],
+      "effect": "Collisions are ignored until switched off."
+    },
+    "completequest": {
+      "what": "Marks a quest complete.",
+      "how": [["!completequest <log> <quest> (player)", "log as a number or name, e.g. 0 / SANDORIA"]],
+      "effect": "The quest shows as completed. Its rewards are not given.",
+      "warn": "A quest in the middle of its steps can be left with leftover key items."
+    },
+    "completemission": {
+      "what": "Completes your current mission.",
+      "how": [["!completemission <log> <mission> (player)", "only if that mission is the active one"]],
+      "effect": "The mission counts as done."
+    },
+    "skip": {
+      "what": "Skips story missions for a character who has done them before.",
+      "how": [["!skip", "what can be skipped"], ["!skip nation <name> yes", "nation missions and rank 10"], ["!skip rank | fame | zilart | promy | cop | toau | wotg <name> yes", "one storyline"], ["!skip all <name> yes", "nation, rank, fame, Zilart, Promathia, Aht Urhgan"]],
+      "effect": "Every skipped mission is marked done and the key items those missions give are handed out. Final rewards (rings, gear) are not given. Without yes it only says what it would do.",
+      "warn": "GM level 1. The character named must be logged in (it can be a second window). Hardcore characters can't be skipped."
+    },
+    "skipmissions": {
+      "what": "Marks one storyline's missions done up to a mission.",
+      "how": [["!skipmissions <log> <mission> (player)", "mission as an id or name"]],
+      "effect": "Missions before it are marked done and their key items given."
+    },
+    "resetmissions": {
+      "what": "Resets a storyline so it can be played again.",
+      "how": [["!resetmissions <log> (player)", "e.g. CoP for another run"]],
+      "effect": "The storyline's missions are unmarked and its key items taken back."
+    },
+    "setrank": {
+      "what": "Sets a character's nation rank.",
+      "how": [["!setrank <player> <1-10>", ""]],
+      "effect": "The rank changes at once (missions are not marked)."
+    },
+    "setfamelevel": {
+      "what": "Sets fame in an area.",
+      "how": [["!setfamelevel <area 0-15> <level 1-9> (player)", "0 San d'Oria, 1 Bastok, 2 Windurst, 3 Jeuno ..."]],
+      "effect": "Opens quests that need fame."
+    },
+    "spawnmob": {
+      "what": "Spawns a monster by its id.",
+      "how": [["!spawnmob <mob id> (despawn time) (respawn time)", ""]],
+      "effect": "The monster appears where it normally lives. !mobhere spawns it next to you instead."
+    },
+    "mobhere": {
+      "what": "Spawns a monster next to you.",
+      "how": [["!mobhere <mob id>", "same area only"]],
+      "effect": "Good for notorious monsters you want to fight now."
+    },
+    "despawnmob": {
+      "what": "Removes a monster.",
+      "how": [["!despawnmob", "your target"], ["!despawnmob <mob id>", "by id"]],
+      "effect": "The monster disappears with no drops."
+    },
+    "hp": {
+      "what": "Sets HP.",
+      "how": [["!hp <amount> (player)", ""]],
+      "effect": "HP changes at once. !mp and !tp work the same way."
+    },
+    "raise": {
+      "what": "Sends a Raise to a knocked-out character.",
+      "how": [["!raise (power 1-3) (player)", ""]],
+      "effect": "The Raise menu appears, as if a White Mage cast it."
+    },
+    "addeffect": {
+      "what": "Gives a status effect.",
+      "how": [["!addeffect (player) <effect> (power) (duration)", "effect as a name or id"]],
+      "example": "!addeffect PROTECT 50 1800",
+      "effect": "The buff or debuff is applied."
+    },
+    "setweather": {
+      "what": "Changes this area's weather.",
+      "how": [["!setweather <weather id>", "0 none, 4 hot spell, 6 rain, 8 dust storm, 10 wind ..."]],
+      "effect": "Lasts until the weather changes again by itself."
+    },
+    "time": {
+      "what": "Vana'diel and Earth time.",
+      "how": [["!time", "no arguments"]],
+      "effect": "Prints the time. Changes nothing."
+    },
+    "addtime": {
+      "what": "Moves the game clock.",
+      "how": [["!addtime <seconds>", "0 puts it back"]],
+      "effect": "Vana'diel time jumps forward (days of the week, moon, conquest).",
+      "warn": "GM level 5. Timers that count real time can behave oddly."
+    },
+    "hide": {
+      "what": "Hides you from other players.",
+      "how": [["!hide", "on or off"], ["!hide status", "which it is"]],
+      "effect": "Other players can't see you. On a single-player world it changes little."
+    },
+    "togglegm": {
+      "what": "Shows or hides the GM icon by your name.",
+      "how": [["!togglegm", "on or off"]],
+      "effect": "Only the look of your name changes."
+    },
+    "promote": {
+      "what": "Gives another character a GM level.",
+      "how": [["!promote <player> <level>", "only levels below your own"]],
+      "effect": "Takes effect at once."
+    },
+    "jail": {
+      "what": "Sends a character to jail (Mordion Gaol).",
+      "how": [["!jail <player> (cell) (reason)", ""], ["!pardon <player>", "let them out"]],
+      "effect": "The character can't leave until pardoned."
+    },
+    "release": {
+      "what": "Frees a character stuck in a cutscene or event.",
+      "how": [["!release", "yourself"], ["!release <name>", "another character"]],
+      "effect": "Ends the event so you can move again."
+    },
+    "exec": {
+      "what": "Runs one line of Lua on the server.",
+      "how": [["!exec <Lua>", "player is you, target is your cursor target"]],
+      "example": "!exec player:setLevelCap(75)",
+      "effect": "Anything the server's Lua can do.",
+      "warn": "GM level 4. A wrong line can break a character or crash the map server."
+    },
+    "crash": {
+      "what": "Stops the server on purpose (for testing crash handling).",
+      "how": [["!crash", "no arguments"]],
+      "effect": "Every map server program stops at once.",
+      "warn": "GM level 5. Do not use it while playing."
+    }
+  }
+}
