@@ -1,4 +1,7 @@
 // World monitor page: asks world_monitor.py for the world every 5 s and draws it.
+import { refreshPerf, setupPerf } from './perf.js';
+import { drawAreas as drawAreaPanel, inPlace, placeLabel } from './areas.js';
+
 const REFRESH_MS = 5000;
 
 const KINDS = {
@@ -29,6 +32,7 @@ const view = {
   kind: params.get('kind') || '',
   job: params.get('job') || '',
   zone: params.get('zone') ? Number(params.get('zone')) : null,
+  place: params.get('place') || null, // a nation or region ("g:Bastok", "r:Zulkheim")
   sort: params.get('sort') || 'lvl',
   dir: params.get('dir') === 'asc' ? 1 : -1,
   selected: params.get('bot') ? Number(params.get('bot')) : null,
@@ -42,6 +46,7 @@ function saveView() {
   if (view.kind) p.set('kind', view.kind);
   if (view.job) p.set('job', view.job);
   if (view.zone != null) p.set('zone', view.zone);
+  if (view.place) p.set('place', view.place);
   if (view.sort !== 'lvl') p.set('sort', view.sort);
   if (view.dir === 1) p.set('dir', 'asc');
   if (view.selected) p.set('bot', view.selected);
@@ -92,16 +97,11 @@ function drawTiles(t) {
     `<div class="tile"><span class="t-label">${esc(label)}</span><span class="t-value">${esc(value)}</span><span class="t-note">${esc(note)}</span></div>`).join('');
 }
 
-// ------------------------------------------------------------------ areas
+// ------------------------------------------------------------------ areas (mini map and the grouped table: areas.js)
 function drawAreas(zones) {
-  $('#areas tbody').innerHTML = zones.map((z) => {
-    const field = (z.field || []).map((p) => `Lv${p.lvl} ${p.jobs} (${p.alive} up, ${p.kills} kills, ${p.state})`).join('\n');
-    const you = z.players ? ' <span class="you" title="You are here">you</span>' : '';
-    return `<tr data-zone="${z.zone}" class="${view.zone === z.zone ? 'sel' : ''}">
-      <td>${esc(z.area)}${you}</td><td class="num">${z.bots || ''}</td><td class="num">${z.hunting || ''}</td>
-      <td class="num">${z.avg_lvl || ''}</td><td class="num">${z.crowd || ''}</td>
-      <td class="num" title="${esc(field)}">${(z.field || []).length || ''}</td></tr>`;
-  }).join('') || '<tr><td colspan="6" class="empty">No one online</td></tr>';
+  drawAreaPanel(zones, view,
+    (place) => { view.place = place; view.zone = null; saveView(); drawAll(); },
+    (zone) => { view.zone = view.zone === zone ? null : zone; view.place = null; saveView(); drawAll(); });
 }
 
 // ------------------------------------------------------------------ bots
@@ -115,6 +115,7 @@ function filtered(bots) {
     if (view.kind && (b.kind || '') !== view.kind) return false;
     if (view.job && b.job !== view.job) return false;
     if (view.zone != null && b.zone !== view.zone) return false;
+    if (view.place && !inPlace(b.zone, view.place)) return false;
     if (q && !`${b.name} ${b.area} ${b.doing || ''} ${b.job} ${b.ls || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
@@ -156,8 +157,8 @@ function drawBots(bots) {
   });
   const zone = world.zones.find((z) => z.zone === view.zone);
   const chip = $('#clear-zone');
-  chip.hidden = view.zone == null;
-  chip.textContent = `${zone ? zone.area : `Area ${view.zone}`}  ×`;
+  chip.hidden = view.zone == null && !view.place;
+  chip.textContent = `${view.place ? placeLabel(view.place) : (zone ? zone.area : `Area ${view.zone}`)}  ×`;
 }
 
 function fillSelect(sel, values, current, label) {
@@ -244,6 +245,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ refresh
 function drawAll() {
   if (!world) return;
+  $('#version').textContent = world.version ? `v${world.version}` : '';
   drawLive(world);
   drawTiles(world.totals);
   drawAreas(world.zones);
@@ -266,6 +268,7 @@ async function refresh() {
     drawLive(null);
   }
   drawNews();
+  refreshPerf();
   if (view.selected) drawDetail();
 }
 
@@ -276,15 +279,7 @@ $('#q').addEventListener('input', (e) => { view.q = e.target.value; saveView(); 
 $('#show').addEventListener('change', (e) => { view.show = e.target.value; saveView(); drawAll(); });
 $('#kind').addEventListener('change', (e) => { view.kind = e.target.value; saveView(); drawAll(); });
 $('#job').addEventListener('change', (e) => { view.job = e.target.value; saveView(); drawAll(); });
-$('#clear-zone').addEventListener('click', () => { view.zone = null; saveView(); drawAll(); });
-$('#areas tbody').addEventListener('click', (e) => {
-  const tr = e.target.closest('tr[data-zone]');
-  if (!tr) return;
-  const z = Number(tr.dataset.zone);
-  view.zone = view.zone === z ? null : z;
-  saveView();
-  drawAll();
-});
+$('#clear-zone').addEventListener('click', () => { view.zone = null; view.place = null; saveView(); drawAll(); });
 $('#kinds').addEventListener('click', (e) => {
   const b = e.target.closest('[data-kind]');
   if (!b) return;
@@ -313,5 +308,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && view.selected) { view.selected = null; saveView(); drawAll(); drawDetail(); }
 });
 
+setupPerf();
 refresh();
 setInterval(refresh, REFRESH_MS);

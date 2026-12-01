@@ -11,6 +11,7 @@
   <div class="brand">
     <h1>World monitor</h1>
     <span class="sub">XI: Forever Offline bot players</span>
+    <span id="version" class="version" title="World monitor version"></span>
   </div>
   <div id="live" class="live off" role="status">Connecting...</div>
 </header>
@@ -18,11 +19,41 @@
 <section id="tiles" class="tiles" aria-label="Totals"></section>
 <p id="notice" class="notice" hidden></p>
 
+<section id="perf" class="perf panel" aria-label="Server performance">
+  <div class="panel-head">
+    <h2>Server performance</h2>
+    <span class="hint" id="perf-note">xi_map, CPU as a share of one core (100% = one core full)</span>
+    <div class="seg" role="group" aria-label="Time range" id="perf-range">
+      <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
+    </div>
+    <button id="perf-toggle" class="link">Hide</button>
+  </div>
+  <div class="perf-body" id="perf-body">
+    <div class="perf-tiles" id="perf-tiles"></div>
+    <figure class="perf-time">
+      <figcaption>Over time</figcaption>
+      <div class="chart" id="chart-bots" data-label="Bots online"></div>
+      <div class="chart" id="chart-cpu" data-label="CPU % of one core"></div>
+    </figure>
+    <figure class="perf-buckets">
+      <figcaption>Average CPU by bots online <span class="muted" id="buckets-note"></span></figcaption>
+      <div class="chart" id="chart-buckets"></div>
+    </figure>
+  </div>
+</section>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+
 <main class="layout">
   <section class="panel areas">
     <div class="panel-head">
       <h2>Areas</h2>
-      <span class="hint">click an area to filter</span>
+      <span class="hint">click a region, nation or area to filter</span>
+    </div>
+    <div id="minimap" class="minimap"></div>
+    <div class="legend" aria-label="Map colours">
+      <span><i class="swatch n-sandy"></i>San d'Oria</span><span><i class="swatch n-bastok"></i>Bastok</span>
+      <span><i class="swatch n-windy"></i>Windurst</span><span><i class="swatch n-other"></i>other regions</span>
+      <span><i class="ring"></i>you</span>
     </div>
     <div class="scroll">
       <table id="areas" class="grid">
