@@ -15,6 +15,9 @@ Where the data comes from:
   * the Commands page (commands.html, /api/commands): every in-game "!" command of the server by GM level, read from
     <server>/scripts/commands and the modules init.txt loads (world_monitor_commands.py), with the hand-written notes
     in world_monitor/commands_notes.json, and your own characters' GM levels from the database.
+  * this PC's process list (world_monitor_ai.py): which of the five server programs run, so a stopped server says so
+    instead of showing the last live file; and the local AI (/api/ai): Ollama running or not, the models it holds and
+    the RAM and VRAM they use.
 
 It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
@@ -30,6 +33,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import world_monitor_ai as ai_info
 import world_monitor_commands as commands_info
 import world_monitor_perf as perf
 
@@ -39,7 +43,8 @@ import world_monitor_perf as perf
 #   1.2.0 areas grouped by nation and region, and a mini map of where the bots are
 #   1.3.0 Commands page: every in-game command of the server by GM level, how to use it and what it does
 #   1.4.0 Commands page: where each command comes from (LSB, Phoenix, XIFO, self-made) as a badge and a filter
-VERSION = "1.4.0"
+#   1.5.0 server status from the running programs (a stopped server says so) and the local AI: Ollama, models, RAM, VRAM
+VERSION = "1.5.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -133,10 +138,13 @@ def read_retired(path):
 
 
 # ---------------------------------------------------------------- putting it together (tested)
-def merge(roster, live, retired=()):
+def merge(roster, live, retired=(), server_up=None):
     """One row per bot: the database row, with the live row on top when the bot is online.
     Without a live file (a server from before bots_status.lua, or not written yet) the database's logged-in
-    sessions say who is online, without what they are doing."""
+    sessions say who is online, without what they are doing. server_up=False (xi_map is not running): nobody is
+    online, whatever an old live file or a session row left behind says."""
+    if server_up is False:
+        live = {"ok": False}
     live_by_id = {b.get("id"): b for b in (live.get("bots") or [])} if live.get("ok") else {}
     rows = []
     seen = set()
@@ -144,7 +152,7 @@ def merge(roster, live, retired=()):
         row = dict(r)
         row["retired"] = r["id"] in retired
         lv = live_by_id.get(r["id"])
-        row["online"] = lv is not None or (not live.get("ok") and bool(r.get("session")))
+        row["online"] = lv is not None or (server_up is not False and not live.get("ok") and bool(r.get("session")))
         if lv:
             for k in ("lvl", "job", "sub", "slvl", "zone", "area", "x", "y", "z", "hpp", "mpp", "kind", "doing",
                       "fight", "gil", "ls", "leader", "rank"):
@@ -310,6 +318,7 @@ class Monitor:
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
         self.commands_cache, self.commands_at = None, 0
+        self.status = ai_info.Status(HERE)
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online)
 
@@ -322,16 +331,22 @@ class Monitor:
 
     def world(self):
         live = read_live(self.paths["live"])
+        server = self.status.server()
+        server_up = server["up"] if server else None
+        if server_up is False:              # the last live file of a stopped server is history, not the world now
+            live = {"ok": False, "stopped": True, "reason": "the server is stopped",
+                    "age": live.get("age"), "time": live.get("time")}
         try:
             roster = self.db.roster()
             zone_names = self.db.zones()
             db_error = None
         except Exception as e:
             roster, zone_names, db_error = [], {}, "database not reachable (is the server running?): %s" % e
-        rows = merge(roster, live, read_retired(self.paths["retired"]))
+        rows = merge(roster, live, read_retired(self.paths["retired"]), server_up)
         totals, zones = summarize(rows, live, zone_names)
-        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every")}
-        return {"version": VERSION, "live": live_info, "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
+        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped")}
+        return {"version": VERSION, "live": live_info, "server": server, "db_ok": db_error is None,
+                "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time())}
 
     def bot(self, char_id):
@@ -398,6 +413,8 @@ def make_handler(monitor):
                     except ValueError:
                         return self.send(400, {"error": "bad hours"})
                     return self.send(200, monitor.perf.report(hours))
+                if url.path == "/api/ai":
+                    return self.send(200, monitor.status.read()["ai"])
                 if url.path == "/api/commands":
                     return self.send(200, monitor.commands())
                 if url.path == "/api/news":

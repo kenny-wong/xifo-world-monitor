@@ -1,5 +1,6 @@
 // World monitor page: asks world_monitor.py for the world every 5 s and draws it.
 import { refreshPerf, setupPerf } from './perf.js';
+import { drawServer, refreshAi } from './ai.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel } from './areas.js';
 
 const REFRESH_MS = 5000;
@@ -61,7 +62,13 @@ function drawLive(w) {
     el.textContent = 'World monitor program not running';
     return;
   }
-  if (!w.live.ok) {
+  if (w.server && !w.server.up) {
+    // (2026-12-01) the server's programs are not running: say so, whatever the last live file it wrote says
+    const down = Object.entries(w.server.programs).filter(([, on]) => !on).map(([n]) => n);
+    el.className = 'live off';
+    el.textContent = 'Server stopped';
+    el.title = `Not running: ${down.join(', ')}`;
+  } else if (!w.live.ok) {
     el.className = 'live off';
     el.textContent = 'Server not live';
     el.title = w.live.reason || '';
@@ -75,7 +82,10 @@ function drawLive(w) {
     el.title = '';
   }
   const notice = $('#notice');
-  const text = w.db_error || (!w.live.ok ? `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).` : '');
+  const stopped = w.server && !w.server.up;
+  const text = stopped
+    ? `The server is stopped${w.live.time ? ` (its last live update was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. ${w.db_error ? `The database is not reachable either, so there is nothing to show.` : 'Showing the database only: levels, jobs, gil and last areas.'}`
+    : w.db_error || (!w.live.ok ? `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).` : '');
   notice.hidden = !text;
   notice.textContent = text;
 }
@@ -247,6 +257,7 @@ function drawAll() {
   if (!world) return;
   $('#version').textContent = world.version ? `v${world.version}` : '';
   drawLive(world);
+  drawServer(world);
   drawTiles(world.totals);
   drawAreas(world.zones);
   const jobs = [...new Set(world.bots.map((b) => b.job).filter((j) => j && j !== '?'))].sort();
@@ -266,7 +277,9 @@ async function refresh() {
     drawAll();
   } catch {
     drawLive(null);
+    drawServer(null);
   }
+  refreshAi();
   drawNews();
   refreshPerf();
   if (view.selected) drawDetail();

@@ -119,6 +119,41 @@ def _average(group):
 
 
 # ---------------------------------------------------------------- reading the process
+def parse_tasklist(text):
+    """`tasklist /FO CSV /NH` output -> [(image name in lower case, pid)]. Broken lines are skipped."""
+    import csv
+    out = []
+    for row in csv.reader(text.splitlines()):
+        if len(row) >= 2 and row[1].strip().isdigit():
+            out.append((row[0].strip().lower(), int(row[1])))
+    return out
+
+
+def list_processes():
+    """[(name, pid)] of every process on this PC (names in lower case: "xi_map.exe" on Windows, "xi_map" on Linux),
+    or None when the list could not be read."""
+    if IS_WINDOWS:
+        try:
+            out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace",
+                                 timeout=10, creationflags=NO_WINDOW)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return parse_tasklist(out.stdout or "") if out.returncode == 0 else None
+    out = []
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        return None
+    for name in names:
+        if name.isdigit():
+            try:
+                with open("/proc/%s/comm" % name) as f:
+                    out.append((f.read().strip().lower(), int(name)))
+            except OSError:
+                continue
+    return out
+
+
 def find_map_pid():
     if IS_WINDOWS:
         try:

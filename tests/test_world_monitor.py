@@ -78,6 +78,10 @@ with_session = [dict(roster[0], session=True), dict(roster[2], session=False)]
 m = {x["id"]: x for x in wm.merge(with_session, {"ok": False})}
 check(m[16000001]["online"] and not m[16000003]["online"], "no live file: a logged-in session means online")
 check(not wm.merge(with_session, {"ok": True, "bots": []})[0]["online"], "with a live file, the live file decides")
+stopped = wm.merge(with_session, live_ok, server_up=False)
+check(len(stopped) == 2 and not any(x["online"] for x in stopped),
+      "(2026-12-01) xi_map not running: nobody online, whatever the old live file or a left-over session says")
+check(wm.merge(with_session, {"ok": False}, server_up=True)[0]["online"], "server running, no live file: sessions still count")
 t0, _ = wm.summarize(list(m.values()), {"ok": False})
 check(t0["kinds"] == {"online": 1}, "an online bot with no live details counts as plain online")
 
@@ -112,6 +116,21 @@ class FakeDb:
 mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
 mon.paths = {"live": live_path, "story": os.path.join(tmp, "story.txt"), "retired": os.path.join(tmp, "none.lua")}
 mon.db = FakeDb()
+
+
+class FakeStatus:
+    """This PC's process list and Ollama, stood in: the test must not depend on a server running here."""
+    up = True
+
+    def server(self):
+        programs = {n: self.up for n in ("xi_connect", "xi_world", "xi_search", "xi_profile", "xi_map")}
+        return {"programs": programs, "up": self.up, "all": self.up}
+
+    def read(self):
+        return {"server": self.server(), "ai": {"running": True, "models": [{"name": "gemma4:12b", "vram_mb": 7000}]}}
+
+
+mon.status = FakeStatus()
 with open(mon.paths["story"], "w", encoding="utf-8") as f:
     f.write("100\tAyame\treached level 20\n200\tBobo\tjoined the linkshell Tea\n300\tAyame\tbecame a THF\n")
 httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
@@ -134,6 +153,16 @@ check(re.fullmatch(r"1\.\d+\.\d+", w.get("version", "")) is not None and w["vers
 check(code == 200 and w["totals"]["roster"] == 4 and len(w["bots"]) == 4, "/api/world answers with the world")
 check("no-store" in headers.get("Cache-Control", "") and "default-src 'self'" in headers.get("Content-Security-Policy", ""),
       "no caching, and a content security policy")
+check(w["server"]["up"] is True and w["db_ok"] is True, "/api/world says the server runs and the database answers")
+mon.status.up = False
+w = json.loads(get("/api/world")[2])
+check(w["server"]["up"] is False and w["live"]["ok"] is False and w["live"].get("stopped") is True,
+      "(2026-12-01) a stopped server: the old live file is not shown as the world now")
+check(w["totals"]["online"] == 0 and w["totals"]["players"] == 0 and w["totals"]["roster"] == 3,
+      "a stopped server: nobody online, no players, the roster still from the database")
+mon.status.up = True
+code, body = get("/api/ai")[0], get("/api/ai")[2]
+check(code == 200 and json.loads(body)["models"][0]["name"] == "gemma4:12b", "/api/ai: the local AI")
 code, _, body = get("/api/bot?id=16000001")
 b = json.loads(body)
 check(code == 200 and b["jobs"] == {"WAR": 22, "THF": 11}, "/api/bot: job levels")
@@ -150,7 +179,7 @@ check("\"230\": \"San d'Oria\"" in regions and '"100": "Ronfaure"' in regions an
       "areas know their region (San d'Oria city, Ronfaure, Zulkheim)")
 check("\"Ronfaure\": \"San d'Oria\"" in regions and '"Gustaberg": "Bastok"' in regions and '"Sarutabaruta": "Windurst"' in regions,
       "each nation's starting region belongs to it")
-for name in ("perf.js", "areas.js"):
+for name in ("perf.js", "areas.js", "ai.js"):
     check(get("/" + name)[0] == 200, "the page's %s is served" % name)
 check(get("/../world_monitor.py")[0] == 404 and get("/%2e%2e/config.json")[0] == 404, "nothing outside the page folder")
 
