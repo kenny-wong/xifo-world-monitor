@@ -12,6 +12,9 @@ Where the data comes from:
   * <server>/modules/custom/lua/bots_retired.lua: bots that stopped playing for good.
   * the map server process itself (world_monitor_perf.py): its CPU and memory every 5 s, with the bots online and
     the overload warnings in its log, kept in <kit>/logs/world_monitor_perf.csv for the Server performance charts.
+  * the Commands page (commands.html, /api/commands): every in-game "!" command of the server by GM level, read from
+    <server>/scripts/commands and the modules init.txt loads (world_monitor_commands.py), with the hand-written notes
+    in world_monitor/commands_notes.json, and your own characters' GM levels from the database.
 
 It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
@@ -27,19 +30,22 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import world_monitor_commands as commands_info
 import world_monitor_perf as perf
 
 # The World monitor's own version, shown on the page (1.x.0 = a new feature, 1.0.x = a small fix):
 #   1.0.0 the page: totals, areas, bot list, what they do, levels, world news, a bot's details
 #   1.1.0 server performance: CPU and memory of xi_map, CPU by bots online, an estimated limit
 #   1.2.0 areas grouped by nation and region, and a mini map of where the bots are
-VERSION = "1.2.0"
+#   1.3.0 Commands page: every in-game command of the server by GM level, how to use it and what it does
+VERSION = "1.3.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
 DEFAULT_PORT = 8870
 BOT_ID_BASE = 16000000      # bot characters have ids from here (bots.cpp)
 ROSTER_CACHE_S = 10         # the database is read at most this often
+COMMANDS_CACHE_S = 30       # the server's command files are read again at most this often
 LIVE_STALE_S = 20           # the live file is "stale" when older than this (the server writes every 5 s)
 
 JOBS = ["", "WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN",
@@ -63,6 +69,7 @@ def server_paths(cfg):
     server = cfg.get("server_dir") or r"C:\ffxi-local\server"
     lua = os.path.join(server, "modules", "custom", "lua")
     return {
+        "server": server,
         "live": os.path.join(server, "log", "world_status.json"),
         "story": os.path.join(lua, "bots_story.txt"),
         "retired": os.path.join(lua, "bots_retired.lua"),
@@ -284,6 +291,11 @@ class Database:
     def bots_online(self):
         return int(self.query("SELECT COUNT(*) FROM accounts_sessions WHERE charid >= ?", (BOT_ID_BASE,))[0][0])
 
+    def players(self):
+        """Your own characters (not bots) with their GM level, for the Commands page."""
+        rows = self.query("SELECT charid, charname, gmlevel FROM chars WHERE charid < ? ORDER BY charid", (BOT_ID_BASE,))
+        return [{"id": int(i), "name": n, "gm": int(g or 0)} for i, n, g in rows]
+
     def job_levels(self, char_id):
         rows = self.query("SELECT %s FROM char_jobs WHERE charid = ?" % ", ".join(JOB_COLUMNS), (char_id,))
         if not rows:
@@ -296,6 +308,7 @@ class Monitor:
     def __init__(self, cfg, perf_csv=None):
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
+        self.commands_cache, self.commands_at = None, 0
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online)
 
@@ -333,6 +346,22 @@ class Monitor:
         row["story"] = [{"t": t, "text": text} for t, text in reversed(story)]
         return row
 
+    def commands(self):
+        """Every command of the server (world_monitor_commands.py) and your characters' GM levels."""
+        if self.commands_cache is None or time.time() - self.commands_at > COMMANDS_CACHE_S:
+            notes = commands_info.load_notes()
+            out = commands_info.read_commands(self.paths["server"], notes)
+            out["set_level"] = notes.get("set_level") or []
+            out["group_order"] = notes.get("group_order") or []
+            self.commands_cache, self.commands_at = out, time.time()
+        out = dict(self.commands_cache)
+        try:
+            out["players"], out["db_error"] = self.db.players(), None
+        except Exception as e:
+            out["players"], out["db_error"] = [], "database not reachable (is the server running?): %s" % e
+        out["version"] = VERSION
+        return out
+
     def news(self, limit=60):
         lines = read_story(self.paths["story"])[-limit:]
         return [{"t": t, "name": n, "text": text} for t, n, text in reversed(lines)]
@@ -367,6 +396,8 @@ def make_handler(monitor):
                     except ValueError:
                         return self.send(400, {"error": "bad hours"})
                     return self.send(200, monitor.perf.report(hours))
+                if url.path == "/api/commands":
+                    return self.send(200, monitor.commands())
                 if url.path == "/api/news":
                     return self.send(200, monitor.news())
                 if url.path == "/api/bot":
