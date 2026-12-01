@@ -53,6 +53,17 @@
       ]
     }
   ],
+  "origin_info": [
+    {"key": "lsb", "label": "LSB", "name": "LandSandBoat",
+     "about": "The open-source FFXI server everything here is built on. Most GM commands come from it."},
+    {"key": "phoenix", "label": "Phoenix", "name": "Phoenix",
+     "about": "The Phoenix fork of LandSandBoat (era-accurate changes, Dynamis, events). XI: Forever Offline is built on Phoenix."},
+    {"key": "xifo", "label": "XIFO", "name": "XI: Forever Offline",
+     "about": "Added by XI: Forever Offline (Hurami and its team): squads, bots, hardcore, mounts and the other player commands."},
+    {"key": "mine", "label": "Self-made", "name": "Self-made",
+     "about": "Added in your own commits on this PC (your git e-mail), or a file that is not committed yet."}
+  ],
+  "origins": {},
   "set_level": [
     "In the xi_map console window: gm <character name> <level>  (works at once, the character sees a message).",
     "Or, with the character logged out: UPDATE chars SET gmlevel = <level> WHERE charname = '<name>'; in the game database.",

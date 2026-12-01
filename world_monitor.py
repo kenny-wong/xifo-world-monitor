@@ -38,7 +38,8 @@ import world_monitor_perf as perf
 #   1.1.0 server performance: CPU and memory of xi_map, CPU by bots online, an estimated limit
 #   1.2.0 areas grouped by nation and region, and a mini map of where the bots are
 #   1.3.0 Commands page: every in-game command of the server by GM level, how to use it and what it does
-VERSION = "1.3.0"
+#   1.4.0 Commands page: where each command comes from (LSB, Phoenix, XIFO, self-made) as a badge and a filter
+VERSION = "1.4.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -353,6 +354,7 @@ class Monitor:
             out = commands_info.read_commands(self.paths["server"], notes)
             out["set_level"] = notes.get("set_level") or []
             out["group_order"] = notes.get("group_order") or []
+            out["origin_info"] = notes.get("origin_info") or []
             self.commands_cache, self.commands_at = out, time.time()
         out = dict(self.commands_cache)
         try:
