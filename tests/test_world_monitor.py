@@ -142,7 +142,42 @@ code, headers, body = get("/")
 check(code == 200 and b"World monitor" in body and "text/html" in headers.get("Content-Type", ""), "the page itself")
 check(get("/app.js")[0] == 200 and get("/style.css")[0] == 200, "its script and style sheet")
 check(get("/../world_monitor.py")[0] == 404 and get("/%2e%2e/config.json")[0] == 404, "nothing outside the page folder")
+
+print("== the launcher's button (launcher_core.start_world_monitor)")
+import socket  # noqa: E402
+import launcher_core as core  # noqa: E402
+
+proc, url = core.start_world_monitor(port=httpd.server_address[1])
+check(proc is None and url.endswith(":%d/" % httpd.server_address[1]), "already answering: nothing new is started")
 httpd.shutdown()
+
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    free = sock.getsockname()[1]
+proc, url = core.start_world_monitor(port=free, wait=15)
+try:
+    check(proc is not None and core.port_open(free), "not running: world_monitor.py is started and answers")
+    with urllib.request.urlopen(url, timeout=5) as res:
+        check(b"World monitor" in res.read(), "its page comes up")
+finally:
+    if proc is not None:
+        proc.kill()
+        proc.wait(timeout=10)
+
+
+class DeadProc:
+    def poll(self):
+        return 1
+
+    def kill(self):
+        pass
+
+
+try:
+    core.start_world_monitor(kit_dir=tmp, port=free, wait=2, popen=lambda *a, **k: DeadProc())
+    check(False, "a program that stops at once is reported")
+except RuntimeError as e:
+    check("world_monitor.log" in str(e), "a program that stops at once is reported, with where its log is")
 
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
