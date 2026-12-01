@@ -1,0 +1,384 @@
+"""World monitor: a local web page that shows what the bot players of your world are doing.
+
+    python world_monitor.py [--port 8870] [--no-browser]
+
+Opens http://127.0.0.1:8870/ in your browser. The page refreshes itself every 5 seconds.
+
+Where the data comes from:
+  * <server>/log/world_status.json, written every 5 s by the server while you play (bots_status.lua):
+    each online bot's area, position, HP/MP and what it is doing, the real players, crowds and field parties.
+  * the game database: every bot character (online or not) with its level, jobs, gil, nation and last area.
+  * <server>/modules/custom/lua/bots_story.txt: the bots' life stories (levels, jobs, ranks, linkshells, deaths).
+  * <server>/modules/custom/lua/bots_retired.lua: bots that stopped playing for good.
+
+It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
+Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PAGE_DIR = os.path.join(HERE, "world_monitor")
+DEFAULT_PORT = 8870
+BOT_ID_BASE = 16000000      # bot characters have ids from here (bots.cpp)
+ROSTER_CACHE_S = 10         # the database is read at most this often
+LIVE_STALE_S = 20           # the live file is "stale" when older than this (the server writes every 5 s)
+
+JOBS = ["", "WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN",
+        "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"]
+JOB_COLUMNS = ["war", "mnk", "whm", "blm", "rdm", "thf", "pld", "drk", "bst", "brd", "rng", "sam", "nin", "drg", "smn",
+               "blu", "cor", "pup"]
+RACES = {1: "Hume", 2: "Hume", 3: "Elvaan", 4: "Elvaan", 5: "Tarutaru", 6: "Tarutaru", 7: "Mithra", 8: "Galka"}
+NATIONS = {0: "San d'Oria", 1: "Bastok", 2: "Windurst"}
+STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+
+
+# ---------------------------------------------------------------- settings
+def load_config(path=None):
+    path = path or os.path.join(HERE, "config.json")
+    with open(path, "r", encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def server_paths(cfg):
+    server = cfg.get("server_dir") or r"C:\ffxi-local\server"
+    lua = os.path.join(server, "modules", "custom", "lua")
+    return {
+        "live": os.path.join(server, "log", "world_status.json"),
+        "story": os.path.join(lua, "bots_story.txt"),
+        "retired": os.path.join(lua, "bots_retired.lua"),
+    }
+
+
+# ---------------------------------------------------------------- files (DOM-free logic, tested)
+def area_name(raw):
+    # (the database spells some names without their apostrophe: "Port_San_dOria")
+    name = (raw or "").replace("_", " ").strip().replace("San dOria", "San d'Oria").replace("RuLude", "Ru'Lude")
+    return name or "?"
+
+
+def read_live(path, now=None):
+    """The server's live status file, with its age. {'ok': False, 'reason': ...} when there is none."""
+    now = time.time() if now is None else now
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {"ok": False, "reason": "no live file yet: start the server and log in (bots only run while you play)"}
+    except (OSError, ValueError) as e:
+        return {"ok": False, "reason": "live file could not be read: %s" % e}
+    age = max(0, int(now - (data.get("time") or 0)))
+    data["ok"] = True
+    data["age"] = age
+    data["stale"] = age > LIVE_STALE_S
+    return data
+
+
+def parse_story(text):
+    """bots_story.txt lines: time<TAB>name<TAB>text. Returns [(t, name, text)] oldest first."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^(\d+)\t([^\t]+)\t(.+)$", line)
+        if m:
+            out.append((int(m.group(1)), m.group(2), m.group(3)))
+    return out
+
+
+def read_story(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return parse_story(f.read())
+    except OSError:
+        return []
+
+
+def parse_retired(text):
+    return {int(x) for x in re.findall(r"\[(\d+)\]", text)}
+
+
+def read_retired(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return parse_retired(f.read())
+    except OSError:
+        return set()
+
+
+# ---------------------------------------------------------------- putting it together (tested)
+def merge(roster, live, retired=()):
+    """One row per bot: the database row, with the live row on top when the bot is online.
+    Without a live file (a server from before bots_status.lua, or not written yet) the database's logged-in
+    sessions say who is online, without what they are doing."""
+    live_by_id = {b.get("id"): b for b in (live.get("bots") or [])} if live.get("ok") else {}
+    rows = []
+    seen = set()
+    for r in roster:
+        row = dict(r)
+        row["retired"] = r["id"] in retired
+        lv = live_by_id.get(r["id"])
+        row["online"] = lv is not None or (not live.get("ok") and bool(r.get("session")))
+        if lv:
+            for k in ("lvl", "job", "sub", "slvl", "zone", "area", "x", "y", "z", "hpp", "mpp", "kind", "doing",
+                      "fight", "gil", "ls", "leader", "rank"):
+                if lv.get(k) is not None:
+                    row[k] = lv[k]
+        rows.append(row)
+        seen.add(r["id"])
+    for bid, lv in live_by_id.items():      # online but not in the database read yet (made a moment ago)
+        if bid not in seen:
+            row = dict(lv)
+            row["online"] = True
+            row["retired"] = False
+            rows.append(row)
+    return rows
+
+
+def summarize(rows, live, zone_names=None):
+    """Totals and one line per area with something in it."""
+    zone_names = zone_names or {}
+    online = [r for r in rows if r.get("online")]
+    kinds = {}
+    for r in online:
+        kinds[r.get("kind") or "online"] = kinds.get(r.get("kind") or "online", 0) + 1
+    levels = [r.get("lvl") or 0 for r in rows if not r.get("retired")]
+    totals = {
+        "roster": sum(1 for r in rows if not r.get("retired")),
+        "retired": sum(1 for r in rows if r.get("retired")),
+        "online": len(online),
+        "players": len(live.get("players") or []) if live.get("ok") else 0,
+        "fighting": sum(1 for r in online if r.get("fight")),
+        "kinds": kinds,
+        "avg_lvl": round(sum(r.get("lvl") or 0 for r in online) / len(online), 1) if online else 0,
+        "max_lvl": max(levels) if levels else 0,
+    }
+
+    zones = {}
+
+    def zone(zid, area=None):
+        z = zones.get(zid)
+        if not z:
+            z = zones[zid] = {"zone": zid, "area": area or zone_names.get(zid) or "Area %s" % zid, "bots": 0,
+                              "hunting": 0, "town": 0, "other": 0, "lvl_sum": 0, "players": 0, "crowd": 0,
+                              "field": []}
+        return z
+
+    for r in online:
+        z = zone(r.get("zone"), r.get("area"))
+        z["bots"] += 1
+        z["lvl_sum"] += r.get("lvl") or 0
+        kind = r.get("kind") or "online"
+        if kind in ("hunt", "party hunt"):
+            z["hunting"] += 1
+        elif kind in ("town", "idle", "online"):
+            z["town"] += 1
+        else:
+            z["other"] += 1
+    if live.get("ok"):
+        for p in live.get("players") or []:
+            zone(p.get("zone"), p.get("area"))["players"] += 1
+        for zid, c in (live.get("crowds") or {}).items():
+            try:
+                zid = int(zid)
+            except ValueError:
+                continue
+            z = zone(zid)
+            z["crowd"] = c.get("crowd") or 0
+            z["field"] = c.get("field") or []
+    out = []
+    for z in zones.values():
+        z["avg_lvl"] = round(z.pop("lvl_sum") / z["bots"], 1) if z["bots"] else 0
+        out.append(z)
+    out.sort(key=lambda z: (-(z["bots"] + z["players"] * 1000), z["area"]))
+
+    brackets = [0] * 15                      # levels 1-5, 6-10, ... 71-75
+    for r in rows:
+        if not r.get("retired") and r.get("lvl"):
+            brackets[min(14, (int(r["lvl"]) - 1) // 5)] += 1
+    totals["levels"] = brackets
+    return totals, out
+
+
+# ---------------------------------------------------------------- database
+class Database:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.lock = threading.Lock()
+        self.conn = None
+        self.cache = None
+        self.cache_at = 0
+        self.zone_names = {}
+
+    def _connect(self):
+        import mariadb
+        c = self.cfg
+        self.conn = mariadb.connect(host=c.get("db_host", "127.0.0.1"), port=int(c.get("db_port", 3306)),
+                                    user=c["db_user"], password=c["db_pass"], database=c["db_name"],
+                                    connect_timeout=3, autocommit=True)
+
+    def query(self, sql, params=()):
+        with self.lock:
+            for attempt in (1, 2):
+                try:
+                    if self.conn is None:
+                        self._connect()
+                    cur = self.conn.cursor()
+                    cur.execute(sql, params)
+                    rows = cur.fetchall()
+                    cur.close()
+                    return rows
+                except Exception:
+                    self.conn = None
+                    if attempt == 2:
+                        raise
+
+    def zones(self):
+        if not self.zone_names:
+            self.zone_names = {int(z): area_name(n) for z, n in self.query("SELECT zoneid, name FROM zone_settings")}
+        return self.zone_names
+
+    def roster(self):
+        if self.cache is not None and time.time() - self.cache_at < ROSTER_CACHE_S:
+            return self.cache
+        names = self.zones()
+        rows = self.query(
+            "SELECT c.charid, c.charname, c.nation, c.pos_zone, s.mjob, s.mlvl, s.sjob, s.slvl, l.race, "
+            "c.timecreated, c.last_logout, i.quantity, a.charid "
+            "FROM chars c LEFT JOIN char_stats s ON s.charid = c.charid LEFT JOIN char_look l ON l.charid = c.charid "
+            "LEFT JOIN accounts_sessions a ON a.charid = c.charid "
+            "LEFT JOIN char_inventory i ON i.charid = c.charid AND i.location = 0 AND i.slot = 0 "
+            "WHERE c.charid >= ?", (BOT_ID_BASE,))
+        out = []
+        for cid, name, nation, zone, mjob, mlvl, sjob, slvl, race, created, last, gil, session in rows:
+            out.append({
+                "id": int(cid), "name": name, "nation": NATIONS.get(nation, "?"), "zone": int(zone or 0),
+                "area": names.get(int(zone or 0), "?"), "job": JOBS[mjob] if mjob and mjob < len(JOBS) else "?",
+                "lvl": int(mlvl or 0), "sub": JOBS[sjob] if sjob and sjob < len(JOBS) else "",
+                "slvl": int(slvl or 0), "race": RACES.get(race, "?"), "gil": int(gil or 0),
+                "created": created.strftime("%Y-%m-%d %H:%M") if created else "",
+                "last_seen": last.strftime("%Y-%m-%d %H:%M") if last else "",
+                "session": session is not None,
+            })
+        self.cache, self.cache_at = out, time.time()
+        return out
+
+    def job_levels(self, char_id):
+        rows = self.query("SELECT %s FROM char_jobs WHERE charid = ?" % ", ".join(JOB_COLUMNS), (char_id,))
+        if not rows:
+            return {}
+        return {j.upper(): int(v) for j, v in zip(JOB_COLUMNS, rows[0]) if v}
+
+
+# ---------------------------------------------------------------- the web server
+class Monitor:
+    def __init__(self, cfg):
+        self.paths = server_paths(cfg)
+        self.db = Database(cfg)
+
+    def world(self):
+        live = read_live(self.paths["live"])
+        try:
+            roster = self.db.roster()
+            zone_names = self.db.zones()
+            db_error = None
+        except Exception as e:
+            roster, zone_names, db_error = [], {}, "database not reachable (is the server running?): %s" % e
+        rows = merge(roster, live, read_retired(self.paths["retired"]))
+        totals, zones = summarize(rows, live, zone_names)
+        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every")}
+        return {"live": live_info, "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
+                "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time())}
+
+    def bot(self, char_id):
+        rows = [r for r in self.world()["bots"] if r.get("id") == char_id]
+        if not rows:
+            return None
+        row = rows[0]
+        try:
+            row["jobs"] = self.db.job_levels(char_id)
+        except Exception:
+            row["jobs"] = {}
+        story = [(t, text) for t, name, text in read_story(self.paths["story"]) if name == row.get("name")]
+        row["story"] = [{"t": t, "text": text} for t, text in reversed(story)]
+        return row
+
+    def news(self, limit=60):
+        lines = read_story(self.paths["story"])[-limit:]
+        return [{"t": t, "name": n, "text": text} for t, n, text in reversed(lines)]
+
+
+def make_handler(monitor):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):     # quiet: the page asks every 5 s
+            pass
+
+        def send(self, code, body, ctype="application/json; charset=utf-8"):
+            data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+                                                        "img-src 'self' data:; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            try:
+                if url.path == "/api/world":
+                    return self.send(200, monitor.world())
+                if url.path == "/api/news":
+                    return self.send(200, monitor.news())
+                if url.path == "/api/bot":
+                    q = parse_qs(url.query)
+                    try:
+                        cid = int((q.get("id") or ["0"])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "bad id"})
+                    row = monitor.bot(cid)
+                    return self.send(200, row) if row else self.send(404, {"error": "no such bot"})
+            except Exception as e:      # keep the page alive; say what went wrong
+                print("[world monitor] %s: %s" % (url.path, e), file=sys.stderr)
+                return self.send(500, {"error": str(e)})
+
+            name = "index.html" if url.path in ("", "/") else url.path.lstrip("/")
+            path = os.path.normpath(os.path.join(PAGE_DIR, name))
+            if not path.startswith(PAGE_DIR + os.sep) or not os.path.isfile(path):
+                return self.send(404, b"not found", "text/plain; charset=utf-8")
+            with open(path, "rb") as f:
+                return self.send(200, f.read(), STATIC_TYPES.get(os.path.splitext(path)[1], "application/octet-stream"))
+
+    return Handler
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="World monitor: what the bot players are doing (a local web page).")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--no-browser", action="store_true", help="do not open the page in a browser")
+    args = ap.parse_args(argv)
+
+    monitor = Monitor(load_config())
+    httpd = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(monitor))
+    url = "http://127.0.0.1:%d/" % args.port
+    print("World monitor: %s  (Ctrl+C to stop)" % url)
+    if not args.no_browser:
+        webbrowser.open(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
