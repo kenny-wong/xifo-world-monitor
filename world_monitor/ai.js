@@ -59,10 +59,10 @@ function gpuBar(gpu, modelsVram) {
   const pct = (v) => `${((100 * v) / total).toFixed(1)}%`;
   return `<div class="gpu">
       <div class="gpu-head"><b>${esc(gpu.name)}</b><span class="muted">${size(gpu.used_mb)} of ${size(gpu.total_mb)} used, ${gpu.util}% busy</span></div>
-      <div class="gpu-bar" role="img" aria-label="Graphics memory: AI models ${size(models)}, everything else ${size(other)}, free ${size(total - gpu.used_mb)}">
+      <div class="gpu-bar" role="img" aria-label="Graphics memory: Ollama ${size(models)}, everything else ${size(other)}, free ${size(total - gpu.used_mb)}">
         <i class="g-ai" style="width:${pct(models)}"></i><i class="g-other" style="width:${pct(other)}"></i>
       </div>
-      <div class="gpu-legend"><span><i class="g-ai"></i>AI models ${size(models)}</span><span><i class="g-other"></i>game, Windows, other programs ${size(other)}</span><span><i class="g-free"></i>free ${size(total - gpu.used_mb)}</span></div>
+      <div class="gpu-legend"><span><i class="g-ai"></i>Ollama (AI models) ${size(models)}</span><span><i class="g-other"></i>game, Windows, other programs ${size(other)}</span><span><i class="g-free"></i>free ${size(total - gpu.used_mb)}</span></div>
     </div>`;
 }
 
@@ -77,10 +77,16 @@ function drawAi(a) {
     ? `<p class="sys-state on">Ollama running <span class="muted">${a.version ? `v${esc(a.version)}` : ''}</span></p>`
     : `<p class="sys-state off">Ollama not running${a.processes ? ' <span class="muted">(its programs are there but not answering yet)</span>' : ''}</p>`;
   const vramTotal = a.gpus.reduce((t, g) => t + g.total_mb, 0);
+  // (2026-12-01) what Windows measures for Ollama's processes; Ollama's own figure can be far too low
+  const measured = a.gpu_mb != null;
+  const vram = measured ? a.gpu_mb : a.vram_mb;
+  const vramNote = measured
+    ? `measured by Windows${a.models.length ? `; Ollama says ${size(a.vram_mb)}` : ''}`
+    : (a.models.length ? 'as Ollama reports it' : '');
   const tiles = [
     ['Ollama memory', a.processes ? size(a.ram_mb) : '-', a.processes ? `RAM of ${a.processes} Ollama process${a.processes === 1 ? '' : 'es'}` : 'not running'],
     ['Models loaded', fmt(a.models.length), a.models.length ? a.models.map((m) => m.name).join(', ') : (a.running ? 'none: loads at the first chat' : '-')],
-    ['Models in VRAM', a.models.length ? size(a.vram_mb) : '-', a.models.length ? (vramTotal ? `${Math.round((100 * a.vram_mb) / vramTotal)}% of the graphics card` : 'on the graphics card') : ''],
+    ['Ollama VRAM', a.processes ? size(vram) : '-', a.processes ? `${vramTotal ? `${Math.round((100 * vram) / vramTotal)}% of the card, ` : ''}${vramNote}` : ''],
     ['Models in RAM', a.models.length ? size(a.model_ram_mb) : '-', a.models.length ? (a.model_ram_mb ? 'did not fit in VRAM: slower' : 'none: all on the graphics card') : ''],
   ];
   const tileHtml = tiles.map(([label, value, note]) =>
@@ -92,7 +98,7 @@ function drawAi(a) {
       <td class="num">${m.ctx ? fmt(m.ctx) : '-'}</td>
       <td>${esc(inTime(m.expires_in))}</td></tr>`).join('');
   const table = a.models.length ? `<table class="grid models"><thead><tr><th>Model</th><th class="num">Size</th><th>Where</th><th class="num">Context</th><th>Unloads in</th></tr></thead><tbody>${rows}</tbody></table>` : '';
-  const gpus = a.gpus.map((g) => gpuBar(g, a.vram_mb)).join('');
+  const gpus = a.gpus.map((g) => gpuBar(g, vram)).join('');
   const autostart = a.autostart ? '<p class="sys-note">Ollama is set to start with Windows (its Startup shortcut). The launcher takes that away when it opens.</p>' : '';
   box.innerHTML = `${state}<div class="perf-tiles ai-tiles">${tileHtml}</div>${table}${gpus}${autostart}`;
 }
