@@ -10,6 +10,8 @@ Where the data comes from:
   * the game database: every bot character (online or not) with its level, jobs, gil, nation and last area.
   * <server>/modules/custom/lua/bots_story.txt: the bots' life stories (levels, jobs, ranks, linkshells, deaths).
   * <server>/modules/custom/lua/bots_retired.lua: bots that stopped playing for good.
+  * the map server process itself (world_monitor_perf.py): its CPU and memory every 5 s, with the bots online and
+    the overload warnings in its log, kept in <kit>/logs/world_monitor_perf.csv for the Server performance charts.
 
 It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
@@ -24,6 +26,14 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+
+import world_monitor_perf as perf
+
+# The World monitor's own version, shown on the page (1.x.0 = a new feature, 1.0.x = a small fix):
+#   1.0.0 the page: totals, areas, bot list, what they do, levels, world news, a bot's details
+#   1.1.0 server performance: CPU and memory of xi_map, CPU by bots online, an estimated limit
+#   1.2.0 areas grouped by nation and region, and a mini map of where the bots are
+VERSION = "1.2.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -56,6 +66,7 @@ def server_paths(cfg):
         "live": os.path.join(server, "log", "world_status.json"),
         "story": os.path.join(lua, "bots_story.txt"),
         "retired": os.path.join(lua, "bots_retired.lua"),
+        "map_log": os.path.join(server, "log", "map-server.log"),
     }
 
 
@@ -270,6 +281,9 @@ class Database:
         self.cache, self.cache_at = out, time.time()
         return out
 
+    def bots_online(self):
+        return int(self.query("SELECT COUNT(*) FROM accounts_sessions WHERE charid >= ?", (BOT_ID_BASE,))[0][0])
+
     def job_levels(self, char_id):
         rows = self.query("SELECT %s FROM char_jobs WHERE charid = ?" % ", ".join(JOB_COLUMNS), (char_id,))
         if not rows:
@@ -279,9 +293,18 @@ class Database:
 
 # ---------------------------------------------------------------- the web server
 class Monitor:
-    def __init__(self, cfg):
+    def __init__(self, cfg, perf_csv=None):
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
+        self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
+                                     self.paths["map_log"], self.bots_online)
+
+    def bots_online(self):
+        """Bots online now: the live file when it is fresh, else the database's logged-in sessions."""
+        live = read_live(self.paths["live"])
+        if live.get("ok") and not live.get("stale"):
+            return len(live.get("bots") or [])
+        return self.db.bots_online()
 
     def world(self):
         live = read_live(self.paths["live"])
@@ -294,7 +317,7 @@ class Monitor:
         rows = merge(roster, live, read_retired(self.paths["retired"]))
         totals, zones = summarize(rows, live, zone_names)
         live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every")}
-        return {"live": live_info, "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
+        return {"version": VERSION, "live": live_info, "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time())}
 
     def bot(self, char_id):
@@ -337,6 +360,13 @@ def make_handler(monitor):
             try:
                 if url.path == "/api/world":
                     return self.send(200, monitor.world())
+                if url.path == "/api/perf":
+                    q = parse_qs(url.query)
+                    try:
+                        hours = min(168, max(1, int((q.get("hours") or ["2"])[0])))
+                    except ValueError:
+                        return self.send(400, {"error": "bad hours"})
+                    return self.send(200, monitor.perf.report(hours))
                 if url.path == "/api/news":
                     return self.send(200, monitor.news())
                 if url.path == "/api/bot":
@@ -368,6 +398,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     monitor = Monitor(load_config())
+    monitor.perf.rewrite()          # (keeps the readings file to its last few days)
+    monitor.perf.start()
     httpd = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(monitor))
     url = "http://127.0.0.1:%d/" % args.port
     print("World monitor: %s  (Ctrl+C to stop)" % url)

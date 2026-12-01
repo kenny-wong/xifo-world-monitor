@@ -4,6 +4,7 @@ rows, the area summary and the web routes. No server, database or screen needed 
     python dev/launcher-tests/test_world_monitor.py
 """
 import json
+import re
 import os
 import sys
 import tempfile
@@ -108,7 +109,7 @@ class FakeDb:
         return {"WAR": 22, "THF": 11} if cid == 16000001 else {}
 
 
-mon = wm.Monitor({"server_dir": tmp})
+mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
 mon.paths = {"live": live_path, "story": os.path.join(tmp, "story.txt"), "retired": os.path.join(tmp, "none.lua")}
 mon.db = FakeDb()
 with open(mon.paths["story"], "w", encoding="utf-8") as f:
@@ -128,6 +129,8 @@ def get(path):
 
 code, headers, body = get("/api/world")
 w = json.loads(body)
+check(re.fullmatch(r"1\.\d+\.\d+", w.get("version", "")) is not None and w["version"] == wm.VERSION,
+      "the page gets the World monitor's version, 1.x.x")
 check(code == 200 and w["totals"]["roster"] == 4 and len(w["bots"]) == 4, "/api/world answers with the world")
 check("no-store" in headers.get("Cache-Control", "") and "default-src 'self'" in headers.get("Content-Security-Policy", ""),
       "no caching, and a content security policy")
@@ -141,6 +144,14 @@ check(code == 200 and json.loads(body)[0]["text"] == "became a THF", "/api/news:
 code, headers, body = get("/")
 check(code == 200 and b"World monitor" in body and "text/html" in headers.get("Content-Type", ""), "the page itself")
 check(get("/app.js")[0] == 200 and get("/style.css")[0] == 200, "its script and style sheet")
+check(b'id="version"' in get("/")[2], "the page has a place for the version")
+regions = get("/regions.js")[2].decode("utf-8")
+check("\"230\": \"San d'Oria\"" in regions and '"100": "Ronfaure"' in regions and '"103": "Zulkheim"' in regions,
+      "areas know their region (San d'Oria city, Ronfaure, Zulkheim)")
+check("\"Ronfaure\": \"San d'Oria\"" in regions and '"Gustaberg": "Bastok"' in regions and '"Sarutabaruta": "Windurst"' in regions,
+      "each nation's starting region belongs to it")
+for name in ("perf.js", "areas.js"):
+    check(get("/" + name)[0] == 200, "the page's %s is served" % name)
 check(get("/../world_monitor.py")[0] == 404 and get("/%2e%2e/config.json")[0] == 404, "nothing outside the page folder")
 
 print("== the launcher's button (launcher_core.start_world_monitor)")
