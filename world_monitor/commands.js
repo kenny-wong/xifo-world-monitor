@@ -1,6 +1,6 @@
 // Commands page: every in-game "!" command of the server (GET /api/commands, read from the server folder by
 // world_monitor_commands.py), by GM level, with how to use it and what it does.
-import { filterCommands, groupCommands, howLines, levelCounts } from './commands-view.js';
+import { filterCommands, groupCommands, howLines, levelCounts, originCounts } from './commands-view.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,6 +11,7 @@ const view = {
   q: params.get('q') || '',
   level: params.has('level') ? Number(params.get('level')) : null,
   group: params.get('group') || '',
+  origin: params.get('origin') || '',
   char: params.get('char') ? Number(params.get('char')) : null,
   mine: params.get('mine') === '1',
   cmd: params.get('cmd') || null,
@@ -22,6 +23,7 @@ function saveView() {
   if (view.q) p.set('q', view.q);
   if (view.level != null) p.set('level', view.level);
   if (view.group) p.set('group', view.group);
+  if (view.origin) p.set('origin', view.origin);
   if (view.char != null) p.set('char', view.char);
   if (view.mine) p.set('mine', '1');
   if (view.cmd) p.set('cmd', view.cmd);
@@ -30,6 +32,9 @@ function saveView() {
 
 const player = () => (data?.players || []).find((p) => p.id === view.char) || null;
 const levelInfo = (n) => (data?.levels || []).find((l) => l.level === n) || { level: n, title: `Level ${n}`, who: '', adds: '', extra: [] };
+const ORIGIN_KEYS = ['lsb', 'phoenix', 'xifo', 'mine'];
+const originInfo = (k) => (data?.origin_info || []).find((o) => o.key === k) || { key: k, label: k || '?', name: k || '?', about: '' };
+const originBadge = (k) => `<span class="org org-${esc(k)}" title="${esc(originInfo(k).name)}: ${esc(originInfo(k).about)}">${esc(originInfo(k).label)}</span>`;
 const badge = (n) => `<span class="lv lv${n}" title="GM level ${n}: ${esc(levelInfo(n).title)}">${n}</span>`;
 
 // ------------------------------------------------------------------ GM level cards
@@ -67,8 +72,25 @@ function drawLevels() {
 }
 
 // ------------------------------------------------------------------ the list
+function drawOrigins(who) {
+  // counts follow the other filters (level, group, search), so each button says how many it would show
+  const counts = originCounts(filterCommands(data.commands, { ...view, origin: '', gm: who ? who.gm : null }));
+  const total = ORIGIN_KEYS.reduce((a, k) => a + counts[k], 0);
+  const button = (k, label, n, title) => `<button class="${k ? `org-btn org-${k}` : 'org-btn'}${view.origin === k ? ' on' : ''}" data-origin="${k}"
+    aria-pressed="${view.origin === k}" title="${esc(title)}">${label} <span class="n">${n}</span></button>`;
+  $('#origins').innerHTML = `<span class="muted">From</span>` + button('', 'All', total, 'Every origin')
+    + ORIGIN_KEYS.map((k) => button(k, esc(originInfo(k).label), counts[k], `${originInfo(k).name}: ${originInfo(k).about}`)).join('')
+    + (data.origins_from === 'folder' ? '<span class="hint">(by folder: this server copy has no git history)</span>' : '');
+  $('#origins').querySelectorAll('.org-btn').forEach((b) => b.addEventListener('click', () => {
+    view.origin = view.origin === b.dataset.origin ? '' : b.dataset.origin;
+    saveView();
+    drawList();
+  }));
+}
+
 function drawList() {
   const who = player();
+  drawOrigins(who);
   const rows = filterCommands(data.commands, { ...view, gm: who ? who.gm : null });
   const groups = groupCommands(rows, data.group_order || []);
   $('#count').textContent = rows.length === data.commands.length ? `(${rows.length})` : `(${rows.length} of ${data.commands.length})`;
@@ -84,7 +106,7 @@ function drawList() {
       const first = howLines(c)[0]?.[0] || '';
       const use = first === `!${c.name}` ? '' : first;
       return `<button class="crow${view.cmd === c.name ? ' sel' : ''}${locked ? ' locked' : ''}" role="listitem" data-name="${esc(c.name)}">
-        <span class="c-name">!${esc(c.name)}</span>${badge(c.level)}
+        <span class="c-name">!${esc(c.name)}</span>${badge(c.level)}${originBadge(c.origin)}
         <span class="c-what">${esc(what)}</span>
         <code class="c-use">${esc(use)}</code>
       </button>`;
@@ -101,6 +123,17 @@ function drawList() {
 }
 
 // ------------------------------------------------------------------ one command
+function originText(c) {
+  const info = originInfo(c.origin);
+  const when = c.origin_how === 'new' ? 'Made on this PC and not committed yet.'
+    : c.origin_how === 'folder' ? 'Decided by its folder (this server copy has no git history).'
+      : c.origin_how === 'note' ? 'Set by hand in the notes file.'
+        : c.added ? `Added ${esc(c.added)}.` : '';
+  const changed = (c.changed_by || []).map((k) => (k === 'mine' ? 'you' : esc(originInfo(k).name))).join(' and ');
+  return `<p class="cd-origin">${originBadge(c.origin)} <span><b>${esc(info.name)}</b>: ${esc(info.about)} ${when}
+    ${changed ? `<br><span class="changed">Changed since by ${changed}.</span>` : ''}</span></p>`;
+}
+
 function drawDetail() {
   const box = $('#cmd');
   const c = data.commands.find((x) => x.name === view.cmd);
@@ -123,6 +156,7 @@ function drawDetail() {
     </div>
     <p class="cd-level">${badge(c.level)} GM level ${c.level}: ${esc(info.title)}${c.level === 0 ? ', every character' : ' and higher'}</p>
     ${can}
+    ${originText(c)}
     <h3>What it does</h3>
     <p>${esc(note.what || c.summary || 'Its file has no description.')}</p>
     <h3>How to use it</h3>

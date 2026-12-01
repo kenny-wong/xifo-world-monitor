@@ -153,6 +153,7 @@ def parse_stock(text, name, source):
         "usage": usage,
         "source": source,
         "kind": "stock",
+        "_xifo": "XI: Forever Offline" in text,
     }
 
 
@@ -294,10 +295,145 @@ def _read(path):
         return f.read()
 
 
+# ---------------------------------------------------------------- where each command comes from
+ORIGINS = ("lsb", "phoenix", "xifo", "mine")
+XIFO_START_FALLBACK = "2026-11-14"   # the first "XI: Forever Offline" commit, if the history does not show one
+BIG_COMMIT = 40                      # a commit that touches more command files than this is a clean-up, not a change
+
+
+def _git(server, *args):
+    import subprocess
+    run = subprocess.run(["git", "-C", server, *args], capture_output=True, text=True, encoding="utf-8",
+                         errors="replace", timeout=30, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+    if run.returncode != 0:
+        raise RuntimeError(run.stderr.strip() or "git failed")
+    return run.stdout
+
+
+def parse_log(text):
+    """'git log --name-only --format=@<email>|<date>|<subject>' -> [(email, date, subject, [paths])], newest first."""
+    out, cur = [], None
+    for line in text.splitlines():
+        if line.startswith("@"):
+            email, date, subject = (line[1:].split("|", 2) + ["", ""])[:3]
+            cur = (email.lower(), date, subject, [])
+            out.append(cur)
+        elif line.strip() and cur is not None:
+            cur[3].append(line.strip())
+    return out
+
+
+def author_classes(first_dates, phoenix_emails, me, xifo_start):
+    """email -> 'mine' | 'xifo' | 'phoenix' | 'lsb'.
+    XIFO's people are the ones whose first commit in the history comes on or after XIFO's first commit; Phoenix's are
+    the people who made modules/phoenix; everyone else came with LandSandBoat."""
+    out = {}
+    for email, first in first_dates.items():
+        if me and email == me:
+            out[email] = "mine"
+        elif first >= xifo_start:
+            out[email] = "xifo"
+        elif email in phoenix_emails:
+            out[email] = "phoenix"
+        else:
+            out[email] = "lsb"
+    return out
+
+
+_HISTORY_CACHE = {}
+
+
+def git_history(server):
+    """What git knows about the command files: who added each one and who changed it later. None without git.
+    Kept until the server folder gets a new commit (reading it takes a few seconds)."""
+    if not os.path.exists(os.path.join(server, ".git")):
+        return None
+    try:
+        head = _git(server, "rev-parse", "HEAD").strip()
+    except Exception:
+        return None
+    cached = _HISTORY_CACHE.get(server)
+    if cached and cached[0] == head:
+        return cached[1]
+    history = _read_history(server)
+    if history is not None:
+        _HISTORY_CACHE[server] = (head, history)
+    return history
+
+
+def _read_history(server):
+    try:
+        me = _git(server, "config", "user.email").strip().lower()
+    except Exception:
+        me = ""
+    try:
+        first_dates = {}
+        for line in _git(server, "log", "--format=%ae|%ad", "--date=short").splitlines():
+            email, _, date = line.partition("|")
+            email = email.lower()
+            if date and (email not in first_dates or date < first_dates[email]):
+                first_dates[email] = date
+        starts = [ln for ln in _git(server, "log", "--format=%ad|%s", "--date=short").splitlines()
+                  if ln.partition("|")[2].startswith("XI: Forever Offline")]
+        xifo_start = min(ln.partition("|")[0] for ln in starts) if starts else XIFO_START_FALLBACK
+        phoenix_emails = {e.lower() for e in _git(server, "log", "--format=%ae", "--", "modules/phoenix*").split()}
+        commits = parse_log(_git(server, "log", "--name-only", "--format=@%ae|%ad|%s", "--date=short",
+                                 "--", "scripts/commands", "modules"))
+    except Exception:
+        return None
+    classes = author_classes(first_dates, phoenix_emails, me, xifo_start)
+    added, changed = {}, {}
+    for email, date, _subject, paths in commits:            # newest first: the last "added" seen is the oldest
+        cls = classes.get(email, "lsb")
+        lua = [p for p in paths if p.endswith(".lua")]
+        for p in lua:
+            added[p] = (cls, date)
+        if len(lua) > BIG_COMMIT:
+            continue
+        for p in lua:
+            changed.setdefault(p, []).append((cls, date))
+    return {"added": added, "changed": changed, "xifo_start": xifo_start, "me": me}
+
+
+def origin_by_folder(source, text_has_xifo):
+    """Without git (a player's copy): the folder decides, and a stock file that names XI: Forever Offline is XIFO's."""
+    if source.startswith("modules/phoenix"):
+        return "phoenix"
+    if source.startswith("modules/"):
+        return "xifo"
+    return "xifo" if text_has_xifo else "lsb"
+
+
+def set_origin(cmd, history, overrides):
+    """cmd['origin'] (lsb, phoenix, xifo, mine), how it was decided, when it was added, who changed it since."""
+    source = cmd["source"]
+    if history is not None:
+        first = history["added"].get(source)
+        if first is None:
+            # in a git folder but in no commit: a file made on this PC and not committed yet
+            cmd["origin"], cmd["origin_how"] = "mine", "new"
+        else:
+            cmd["origin"], cmd["origin_how"], cmd["added"] = first[0], "git", first[1]
+            later = []
+            for cls, _date in history["changed"].get(source, []):
+                if cls != cmd["origin"] and cls in ("xifo", "mine") and cls not in later:
+                    later.append(cls)
+            if later:
+                cmd["changed_by"] = sorted(later, key=ORIGINS.index)
+    else:
+        cmd["origin"], cmd["origin_how"] = origin_by_folder(source, cmd.pop("_xifo", False)), "folder"
+    cmd.pop("_xifo", None)
+    if cmd["name"] in overrides and overrides[cmd["name"]] in ORIGINS:
+        cmd["origin"], cmd["origin_how"] = overrides[cmd["name"]], "note"
+
+
 # ---------------------------------------------------------------- everything together
-def read_commands(server, notes=None):
-    """Every command the server has, with its level, usage, description and notes. Sorted by level, then name."""
+def read_commands(server, notes=None, history="git"):
+    """Every command the server has, with its level, usage, description, notes and origin. Sorted by level, then name.
+    history: "git" reads the server folder's git history; None means none (the folder decides); or a git_history() dict."""
     notes = notes if notes is not None else load_notes()
+    if history == "git":
+        history = git_history(server)
     rel = lambda p: os.path.relpath(p, server).replace("\\", "/")  # noqa: E731
     found, errors = {}, []
 
@@ -368,6 +504,7 @@ def read_commands(server, notes=None):
             cmd["topic"] = info["topic"]
             cmd["help"] = info["lines"]
         cmd["param_kinds"] = describe_params(cmd["params"])
+        set_origin(cmd, history, notes.get("origins") or {})
         cmd["group"] = group_of.get(name) or guess_group(cmd)
         note = hand.get(name)
         if note:
@@ -375,7 +512,8 @@ def read_commands(server, notes=None):
         cmd["level"] = max(0, min(MAX_LEVEL, cmd["level"]))
         out.append(cmd)
     out.sort(key=lambda c: (c["level"], c["name"].lower()))
-    return {"commands": out, "levels": notes.get("levels") or [], "errors": errors}
+    return {"commands": out, "levels": notes.get("levels") or [], "errors": errors,
+            "origins_from": "git" if history is not None else "folder"}
 
 
 _GUESS = [

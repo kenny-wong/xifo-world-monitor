@@ -6,12 +6,13 @@ const words = (c) => [
   ...(c.usage || []), ...(c.help || []), ...(c.note?.how || []).flat(),
 ].filter(Boolean).join(' ').toLowerCase();
 
-// view: { q, level (null = any), group, mine, gm (the chosen character's GM level, null = none chosen) }
+// view: { q, level (null = any), group, origin ('' = any), mine, gm (the chosen character's GM level, null = none chosen) }
 export function filterCommands(commands, view) {
   const terms = String(view.q || '').toLowerCase().replace(/^!/, '').split(/\s+/).filter(Boolean);
   return commands.filter((c) => {
     if (view.level != null && c.level !== view.level) return false;
     if (view.group && c.group !== view.group) return false;
+    if (view.origin && c.origin !== view.origin) return false;
     if (view.mine && view.gm != null && c.level > view.gm) return false;
     if (!terms.length) return true;
     const text = words(c);
@@ -56,4 +57,11 @@ export function levelCounts(commands) {
   for (const c of commands) at[Math.max(0, Math.min(5, c.level))] += 1;
   const upTo = at.map((_, i) => at.slice(0, i + 1).reduce((a, b) => a + b, 0));
   return { at, upTo };
+}
+
+// { lsb: n, phoenix: n, xifo: n, mine: n } for the commands given
+export function originCounts(commands) {
+  const out = { lsb: 0, phoenix: 0, xifo: 0, mine: 0 };
+  for (const c of commands) if (c.origin in out) out[c.origin] += 1;
+  return out;
 }

@@ -318,7 +318,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .cgroup { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 .cgroup h3 { margin: 0; padding: 10px 12px 5px; border-bottom: 1px solid var(--line); }
 .crow {
-  display: grid; grid-template-columns: minmax(130px, 190px) auto minmax(0, 1fr); grid-template-areas: "name lv what" ". . use";
+  display: grid; grid-template-columns: minmax(130px, 190px) auto auto minmax(0, 1fr); grid-template-areas: "name lv org what" ". . . use";
   align-items: baseline; column-gap: 10px; row-gap: 2px; width: 100%; text-align: left; cursor: pointer;
   background: none; color: var(--text); border: 0; border-bottom: 1px solid rgba(42, 49, 66, .6); padding: 7px 12px; font: inherit;
 }
@@ -364,7 +364,28 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
 @media (max-width: 640px) {
   .top { flex-wrap: wrap; }
   .level-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .crow { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "name lv" "what what" "use use"; }
+  .crow { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name lv org" "what what what" "use use use"; }
   .how td:first-child { white-space: normal; }
   #q { width: 100%; }
 }
+
+/* where a command comes from: outlined pills, so they never look like the filled GM level squares */
+:root { --o-lsb: #9aa3b8; --o-phoenix: #ef8a5a; --o-xifo: #b79cf0; --o-mine: #4fc38a; }
+.org { display: inline-flex; align-items: center; justify-content: center; min-width: 62px; height: 20px; padding: 0 7px;
+       border-radius: 999px; border: 1px solid currentColor; font-size: 11px; font-weight: 600; flex: none; white-space: nowrap; }
+.crow .org { grid-area: org; align-self: center; }
+.org-lsb { color: var(--o-lsb); } .org-phoenix { color: var(--o-phoenix); }
+.org-xifo { color: var(--o-xifo); } .org-mine { color: var(--o-mine); }
+.origin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.org-btn { background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font: inherit;
+           font-weight: 600; cursor: pointer; color: var(--text); }
+.org-btn.org-lsb, .org-btn.org-phoenix, .org-btn.org-xifo, .org-btn.org-mine { border-color: currentColor; }
+.org-btn .n { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; margin-left: 2px; }
+.org-btn:hover { background: #232a3a; }
+.org-btn.on, .org-btn.on .n { color: #10131a; }
+.org-btn:not(.org-lsb):not(.org-phoenix):not(.org-xifo):not(.org-mine).on { background: var(--accent); }
+.org-btn.org-lsb.on { background: var(--o-lsb); } .org-btn.org-phoenix.on { background: var(--o-phoenix); }
+.org-btn.org-xifo.on { background: var(--o-xifo); } .org-btn.org-mine.on { background: var(--o-mine); }
+.cd-origin { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0 0 !important; }
+.cd-origin .org { margin-top: 1px; }
+.changed { color: var(--warn); }

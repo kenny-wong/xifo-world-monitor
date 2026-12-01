@@ -1,7 +1,8 @@
 """World monitor, Commands page (world_monitor_commands.py, world_monitor/commands-view.js, /api/commands).
 
 Reads a small stand-in server folder: stock commands, module commands (loaded by init.txt, a disabled one, one under
-two names, one loaded through require), the !help lines and the notes file. The page's DOM-free helpers are checked
+two names, one loaded through require), the !help lines and the notes file. Where each command comes from is checked
+both by folder (no git) and from a stand-in git history with LandSandBoat, Phoenix, XIFO and your own commits. The page's DOM-free helpers are checked
 through Node when it is installed. With a server folder given, the real one is read as well.
 
     python dev/launcher-tests/test_world_monitor_commands.py [<server folder>]
@@ -158,7 +159,7 @@ notes = {"levels": [{"level": n, "title": "L%d" % n, "who": "", "adds": "", "ext
          "commands": {"gearup": {"what": "Puts on better gear.", "how": [["!gearup", "do it"]]}}}
 
 print("== the parser")
-r = wmc.read_commands(server, notes)
+r = wmc.read_commands(server, notes, history=None)
 by = {c["name"]: c for c in r["commands"]}
 check(r["errors"] == [], "no errors on a good folder")
 check(set(by) == {"zone", "additem", "crash", "build", "gearup", "extras", "th", "jailaccount", "pardonaccount"},
@@ -181,8 +182,55 @@ check(by["build"]["group"] == "Look-ups (read only)", "a read-only command is gr
 check(wmc.looks_like_usage("!gearup is not for hardcore characters.") is None, "a sentence is not usage")
 check(wmc.looks_like_usage("!tmgive <card id> [count]: GM testing") == "!tmgive <card id> [count]", "a ': meaning' tail is cut")
 check(wmc.looks_like_usage("!bots list - who exists") == "!bots list", "a ' - meaning' tail is cut")
-r2 = wmc.read_commands(os.path.join(server, "missing"), notes)
+check(r["origins_from"] == "folder" and by["zone"]["origin"] == "xifo" and by["th"]["origin"] == "phoenix"
+      and by["additem"]["origin"] == "lsb" and by["extras"]["origin_how"] == "folder",
+      "no git history: modules/phoenix is Phoenix, other modules XIFO, stock files LSB")
+r2 = wmc.read_commands(os.path.join(server, "missing"), notes, history=None)
 check(r2["commands"] == [] and r2["errors"], "a wrong server folder: nothing, and an error that says so")
+
+print("== where each command comes from (a stand-in git history)")
+repo = tempfile.mkdtemp()
+
+
+def commit(files, email, name, date, subject):
+    for rel, text in files.items():
+        write(repo, rel, text)
+    env = dict(os.environ, GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email, GIT_AUTHOR_DATE=date + "T12:00:00",
+               GIT_COMMITTER_NAME=name, GIT_COMMITTER_EMAIL=email, GIT_COMMITTER_DATE=date + "T12:00:00")
+    subprocess.run(["git", "-C", repo, "add", "-A"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", repo, "commit", "-q", "-m", subject], check=True, capture_output=True, env=env)
+
+
+lua = "local c = {}\nc.cmdprops = { permission = %d, parameters = '' }\n"
+subprocess.run(["git", "init", "-q", repo], check=True, capture_output=True)
+subprocess.run(["git", "-C", repo, "config", "user.email", "me@example.com"], check=True)
+write(repo, "modules/init.txt", "phoenix/lua\ncustom/lua\n")
+commit({"scripts/commands/zone.lua": lua % 1, "scripts/commands/capallskills.lua": lua % 1},
+       "dev@lsb.example", "LSB dev", "2023-05-01", "Add zone and capallskills")
+commit({"scripts/commands/dynastart.lua": lua % 3,
+        "modules/phoenix/lua/th.lua": lua % 0 + "xi.module.registerCommand('th', c)\n"},
+       "dev@phoenix.example", "Phoenix dev", "2025-12-01", "Phoenix commands")
+commit({"modules/custom/lua/squad.lua": lua % 0 + "xi.module.registerCommand('squad', c)\n",
+        "scripts/commands/skip.lua": lua % 1, "scripts/commands/capallskills.lua": lua % 1 + "-- capped for squads too\n"},
+       "hurami@xifo.example", "Hurami", "2026-11-14", "XI: Forever Offline server modules and edits")
+commit({"modules/custom/lua/gearup.lua": lua % 0 + "xi.module.registerCommand('gearup', c)\n"},
+       "me@example.com", "Me", "2026-12-01", "Add !gearup")
+commit({"scripts/commands/late_lsb.lua": lua % 1}, "dev@lsb.example", "LSB dev", "2026-11-20", "An LSB command merged later")
+write(repo, "modules/custom/lua/fresh.lua", lua % 0 + "xi.module.registerCommand('fresh', c)\n")   # not committed
+hist = wmc.git_history(repo)
+check(hist is not None and hist["xifo_start"] == "2026-11-14", "XIFO's start: its first 'XI: Forever Offline' commit")
+g = {c["name"]: c for c in wmc.read_commands(repo, notes)["commands"]}
+check(g["zone"]["origin"] == "lsb" and g["zone"]["added"] == "2023-05-01", "LandSandBoat, with the date it was added")
+check(g["dynastart"]["origin"] == "phoenix" and g["th"]["origin"] == "phoenix", "Phoenix: the people who made modules/phoenix")
+check(g["skip"]["origin"] == "xifo" and g["squad"]["origin"] == "xifo", "XIFO, also for a file in scripts/commands")
+check(g["late_lsb"]["origin"] == "lsb", "an LSB author's command merged after XIFO started is still LSB")
+check(g["gearup"]["origin"] == "mine" and g["gearup"]["origin_how"] == "git", "your own commit (your git e-mail)")
+check(g["fresh"]["origin"] == "mine" and g["fresh"]["origin_how"] == "new", "a file not committed yet is self-made")
+check(g["capallskills"].get("changed_by") == ["xifo"] and "changed_by" not in g["zone"], "an LSB command XIFO changed later")
+check(wmc.read_commands(repo, {"origins": {"zone": "phoenix"}})["commands"][0] is not None
+      and {c["name"]: c for c in wmc.read_commands(repo, {"origins": {"zone": "phoenix"}})["commands"]}["zone"]["origin"] == "phoenix",
+      "the notes file can correct an origin by hand")
+check(wmc.git_history(server) is None, "a folder without git: no history")
 
 print("== the notes file")
 real_notes = wmc.load_notes()
@@ -237,12 +285,12 @@ if not node:
 else:
     view = os.path.join(KIT, "world_monitor", "commands-view.js").replace("\\", "/")
     script = """
-import { filterCommands, groupCommands, howLines, levelCounts } from 'file:///%s';
+import { filterCommands, groupCommands, howLines, levelCounts, originCounts } from 'file:///%s';
 const cmds = [
-  { name: 'gearup', level: 0, group: 'Items and gil', summary: 'gear', note: { what: 'Puts on better gear', how: [['!gearup', 'do it']] } },
-  { name: 'zone', level: 1, group: 'Travel and position', summary: 'Teleports a player', usage: ['!zone <id>'] },
-  { name: 'th', aliases: ['TH'], level: 0, group: 'Monsters and battle', summary: 'Treasure Hunter', help: ['!th  target a monster'] },
-  { name: 'crash', level: 5, group: 'Server and debug', summary: 'crash' },
+  { name: 'gearup', level: 0, origin: 'mine', group: 'Items and gil', summary: 'gear', note: { what: 'Puts on better gear', how: [['!gearup', 'do it']] } },
+  { name: 'zone', level: 1, origin: 'lsb', group: 'Travel and position', summary: 'Teleports a player', usage: ['!zone <id>'] },
+  { name: 'th', aliases: ['TH'], level: 0, origin: 'phoenix', group: 'Monsters and battle', summary: 'Treasure Hunter', help: ['!th  target a monster'] },
+  { name: 'crash', level: 5, origin: 'lsb', group: 'Server and debug', summary: 'crash' },
 ];
 const out = {
   q: filterCommands(cmds, { q: '!tele' }).map((c) => c.name),
@@ -252,6 +300,8 @@ const out = {
   groups: groupCommands(cmds, ['Travel and position', 'Items and gil']).map(([g]) => g),
   how: [howLines(cmds[0]), howLines(cmds[1]), howLines(cmds[2])],
   counts: levelCounts(cmds),
+  origin: filterCommands(cmds, { origin: 'lsb' }).map((c) => c.name),
+  originCounts: originCounts(cmds),
 };
 console.log(JSON.stringify(out));
 """ % view
@@ -269,6 +319,8 @@ console.log(JSON.stringify(out));
         check(o["how"][0] == [["!gearup", "do it"]] and o["how"][1] == [["!zone <id>", ""]]
               and o["how"][2] == [["!th", "target a monster"]], "how-to lines: notes, usage, then help split at two spaces")
         check(o["counts"] == {"at": [2, 1, 0, 0, 0, 1], "upTo": [2, 3, 3, 3, 3, 4]}, "counts per level and usable in all")
+        check(o["origin"] == ["zone", "crash"], "the origin filter")
+        check(o["originCounts"] == {"lsb": 2, "phoenix": 1, "xifo": 0, "mine": 1}, "counts per origin")
 
 if len(sys.argv) > 1:
     print("== the real server folder")
@@ -277,6 +329,7 @@ if len(sys.argv) > 1:
     check(not real["errors"], "no errors: %s" % real["errors"][:3])
     check({"zone", "additem", "reset", "help", "squad", "gearup"} <= names, "the usual commands are there")
     check(all(0 <= c["level"] <= 5 for c in real["commands"]), "every level is 0-5")
+    check(all(c["origin"] in wmc.ORIGINS for c in real["commands"]), "every command has an origin")
     missing = sorted(set(wmc.load_notes()["commands"]) - names)
     check(not missing, "every note belongs to a command that exists (%s)" % missing)
     print("  %d commands" % len(real["commands"]))
