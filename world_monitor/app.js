@@ -2,6 +2,7 @@
 import { refreshPerf, setupPerf } from './perf.js';
 import { drawServer, refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
+import { refreshParty, setupParty } from './party.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel } from './areas.js';
 
 const REFRESH_MS = 5000;
@@ -282,6 +283,7 @@ async function refresh() {
   }
   refreshAi();
   refreshActivity();
+  refreshParty();
   drawNews();
   refreshPerf();
   if (view.selected) drawDetail();
@@ -325,5 +327,6 @@ document.addEventListener('keydown', (e) => {
 
 setupPerf();
 setupActivity();
+setupParty();
 refresh();
 setInterval(refresh, REFRESH_MS);

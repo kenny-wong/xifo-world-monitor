@@ -462,3 +462,17 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
   .act-top { grid-template-columns: 1fr; }
 }
 .c-zero { stroke: var(--line); stroke-width: 1; }
+
+/* ---------------- party chat feed ---------------- */
+.party.collapsed .seg, .party.collapsed #party-counts { display: none; }
+.party-body[hidden] { display: none; }
+.party-feed { max-height: 340px; overflow: auto; padding: 6px 12px 10px; }
+.party-feed li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.party-feed li.me { background: rgba(217, 180, 90, .05); }
+.party-feed .ptext { flex: 1 1 300px; min-width: 0; }
+.ptag { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #10131a; }
+.pk-ai { background: var(--craft); }
+.pk-line { background: var(--idle); color: var(--text); }
+.pk-call { background: #3b4356; color: var(--muted); }
+.pk-you { background: var(--accent); }
+.pk-ls { background: var(--market); }
