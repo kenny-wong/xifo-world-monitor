@@ -450,6 +450,7 @@ def main(argv=None):
     monitor = Monitor(load_config())
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)
     monitor.perf.start()
+    monitor.status.start()
     httpd = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(monitor))
     url = "http://127.0.0.1:%d/" % args.port
     print("World monitor: %s  (Ctrl+C to stop)" % url)

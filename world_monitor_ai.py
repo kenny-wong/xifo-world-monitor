@@ -2,9 +2,12 @@
 how much RAM and VRAM they take (used by world_monitor.py).
 
 Server: the five programs (xi_connect, xi_world, xi_search, xi_profile, xi_map) from this PC's process list.
-Ollama: its own API (/api/version, /api/ps: each loaded model's size and how much of it sits in VRAM), the memory of
-its processes (the server and one runner per loaded model), and the graphics card's memory from nvidia-smi when it
-is there (NVIDIA cards; other cards show the models' share only).
+Ollama: its own API (/api/version, /api/ps: each loaded model), the memory of its processes (the server and one runner
+per loaded model), the graphics memory those processes really hold (Windows: the "GPU Process Memory" counters, read
+with typeperf), and the whole card's memory from nvidia-smi when it is there.
+(2026-12-01) Ollama's own /api/ps said gemma4:12b took 1.1 GB of VRAM while its runner (llama-server.exe) held 8.8 GB,
+so the VRAM shown is what Windows measures, with Ollama's figure beside it. Reading the counters takes over a second,
+so everything is read by a background thread every few seconds and the page gets the last reading.
 
 It only reads. Nothing is started, stopped or loaded.
 """
@@ -20,7 +23,7 @@ import world_monitor_perf as perf
 
 SERVERS = ["xi_connect", "xi_world", "xi_search", "xi_profile", "xi_map"]
 DEFAULT_URL = "http://127.0.0.1:11434"
-CACHE_S = 4                 # the page asks every 5 s; the process list and nvidia-smi are read at most this often
+CACHE_S = 4                 # the page asks every 5 s; the process list, the counters and nvidia-smi are read this often
 MB = 1024 * 1024
 
 
@@ -36,8 +39,9 @@ def server_status(processes):
 
 
 def ollama_pids(processes):
-    """The pids of Ollama's processes: the tray app, the server and its model runners."""
-    return [pid for name, pid in (processes or []) if name.startswith("ollama")]
+    """The pids of Ollama's processes: the tray app, the server and its model runners. (2026-12-01) Ollama 0.40 runs a
+    model in llama-server.exe (started by ollama.exe), which holds the model's memory, so that counts too."""
+    return [pid for name, pid in (processes or []) if name.startswith("ollama") or name.startswith("llama-server")]
 
 
 def parse_ps(data, now=None):
@@ -82,6 +86,27 @@ def _seconds_until(stamp, now):
         return None
     left = int(when - now)
     return left if left < 10 * 365 * 86400 else None
+
+
+def parse_gpu_counters(text):
+    """typeperf "\\GPU Process Memory(*)\\Dedicated Usage" -sc 1 output -> {pid: bytes of graphics memory}. Each
+    process has one column per graphics adapter (pid_1234_luid_..._phys_0); they are added up."""
+    import csv
+    import re
+    rows = [r for r in csv.reader((text or "").splitlines()) if r]
+    if len(rows) < 2:
+        return {}
+    head, values = rows[0], rows[1]     # (typeperf prints "Exiting, please wait..." lines after the values)
+    out = {}
+    for name, value in zip(head[1:], values[1:]):
+        m = re.search(r"\(pid_(\d+)_", name)
+        try:
+            amount = float(value)
+        except ValueError:
+            continue
+        if m:
+            out[int(m.group(1))] = out.get(int(m.group(1)), 0) + int(amount)
+    return out
 
 
 def parse_nvidia(text):
@@ -130,6 +155,19 @@ def nvidia_smi():
     return parse_nvidia(out.stdout) if out.returncode == 0 else []
 
 
+def gpu_memory_by_pid():
+    """(Windows) {pid: bytes of graphics memory} from the GPU Process Memory counters, or None when they can't be read."""
+    if not perf.IS_WINDOWS:
+        return None
+    try:
+        out = subprocess.run(["typeperf", r"\GPU Process Memory(*)\Dedicated Usage", "-sc", "1"], capture_output=True,
+                             text=True, errors="replace", timeout=15, creationflags=perf.NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = parse_gpu_counters(out.stdout)
+    return found or None
+
+
 def autostart_on():
     """True when Ollama's Windows Startup shortcut is there (Ollama then runs from login, not only with the game)."""
     if not perf.IS_WINDOWS:
@@ -146,14 +184,30 @@ class Status:
         self.lock = threading.Lock()
         self.cache, self.cache_at = None, 0
 
-    def read(self):
+    def refresh(self):
+        processes = perf.list_processes()
+        reading = {"server": server_status(processes), "ai": self._ai(processes)}
         with self.lock:
-            if self.cache is not None and time.time() - self.cache_at < CACHE_S:
+            self.cache, self.cache_at = reading, time.time()
+        return reading
+
+    def read(self):
+        """The last reading; read now when there is none yet, or when no background thread keeps it fresh."""
+        with self.lock:
+            if self.cache is not None and time.time() - self.cache_at < CACHE_S * 3:
                 return self.cache
-            processes = perf.list_processes()
-            self.cache = {"server": server_status(processes), "ai": self._ai(processes)}
-            self.cache_at = time.time()
-            return self.cache
+        return self.refresh()
+
+    def run_forever(self):
+        while True:
+            try:
+                self.refresh()
+            except Exception as e:      # keep reading; the page shows the last good reading meanwhile
+                print("[world monitor] status reading failed: %s" % e)
+            time.sleep(CACHE_S)
+
+    def start(self):
+        threading.Thread(target=self.run_forever, daemon=True).start()
 
     def server(self):
         return self.read()["server"]
@@ -176,4 +230,7 @@ class Status:
             pass
         out["vram_mb"] = sum(m["vram_mb"] for m in out["models"])
         out["model_ram_mb"] = sum(m["ram_mb"] for m in out["models"])
+        # what Ollama's processes really hold on the graphics card (None: not measurable here, use Ollama's figure)
+        by_pid = gpu_memory_by_pid() if pids else None
+        out["gpu_mb"] = round(sum(by_pid.get(pid, 0) for pid in pids) / MB) if by_pid is not None else None
         return out
