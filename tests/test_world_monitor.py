@@ -5,6 +5,8 @@ rows, the area summary and the web routes. No server, database or screen needed 
 """
 import json
 import re
+import shutil
+import subprocess
 import os
 import sys
 import tempfile
@@ -14,6 +16,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
 import world_monitor as wm  # noqa: E402
 
@@ -115,7 +118,12 @@ class FakeDb:
 
 
 mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
-mon.paths = {"live": live_path, "story": os.path.join(tmp, "story.txt"), "retired": os.path.join(tmp, "none.lua")}
+mon.paths = {"live": live_path, "story": os.path.join(tmp, "story.txt"), "retired": os.path.join(tmp, "none.lua"),
+             "config": os.path.join(tmp, "bots_config.lua")}
+with open(mon.paths["config"], "w", encoding="utf-8") as f:   # (as the launcher writes it)
+    f.write("-- Written by the launcher\nreturn { enabled = true, roster = 1700, online = 1000, growth = 'fast' }\n")
+check(wm.read_bot_config(mon.paths["config"]) == {"online": 1000} and wm.read_bot_config(os.path.join(tmp, "x.lua")) == {"online": None},
+      "the launcher's bot settings: the most bots online (none without the file)")
 mon.db = FakeDb()
 
 
@@ -157,6 +165,9 @@ check(code == 200 and w["totals"]["roster"] == 4 and len(w["bots"]) == 4, "/api/
 check("no-store" in headers.get("Cache-Control", "") and "default-src 'self'" in headers.get("Content-Security-Policy", ""),
       "no caching, and a content security policy")
 check(w["server"]["up"] is True and w["db_ok"] is True, "/api/world says the server runs and the database answers")
+check(w["totals"]["online_max"] == 1000 and w["totals"]["online_target"] == int(w["totals"]["roster"] * 0.9 + 0.5) == 4,
+      "(2026-12-03) the Online tile: the setting, and the 90% of the roster the server aims for when that is less")
+check(w["world_file"] is None, "no FFXI client here: no world map picture (the Areas map is the sketch)")
 mon.status.up = False
 w = json.loads(get("/api/world")[2])
 check(w["server"]["up"] is False and w["live"]["ok"] is False and w["live"].get("stopped") is True,
@@ -194,6 +205,46 @@ check("\"Ronfaure\": \"San d'Oria\"" in regions and '"Gustaberg": "Bastok"' in r
 for name in ("perf.js", "areas.js", "ai.js"):
     check(get("/" + name)[0] == 200, "the page's %s is served" % name)
 check(get("/../world_monitor.py")[0] == 404 and get("/%2e%2e/config.json")[0] == 404, "nothing outside the page folder")
+
+print("== areas.js helpers (Node)")
+node = shutil.which("node")
+if not node:
+    print("(Node is not installed: areas.js helpers not checked)")
+else:
+    js = os.path.join(tmp, "check_areas.mjs")
+    with open(js, "w", encoding="utf-8") as f:
+        f.write("""const page = await import(process.argv[2]);
+const s = [{ t: 100, v: 300 }, { t: 130, v: 320 }, { t: 160, v: 390 }];
+console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 190), one: page.trendOf([{ t: 1, v: 5 }], 1),
+  down: page.trendOf([{ t: 10, v: 50 }, { t: 15, v: 40 }], 15), none: page.trendOf([], 5),
+  pos: page.WORLD_POS.Ronfaure, short: page.SHORT['West Aht Urhgan'], hasAllSketch: Object.keys(page.POS).every((k) => page.WORLD_POS[k]) }));
+""")
+    url = "file:///" + os.path.join(KIT, "world_monitor", "areas.js").replace(os.sep, "/").lstrip("/")
+    res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
+    if res.returncode != 0:
+        check(False, "areas.js loads in Node: %s" % res.stderr.strip()[-300:])
+    else:
+        o = json.loads(res.stdout)
+        check(o["up"] == 90 and o["window"] == 70 and o["one"] == 0 and o["down"] == -10 and o["none"] == 0,
+              "trendOf: the change over the last minute, 0 with one sample or none: %s" % o)
+        check(o["pos"] == [146, 190] and o["short"] == "W. Aht Urhgan" and o["hasAllSketch"],
+              "the world map's region places are shared (areas.js), with a place for every region of the sketch")
+    js2 = os.path.join(tmp, "check_perf.mjs")
+    with open(js2, "w", encoding="utf-8") as f:
+        f.write("""globalThis.localStorage = { getItem: () => null, setItem() {} };
+const page = await import(process.argv[2]);
+console.log(JSON.stringify({ path: page.sparkPath([0, 5, 10], 100, 20), flat: page.sparkPath([1], 100, 20),
+  big: page.sparkPath([0, 50], 10, 10), up: [page.upText(null), page.upText(45), page.upText(720), page.upText(11100), page.upText(190000)] }));
+""")
+    url2 = "file:///" + os.path.join(KIT, "world_monitor", "perf.js").replace(os.sep, "/").lstrip("/")
+    res = subprocess.run([node, js2, url2], capture_output=True, text=True, timeout=30)
+    if res.returncode != 0:
+        check(False, "perf.js loads in Node: %s" % res.stderr.strip()[-300:])
+    else:
+        o = json.loads(res.stdout)
+        check(o["path"] == "M0.0 20.0 L50.0 10.0 L100.0 0.0" and o["flat"] == "" and o["big"] == "M0.0 10.0 L10.0 0.0",
+              "sparkPath: 0 at the bottom, the top at least 10, nothing for one reading: %s" % o)
+        check(o["up"] == ["-", "45 s", "12 min", "3 h 5 min", "2 d 4 h"], "upText: how long a program has run: %s" % o["up"])
 
 print("== the launcher's button (launcher_core.start_world_monitor)")
 import socket  # noqa: E402

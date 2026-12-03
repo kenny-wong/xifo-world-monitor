@@ -5,7 +5,7 @@ import { drawServer, refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
 import { clock, refreshNms, setupNms } from './nms.js';
-import { drawAreas as drawAreaPanel, inPlace, placeLabel } from './areas.js';
+import { drawAreas as drawAreaPanel, inPlace, placeLabel, trendOf } from './areas.js';
 import { monitorNotice, versionBadge } from './monitor-state.js';
 
 const REFRESH_MS = 5000;
@@ -111,12 +111,31 @@ function drawLive(w) {
   notice.textContent = text;
 }
 
-function drawTiles(t) {
+// (2026-12-03) the bots online over the last two minutes, one sample per answer: the Online tile's arrow says
+// whether they are growing (green, up) or going down (red) over the last minute
+const onlineSamples = [];
+function onlineTileHtml(t, now) {
+  if (now && (!onlineSamples.length || onlineSamples[onlineSamples.length - 1].t !== now)) {
+    onlineSamples.push({ t: now, v: t.online });
+    while (onlineSamples.length && onlineSamples[0].t < now - 120) onlineSamples.shift();
+  }
+  const d = trendOf(onlineSamples, now, 60);
+  const arrow = d > 0
+    ? `<span class="trend up" title="${fmt(d)} more online than a minute ago">&#9650;&#8239;${fmt(d)}</span>`
+    : d < 0 ? `<span class="trend down" title="${fmt(-d)} fewer online than a minute ago">&#9660;&#8239;${fmt(-d)}</span>` : '';
+  const of = t.online_max != null ? `<span class="t-of"> / ${fmt(t.online_max)}</span>` : '';
+  return `${fmt(t.online)}${of}${arrow}`;
+}
+
+function drawTiles(t, now) {
   const k = t.kinds || {};
   const busy = Object.entries(k).filter(([n]) => !['hunt', 'party hunt', 'town', 'idle', 'your party', 'online'].includes(n)).reduce((a, [, v]) => a + v, 0);
   const tiles = [
     ['Roster', fmt(t.roster), t.retired ? `${fmt(t.retired)} retired` : 'bot characters'],
-    ['Online', fmt(t.online), t.roster ? `${Math.round((100 * t.online) / t.roster)}% of the roster` : ''],
+    // (the setting is the launcher's Rates tab "bots online"; the server aims for 90% of the roster when that is less)
+    ['Online', '', t.online_max == null ? (t.roster ? `${Math.round((100 * t.online) / t.roster)}% of the roster` : '')
+      : t.online_target != null && t.online_target < t.online_max ? `setting ${fmt(t.online_max)}; aims for ${fmt(t.online_target)} now (90% of the roster)`
+        : (t.roster ? `${Math.round((100 * t.online) / t.roster)}% of the roster; at most ${fmt(t.online_max)} (setting)` : ''), onlineTileHtml(t, now)],
     ['Hunting', fmt((k.hunt || 0) + (k['party hunt'] || 0)), `${fmt(k['party hunt'] || 0)} in bot parties`],
     ['In town', fmt((k.town || 0) + (k.idle || 0)), ''],
     ['Crafting / other', fmt(busy), 'craft, gather, fish, AH, quests'],
@@ -124,15 +143,16 @@ function drawTiles(t) {
     ['In your party', fmt(k['your party'] || 0), `${fmt(t.players)} real player${t.players === 1 ? '' : 's'} on`],
     ['Average level', t.avg_lvl || '-', `online bots; highest ${t.max_lvl || '-'}`],
   ];
-  $('#tiles').innerHTML = tiles.map(([label, value, note]) =>
-    `<div class="tile"><span class="t-label">${esc(label)}</span><span class="t-value">${esc(value)}</span><span class="t-note">${esc(note)}</span></div>`).join('');
+  $('#tiles').innerHTML = tiles.map(([label, value, note, html]) =>
+    `<div class="tile"><span class="t-label">${esc(label)}</span><span class="t-value">${html ?? esc(value)}</span><span class="t-note">${esc(note)}</span></div>`).join('');
 }
 
 // ------------------------------------------------------------------ areas (mini map and the grouped table: areas.js)
 function drawAreas(zones) {
   drawAreaPanel(zones, view,
     (place) => { view.place = place; view.zone = null; saveView(); drawAll(); },
-    (zone) => { view.zone = view.zone === zone ? null : zone; view.place = null; saveView(); drawAll(); });
+    (zone) => { view.zone = view.zone === zone ? null : zone; view.place = null; saveView(); drawAll(); },
+    world.world_file ?? null);
 }
 
 // ------------------------------------------------------------------ bots
@@ -276,7 +296,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '1.19.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '1.20.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {
@@ -350,7 +370,7 @@ function drawAll() {
   drawMonitor(world);
   drawLive(world);
   drawServer(world);
-  drawTiles(world.totals);
+  drawTiles(world.totals, world.now);
   drawAreas(world.zones);
   const jobs = [...new Set(world.bots.map((b) => b.job).filter((j) => j && j !== '?'))].sort();
   fillSelect($('#job'), jobs.map((j) => [j, j]), view.job, 'Any job');

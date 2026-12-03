@@ -1,5 +1,5 @@
-// "Server and local AI" panel of the World monitor page: which server programs run and whether the database
-// answers (from /api/world), and the local AI (/api/ai): Ollama running or not, the models it holds in memory and
+// "Server and local AI" parts of the World monitor page: which server programs run and whether the database
+// answers (from /api/world, chips in the top bar), and the local AI (/api/ai): Ollama running or not, the models it holds in memory and
 // the RAM and VRAM they use. Plain DOM, no libraries.
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,22 +33,22 @@ function chip(on, label, title, text) {
 }
 
 // ------------------------------------------------------------------ server (from /api/world)
+// (2026-12-03) the five server programs and the database as chips in the top bar, on every tab, left of the
+// "Server running" pill (the Server tab no longer has its own copy)
 export function drawServer(w) {
-  const box = $('#sys-server');
+  const box = $('#top-chips');
   if (!box) return;
   if (!w) {
-    box.innerHTML = '<p class="empty">The World monitor program is not answering.</p>';
+    box.innerHTML = '';
     return;
   }
   const s = w.server;
-  let head;
-  if (!s) head = '<p class="sys-state unknown">Server state unknown <span class="muted">(the process list could not be read)</span></p>';
-  else if (s.all) head = '<p class="sys-state on">Server running</p>';
-  else if (s.up) head = '<p class="sys-state warn">Server partly running</p>';
-  else head = '<p class="sys-state off">Server stopped</p>';
-  const chips = PROGRAMS.map(([key, label, title]) => chip(s ? s.programs[key] : null, label, title, s ? (s.programs[key] ? 'running' : 'stopped') : '')).join('');
-  const db = chip(w.db_ok, 'Database', w.db_ok ? 'MariaDB answers' : (w.db_error || 'not reachable'), w.db_ok ? 'answers' : 'not reachable');
-  box.innerHTML = `${head}<div class="schips">${chips}${db}</div>`;
+  const chips = PROGRAMS.map(([key, label, title]) => chip(s ? s.programs[key] : null, label,
+    `${title}: ${s ? (s.programs[key] ? 'running' : 'stopped') : 'unknown (the process list could not be read)'}`,
+    s ? (s.programs[key] ? 'running' : 'stopped') : '')).join('');
+  const db = chip(w.db_ok, 'Database', w.db_ok ? 'MariaDB, the game database: answers' : `MariaDB: ${w.db_error || 'not reachable'}`,
+    w.db_ok ? 'answers' : 'not reachable');
+  box.innerHTML = `${chips}${db}`;
 }
 
 // ------------------------------------------------------------------ local AI (from /api/ai)

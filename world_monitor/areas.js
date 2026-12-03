@@ -1,4 +1,5 @@
-// Areas of the World monitor page: a mini map of Vana'diel's regions (a bubble per region, sized by the bots there)
+// Areas of the World monitor page: a mini map of Vana'diel's regions (a bubble per region, sized by the bots there,
+// on the game's own world map when the FFXI client has it)
 // and the areas table grouped by nation (city + starting region) and then by region.
 import { REGION_OF, NATION_OF_REGION } from './regions.js';
 
@@ -25,6 +26,21 @@ export const POS = {
   'Tavnazian Archipelago': [22, 122], Tavnazia: [20, 150],
   'West Aht Urhgan': [30, 186], 'Mamool Ja Savagelands': [62, 204], Halvung: [84, 186], Arrapago: [22, 208], Alzadaal: [56, 172],
 };
+
+// Where each region sits on the game's world map (512 x 512, "menumap conquest"). Placed by hand from the map's
+// landmarks: the three nations are its compass stars (San d'Oria top left, Bastok lower left, Windurst lower right),
+// Qufim is the crescent north of the strait where Jeuno stands, Elshimo the island in the south-east. Aht Urhgan lies
+// far to the west, off the map: its regions sit in a framed box in the open southern sea.
+export const WORLD_POS = {
+  "San d'Oria": [176, 158], Ronfaure: [146, 190], Norvallen: [226, 146], Zulkheim: [158, 242], Fauregandi: [232, 104],
+  Valdeaunia: [284, 88], 'Qufim Island': [314, 162], Jeuno: [284, 204], "Li'Telor": [432, 196], "Tu'Lia": [335, 124],
+  Derfland: [252, 238], Movalpolos: [196, 274], Gustaberg: [252, 290], Bastok: [221, 316], Kuzotz: [108, 352],
+  Vollbow: [146, 402], Aragoneu: [334, 228], Kolshushu: [398, 296], Sarutabaruta: [336, 290], Windurst: [349, 332],
+  'Elshimo Lowlands': [392, 402], 'Elshimo Uplands': [468, 350], 'Tavnazian Archipelago': [40, 292], Tavnazia: [30, 262],
+  'West Aht Urhgan': [214, 458], 'Mamool Ja Savagelands': [264, 478], Halvung: [314, 458], Arrapago: [364, 478],
+  Alzadaal: [414, 458], Promyvion: [386, 112], Dynamis: [482, 296], 'Sea routes': [262, 398], Other: [470, 40],
+};
+export const SHORT = { 'West Aht Urhgan': 'W. Aht Urhgan', 'Mamool Ja Savagelands': 'Mamool Ja', 'Tavnazian Archipelago': 'Tavnazian Arch.' };
 
 export const regionOf = (zone) => REGION_OF[String(zone)] || 'Other';
 export const nationOf = (region) => NATION_OF_REGION[region] || null;
@@ -105,34 +121,54 @@ function showTip(html, x, y) {
 }
 const hideTip = () => { $('#tip').hidden = true; };
 
-function drawMap(zones, place, onPick) {
+// The mini map: the game's own world map when the FFXI client has it (worldFile, as on the NMs tab), else a sketch.
+function drawMap(zones, place, onPick, worldFile) {
   const box = $('#minimap');
   box.innerHTML = '';
+  const real = worldFile != null;
+  const pos = real ? WORLD_POS : POS;
+  const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
   const totals = regionTotals(zones);
   const max = Math.max(1, ...Object.values(totals).map((t) => t.bots));
-  const svg = el('svg', { viewBox: '0 0 360 220', class: 'mapsvg', role: 'img', 'aria-label': 'Mini map: bot players by region' }, box);
-  el('text', { x: 4, y: 216, class: 'm-note' }, svg).textContent = 'sketch, not to scale';
-  el('text', { x: 10, y: 166, class: 'm-group' }, svg).textContent = 'Aht Urhgan';
+  const svg = el('svg', { viewBox: real ? '0 0 512 512' : '0 0 360 220', class: `mapsvg${real ? ' real' : ''}`, role: 'img',
+    'aria-label': 'Mini map: bot players by region' }, box);
+  if (real) {
+    el('image', { href: `/api/map?file=${worldFile}`, x: 0, y: 0, width: 512, height: 512 }, svg);
+    el('rect', { x: 190, y: 430, width: 250, height: 74, rx: 6, class: 'm-inset' }, svg);
+    el('text', { x: 196, y: 441, class: 'm-group' }, svg).textContent = 'Aht Urhgan (far to the west, off this map)';
+  } else {
+    el('text', { x: 4, y: 216, class: 'm-note' }, svg).textContent = 'sketch, not to scale';
+    el('text', { x: 10, y: 166, class: 'm-group' }, svg).textContent = 'Aht Urhgan';
+  }
 
-  // empty regions first (small grey dots), then the busy ones on top, biggest last
-  const names = Object.keys(POS).sort((a, b) => (totals[a]?.bots || 0) - (totals[b]?.bots || 0));
+  // empty regions first (small dots), then the busy ones on top, biggest last; on the real map the extra places
+  // (Dynamis, Promyvion, sea routes, elsewhere) only when bots are there
+  const names = Object.keys(pos).filter((n) => POS[n] || (real && totals[n]?.bots))
+    .sort((a, b) => (totals[a]?.bots || 0) - (totals[b]?.bots || 0));
   for (const name of names) {
-    const [x, y] = POS[name];
+    const [x, y] = pos[name];
     const t = totals[name];
     const bots = t ? t.bots : 0;
     const nation = nationOf(name);
-    const r = bots ? 3 + 15 * Math.sqrt(bots / max) : 2.5;
+    const r = (bots ? 3 + 15 * Math.sqrt(bots / max) : 2.5) * k;
     const selected = place === `r:${name}` || (place === `g:${nation || name}`);
     const g = el('g', { class: `m-region ${nation ? NATION_CLASS[nation] : 'n-other'} ${bots ? '' : 'empty'} ${selected ? 'sel' : ''}`, tabindex: bots ? 0 : -1 }, svg);
     el('circle', { cx: x, cy: y, r, class: 'm-bubble' }, g);
-    if (t && t.players) el('circle', { cx: x, cy: y, r: r + 4, class: 'm-you' }, g);
+    if (t && t.players) el('circle', { cx: x, cy: y, r: r + 4 * k, class: 'm-you' }, g);
     if (bots) {
-      const ly = LABEL_ABOVE.has(name) ? y - r - 4 : y + r + 9;
-      el('text', { x, y: ly, class: 'm-label', 'text-anchor': 'middle' }, g).textContent = name;
-      if (r >= 9) el('text', { x, y: y + 3.5, class: 'm-count', 'text-anchor': 'middle' }, g).textContent = fmt(bots);
+      if (real) {
+        // (names near the edges are anchored inwards, so they are never cut off)
+        const anchor = x < 72 ? 'start' : x > 440 ? 'end' : 'middle';
+        const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(510, x + r) : x;
+        el('text', { x: tx, y: y + r + 9 * k, class: 'm-label', 'text-anchor': anchor }, g).textContent = SHORT[name] || name;
+      } else {
+        const ly = LABEL_ABOVE.has(name) ? y - r - 4 : y + r + 9;
+        el('text', { x, y: ly, class: 'm-label', 'text-anchor': 'middle' }, g).textContent = name;
+      }
+      if (r >= 9 * k) el('text', { x, y: y + 3.5 * k, class: 'm-count', 'text-anchor': 'middle' }, g).textContent = fmt(bots);
     }
     // a hit target larger than the bubble
-    const hit = el('circle', { cx: x, cy: y, r: Math.max(10, r + 3), class: 'm-hit' }, g);
+    const hit = el('circle', { cx: x, cy: y, r: Math.max(10 * k, r + 3), class: 'm-hit' }, g);
     hit.addEventListener('mousemove', (e) => {
       const areas = t ? t.areas.slice().sort((a, b) => b.bots - a.bots).slice(0, 5)
         .map((a) => `${esc(a.area)}: ${fmt(a.bots)}${a.players ? ' (you)' : ''}`).join('<br>') : '';
@@ -146,14 +182,22 @@ function drawMap(zones, place, onPick) {
     }
   }
   const other = totals.Other;
-  if (other && other.bots) {
+  if (!real && other && other.bots) {
     el('text', { x: 356, y: 216, class: 'm-note', 'text-anchor': 'end' }, svg).textContent = `${fmt(other.bots)} elsewhere`;
   }
 }
 
+// How much a count changed over the last `windowS` seconds: samples are { t, v } oldest first (the page keeps one
+// per answer of the World monitor). 0 with fewer than two samples in the window. DOM-free (tested).
+export function trendOf(samples, now, windowS = 60) {
+  const recent = samples.filter((s) => s.t >= now - windowS && s.t <= now);
+  if (recent.length < 2) return 0;
+  return recent[recent.length - 1].v - recent[0].v;
+}
+
 // ------------------------------------------------------------------ the grouped table
-export function drawAreas(zones, view, onPickPlace, onPickZone) {
-  drawMap(zones, view.place, onPickPlace);
+export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null) {
+  drawMap(zones, view.place, onPickPlace, worldFile);
   const rows = [];
   for (const g of groupRows(zones)) {
     const open = view.place === `g:${g.name}`;
