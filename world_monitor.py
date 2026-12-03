@@ -104,7 +104,10 @@ import world_monitor_perf as perf
 #   1.16.0 NM card: item icons and the game's own item names and descriptions from the client (world_monitor_items.py,
 #          /api/item/icon), an item's details while the mouse is on it, the NM's jobs and base stats (STR to CHR) as
 #          the map server works them out, times NM_STAT_MULTIPLIER
-VERSION = "1.16.0"
+#   1.16.1 NMs tab: Added dates from the version updates that brought NMs and areas after their expansion (BG-Wiki's
+#          history checked): Dynamis, Limbus, Al'Taieu, Salvage, Nyzul Isle, Einherjar, Zeni NMs, the sky gods,
+#          Behemoth, King Behemoth, Serket and more; the card names what the update added
+VERSION = "1.16.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))

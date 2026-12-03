@@ -691,7 +691,7 @@ function drawDetail(spawnsOf = {}) {
     if (!e) return '';
     const when = addedWhen(n, e);
     if (when.update) {
-      return `${expLogo(e, 'exp-logo small')} ${esc(when.update)}, ${esc(when.date)} <span class="muted">(a version update, in an area from ${esc((expOf(n.area_exp) || e).en)}; `
+      return `${expLogo(e, 'exp-logo small')} ${esc(when.date)} version update: ${esc(when.update)} <span class="muted">(${e.id === 'orig' ? 'no expansion needed' : `needs ${esc(e.en)}`}; `
         + `<a href="${esc(when.source)}" target="_blank" rel="noopener noreferrer">source</a>)</span>`;
     }
     return `${expLogo(e, 'exp-logo small')} ${esc(e.en)}, ${esc(e.date)} <span class="muted">(Japan)</span>`
