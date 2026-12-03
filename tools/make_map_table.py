@@ -1,7 +1,7 @@
 """Makes world_monitor/map_table.json: the FFXI client's own map table (each area's maps, their pictures, scale and
 offset), for the World monitor's NMs tab. Windows only, needs the game client:
 
-    python dev/world-monitor/make_map_table.py [<FFXI client folder>]
+    python tools/make_map_table.py [<FFXI client folder>]
 
 FFXiMain.dll is packed on disk. Loading it in a 32-bit PowerShell unpacks it; its memory image is copied to a temporary
 file and read here. The table is found with the same code signature the Minimap plugin uses (the uint32 0x1C bytes
@@ -18,8 +18,10 @@ import subprocess
 import sys
 import tempfile
 
-KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-OUT = os.path.join(KIT, "world_monitor", "map_table.json")
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # this project
+OUT = os.path.join(ROOT_DIR, "world_monitor", "map_table.json")
+sys.path.insert(0, ROOT_DIR)
+import world_monitor_paths as paths  # noqa: E402  (the kit's config.json: ffxi_client_dir)
 POWERSHELL32 = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "SysWOW64", "WindowsPowerShell", "v1.0",
                             "powershell.exe")
 SIGNATURE = "8A0D????????5333C05684C95774??8A5424188B7424148B7C2410B9"
@@ -73,7 +75,7 @@ def read_table(img, base):
 def main(argv):
     game = argv[1] if len(argv) > 1 else None
     if not game:
-        with open(os.path.join(KIT, "config.json"), encoding="utf-8-sig") as f:
+        with open(paths.kit_file("config.json"), encoding="utf-8-sig") as f:
             game = json.load(f).get("ffxi_client_dir")
     tmp = tempfile.mkdtemp(prefix="xifo-maptable-")
     script, image = os.path.join(tmp, "dump.ps1"), os.path.join(tmp, "ffximain.img")
@@ -89,7 +91,7 @@ def main(argv):
         rows = read_table(f.read(), base)
     os.remove(image)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write('{"note": "Made by dev/world-monitor/make_map_table.py from the FFXI client\'s map table. Do not edit.",\n'
+        f.write('{"note": "Made by tools/make_map_table.py from the FFXI client\'s map table. Do not edit.",\n'
                 ' "columns": ["zone", "map", "order", "category", "scale", "picture", "offX", "offY"],\n "maps": [\n')
         f.write(",\n".join(json.dumps(r) for r in rows))
         f.write("\n]}\n")

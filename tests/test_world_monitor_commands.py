@@ -5,7 +5,7 @@ two names, one loaded through require), the !help lines and the notes file. Wher
 both by folder (no git) and from a stand-in git history with LandSandBoat, Phoenix, XIFO and your own commits. The page's DOM-free helpers are checked
 through Node when it is installed. With a server folder given, the real one is read as well.
 
-    python dev/launcher-tests/test_world_monitor_commands.py [<server folder>]
+    python tests/test_world_monitor_commands.py [<server folder>]
 """
 import json
 import os
@@ -18,8 +18,9 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, KIT)
+ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
+sys.path.insert(0, ROOT)
+import world_monitor_paths as wmp  # noqa: E402  (finds the kit: launcher_core, launcher_world, config.json)
 import world_monitor as wm  # noqa: E402
 import world_monitor_commands as wmc  # noqa: E402
 
@@ -286,7 +287,7 @@ node = shutil.which("node")
 if not node:
     print("  (Node is not installed: skipped)")
 else:
-    view = os.path.join(KIT, "world_monitor", "commands-view.js").replace("\\", "/")
+    view = os.path.join(ROOT, "world_monitor", "commands-view.js").replace("\\", "/")
     script = """
 import { filterCommands, groupCommands, howLines, levelCounts, originCounts } from 'file:///%s';
 const cmds = [

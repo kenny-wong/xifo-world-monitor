@@ -1,4 +1,4 @@
-{"note": "Made by dev/world-monitor/make_nm_data.py from the server zone data and scripts. Do not edit.",
+{"note": "Made by tools/make_nm_data.py from the server zone data and scripts. Do not edit.",
  "zones": {
   "1": {"name": "Phanauet Channel", "exp": "Chains of Promathia", "open": true},
   "2": {"name": "Carpenters' Landing", "exp": "Chains of Promathia", "open": true},

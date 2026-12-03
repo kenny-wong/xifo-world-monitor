@@ -5,7 +5,7 @@ helpers in world_monitor/nms.js (run in Node when it is installed), and the NM c
 the temporary folder here). No server, database, game or screen needed: the
 game folder is a small one made in a temporary folder.
 
-    python dev/launcher-tests/test_world_monitor_nms.py
+    python tests/test_world_monitor_nms.py
 """
 import json
 import os
@@ -21,8 +21,9 @@ import zlib
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, KIT)
+ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
+sys.path.insert(0, ROOT)
+import world_monitor_paths as wmp  # noqa: E402  (finds the kit: launcher_core, launcher_world, config.json)
 import world_monitor as wm  # noqa: E402
 import world_monitor_maps as maps  # noqa: E402
 import world_monitor_nms as nms  # noqa: E402
@@ -572,7 +573,7 @@ console.log(JSON.stringify(out));
     js = os.path.join(tmp, "check_nms.mjs")
     with open(js, "w") as f:
         f.write(script)
-    url = "file:///" + os.path.join(KIT, "world_monitor", "nms.js").replace(os.sep, "/").lstrip("/")
+    url = "file:///" + os.path.join(ROOT, "world_monitor", "nms.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
     if res.returncode != 0:
         check(False, "nms.js loads in Node: %s" % res.stderr.strip()[-300:])

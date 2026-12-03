@@ -3,7 +3,7 @@ tokens, speeds, model loads, full re-reads, a second Ollama trying to start, war
 matching the two to say who asked, the totals, and the /api/ai/activity route. Cut-down copies of real log lines are
 used; no Ollama, server or screen needed.
 
-    python dev/launcher-tests/test_world_monitor_ollama.py
+    python tests/test_world_monitor_ollama.py
 """
 import json
 import os
@@ -16,7 +16,7 @@ from datetime import datetime
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 import world_monitor as wm  # noqa: E402
 import world_monitor_ollama as wo  # noqa: E402
 

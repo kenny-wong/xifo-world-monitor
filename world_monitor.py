@@ -1,6 +1,9 @@
 """World monitor: a local web page that shows what the bot players of your world are doing.
 
-    python world_monitor.py [--port 8870] [--no-browser]
+    python world_monitor.py [--port 8870] [--no-browser] [--kit <the XI: Forever Offline kit folder>]
+
+The kit (config.json, logs) is found by itself when --kit is left out: see world_monitor_paths.py. Which live feeds
+your server writes, and what a plain XIFO server lacks: world_monitor_features.py and server-addon/README.md.
 
 Opens http://127.0.0.1:8870/ in your browser. The page refreshes itself every 5 seconds.
 
@@ -54,9 +57,11 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import world_monitor_paths as paths  # (first: it finds the kit and its launcher modules)
 import world_monitor_ai as ai_info
 import world_monitor_commands as commands_info
 import world_monitor_control as control_info
+import world_monitor_features as features_info
 import world_monitor_items as items_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
@@ -143,11 +148,15 @@ import world_monitor_perf as perf
 #   1.24.0 Server tab: Restart server (the whole server): a world is stopped and started again; programs the launcher
 #          window holds are stopped and the five started again (the database first); programs nobody holds are
 #          stopped and a world started
-VERSION = "1.24.0"
+#   2.0.0 its own project (xifo-world-monitor), apart from the kit: finds the kit by itself (world_monitor_paths.py,
+#         --kit, XIFO_KIT); works with a plain XIFO server as well as the XIFO custom server: the World, NMs and Party
+#         chat views say which live feed this server does not write and where it comes from
+#         (world_monitor_features.py), and server-addon/ adds the live NM state and NM log to any server
+VERSION = "2.0.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-PAGE_DIR = os.path.join(HERE, "world_monitor")
+HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
+PAGE_DIR = paths.PAGE_DIR
 DEFAULT_PORT = 8870
 BOT_ID_BASE = 16000000      # bot characters have ids from here (bots.cpp)
 ROSTER_CACHE_S = 10         # the database is read at most this often
@@ -167,7 +176,7 @@ STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 
 # ---------------------------------------------------------------- settings
 def load_config(path=None):
-    path = path or os.path.join(HERE, "config.json")
+    path = path or paths.kit_file("config.json")
     with open(path, "r", encoding="utf-8-sig") as f:
         return json.load(f)
 
@@ -448,7 +457,8 @@ def child_cmd(port):
     or the packaged launcher exe's --run mode (launcher_core.py_cmd)."""
     script = os.path.abspath(__file__)
     head = [sys.executable, "--run", script] if getattr(sys, "frozen", False) else [sys.executable, script]
-    return head + ["--no-browser", "--port", str(port)]
+    kit = ["--kit", paths.KIT] if paths.KIT else []
+    return head + kit + ["--no-browser", "--port", str(port)]
 
 
 def port_answers(port, timeout=0.3):
@@ -462,7 +472,7 @@ def port_answers(port, timeout=0.3):
 def hand_over(port, wait=HAND_OVER_WAIT_S, popen=subprocess.Popen, log_path=None):
     """Starts a fresh copy on `port` (this copy has let go of it) and waits until it answers. Returns None when it
     does, else why not with the end of its output (logs/world_monitor.log), and this copy takes the port back."""
-    log_path = log_path or os.path.join(HERE, "logs", "world_monitor.log")
+    log_path = log_path or paths.kit_file("logs", "world_monitor.log")
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     start_at = os.path.getsize(log_path) if os.path.exists(log_path) else 0
     flags = 0x08000000 | 0x00000200 if os.name == "nt" else 0   # no console window, own process group
@@ -595,8 +605,9 @@ class Monitor:
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
         self.commands_cache, self.commands_at = None, 0
-        self.status = ai_info.Status(HERE)
-        self.activity = ollama_log.Activity(HERE)
+        self.features_cache, self.features_at = None, 0
+        self.status = ai_info.Status(paths.kit_dir())
+        self.activity = ollama_log.Activity(paths.kit_dir())
         self.maps = maps_info.Maps(cfg.get("ffxi_client_dir") or "")
         self.nms = nms_info.Nms(self.paths["server"], self.db, self.maps)
         self.nms.items = items_info.Items(cfg.get("ffxi_client_dir") or "")
@@ -606,9 +617,9 @@ class Monitor:
             db_port = int(cfg.get("db_port", 3306))
         except (TypeError, ValueError):
             db_port = 3306
-        self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
+        self.perf = perf.PerfSampler(perf_csv or paths.kit_file("logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online, db_port=db_port)
-        self.control = control_info.Control(HERE, players=self.players_online, cfg=cfg)   # the Server tab's Start / Stop
+        self.control = control_info.Control(paths.kit_dir(), players=self.players_online, cfg=cfg)   # the Server tab's Start / Stop
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -664,7 +675,7 @@ class Monitor:
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time()),
-                "world_file": self.world_file()}
+                "world_file": self.world_file(), "features": self.features()}
 
     def world_file(self):
         """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""
@@ -703,16 +714,32 @@ class Monitor:
         out["version"] = VERSION
         return out
 
+    def features(self):
+        """Which live feeds this server's modules write (world_monitor_features.py): a plain XIFO server has no live
+        bot file or party feed, and the NM feeds only with the server add-on. Read again at most every 30 s."""
+        if self.features_cache is None or time.time() - self.features_at > COMMANDS_CACHE_S:
+            try:
+                self.features_cache = features_info.server_features(self.paths["server"])
+            except Exception as e:      # (the page carries on as if every feed were there)
+                print("World monitor: could not read the server's modules: %s" % e, file=sys.stderr, flush=True)
+                self.features_cache = {}
+            self.features_at = time.time()
+        return self.features_cache
+
     def party(self, limit=300):
         """The Party chat feed: what the squad (and you) said, newest first."""
         out = feed_report(read_feed(self.paths["feed"]), time.time(), limit)
         out["file"] = self.paths["feed"]
         out["exists"] = os.path.exists(self.paths["feed"])
+        out["feature"] = self.features().get("party_feed")
         return out
 
     def nms_live(self):
         server = self.status.server()
-        return self.nms.live_states(server["up"] if server else None)
+        out = self.nms.live_states(server["up"] if server else None)
+        feats = self.features()
+        out["features"] = {k: feats[k] for k in ("nm_status", "nm_events") if k in feats}
+        return out
 
     def news(self, limit=60):
         lines = read_story(self.paths["story"])[-limit:]
@@ -900,7 +927,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="World monitor: what the bot players are doing (a local web page).")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--no-browser", action="store_true", help="do not open the page in a browser")
+    ap.add_argument("--kit", help="the XI: Forever Offline kit folder (config.json, logs); found by itself when left out")
     args = ap.parse_args(argv)
+    if args.kit:
+        paths.set_kit(args.kit)
+    if not os.path.exists(paths.kit_file("config.json")):
+        print("World monitor: no config.json in %s. Start it with --kit <the kit folder>, or set XIFO_KIT." % paths.kit_dir(),
+              file=sys.stderr, flush=True)
+        return 2
 
     monitor = Monitor(load_config())
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)

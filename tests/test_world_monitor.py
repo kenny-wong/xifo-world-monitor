@@ -1,7 +1,7 @@
 """World monitor (world_monitor.py): the live file, the life stories, retired bots, merging the database with the live
 rows, the area summary and the web routes. No server, database or screen needed (a stand-in database is used).
 
-    python dev/launcher-tests/test_world_monitor.py
+    python tests/test_world_monitor.py
 """
 import json
 import re
@@ -16,8 +16,8 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 import world_monitor as wm  # noqa: E402
 
 passed = failed = 0
@@ -159,8 +159,8 @@ with open(live_path, "w", encoding="utf-8") as f:   # (a fresh file for the rout
     json.dump(dict(live, time=int(time.time())), f)
 code, headers, body = get("/api/world")
 w = json.loads(body)
-check(re.fullmatch(r"1\.\d+\.\d+", w.get("version", "")) is not None and w["version"] == wm.VERSION,
-      "the page gets the World monitor's version, 1.x.x")
+check(re.fullmatch(r"\d+\.\d+\.\d+", w.get("version", "")) is not None and w["version"] == wm.VERSION,
+      "the page gets the World monitor's version, x.y.z")
 check(code == 200 and w["totals"]["roster"] == 4 and len(w["bots"]) == 4, "/api/world answers with the world")
 check("no-store" in headers.get("Cache-Control", "") and "default-src 'self'" in headers.get("Content-Security-Policy", ""),
       "no caching, and a content security policy")
@@ -219,7 +219,7 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
   down: page.trendOf([{ t: 10, v: 50 }, { t: 15, v: 40 }], 15), none: page.trendOf([], 5),
   pos: page.WORLD_POS.Ronfaure, short: page.SHORT['West Aht Urhgan'], hasAllSketch: Object.keys(page.POS).every((k) => page.WORLD_POS[k]) }));
 """)
-    url = "file:///" + os.path.join(KIT, "world_monitor", "areas.js").replace(os.sep, "/").lstrip("/")
+    url = "file:///" + os.path.join(ROOT, "world_monitor", "areas.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
     if res.returncode != 0:
         check(False, "areas.js loads in Node: %s" % res.stderr.strip()[-300:])
@@ -236,7 +236,7 @@ const page = await import(process.argv[2]);
 console.log(JSON.stringify({ path: page.sparkPath([0, 5, 10], 100, 20), flat: page.sparkPath([1], 100, 20),
   big: page.sparkPath([0, 50], 10, 10), up: [page.upText(null), page.upText(45), page.upText(720), page.upText(11100), page.upText(190000)] }));
 """)
-    url2 = "file:///" + os.path.join(KIT, "world_monitor", "perf.js").replace(os.sep, "/").lstrip("/")
+    url2 = "file:///" + os.path.join(ROOT, "world_monitor", "perf.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js2, url2], capture_output=True, text=True, timeout=30)
     if res.returncode != 0:
         check(False, "perf.js loads in Node: %s" % res.stderr.strip()[-300:])
@@ -276,8 +276,12 @@ class DeadProc:
         pass
 
 
+dead_kit = os.path.join(tmp, "dead-kit")      # a kit that names this monitor in its config.json
+os.makedirs(dead_kit, exist_ok=True)
+with open(os.path.join(dead_kit, "config.json"), "w", encoding="utf-8") as f:
+    json.dump({"world_monitor_dir": ROOT}, f)
 try:
-    core.start_world_monitor(kit_dir=tmp, port=free, wait=2, popen=lambda *a, **k: DeadProc())
+    core.start_world_monitor(kit_dir=dead_kit, port=free, wait=2, popen=lambda *a, **k: DeadProc())
     check(False, "a program that stops at once is reported")
 except RuntimeError as e:
     check("world_monitor.log" in str(e), "a program that stops at once is reported, with where its log is")

@@ -4,15 +4,15 @@ Read from the server's own code, so it matches the game: zoneutils::GetCurrentRe
 with the zone and region numbers from the generated enums (build/generated/data/enums/zone.h, region.h; made by
 the server build). Run again only if the server's zone list changes:
 
-    python dev/world-monitor/make_regions.py <server folder>
+    python tools/make_regions.py <server folder>
 """
 import json
 import os
 import re
 import sys
 
-KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-OUT = os.path.join(KIT, "world_monitor", "regions.js")
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # this project
+OUT = os.path.join(ROOT_DIR, "world_monitor", "regions.js")
 
 # Region display names (the enum names run together: "QufimIsland", "Litelor").
 NAMES = {
@@ -67,7 +67,7 @@ def main(server):
             table[zones[zone_name]] = NAMES[region]
     nations = {NAMES[r]: n for r, n in NATION_OF.items()}
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write("// Made by dev/world-monitor/make_regions.py from the server's zoneutils::GetCurrentRegion. Do not edit.\n")
+        f.write("// Made by tools/make_regions.py from the server's zoneutils::GetCurrentRegion. Do not edit.\n")
         f.write("// Area (zone id) -> region, and the regions that belong to each nation on the page.\n")
         f.write("export const REGION_OF = %s;\n" % json.dumps({str(k): v for k, v in sorted(table.items())}, ensure_ascii=False))
         f.write("export const NATION_OF_REGION = %s;\n" % json.dumps(nations, ensure_ascii=False))

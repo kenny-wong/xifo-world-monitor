@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+logs/
+config.json
+nm_checklist.json
+.env*
+.dev.vars*

@@ -5,7 +5,7 @@ stopping the copy that took over (launcher_core.stop_world_monitor), and the pag
 Needs the kit's config.json for the real restart (skipped without it) and Node for the page part (skipped without it).
 No game server or database needed.
 
-    python dev/launcher-tests/test_world_monitor_restart.py
+    python tests/test_world_monitor_restart.py
 """
 import json
 import os
@@ -22,8 +22,9 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, KIT)
+ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
+sys.path.insert(0, ROOT)
+import world_monitor_paths as wmp  # noqa: E402  (finds the kit: launcher_core, launcher_world, config.json)
 import world_monitor as wm  # noqa: E402
 import launcher_core as core  # noqa: E402
 
@@ -117,7 +118,7 @@ why = wm.hand_over(free_port(), wait=1, popen=no_popen, log_path=log)
 check(why and "could not be started" in why, "it could not be started (%s)" % why)
 
 print("== /api/program and POST /api/restart")
-server = os.environ.get("XIFO_SERVER") or (sys.argv[1] if len(sys.argv) > 1 else os.path.join(KIT, "..", "xifo-server"))
+server = os.environ.get("XIFO_SERVER") or (sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "..", "xifo-server"))
 mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tempfile.mkdtemp(), "perf.csv"))
 httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -148,12 +149,12 @@ check(code == 202 and body["restarting"] and mon.restart_wanted.is_set() and mon
 httpd.shutdown()
 
 print("== a real restart on a spare port")
-if not os.path.exists(os.path.join(KIT, "config.json")):
+if not os.path.exists(wmp.kit_file("config.json")):
     print("  (no config.json in the kit: skipped)")
 else:
     port = free_port()
-    first = subprocess.Popen([sys.executable, os.path.join(KIT, "world_monitor.py"), "--no-browser", "--port", str(port)],
-                             cwd=KIT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    first = subprocess.Popen([sys.executable, os.path.join(ROOT, "world_monitor.py"), "--no-browser", "--port", str(port)],
+                             cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     url = "http://127.0.0.1:%d" % port
 
     def program():
@@ -195,7 +196,7 @@ else:
     check(not wm.port_answers(port), "nothing answers on the port after the launcher's stop")
 
 print("== the page's own version (for a program too old to say)")
-with open(os.path.join(KIT, "world_monitor", "app.js"), "r", encoding="utf-8") as f:
+with open(os.path.join(ROOT, "world_monitor", "app.js"), "r", encoding="utf-8") as f:
     found = re.search(r"const PAGE_VERSION = '([^']+)'", f.read())
 check(found and found.group(1) == wm.VERSION, "app.js PAGE_VERSION equals world_monitor.py VERSION (%s)" % (found and found.group(1)))
 
@@ -241,7 +242,7 @@ if not node:
     print("  (Node is not installed: skipped)")
 else:
     js = os.path.join(tempfile.mkdtemp(), "run.mjs")
-    page = "file:///" + os.path.join(KIT, "world_monitor", "monitor-state.js").replace("\\", "/")
+    page = "file:///" + os.path.join(ROOT, "world_monitor", "monitor-state.js").replace("\\", "/")
     with open(js, "w", encoding="utf-8") as f:
         f.write("""
 const m = await import(process.argv[2]);

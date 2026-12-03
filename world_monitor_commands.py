@@ -10,13 +10,15 @@ Where the list comes from (nothing is changed, the files are only read):
   * <kit>/world_monitor/commands_notes.json: hand-written notes (how to use it, what it does, an example, a warning)
     for the commands people use most, and the group each command is shown under.
 
-DOM-free and tested by dev/launcher-tests/test_world_monitor_commands.py.
+DOM-free and tested by tests/test_world_monitor_commands.py.
 """
 import json
 import os
 import re
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+import world_monitor_paths as paths
+
+HERE = paths.HERE
 NOTES_PATH = os.path.join(HERE, "world_monitor", "commands_notes.json")
 
 MAX_LEVEL = 5

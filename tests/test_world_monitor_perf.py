@@ -2,7 +2,7 @@
 limit, the time line, the sampler with a stand-in process, and the /api/perf route. No server or database needed;
 when xi_map happens to be running, its real CPU and memory are read too.
 
-    python dev/launcher-tests/test_world_monitor_perf.py
+    python tests/test_world_monitor_perf.py
 """
 import json
 import os
@@ -13,7 +13,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 import world_monitor as wm  # noqa: E402
 import world_monitor_perf as perf  # noqa: E402
 

@@ -1,6 +1,8 @@
 // "Party chat" feed of the World monitor page: every line the squad said in party chat or on the linkshell, marked
 // AI (the chat helper's model wrote it) or built-in, and what you said to them (/api/party, from the server's
 // log/squad_chat_feed.log). Plain DOM.
+import { featureMissing } from './monitor-state.js';
+
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString();
@@ -46,7 +48,7 @@ function drawAll() {
     return `<li class="${l.kind === 'you' ? 'me' : ''}"><time>${esc(date + time)}</time>
       <span class="ptag ${k.cls}" title="${esc(k.title)}">${esc(k.label)}</span>${l.channel === LINKSHELL ? '<span class="ptag pk-ls" title="On the linkshell">LS</span>' : ''}
       <b>${esc(l.name)}</b> <span class="ptext">${esc(l.text)}</span></li>`;
-  }).join('') || `<li class="empty">${d.exists ? 'Nothing matches' : 'No squad chat yet: the feed starts with the next server start (squad.lua writes it)'}</li>`;
+  }).join('') || `<li class="empty">${d.exists ? 'Nothing matches' : esc(featureMissing(d.feature) || 'No squad chat yet: the feed starts with the next server start (squad.lua writes it)')}</li>`;
 }
 
 export async function refreshParty() {

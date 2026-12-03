@@ -2,7 +2,7 @@
 server's squad.lua writes to log/squad_chat_feed.log (squadChatLog), AI-written or built-in, and the player's own.
 No server, database or screen needed.
 
-    python dev/launcher-tests/test_world_monitor_party.py
+    python tests/test_world_monitor_party.py
 """
 import json
 import os
@@ -13,7 +13,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 import world_monitor as wm  # noqa: E402
 
 passed = failed = 0

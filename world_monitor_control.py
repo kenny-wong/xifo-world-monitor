@@ -26,14 +26,20 @@ import sys
 import threading
 import time
 
-import launcher_core as core
+import world_monitor_paths as paths  # (puts the kit's launcher modules on the path)
+try:
+    import launcher_core as core
+except ImportError:         # (no kit anywhere: the monitor cannot show or start the server's programs)
+    raise SystemExit("World monitor: the XI: Forever Offline kit was not found (its launcher_core.py). Start the monitor "
+                     "with --kit <the kit folder>, or set XIFO_KIT.")
 import world_monitor_perf as perf
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 LAUNCHER_MUTEX = "XIForeverOfflineLauncher"     # launcher_gui.pyw and launcher_world.py take it (one at a time)
 STATUS_FILE = "world-status.json"               # launcher_world.py's, in logs
 LOG_FILE = "world.log"
 STOP_REQUEST = "world-stop.request"
+NO_STOP_REQUEST = ("This kit's launcher_world.py does not take stop requests (that came with the XIFO custom kit, "
+                   "github.com/kenny-wong/xifo-kit, on 2026-12-03): stop the world where it runs (Ctrl+C, or its service).")
 WORLD_FRESH_S = 90                              # a running world writes its state every half minute
 
 
@@ -162,11 +168,21 @@ def launcher_lock_held():
             return True
         return False
     import launcher_world
-    return launcher_world.world_running(HERE)
+    return launcher_world.world_running(paths.kit_dir())
 
 
 def pid_alive(pid):
     return perf.process_started(pid) is not None
+
+
+def world_takes_stop_requests():
+    """True when the kit's launcher_world.py watches its stop request file (the XIFO custom kit since 2026-12-03); a
+    world started by an older or plain kit would never see it, and Stop / Restart would only wait."""
+    try:
+        import launcher_world
+    except ImportError:
+        return False
+    return getattr(launcher_world, "STOP_REQUEST", None) == STOP_REQUEST
 
 
 def spawn_detached(cmd, cwd, out=None):
@@ -211,10 +227,10 @@ class Detached:
 
 
 class Control:
-    def __init__(self, kit=HERE, players=None, cfg=None):
+    def __init__(self, kit=None, players=None, cfg=None):
         """players(): real players logged in, or None when unknown. cfg: the kit's config.json (server_dir, the
         database: mariadb_dir or mariadb_service, db_port)."""
-        self.kit = kit
+        self.kit = kit or paths.kit_dir()
         self.cfg = cfg if cfg is not None else {}
         self.players = players or (lambda: None)
         self.list_procs = perf.list_processes        # (the tests stand one in)
@@ -259,6 +275,8 @@ class Control:
                 who = "A player is" if st["players"] == 1 else "%d players are" % st["players"]
                 return {"ok": False, "confirm": True,
                         "error": "%s logged in to the game: restarting logs them out. Restart anyway?" % who}
+            if st["owner"] == "world" and not world_takes_stop_requests():
+                return {"ok": False, "error": NO_STOP_REQUEST}
             self.busy = "Restarting the server..."
             self.message = ""
             threading.Thread(target=self._restart, args=(st["owner"], st["running"]), daemon=True).start()
@@ -313,6 +331,8 @@ class Control:
                 return {"ok": False, "confirm": True,
                         "error": "%s logged in to the game: stopping logs them out. Stop anyway?" % who}
             if st["owner"] == "world":
+                if not world_takes_stop_requests():
+                    return {"ok": False, "error": NO_STOP_REQUEST}
                 with open(os.path.join(self.kit, "logs", STOP_REQUEST), "w", encoding="utf-8") as handle:
                     handle.write("%d" % int(time.time()))
                 self.message = "Asked the world to stop: the game servers and its database are stopping..."
