@@ -124,7 +124,11 @@ import world_monitor_perf as perf
 #          count when NMs come up or go down; a countdown to the next map update
 #   1.19.1 the World tab is called Bots; a running server with an old bot status (nobody logged in yet: bots only
 #          play while you do) no longer counts the last session's bots as online, and says they wait for you
-VERSION = "1.19.1"
+#   1.20.0 the server programs and the database as chips in the top bar on every tab; the Server tab shows every
+#          program's CPU, memory, running time and 10-minute CPU, not only xi_map's; the Online tile shows
+#          "current / setting" (bots_config.lua) and a green / red arrow for the last minute; the Bots tab's
+#          Areas map is the game's own world map (as on the NMs tab) when the FFXI client has it
+VERSION = "1.20.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -161,6 +165,7 @@ def server_paths(cfg):
         "live": os.path.join(server, "log", "world_status.json"),
         "story": os.path.join(lua, "bots_story.txt"),
         "retired": os.path.join(lua, "bots_retired.lua"),
+        "config": os.path.join(lua, "bots_config.lua"),
         "map_log": os.path.join(server, "log", "map-server.log"),
         "feed": os.path.join(server, "log", "squad_chat_feed.log"),
     }
@@ -188,6 +193,21 @@ def read_live(path, now=None):
     data["age"] = age
     data["stale"] = age > LIVE_STALE_S
     return data
+
+
+ONLINE_SHARE = 0.9          # bots_life.lua: at most this share of the roster is online at a time
+
+
+def read_bot_config(path):
+    """The launcher's bot settings (bots_config.lua, written at every launch): {"online": the most bots online at a
+    time, or None when the file is not there or does not say}."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return {"online": None}
+    m = re.search(r"\bonline\s*=\s*(\d+)", text)
+    return {"online": int(m.group(1)) if m else None}
 
 
 def parse_story(text):
@@ -600,10 +620,22 @@ class Monitor:
             roster, zone_names, db_error = [], {}, db_problem(self.cfg, e)
         rows = merge(roster, live, read_retired(self.paths["retired"]), server_up)
         totals, zones = summarize(rows, live, zone_names)
+        # (2026-12-03) the Online tile: "current / setting", and what the server aims for (bots_life.lua onlineTarget)
+        setting = read_bot_config(self.paths.get("config", "")).get("online")
+        totals["online_max"] = setting
+        totals["online_target"] = min(setting, int(totals["roster"] * ONLINE_SHARE + 0.5)) if setting is not None else None
         live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped", "asleep")}
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
-                "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time())}
+                "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time()),
+                "world_file": self.world_file()}
+
+    def world_file(self):
+        """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""
+        maps = getattr(self, "maps", None)
+        if maps is None or not maps.available() or maps.picture(maps.WORLD) is None:
+            return None
+        return maps.WORLD
 
     def bot(self, char_id):
         rows = [r for r in self.world()["bots"] if r.get("id") == char_id]

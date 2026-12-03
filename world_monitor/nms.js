@@ -5,7 +5,7 @@
 // /api/nms (every NM, asked once), /api/nms/live (states, every 5 s while the tab is open), /api/nms/events (the NM
 // log: spawns, kills, despawns, placeholder rolls, from the server's log/nm_events.jsonl), /api/nms/area (spawn
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
-import { POS, regionOf as gameRegionOf } from './areas.js';
+import { POS, WORLD_POS, SHORT, regionOf as gameRegionOf } from './areas.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -415,20 +415,6 @@ function drawExps() {
 }
 
 // ------------------------------------------------------------------ the world: a bubble per region
-// Where each region sits on the game's world map (512 x 512, "menumap conquest"). Placed by hand from the map's
-// landmarks: the three nations are its compass stars (San d'Oria top left, Bastok lower left, Windurst lower right),
-// Qufim is the crescent north of the strait where Jeuno stands, Elshimo the island in the south-east. Aht Urhgan lies
-// far to the west, off the map: its regions sit in a framed box in the open southern sea.
-export const WORLD_POS = {
-  "San d'Oria": [176, 158], Ronfaure: [146, 190], Norvallen: [226, 146], Zulkheim: [158, 242], Fauregandi: [232, 104],
-  Valdeaunia: [284, 88], 'Qufim Island': [314, 162], Jeuno: [284, 204], "Li'Telor": [432, 196], "Tu'Lia": [335, 124],
-  Derfland: [252, 238], Movalpolos: [196, 274], Gustaberg: [252, 290], Bastok: [221, 316], Kuzotz: [108, 352],
-  Vollbow: [146, 402], Aragoneu: [334, 228], Kolshushu: [398, 296], Sarutabaruta: [336, 290], Windurst: [349, 332],
-  'Elshimo Lowlands': [392, 402], 'Elshimo Uplands': [468, 350], 'Tavnazian Archipelago': [40, 292], Tavnazia: [30, 262],
-  'West Aht Urhgan': [214, 458], 'Mamool Ja Savagelands': [264, 478], Halvung: [314, 458], Arrapago: [364, 478],
-  Alzadaal: [414, 458], Promyvion: [386, 112], Dynamis: [482, 296], 'Sea routes': [262, 398], Other: [470, 40],
-};
-const SHORT = { 'West Aht Urhgan': 'W. Aht Urhgan', 'Mamool Ja Savagelands': 'Mamool Ja', 'Tavnazian Archipelago': 'Tavnazian Arch.' };
 
 function drawWorld(list) {
   const byRegion = {};

@@ -108,6 +108,36 @@ try:
 finally:
     perf.find_map_pid, perf.process_times, perf.time.time = orig_pid, orig_times, orig_time
 
+print("== every server program and the database (2026-12-03)")
+check(perf.match_programs([("explorer.exe", 1), ("xi_map.exe", 50), ("mariadbd.exe", 60), ("xi_connect.exe", 70)])
+      == {"xi_map": 50, "db": 60, "xi_connect": 70}, "the programs found in this PC's process list")
+check(perf.match_programs(None) == {}, "no process list: nothing")
+procs = [("xi_map.exe", 50), ("xi_world.exe", 51), ("mariadbd.exe", 60)]
+cpu_of = {50: 100.0, 51: 10.0}
+orig_times, orig_started = perf.process_times, perf.process_started
+perf.process_times = lambda pid: (cpu_of[pid], 2000.0 if pid == 50 else 120.0) if pid in cpu_of else None
+perf.process_started = lambda pid: 9000.0
+try:
+    ps = perf.PerfSampler(os.path.join(tmp, "p.csv"), os.path.join(tmp, "none.log"), lambda: 0, list_procs=lambda: procs)
+    ps.sample_programs(now=10000.0)
+    cpu_of[50] += 2.5                          # 2.5 s of CPU in 5 s = 50% of one core
+    cpu_of[51] += 0.1
+    ps.sample_programs(now=10005.0)
+    rows = {r["key"]: r for r in ps.programs_report(now=10005.0)}
+    check([r["key"] for r in ps.programs_report(now=10005.0)] == ["xi_connect", "xi_world", "xi_search", "xi_profile", "xi_map", "db"],
+          "the table lists every program, in order")
+    check(rows["xi_map"]["running"] and rows["xi_map"]["cpu"] == 50.0 and rows["xi_map"]["mem"] == 2000 and rows["xi_map"]["up"] == 1005,
+          "a running program: CPU since the last reading, memory, how long it has run")
+    check(rows["xi_world"]["cpu"] == 2.0 and rows["xi_map"]["spark"] == [50.0], "each program's own CPU, and its short history")
+    check(not rows["xi_connect"]["running"] and rows["xi_connect"]["cpu"] is None, "a program that is not running")
+    check(rows["db"]["running"] and not rows["db"]["readable"], "a program Windows will not give the numbers of (a service)")
+    procs.remove(("xi_world.exe", 51))
+    ps.sample_programs(now=10010.0)
+    check(not {r["key"]: r for r in ps.programs_report()}["xi_world"]["running"], "a program that stopped is dropped")
+    check("programs" in ps.report() and len(ps.report()["programs"]) == 6, "the report carries the table")
+finally:
+    perf.process_times, perf.process_started = orig_times, orig_started
+
 print("== the real map server (only when it is running)")
 pid = perf.find_map_pid()
 if pid:

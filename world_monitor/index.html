@@ -21,6 +21,7 @@
     <a href="./#tab=server" data-tab="server">Server <i id="tab-server-dot" class="tdot" hidden></i></a>
     <a href="commands.html">Commands</a>
   </nav>
+  <div id="top-chips" class="schips top-chips" role="group" aria-label="Server programs and the database"></div>
   <div id="live" class="live off" role="status">Connecting...</div>
 </header>
 
@@ -212,19 +213,16 @@
 </div>
 
 <div class="view view-server" data-view="server" hidden>
-  <section class="sys panel" aria-label="Server programs">
-    <div class="panel-head"><h2>Server</h2><span class="hint">the five server programs and the database</span></div>
-    <div class="sys-body one"><div id="sys-server" class="sys-col"></div></div>
-  </section>
   <section id="perf" class="perf panel" aria-label="Server performance">
     <div class="panel-head">
       <h2>Server performance</h2>
-      <span class="hint" id="perf-note">xi_map, CPU as a share of one core (100% = one core full)</span>
+      <span class="hint" id="perf-note">CPU as a share of one core (100% = one core full); the charts are xi_map's</span>
       <div class="seg" role="group" aria-label="Time range" id="perf-range">
         <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
       </div>
     </div>
     <div class="perf-body" id="perf-body">
+      <div class="perf-programs" id="perf-programs"></div>
       <div class="perf-tiles" id="perf-tiles"></div>
       <figure class="perf-time">
         <figcaption>Over time</figcaption>

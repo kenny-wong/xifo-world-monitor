@@ -9,6 +9,9 @@ Every 5 seconds while xi_map runs it records:
 Readings go to <kit>/logs/world_monitor_perf.csv (time, bots, cpu, mem_mb, warnings, warmup) and are kept for
 KEEP_DAYS days. The first WARMUP_S seconds after xi_map starts are marked as warm-up: loading the world is not bot load.
 
+It also reads every server program and the database (2026-12-03, PROGRAMS): each one's CPU, memory and start time
+every 5 seconds, with the last 10 minutes of CPU kept in memory for the Server tab's table (not written to the CSV).
+
 Windows reads the process through the Win32 API (ctypes), Linux through /proc. No packages needed.
 """
 import os
@@ -27,6 +30,18 @@ LIMIT_CPU = 95              # the estimated limit: where the average CPU would r
 OVERLOAD = re.compile(r"dropped this tick|pushed back by the OS")
 IS_WINDOWS = sys.platform == "win32"
 NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
+
+
+# the server's programs and the database, in the order the Server tab lists them: (key, label, process names, what it is)
+PROGRAMS = [
+    ("xi_connect", "Login", ("xi_connect.exe", "xi_connect"), "logs you in"),
+    ("xi_world", "World", ("xi_world.exe", "xi_world"), "the world server: parties, linkshells"),
+    ("xi_search", "Search", ("xi_search.exe", "xi_search"), "/sea and the auction house"),
+    ("xi_profile", "Profile", ("xi_profile.exe", "xi_profile"), "character profiles"),
+    ("xi_map", "Map", ("xi_map.exe", "xi_map"), "the game simulation: zones, monsters, bots"),
+    ("db", "Database", ("mariadbd.exe", "mysqld.exe", "mariadbd", "mysqld"), "the game database"),
+]
+PROGRAM_SPARK = 120         # readings kept per program for its sparkline (10 minutes at one per 5 s)
 
 
 # ---------------------------------------------------------------- the numbers (DOM-free, tested)
@@ -221,10 +236,55 @@ def process_times(pid):
         return None
 
 
+def process_started(pid):
+    """When a process started (unix time), or None."""
+    if IS_WINDOWS:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = k32.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return None
+        try:
+            ft = [wintypes.FILETIME() for _ in range(4)]
+            if not k32.GetProcessTimes(handle, *[ctypes.byref(x) for x in ft]):
+                return None
+            created = ((ft[0].dwHighDateTime << 32) | ft[0].dwLowDateTime) / 1e7
+            return created - 11644473600 if created else None   # (FILETIME counts from 1601)
+        finally:
+            k32.CloseHandle(handle)
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            ticks = int(f.read().rsplit(")", 1)[1].split()[19])
+        with open("/proc/stat") as f:
+            boot = int(next(line for line in f if line.startswith("btime")).split()[1])
+        return boot + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
+def match_programs(procs):
+    """[(name, pid)] of this PC -> {program key: pid} for the server's programs that run (the first one found)."""
+    out = {}
+    for key, _, names, _ in PROGRAMS:
+        for name, pid in procs or []:
+            if name in names:
+                out[key] = pid
+                break
+    return out
+
+
 # ---------------------------------------------------------------- the sampler
 class PerfSampler:
-    def __init__(self, csv_path, server_log, count_bots):
-        """count_bots(): bots online now (or None when unknown)."""
+    def __init__(self, csv_path, server_log, count_bots, list_procs=None):
+        """count_bots(): bots online now (or None when unknown). list_procs(): [(name, pid)] of this PC (the tests
+        stand one in; list_processes by default)."""
+        self.list_procs = list_procs or list_processes
+        self.programs = {}      # program key -> {"pid", "last": (t, cpu s), "started", "cpu", "mem", "spark": deque}
         self.csv_path = csv_path
         self.server_log = server_log
         self.count_bots = count_bots
@@ -262,7 +322,49 @@ class PerfSampler:
         self._log_pos = size
         return len(OVERLOAD.findall(text))
 
+    def sample_programs(self, now=None):
+        """Reads every server program and the database once: CPU (share of one core since the last reading), memory,
+        start time and a short CPU history. A program that stopped is dropped."""
+        now = time.time() if now is None else now
+        pids = match_programs(self.list_procs())
+        with self.lock:
+            for key in list(self.programs):
+                if key not in pids:
+                    del self.programs[key]
+            for key, pid in pids.items():
+                p = self.programs.get(key)
+                if p is None or p["pid"] != pid:
+                    p = self.programs[key] = {"pid": pid, "last": None, "started": process_started(pid), "cpu": None,
+                                              "mem": None, "spark": deque(maxlen=PROGRAM_SPARK)}
+                times = process_times(pid)
+                p["denied"] = times is None     # (a Windows service, such as MariaDB, may refuse its numbers)
+                if times is None:
+                    continue
+                cpu_s, mem = times
+                if p["last"] is not None:
+                    p["cpu"] = round(max(0.0, 100 * (cpu_s - p["last"][1]) / max(0.001, now - p["last"][0])), 1)
+                    p["spark"].append(p["cpu"])
+                p["last"], p["mem"] = (now, cpu_s), int(mem)
+
+    def programs_report(self, now=None):
+        """The Server tab's table: every program in PROGRAMS order, running or not."""
+        now = time.time() if now is None else now
+        rows = []
+        with self.lock:
+            for key, label, _, what in PROGRAMS:
+                p = self.programs.get(key)
+                rows.append({"key": key, "label": label, "what": what, "running": p is not None,
+                             "pid": p and p["pid"], "cpu": p and p["cpu"], "mem": p and p["mem"],
+                             "up": int(now - p["started"]) if p and p["started"] else None,
+                             "readable": bool(p) and not p.get("denied"),
+                             "spark": list(p["spark"]) if p else []})
+        return rows
+
     def step(self):
+        try:
+            self.sample_programs()
+        except Exception as e:      # (the table is extra: xi_map's readings go on)
+            print("[world monitor] reading the server programs failed: %s" % e, file=sys.stderr)
         pid = find_map_pid()
         now = time.time()
         if pid is None:
@@ -325,6 +427,7 @@ class PerfSampler:
             "since": samples[0]["t"] if samples else None,
             "warnings": sum(s["warn"] for s in samples),
             "every": EVERY_S,
+            "programs": self.programs_report(),
         }
 
     def rewrite(self):

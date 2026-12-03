@@ -1,4 +1,5 @@
-// Server performance strip of the World monitor page: tiles, two small time charts sharing one time axis
+// Server performance strip of the World monitor page: a table of every server program and the database (CPU, memory,
+// how long it has run, the last 10 minutes of CPU), then xi_map's tiles, two small time charts sharing one time axis
 // (bots online, CPU), and average CPU by bots online. Plain SVG, no libraries.
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,6 +33,49 @@ function showTip(html, x, y) {
 function hideTip() { tip().hidden = true; }
 
 // ------------------------------------------------------------------ tiles
+// ------------------------------------------------------------------ every server program (2026-12-03)
+// An SVG path for a sparkline of `values` in a w x h box, 0 at the bottom and `top` (at least 10) at the top. DOM-free
+// (tested).
+export function sparkPath(values, w, h, top = 0) {
+  if (!values || values.length < 2) return '';
+  const most = Math.max(10, top, ...values);
+  const step = w / (values.length - 1);
+  return values.map((v, i) => `${i ? 'L' : 'M'}${(i * step).toFixed(1)} ${(h - (h * Math.max(0, v)) / most).toFixed(1)}`).join(' ');
+}
+
+// How long a program has run, in words: "45 s", "12 min", "3 h 5 min", "2 d 4 h". DOM-free (tested).
+export function upText(s) {
+  if (s == null) return '-';
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h} h ${m % 60} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+function drawPrograms(d) {
+  const box = $('#perf-programs');
+  if (!box) return;
+  const rows = d.programs || [];
+  const running = rows.filter((r) => r.running && r.readable);
+  const total = { cpu: running.reduce((a, r) => a + (r.cpu || 0), 0), mem: running.reduce((a, r) => a + (r.mem || 0), 0) };
+  const body = rows.map((r) => {
+    const state = !r.running ? '<span class="pg-off">stopped</span>' : '';
+    const cpu = !r.running ? '' : !r.readable ? '<span class="muted" title="Windows does not give out the numbers of this program (it runs as a service with other rights)">not readable</span>'
+      : r.cpu == null ? '<span class="muted">reading...</span>' : `${r.cpu.toFixed(1)}%`;
+    const path = r.running && r.readable ? sparkPath(r.spark, 120, 22) : '';
+    return `<tr class="${r.running ? 'on' : 'off'}">
+      <td><span class="pg-dot"></span><b>${esc(r.label)}</b> <span class="muted">${esc(r.key === 'db' ? 'MariaDB' : r.key)}</span><div class="pg-what">${esc(r.what)}</div></td>
+      <td class="num">${cpu}${state}</td><td class="num">${r.running && r.readable && r.mem != null ? `${fmt(r.mem)} MB` : ''}</td>
+      <td class="num">${r.running ? upText(r.up) : ''}</td>
+      <td class="pg-spark">${path ? `<svg viewBox="0 -1 120 24" preserveAspectRatio="none" aria-label="CPU over the last 10 minutes"><path d="${path}"/></svg>` : ''}</td></tr>`;
+  }).join('');
+  box.innerHTML = `<table class="grid pg-table"><thead><tr><th>Program</th><th class="num" title="Share of one core (100% = one core full)">CPU</th>
+    <th class="num">Memory</th><th class="num">Running for</th><th>CPU, last 10 min</th></tr></thead><tbody>${body}</tbody>
+    <tfoot><tr><td>All readable programs</td><td class="num">${total.cpu.toFixed(1)}%</td><td class="num">${fmt(total.mem)} MB</td><td></td><td></td></tr></tfoot></table>`;
+}
+
 function drawTiles(d) {
   const now = d.now;
   const limit = d.limit;
@@ -208,6 +252,7 @@ function drawBuckets(d) {
 function drawAll() {
   document.querySelectorAll('#perf-range button').forEach((b) => b.classList.toggle('on', Number(b.dataset.hours) === state.hours));
   if (!state.data || !$('#perf').offsetParent) return; // (another tab is open: drawn when it is shown)
+  drawPrograms(state.data);
   drawTiles(state.data);
   drawTimeline(state.data);
   drawBuckets(state.data);
