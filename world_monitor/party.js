@@ -16,7 +16,6 @@ const LINKSHELL = 5;
 
 const state = {
   filter: localStorage.getItem('xifo:wm:partyFilter:v1') || '',
-  hidden: localStorage.getItem('xifo:wm:partyHidden:v1') === '1',
   data: null,
 };
 
@@ -31,16 +30,12 @@ export function keep(line, filter) {
 }
 
 function drawAll() {
-  $('#party-body').hidden = state.hidden;
-  $('#party-toggle').textContent = state.hidden ? 'Show' : 'Hide';
-  $('#party').classList.toggle('collapsed', state.hidden);
   $('#party-filter').innerHTML = FILTERS.map(([key, label]) =>
     `<button data-filter="${key}" class="${state.filter === key ? 'on' : ''}">${esc(label)}</button>`).join('');
   const d = state.data;
   if (!d) return;
   const c = d.counts;
   $('#party-counts').textContent = `last hour: ${fmt(c.ai)} AI, ${fmt(c.line + c.call)} built-in, ${fmt(c.you)} from you`;
-  if (state.hidden) return;
   const lines = d.lines.filter((l) => keep(l, state.filter));
   const day = new Date().toDateString();
   $('#party-feed').innerHTML = lines.map((l) => {
@@ -55,7 +50,6 @@ function drawAll() {
 }
 
 export async function refreshParty() {
-  if (state.hidden) { drawAll(); return; }
   try {
     const res = await fetch('/api/party');
     if (!res.ok) throw new Error();
@@ -73,11 +67,6 @@ export function setupParty() {
     state.filter = b.dataset.filter;
     store('xifo:wm:partyFilter:v1', state.filter);
     drawAll();
-  });
-  $('#party-toggle').addEventListener('click', () => {
-    state.hidden = !state.hidden;
-    store('xifo:wm:partyHidden:v1', state.hidden ? '1' : '0');
-    refreshParty();
   });
   drawAll();
 }

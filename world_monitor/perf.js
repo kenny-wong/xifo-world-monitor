@@ -8,7 +8,6 @@ const LIMIT_CPU = 95;
 
 const state = {
   hours: Number(localStorage.getItem('xifo:wm:perfHours:v1') || 2),
-  hidden: localStorage.getItem('xifo:wm:perfHidden:v1') === '1',
   data: null,
   hoverT: null,
 };
@@ -207,19 +206,14 @@ function drawBuckets(d) {
 
 // ------------------------------------------------------------------ refresh and controls
 function drawAll() {
-  const body = $('#perf-body');
-  body.hidden = state.hidden;
-  $('#perf-toggle').textContent = state.hidden ? 'Show' : 'Hide';
-  $('#perf').classList.toggle('collapsed', state.hidden);
   document.querySelectorAll('#perf-range button').forEach((b) => b.classList.toggle('on', Number(b.dataset.hours) === state.hours));
-  if (state.hidden || !state.data) return;
+  if (!state.data || !$('#perf').offsetParent) return; // (another tab is open: drawn when it is shown)
   drawTiles(state.data);
   drawTimeline(state.data);
   drawBuckets(state.data);
 }
 
 export async function refreshPerf() {
-  if (state.hidden) { drawAll(); return; }
   try {
     const res = await fetch(`/api/perf?hours=${state.hours}`);
     if (!res.ok) throw new Error();
@@ -236,11 +230,6 @@ export function setupPerf() {
     if (!b) return;
     state.hours = Number(b.dataset.hours);
     store('xifo:wm:perfHours:v1', String(state.hours));
-    refreshPerf();
-  });
-  $('#perf-toggle').addEventListener('click', () => {
-    state.hidden = !state.hidden;
-    store('xifo:wm:perfHidden:v1', state.hidden ? '1' : '0');
     refreshPerf();
   });
   let resizeTimer = null;

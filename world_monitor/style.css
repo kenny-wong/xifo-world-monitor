@@ -186,9 +186,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .perf .seg button.on { background: var(--accent); color: #1b1608; font-weight: 600; }
 .link { background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; text-decoration: underline; }
 .link:hover { color: var(--text); }
-.perf.collapsed .seg, .perf.collapsed #perf-note { display: none; }
 .perf-body { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; padding: 10px 12px 12px; }
-.perf-body[hidden] { display: none; }
 .perf-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; }
 .ptile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; display: flex; flex-direction: column; }
 .ptile .t-value { font-size: 20px; }
@@ -429,9 +427,7 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
 }
 
 /* ---------------- AI activity ---------------- */
-.activity.collapsed .seg, .activity.collapsed #act-note { display: none; }
 .act-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
-.act-body[hidden] { display: none; }
 .act-top { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1.6fr) minmax(220px, 1fr); gap: 14px; }
 .act-tiles { grid-template-columns: 1fr 1fr; }
 .act-tiles .ptile:last-child:nth-child(odd) { grid-column: span 2; }
@@ -450,6 +446,7 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
 .c-dot.load { stroke: var(--text); stroke-width: 2; }
 .c-dot.err { stroke: var(--off); stroke-width: 2; }
 .act-warn { list-style: none; margin: 0; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 8px; background: rgba(224, 164, 64, .06); display: flex; flex-direction: column; gap: 4px; }
+.act-warn[hidden] { display: none; }
 .act-warn li.warn { color: var(--warn); }
 .act-warn li.err { color: var(--off); }
 .act-warn time { color: var(--muted); font-size: 11px; margin-right: 6px; }
@@ -464,8 +461,6 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
 .c-zero { stroke: var(--line); stroke-width: 1; }
 
 /* ---------------- party chat feed ---------------- */
-.party.collapsed .seg, .party.collapsed #party-counts { display: none; }
-.party-body[hidden] { display: none; }
 .party-feed { max-height: 340px; overflow: auto; padding: 6px 12px 10px; }
 .party-feed li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .party-feed li.me { background: rgba(217, 180, 90, .05); }
@@ -476,3 +471,32 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
 .pk-call { background: #3b4356; color: var(--muted); }
 .pk-you { background: var(--accent); }
 .pk-ls { background: var(--market); }
+
+/* ---------------- tabs (World, Party chat, Local AI, Server) ---------------- */
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.view[hidden] { display: none; }
+.view > .panel:last-child { margin-bottom: 18px; }
+.tabs a { display: inline-flex; align-items: center; gap: 6px; }
+.tdot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+.tdot.warn { background: var(--warn); }
+.tdot[hidden] { display: none; }
+.sys-body.one { grid-template-columns: 1fr; }
+/* Party chat: the feed takes the whole window */
+.view-chat .party { flex: 1; }
+.view-chat .party-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.view-chat .party-feed { max-height: none; flex: 1; min-height: 300px; }
+/* Local AI and Server: room for bigger charts and a longer table */
+.view-ai .act-scroll { max-height: 60vh; }
+.view-ai #act-chart { min-height: 260px; }
+.view-server .perf-time .chart { height: 130px; }
+.view-server .perf-time .chart + .chart { height: 160px; }
+.view-server .perf-buckets .chart { min-height: 290px; }
+/* narrower screens: each tab is as tall as its content and the page scrolls (never squeezed into the window) */
+@media (max-width: 1150px) {
+  .view, .view .layout { flex: none; }
+  .view-chat .party-feed { flex: none; max-height: 75vh; }
+}
+@media (max-width: 640px) {
+  .tabs { flex-wrap: wrap; margin-right: 0; }
+  .perf .panel-head { flex-wrap: wrap; }
+}

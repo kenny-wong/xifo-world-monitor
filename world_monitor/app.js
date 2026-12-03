@@ -1,4 +1,5 @@
-// World monitor page: asks world_monitor.py for the world every 5 s and draws it.
+// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Four tabs (World, Party chat,
+// Local AI, Server); only the open tab's data is asked for, besides /api/world, which the header needs.
 import { refreshPerf, setupPerf } from './perf.js';
 import { drawServer, refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
@@ -6,6 +7,7 @@ import { refreshParty, setupParty } from './party.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel } from './areas.js';
 
 const REFRESH_MS = 5000;
+const TABS = ['world', 'chat', 'ai', 'server'];
 
 const KINDS = {
   'hunt': { label: 'Hunting', cls: 'k-hunt' },
@@ -30,6 +32,7 @@ const fmt = (n) => Number(n || 0).toLocaleString();
 // filters live in the address (#show=online&kind=hunt...), so a reload or a bookmark keeps them
 const params = new URLSearchParams(location.hash.slice(1));
 const view = {
+  tab: TABS.includes(params.get('tab')) ? params.get('tab') : 'world',
   q: params.get('q') || '',
   show: params.get('show') || 'online',
   kind: params.get('kind') || '',
@@ -44,6 +47,7 @@ let world = null;
 
 function saveView() {
   const p = new URLSearchParams();
+  if (view.tab !== 'world') p.set('tab', view.tab);
   if (view.q) p.set('q', view.q);
   if (view.show !== 'online') p.set('show', view.show);
   if (view.kind) p.set('kind', view.kind);
@@ -83,6 +87,11 @@ function drawLive(w) {
     el.textContent = `Live, updated ${w.live.age}s ago`;
     el.title = '';
   }
+  const dot = $('#tab-server-dot');
+  const s = w.server;
+  dot.hidden = !s || s.all;
+  dot.className = `tdot ${s && s.up ? 'warn' : 'off'}`;
+  dot.title = s && !s.all ? (s.up ? 'Server partly running' : 'Server stopped') : '';
   const notice = $('#notice');
   const stopped = w.server && !w.server.up;
   const text = stopped
@@ -216,7 +225,7 @@ async function drawNews() {
 // ------------------------------------------------------------------ one bot
 async function drawDetail() {
   const box = $('#detail');
-  if (!view.selected) {
+  if (!view.selected || view.tab !== 'world') {
     box.hidden = true;
     return;
   }
@@ -272,6 +281,21 @@ function drawAll() {
   drawLevels(world.totals);
 }
 
+// the open tab's own data (each tab's panels draw only while they can be seen)
+function refreshTab() {
+  if (view.tab === 'world') {
+    drawNews();
+    if (view.selected) drawDetail();
+  } else if (view.tab === 'chat') {
+    refreshParty();
+  } else if (view.tab === 'ai') {
+    refreshAi();
+    refreshActivity();
+  } else if (view.tab === 'server') {
+    refreshPerf();
+  }
+}
+
 async function refresh() {
   try {
     const res = await fetch('/api/world');
@@ -281,13 +305,31 @@ async function refresh() {
     drawLive(null);
     drawServer(null);
   }
-  refreshAi();
-  refreshActivity();
-  refreshParty();
-  drawNews();
-  refreshPerf();
-  if (view.selected) drawDetail();
+  refreshTab();
 }
+
+// ------------------------------------------------------------------ tabs
+function showTab(tab) {
+  view.tab = tab;
+  document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== tab; });
+  document.querySelectorAll('.tabs a[data-tab]').forEach((a) => {
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  const names = { world: 'World', chat: 'Party chat', ai: 'Local AI', server: 'Server' };
+  document.title = `${names[tab]} - World monitor - XI: Forever Offline`;
+  drawDetail();
+}
+
+document.querySelector('.tabs').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-tab]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault();
+  if (a.dataset.tab === view.tab) return;
+  showTab(a.dataset.tab);
+  saveView();
+  refreshTab();
+});
 
 // ------------------------------------------------------------------ controls
 $('#q').value = view.q;
@@ -325,6 +367,15 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && view.selected) { view.selected = null; saveView(); drawAll(); drawDetail(); }
 });
 
+// a typed address or a link with another #tab= switches tabs too
+window.addEventListener('hashchange', () => {
+  const tab = new URLSearchParams(location.hash.slice(1)).get('tab') || 'world';
+  if (!TABS.includes(tab) || tab === view.tab) return;
+  showTab(tab);
+  refreshTab();
+});
+
+showTab(view.tab);
 setupPerf();
 setupActivity();
 setupParty();

@@ -52,7 +52,9 @@ import world_monitor_perf as perf
 #   1.5.0 server status from the running programs (a stopped server says so) and the local AI: Ollama, models, RAM, VRAM
 #   1.6.0 AI activity: every answer Ollama gave (who asked, wait, tokens, speed, model loads), from its log
 #   1.7.0 Party chat feed: every squad line in party chat or on the linkshell, AI-written or built-in, and yours
-VERSION = "1.7.0"
+#   1.8.0 tabs: World (totals, areas, bots, news), Party chat, Local AI (Ollama and its activity), Server (programs
+#         and performance); only the open tab's data is read
+VERSION = "1.8.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")

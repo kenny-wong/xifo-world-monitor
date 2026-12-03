@@ -14,170 +14,173 @@
     <span id="version" class="version" title="World monitor version"></span>
   </div>
   <nav class="tabs" aria-label="Pages">
-    <a href="./" aria-current="page">World</a>
+    <a href="./" data-tab="world" aria-current="page">World</a>
+    <a href="./#tab=chat" data-tab="chat">Party chat</a>
+    <a href="./#tab=ai" data-tab="ai">Local AI</a>
+    <a href="./#tab=server" data-tab="server">Server <i id="tab-server-dot" class="tdot" hidden></i></a>
     <a href="commands.html">Commands</a>
   </nav>
   <div id="live" class="live off" role="status">Connecting...</div>
 </header>
 
-<section id="tiles" class="tiles" aria-label="Totals"></section>
 <p id="notice" class="notice" hidden></p>
 
-<section id="sys" class="sys panel" aria-label="Server and local AI">
-  <div class="sys-body">
-    <div class="sys-col">
-      <h2>Server</h2>
-      <div id="sys-server"></div>
-    </div>
-    <div class="sys-col">
-      <h2>Local AI <span class="muted">(Ollama: squad chat, town and bot chatter)</span></h2>
-      <div id="sys-ai"></div>
-    </div>
-  </div>
-</section>
+<div class="view view-world" data-view="world">
+  <section id="tiles" class="tiles" aria-label="Totals"></section>
+  <main class="layout">
+    <section class="panel areas">
+      <div class="panel-head">
+        <h2>Areas</h2>
+        <span class="hint">click a region, nation or area to filter</span>
+      </div>
+      <div id="minimap" class="minimap"></div>
+      <div class="legend" aria-label="Map colours">
+        <span><i class="swatch n-sandy"></i>San d'Oria</span><span><i class="swatch n-bastok"></i>Bastok</span>
+        <span><i class="swatch n-windy"></i>Windurst</span><span><i class="swatch n-other"></i>other regions</span>
+        <span><i class="ring"></i>you</span>
+      </div>
+      <div class="scroll">
+        <table id="areas" class="grid">
+          <thead><tr>
+            <th>Area</th><th class="num" title="Bot players online here">Bots</th>
+            <th class="num" title="Hunting (solo or bot party)">Hunt</th><th class="num" title="Average level of the bots here">Avg</th>
+            <th class="num" title="Town crowd (scenery, not bot players)">Crowd</th><th class="num" title="Field parties (scenery, not bot players)">Field</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
 
-<section id="activity" class="perf activity panel" aria-label="AI activity">
-  <div class="panel-head">
-    <h2>AI activity</h2>
-    <span class="hint" id="act-note">every answer the local AI gave: who asked, how long it took, how fast it read and wrote</span>
-    <div class="seg" role="group" aria-label="Time range" id="act-range">
-      <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
+    <section class="panel bots">
+      <div class="panel-head toolbar">
+        <h2>Bot players <span id="count" class="muted"></span></h2>
+        <input id="q" type="search" placeholder="Search name, area, doing..." aria-label="Search">
+        <select id="show" aria-label="Which bots">
+          <option value="online">Online</option>
+          <option value="all">All</option>
+          <option value="offline">Offline</option>
+          <option value="retired">Retired</option>
+        </select>
+        <select id="kind" aria-label="Activity"><option value="">Any activity</option></select>
+        <select id="job" aria-label="Job"><option value="">Any job</option></select>
+        <button id="clear-zone" class="chip" hidden></button>
+      </div>
+      <div class="scroll">
+        <table id="bots" class="grid">
+          <thead><tr>
+            <th data-sort="name">Name</th>
+            <th data-sort="lvl" class="num">Lv</th>
+            <th data-sort="job">Job</th>
+            <th data-sort="area">Area</th>
+            <th data-sort="kind">Doing</th>
+            <th data-sort="hpp" class="num">HP</th>
+            <th data-sort="gil" class="num">Gil</th>
+            <th data-sort="nation">Nation</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="side">
+      <div class="panel">
+        <div class="panel-head"><h2>What they are doing</h2></div>
+        <div id="kinds" class="bars"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Levels</h2><span class="hint">whole roster</span></div>
+        <div id="levels" class="hist"></div>
+      </div>
+      <div class="panel news">
+        <div class="panel-head"><h2>World news</h2><span class="hint">from the bots' life stories</span></div>
+        <ol id="news" class="feed"></ol>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="view view-chat" data-view="chat" hidden>
+  <section id="party" class="perf party panel" aria-label="Party chat">
+    <div class="panel-head">
+      <h2>Party chat</h2>
+      <span class="hint" id="party-counts">what your squad says, AI-written or built-in</span>
+      <div class="seg" role="group" aria-label="Show" id="party-filter"></div>
     </div>
-    <button id="act-toggle" class="link">Hide</button>
-  </div>
-  <div class="act-body" id="act-body">
-    <div class="act-top">
-      <div class="perf-tiles act-tiles" id="act-tiles"></div>
-      <div class="chart" id="act-chart"></div>
-      <div class="act-side">
-        <h3>Who asked</h3>
-        <div id="act-sources" class="bars"></div>
-        <div class="act-legend"><span><i class="ring-dot"></i>big dot: loaded the model first</span></div>
+    <div id="party-body" class="party-body">
+      <ol id="party-feed" class="feed party-feed"></ol>
+    </div>
+  </section>
+</div>
+
+<div class="view view-ai" data-view="ai" hidden>
+  <section class="sys panel" aria-label="Local AI">
+    <div class="panel-head"><h2>Local AI</h2><span class="hint">Ollama: squad chat, town and bot chatter</span></div>
+    <div class="sys-body one"><div id="sys-ai" class="sys-col"></div></div>
+  </section>
+  <section id="activity" class="perf activity panel" aria-label="AI activity">
+    <div class="panel-head">
+      <h2>AI activity</h2>
+      <span class="hint" id="act-note">every answer the local AI gave: who asked, how long it took, how fast it read and wrote</span>
+      <div class="seg" role="group" aria-label="Time range" id="act-range">
+        <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
       </div>
     </div>
-    <ul id="act-warn" class="act-warn" hidden></ul>
-    <div class="act-table-head"><h3>Answers <span class="muted" id="act-count"></span></h3><span class="hint" id="act-log"></span></div>
-    <div class="scroll act-scroll">
-      <table id="act-table" class="grid">
-        <thead><tr>
-          <th>Time</th><th>Who asked</th><th class="num" title="How long the helper waited for the answer">Took</th>
-          <th class="num" title="Prompt size in tokens, and how many were reused from the last prompt">Prompt</th>
-          <th class="num" title="Reply size in tokens">Reply</th>
-          <th class="num" title="Prompt tokens read a second">Read/s</th><th class="num" title="Reply tokens written a second">Write/s</th>
-          <th>Model</th><th>Notes</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
+    <div class="act-body" id="act-body">
+      <div class="act-top">
+        <div class="perf-tiles act-tiles" id="act-tiles"></div>
+        <div class="chart" id="act-chart"></div>
+        <div class="act-side">
+          <h3>Who asked</h3>
+          <div id="act-sources" class="bars"></div>
+          <div class="act-legend"><span><i class="ring-dot"></i>big dot: loaded the model first</span></div>
+        </div>
+      </div>
+      <ul id="act-warn" class="act-warn" hidden></ul>
+      <div class="act-table-head"><h3>Answers <span class="muted" id="act-count"></span></h3><span class="hint" id="act-log"></span></div>
+      <div class="scroll act-scroll">
+        <table id="act-table" class="grid">
+          <thead><tr>
+            <th>Time</th><th>Who asked</th><th class="num" title="How long the helper waited for the answer">Took</th>
+            <th class="num" title="Prompt size in tokens, and how many were reused from the last prompt">Prompt</th>
+            <th class="num" title="Reply size in tokens">Reply</th>
+            <th class="num" title="Prompt tokens read a second">Read/s</th><th class="num" title="Reply tokens written a second">Write/s</th>
+            <th>Model</th><th>Notes</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
+</div>
 
-<section id="party" class="perf party panel" aria-label="Party chat">
-  <div class="panel-head">
-    <h2>Party chat</h2>
-    <span class="hint" id="party-counts">what your squad says, AI-written or built-in</span>
-    <div class="seg" role="group" aria-label="Show" id="party-filter"></div>
-    <button id="party-toggle" class="link">Hide</button>
-  </div>
-  <div id="party-body" class="party-body">
-    <ol id="party-feed" class="feed party-feed"></ol>
-  </div>
-</section>
-
-<section id="perf" class="perf panel" aria-label="Server performance">
-  <div class="panel-head">
-    <h2>Server performance</h2>
-    <span class="hint" id="perf-note">xi_map, CPU as a share of one core (100% = one core full)</span>
-    <div class="seg" role="group" aria-label="Time range" id="perf-range">
-      <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
-    </div>
-    <button id="perf-toggle" class="link">Hide</button>
-  </div>
-  <div class="perf-body" id="perf-body">
-    <div class="perf-tiles" id="perf-tiles"></div>
-    <figure class="perf-time">
-      <figcaption>Over time</figcaption>
-      <div class="chart" id="chart-bots" data-label="Bots online"></div>
-      <div class="chart" id="chart-cpu" data-label="CPU % of one core"></div>
-    </figure>
-    <figure class="perf-buckets">
-      <figcaption>Average CPU by bots online <span class="muted" id="buckets-note"></span></figcaption>
-      <div class="chart" id="chart-buckets"></div>
-    </figure>
-  </div>
-</section>
-<div id="tip" class="tip" role="tooltip" hidden></div>
-
-<main class="layout">
-  <section class="panel areas">
+<div class="view view-server" data-view="server" hidden>
+  <section class="sys panel" aria-label="Server programs">
+    <div class="panel-head"><h2>Server</h2><span class="hint">the five server programs and the database</span></div>
+    <div class="sys-body one"><div id="sys-server" class="sys-col"></div></div>
+  </section>
+  <section id="perf" class="perf panel" aria-label="Server performance">
     <div class="panel-head">
-      <h2>Areas</h2>
-      <span class="hint">click a region, nation or area to filter</span>
+      <h2>Server performance</h2>
+      <span class="hint" id="perf-note">xi_map, CPU as a share of one core (100% = one core full)</span>
+      <div class="seg" role="group" aria-label="Time range" id="perf-range">
+        <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
+      </div>
     </div>
-    <div id="minimap" class="minimap"></div>
-    <div class="legend" aria-label="Map colours">
-      <span><i class="swatch n-sandy"></i>San d'Oria</span><span><i class="swatch n-bastok"></i>Bastok</span>
-      <span><i class="swatch n-windy"></i>Windurst</span><span><i class="swatch n-other"></i>other regions</span>
-      <span><i class="ring"></i>you</span>
-    </div>
-    <div class="scroll">
-      <table id="areas" class="grid">
-        <thead><tr>
-          <th>Area</th><th class="num" title="Bot players online here">Bots</th>
-          <th class="num" title="Hunting (solo or bot party)">Hunt</th><th class="num" title="Average level of the bots here">Avg</th>
-          <th class="num" title="Town crowd (scenery, not bot players)">Crowd</th><th class="num" title="Field parties (scenery, not bot players)">Field</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="panel bots">
-    <div class="panel-head toolbar">
-      <h2>Bot players <span id="count" class="muted"></span></h2>
-      <input id="q" type="search" placeholder="Search name, area, doing..." aria-label="Search">
-      <select id="show" aria-label="Which bots">
-        <option value="online">Online</option>
-        <option value="all">All</option>
-        <option value="offline">Offline</option>
-        <option value="retired">Retired</option>
-      </select>
-      <select id="kind" aria-label="Activity"><option value="">Any activity</option></select>
-      <select id="job" aria-label="Job"><option value="">Any job</option></select>
-      <button id="clear-zone" class="chip" hidden></button>
-    </div>
-    <div class="scroll">
-      <table id="bots" class="grid">
-        <thead><tr>
-          <th data-sort="name">Name</th>
-          <th data-sort="lvl" class="num">Lv</th>
-          <th data-sort="job">Job</th>
-          <th data-sort="area">Area</th>
-          <th data-sort="kind">Doing</th>
-          <th data-sort="hpp" class="num">HP</th>
-          <th data-sort="gil" class="num">Gil</th>
-          <th data-sort="nation">Nation</th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
+    <div class="perf-body" id="perf-body">
+      <div class="perf-tiles" id="perf-tiles"></div>
+      <figure class="perf-time">
+        <figcaption>Over time</figcaption>
+        <div class="chart" id="chart-bots" data-label="Bots online"></div>
+        <div class="chart" id="chart-cpu" data-label="CPU % of one core"></div>
+      </figure>
+      <figure class="perf-buckets">
+        <figcaption>Average CPU by bots online <span class="muted" id="buckets-note"></span></figcaption>
+        <div class="chart" id="chart-buckets"></div>
+      </figure>
     </div>
   </section>
-
-  <section class="side">
-    <div class="panel">
-      <div class="panel-head"><h2>What they are doing</h2></div>
-      <div id="kinds" class="bars"></div>
-    </div>
-    <div class="panel">
-      <div class="panel-head"><h2>Levels</h2><span class="hint">whole roster</span></div>
-      <div id="levels" class="hist"></div>
-    </div>
-    <div class="panel news">
-      <div class="panel-head"><h2>World news</h2><span class="hint">from the bots' life stories</span></div>
-      <ol id="news" class="feed"></ol>
-    </div>
-  </section>
-</main>
+</div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
 
 <aside id="detail" class="detail" hidden aria-label="Bot details">
   <button id="close" class="close" aria-label="Close">&times;</button>
