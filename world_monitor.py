@@ -87,7 +87,9 @@ import world_monitor_perf as perf
 #   1.14.0 NMs tab: an NM card with its photo (FFXIclopedia's page picture), HP (live when up, else the zone data),
 #          MP, behaviour, drops with their chances and key drops starred (equipment, weapons, Rare items), steal, and
 #          links to BG-Wiki and FFXIclopedia
-VERSION = "1.14.0"
+#   1.14.1 NMs tab: the world map no longer marks each NM up with a diamond; each region says how many of its NMs
+#          are up beside its bubble ("4/45 up")
+VERSION = "1.14.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
