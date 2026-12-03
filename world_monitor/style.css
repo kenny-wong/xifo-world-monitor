@@ -452,6 +452,13 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn.go { background: rgba(79, 195, 138, .16); border-color: rgba(79, 195, 138, .55); color: var(--on); }
 .btn.danger { background: rgba(208, 96, 94, .16); border-color: rgba(208, 96, 94, .55); color: #f08b88; }
+.srv-programs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; padding: 10px 12px 0; }
+.srv-prog { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.srv-prog .pg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--on); flex: none; }
+.srv-prog.off .pg-dot { background: var(--off); }
+.srv-prog-name { display: flex; flex-direction: column; line-height: 1.25; margin-right: auto; min-width: 0; }
+.srv-prog-name .muted { font-size: 11.5px; }
+.btn.small { padding: 3px 12px; font-size: 12px; }
 .srv-body { padding: 8px 12px 10px; }
 .srv-body:empty { display: none; }
 .srv-line { margin: 2px 0; color: var(--muted); }
@@ -535,7 +542,7 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .pk-you { background: var(--accent); }
 .pk-ls { background: var(--market); }
 
-/* ---------------- tabs (World, Party chat, Local AI, Server) ---------------- */
+/* ---------------- tabs (Bots, NMs, Local AI, Server) ---------------- */
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .view[hidden] { display: none; }
 .view > .panel:last-child { margin-bottom: 18px; }
@@ -544,10 +551,9 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .tdot.warn { background: var(--warn); }
 .tdot[hidden] { display: none; }
 .sys-body.one { grid-template-columns: 1fr; }
-/* Party chat: the feed takes the whole window */
-.view-chat .party { flex: 1; }
-.view-chat .party-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.view-chat .party-feed { max-height: none; flex: 1; min-height: 300px; }
+/* Party chat: at the bottom of the Local AI tab, a long feed that scrolls on its own */
+.view-ai { overflow: auto; }
+.view-ai .party-feed { max-height: 60vh; }
 /* Local AI and Server: room for bigger charts and a longer table */
 .view-ai .act-scroll { max-height: 60vh; }
 .view-ai #act-chart { min-height: 260px; }
@@ -557,7 +563,6 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 /* narrower screens: each tab is as tall as its content and the page scrolls (never squeezed into the window) */
 @media (max-width: 1150px) {
   .view, .view .layout { flex: none; }
-  .view-chat .party-feed { flex: none; max-height: 75vh; }
 }
 @media (max-width: 640px) {
   .tabs { flex-wrap: wrap; margin-right: 0; }

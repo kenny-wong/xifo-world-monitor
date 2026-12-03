@@ -16,7 +16,6 @@
   <nav class="tabs" aria-label="Pages">
     <a href="./" data-tab="world" aria-current="page">Bots</a>
     <a href="./#tab=nms" data-tab="nms">NMs</a>
-    <a href="./#tab=chat" data-tab="chat">Party chat</a>
     <a href="./#tab=ai" data-tab="ai">Local AI</a>
     <a href="./#tab=server" data-tab="server">Server <i id="tab-server-dot" class="tdot" hidden></i></a>
     <a href="commands.html">Commands</a>
@@ -158,19 +157,6 @@
   </main>
 </div>
 
-<div class="view view-chat" data-view="chat" hidden>
-  <section id="party" class="perf party panel" aria-label="Party chat">
-    <div class="panel-head">
-      <h2>Party chat</h2>
-      <span class="hint" id="party-counts">what your squad says, AI-written or built-in</span>
-      <div class="seg" role="group" aria-label="Show" id="party-filter"></div>
-    </div>
-    <div id="party-body" class="party-body">
-      <ol id="party-feed" class="feed party-feed"></ol>
-    </div>
-  </section>
-</div>
-
 <div class="view view-ai" data-view="ai" hidden>
   <section class="sys panel" aria-label="Local AI">
     <div class="panel-head"><h2>Local AI</h2><span class="hint">Ollama: squad chat, town and bot chatter</span></div>
@@ -210,6 +196,16 @@
       </div>
     </div>
   </section>
+  <section id="party" class="perf party panel" aria-label="Party chat">
+    <div class="panel-head">
+      <h2>Party chat</h2>
+      <span class="hint" id="party-counts">what your squad says, AI-written or built-in</span>
+      <div class="seg" role="group" aria-label="Show" id="party-filter"></div>
+    </div>
+    <div id="party-body" class="party-body">
+      <ol id="party-feed" class="feed party-feed"></ol>
+    </div>
+  </section>
 </div>
 
 <div class="view view-server" data-view="server" hidden>
@@ -221,6 +217,7 @@
         <button type="button" id="srv-stop" class="btn danger" disabled>Stop server</button>
       </div>
     </div>
+    <div id="srv-programs" class="srv-programs" role="group" aria-label="Each game server"></div>
     <div id="srv-body" class="srv-body" aria-live="polite"></div>
   </section>
   <section id="perf" class="perf panel" aria-label="Server performance">
