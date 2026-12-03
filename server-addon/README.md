@@ -1,73 +1,58 @@
 # World monitor server add-on
 
-Three Lua modules that give the World monitor live data on any XI: Forever Offline server:
+The Lua modules that write the World monitor's live data. They are installed into the game server, read the game,
+and write files the monitor reads. Nothing in the game or the database is changed.
 
 | File | Writes | Shown as |
 |---|---|---|
-| `bots_status_basic.lua` | `log/world_status.json` every 5 s | **Bots** tab: each online bot's area, position on the map, HP/MP, level, jobs, gil, linkshell, party leader, and what it is doing as the game shows it. Also the real players online |
+| `world_status.lua` | `log/world_status.json` every 5 s | **Bots** tab: each online bot's area, position on the map, HP/MP, level, jobs, gil, linkshell, party leader and what it is doing. Also the real players online, and the town crowds and field parties |
+| `party_feed.lua` | `log/squad_chat_feed.log`, a line at a time | **Local AI** tab, bottom: what your squad says in party chat and on the linkshell, and what you say to them |
 | `nm_status.lua` | `log/nm_status.json` every 10 s, only while the NMs tab is open | **NMs** tab: each NM up or not, its HP and place, respawn timer, lottery cooldown |
 | `nm_events.lua` | `log/nm_events.jsonl`, always | **NMs** tab: the NM log: spawns, kills (and who killed them), despawns, placeholder rolls |
 
-They only read the game and write those files. Nothing in the game or the database is changed.
+## Installed by itself
 
-## The basic live bot status
+The World monitor installs the add-on into the game server (`server_dir` in the kit's `config.json`) every time it
+starts, and updates it when the monitor has a newer one. Restart the game server once afterwards to load it. These are
+Lua files, so no rebuild is needed.
 
-The XIFO custom server's own `bots_status.lua` gets each bot's plans from `bots.lua`. A plain XIFO server's `bots.lua`
-keeps those plans to itself, so `bots_status_basic.lua` works out what a bot is doing from what the game shows:
+The add-on goes to `modules/custom/late/world_monitor/`. Every XI: Forever Offline server's `modules/init.txt` already
+loads `custom/late` and the folders in it, so nothing else in the server changes:
 
-| The game shows | Doing |
-|---|---|
-| knocked out | knocked out |
-| its party leader is a real player | in a party with *you* |
-| fighting | fighting (in a bot party, or alone) |
-| sitting to rest | resting in town / resting between fights |
-| in a town area | in town |
-| anywhere else | out in the field (with a bot party, or alone) |
+- In a git checkout of the server, the folder is listed in `.git/info/exclude`. It never shows as a change, and the
+  server's own release never carries it.
+- A server whose `init.txt` doesn't load `custom/late` gets `modules/world_monitor/` and one line in `init.txt` instead.
 
-Not shown: crafting, quests, battlefields and the auction house as their own activities, and the town crowds and
-field parties. The page marks this with "basic: seen from the game" on "What they are doing".
-
-It reads the bots from `BotList()` (XIFO's `bots.cpp`). A server without bot players writes nothing. If the server
-also loads its own `bots_status.lua`, that one wins and the basic one does nothing.
-
-## Which server needs which file
-
-The installer adds only the files whose data the server doesn't already write:
-
-- **Plain XIFO server:** all three.
-- **XIFO custom server** ([kenny-wong/xifo-server](https://github.com/kenny-wong/xifo-server)): none. It already has
-  its own `nm_status.lua` and `nm_events.lua` in `modules/custom/late/`, and its own `bots_status.lua`. The installer
-  says the add-on is not needed.
-
-## Install
+By hand:
 
 ```sh
-python tools/install_server_addon.py <server folder>            # copies to modules/world_monitor/, adds it to modules/init.txt
-python tools/install_server_addon.py <server folder> --status   # what the server writes, and from where
-python tools/install_server_addon.py <server folder> --remove   # takes it out again
+python tools/install_server_addon.py <server folder>            # install or update it
+python tools/install_server_addon.py <server folder> --status   # which live feeds the server writes, and from where
+python tools/install_server_addon.py <server folder> --remove   # take it out again
+python world_monitor.py --no-addon                              # start the monitor without touching the server
 ```
 
-Then restart the game server. These are Lua files, so no rebuild is needed.
+## What the server gives it
 
-A server update that replaces `modules/init.txt` drops the add-on's line. The World monitor then says so on its tabs:
-run the installer again.
+The add-on needs nothing from the server for the NM feeds. For the other two, it uses what the server makes public:
 
-## What it cannot add
+| Feed | Plain XIFO server | XIFO custom server ([kenny-wong/xifo-server](https://github.com/kenny-wong/xifo-server)) |
+|---|---|---|
+| NM state and the NM log | full | full |
+| Live bots | **basic**: what a bot does is seen from the game (fighting, resting, knocked out, in your party, in town, in the field) | **full**: `bots.lua` publishes each bot's plans (`xi.bots.plans`), so the page shows quests, battlefields, crafting, fishing and bot party hunts in the bot's own words |
+| Crowds and field parties | no | yes: `crowds.lua` publishes them (`xi.crowds.status`) |
+| Party chat feed | no: its squad code reports no lines | yes: the squad code calls `squadChatLog(kind, name, text, channel)` for every line, and `party_feed.lua` writes them |
 
-The **party chat feed** (bottom of the Local AI tab) is written by the XIFO custom server's `squad.lua` as part of the
-squad's own chat. It can't be added from outside.
+Those three hooks (`xi.bots.plans`, `xi.crowds.status`, the `squadChatLog` calls) are all the XIFO custom server keeps
+for the monitor. They read private state that only that code can reach. Everything that writes files is here.
 
-On a server without its own lottery-cooldown call, an NM's cooldown comes only from its placeholder timer. That call
-is `getLotteryCooldown()`, built into the XIFO custom server's engine.
+An older XIFO custom server that still has its own `bots_status.lua`, `nm_status.lua` and `nm_events.lua` keeps them.
+The installer then leaves those feeds out, and `world_status.lua` stands aside for the server's own `bots_status.lua`.
 
-## Keeping the copies in step
+## Tests
 
-`nm_status.lua` and `nm_events.lua` are copies of the XIFO custom server's `modules/custom/late/` files. After
-changing them there, copy them here:
-
-```sh
-python tools/sync_server_addon.py <XIFO custom server folder>
-```
-
-`tests/test_world_monitor_features.py` fails while the copies differ (when that server folder is found).
-`bots_status_basic.lua` is the add-on's own file. Its tests are in `tests/test_world_monitor_basic_status.py`.
+- `tests/test_world_monitor_addon_feeds.py`: `world_status.lua` (basic and full) and `party_feed.lua` in LuaJIT, and
+  the server's Lua style check on every file here.
+- `tests/test_world_monitor_addon_lua.py`: runs `tests/lua/test_nm_status.lua` and `test_nm_events.lua`.
+- `tests/test_world_monitor_features.py`: installing, updating, moving and the feed detection, also against real copies
+  of the custom server's and upstream XIFO's `modules/`.

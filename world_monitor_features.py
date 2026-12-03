@@ -1,82 +1,92 @@
-"""Which of the World monitor's live feeds this game server can write (DOM-free, tested by tests/test_world_monitor_features.py).
+"""Which of the World monitor's live feeds this game server writes (DOM-free, tested by tests/test_world_monitor_features.py).
 
 The World monitor works with any XI: Forever Offline server. The database, the bots' stories, the commands, the NM
-list and saved NM timers, the server's programs and the local AI come from every server. Four live feeds come from
-Lua modules that not every server has:
+list and saved NM timers, the server's programs and the local AI come from every server. Four live feeds are written
+by the World monitor's server add-on (server-addon/, installed by world_monitor_addon.py into
+<server>/modules/custom/late/world_monitor/):
 
-  world_status   log/world_status.json: each online bot's area, position, HP/MP and what it is doing
-                 (bots_status.lua, wired into bots.lua; comes with the XIFO custom server, kenny-wong/xifo-server;
-                 or a basic version from the server add-on, bots_status_basic.lua: what a bot does is guessed from
-                 the game, and there are no town crowds or field parties)
-  party_feed     log/squad_chat_feed.log: the squad's party chat and linkshell lines
-                 (squad.lua's squadChatLog; comes with the XIFO custom server)
-  nm_status      log/nm_status.json: each NM up or not, HP, place, respawn and lottery cooldown
-                 (nm_status.lua: the XIFO custom server, or this project's server add-on, server-addon/)
-  nm_events      log/nm_events.jsonl: the NM log: spawns, kills, despawns, placeholder rolls
-                 (nm_events.lua: the XIFO custom server, or the server add-on; needs nm_status.lua)
+  world_status   log/world_status.json: each online bot's area, position, HP/MP and what it is doing (world_status.lua).
+                 Full on a server whose bots.lua publishes its plans (xi.bots.plans: the XIFO custom server); basic
+                 elsewhere: what a bot does is seen from the game, and crowds only where the server publishes them.
+  party_feed     log/squad_chat_feed.log: the squad's party chat and linkshell lines (party_feed.lua). Needs a server
+                 whose squad code reports each line (calls squadChatLog: the XIFO custom server).
+  nm_status      log/nm_status.json: each NM up or not, HP, place, respawn and lottery cooldown (nm_status.lua)
+  nm_events      log/nm_events.jsonl: the NM log: spawns, kills, despawns, placeholder rolls (nm_events.lua)
 
-A feed is "on" when a Lua file that writes it is among the files modules/init.txt loads (world_monitor_commands.
-loaded_module_files, which also follows the files those require). The page then knows to say "this server does not
-write it" and what would add it, instead of waiting for a file that will never come.
+An older XIFO custom server wrote these with its own modules (bots_status.lua, squad.lua's writer, custom/late's
+nm_status.lua and nm_events.lua); those count as the server's own ("via": "server").
+
+What a server loads is read from modules/init.txt (world_monitor_commands.loaded_module_files, which walks listed
+folders and follows the files those require).
 """
 import os
 
 import world_monitor_commands as commands_info
 
 CUSTOM_SERVER = "the XIFO custom server (github.com/kenny-wong/xifo-server)"
-ADDON = "the World monitor's server add-on (python tools/install_server_addon.py <server folder>)"
+ADDON = "the World monitor's server add-on"
+ADDON_DIRS = (os.path.join("modules", "custom", "late", "world_monitor"),   # where it is installed
+              os.path.join("modules", "world_monitor"))                    # (2.0.0-2.2.0: its own init.txt line)
+PLANS_MARKER = "xi.bots.plans"          # bots.lua publishes each bot's plans
+HOOK_MARKER = "squadChatLog("           # the squad code reports each line
 
 FEEDS = {
-    "world_status": {"file": "bots_status.lua", "addon_file": "bots_status_basic.lua",
-                     "from": CUSTOM_SERVER + ", or a basic version from " + ADDON,
+    "world_status": {"own": "bots_status.lua", "addon": "world_status.lua",
                      "what": "live bot activities, positions and HP"},
-    "party_feed": {"file": "squad.lua", "marker": "squad_chat_feed", "from": CUSTOM_SERVER,
+    "party_feed": {"own": "squad.lua", "own_marker": "squad_chat_feed", "addon": "party_feed.lua",
                    "what": "the squad's party chat feed"},
-    "nm_status": {"file": "nm_status.lua", "addon_file": "nm_status.lua", "from": CUSTOM_SERVER + " or " + ADDON,
+    "nm_status": {"own": "nm_status.lua", "addon": "nm_status.lua",
                   "what": "live NM state: up, HP, place, respawn and cooldown"},
-    "nm_events": {"file": "nm_events.lua", "addon_file": "nm_events.lua", "from": CUSTOM_SERVER + " or " + ADDON,
+    "nm_events": {"own": "nm_events.lua", "addon": "nm_events.lua",
                   "what": "the NM log: spawns, kills, despawns and placeholder rolls"},
 }
-ADDON_FOLDER = "world_monitor"     # <server>/modules/world_monitor/, one line in init.txt (tools/install_server_addon.py)
 
 
-def _has_marker(path, marker):
+def _text(path):
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
-            return marker in f.read()
+            return f.read()
     except OSError:
-        return False
+        return ""
+
+
+def addon_dirs(server):
+    return [os.path.normcase(os.path.join(server, d)) + os.sep for d in ADDON_DIRS]
 
 
 def server_features(server, loaded=None):
-    """{feed: {"on", "via": "addon" | "server" | None, "basic", "twice", "file", "what", "from"}} for the game server
-    folder. basic: only the add-on's basic version writes it (bots_status_basic.lua). twice: two files write it.
-    loaded: the loaded .lua paths (default: read from the server's modules/init.txt)."""
+    """{feed: {"on", "via": "addon" | "server" | None, "basic", "twice", "file", "what", "why"}} for the game server folder.
+    via server: the server's own (older) module writes it. basic: the add-on's world status without the bots' plans.
+    twice: two modules write it. why: when off, the sentence the page shows. loaded: the loaded .lua paths (default: read
+    from the server's modules/init.txt)."""
     loaded = commands_info.loaded_module_files(server) if loaded is None else loaded
-    addon_dir = os.path.normcase(os.path.join(server, "modules", ADDON_FOLDER)) + os.sep
-    by_name = {}
-    for path in loaded:
-        by_name.setdefault(os.path.basename(path).lower(), []).append(path)
+    dirs = addon_dirs(server)
+    in_addon = [any(os.path.normcase(p).startswith(d) for d in dirs) for p in loaded]
+    server_files = [p for p, a in zip(loaded, in_addon) if not a]
+    addon_files = [p for p, a in zip(loaded, in_addon) if a]
+    plans = any(os.path.basename(p).lower() == "bots.lua" and PLANS_MARKER in _text(p) for p in server_files)
+    hooked = any(HOOK_MARKER in _text(p) for p in server_files)
     out = {}
     for key, feed in FEEDS.items():
-        hits = by_name.get(feed["file"].lower(), [])
-        if feed.get("marker"):
-            hits = [p for p in hits if _has_marker(p, feed["marker"])]
-        extra = feed.get("addon_file")
-        basic = []
-        if extra and extra.lower() != feed["file"].lower():
-            basic = by_name.get(extra.lower(), [])
-        every = hits + basic
-        via = None
-        if hits:        # the server's own full module wins (bots_status_basic.lua then does nothing)
-            via = "addon" if all(os.path.normcase(p).startswith(addon_dir) for p in hits) else "server"
-        elif basic:
-            via = "addon"
-        out[key] = {"on": bool(every), "via": via, "basic": bool(basic) and not hits, "file": feed["file"],
-                    "what": feed["what"], "from": feed["from"], "twice": len(every) > 1 and not (hits and basic)}
+        own = [p for p in server_files if os.path.basename(p).lower() == feed["own"]
+               and (not feed.get("own_marker") or feed["own_marker"] in _text(p))]
+        add = [p for p in addon_files if os.path.basename(p).lower() == feed["addon"]]
+        on, via, why = False, None, None
+        if own:
+            on, via = True, "server"
+        elif add and key == "party_feed" and not hooked:
+            why = ("This server's squad code does not report its lines, so there is no party chat feed to show (it "
+                   "comes with %s)." % CUSTOM_SERVER)
+        elif add:
+            on, via = True, "addon"
+        else:
+            why = "This server does not write %s: %s is not installed (%s)." % (feed["what"], feed["addon"], ADDON)
+        out[key] = {"on": on, "via": via, "basic": key == "world_status" and via == "addon" and not plans,
+                    "twice": key.startswith("nm_") and len(own) + len(add) > 1,
+                    "file": feed["addon"], "what": feed["what"], "why": why}
     return out
 
 
 def missing_text(feature):
-    """One sentence for the page when a feed is off: what is missing and where it comes from."""
-    return "This server does not write %s (%s comes with %s)." % (feature["what"], feature["file"], feature["from"])
+    """The page's sentence for a feed that is off (featureMissing in monitor-state.js)."""
+    return feature.get("why") or ""

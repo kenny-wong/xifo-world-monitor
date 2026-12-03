@@ -28,6 +28,7 @@ import world_monitor_paths as wmp  # noqa: E402  (finds the kit: launcher_core, 
 import world_monitor as wm  # noqa: E402
 import launcher_core as core  # noqa: E402
 
+os.environ["XIFO_WM_NO_ADDON"] = "1"   # real starts of the monitor leave the game server's add-on alone
 passed = failed = 0
 
 

@@ -58,6 +58,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import world_monitor_paths as paths  # (first: it finds the kit and its launcher modules)
+import world_monitor_addon as addon_info
 import world_monitor_ai as ai_info
 import world_monitor_commands as commands_info
 import world_monitor_control as control_info
@@ -157,7 +158,11 @@ import world_monitor_perf as perf
 #   2.2.0 the server add-on's basic live bot status (server-addon/bots_status_basic.lua) for a plain XIFO server:
 #         positions, HP/MP, party and an activity seen from the game; the page marks it "basic: seen from the game";
 #         the add-on installer adds only the files whose feed the server does not write itself
-VERSION = "2.2.0"
+#   2.3.0 the live feeds all come from the server add-on, installed into the game server's
+#         modules/custom/late/world_monitor/ at every start (world_monitor_addon.py, --no-addon): world_status.lua
+#         (full where bots.lua publishes xi.bots.plans, else basic), party_feed.lua (squadChatLog), nm_status.lua and
+#         nm_events.lua; the XIFO custom server keeps only those hooks
+VERSION = "2.3.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -933,6 +938,8 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--no-browser", action="store_true", help="do not open the page in a browser")
     ap.add_argument("--kit", help="the XI: Forever Offline kit folder (config.json, logs); found by itself when left out")
+    ap.add_argument("--no-addon", action="store_true",
+                    help="do not install or update the server add-on in the game server (world_monitor_addon.py)")
     args = ap.parse_args(argv)
     if args.kit:
         paths.set_kit(args.kit)
@@ -941,7 +948,17 @@ def main(argv=None):
               file=sys.stderr, flush=True)
         return 2
 
-    monitor = Monitor(load_config())
+    cfg = load_config()
+    if not (args.no_addon or os.environ.get("XIFO_WM_NO_ADDON") == "1"):     # (the tests' real starts set it)
+        # (2.3.0) the live feeds come from the server add-on: installed or brought up to date at every start, so it
+        # always matches this monitor (the map server loads it at its next start)
+        server = server_paths(cfg)["server"]
+        try:
+            code, message, changed = addon_info.ensure(server)
+            print("World monitor: %s" % message, flush=True)
+        except Exception as e:
+            print("World monitor: the server add-on could not be installed in %s: %s" % (server, e), file=sys.stderr, flush=True)
+    monitor = Monitor(cfg)
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)
     monitor.perf.start()
     monitor.status.start()

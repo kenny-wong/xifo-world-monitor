@@ -28,7 +28,7 @@ const KINDS = {
   'online': { label: 'Online', cls: 'k-idle' }, // (no live file: the database only knows it is logged in)
 };
 const kindOf = (k) => KINDS[k] || { label: k || 'Offline', cls: 'k-idle' };
-const basicLiveNote = 'This server writes the basic live status (the World monitor server add-on, bots_status_basic.lua): '
+const basicLiveNote = 'This server does not share what its bots plan, so the server add-on (world_status.lua) shows the basic live status: '
   + 'what each bot does is seen from the game: fighting, resting, knocked out, in your party, in town or out in the field. '
   + 'The XIFO custom server also tells its plans (crafting, quests, battlefields, the auction house) and the town crowds.';
 
@@ -301,7 +301,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '2.2.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.3.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {

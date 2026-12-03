@@ -1,31 +1,33 @@
 -----------------------------------
--- World monitor server add-on (xifo-world-monitor): a basic live world status for a server without the XIFO custom
--- server's bots_status.lua.
+-- World monitor server add-on (xifo-world-monitor): the live world status for the World monitor's Bots tab.
 --
--- Every 5 s it writes log/world_status.json, in the same form as bots_status.lua:
---   * each online bot player: its area and position, level, jobs, HP/MP, gil, linkshell, party leader
+-- Every 5 s it writes log/world_status.json:
+--   * each online bot player: its area and position, level, jobs, HP/MP, gil, linkshell, party leader, what it is doing
 --   * the real players who are logged in
--- with "basic": true. What a bot is doing is worked out from what the game shows (knocked out, in your party,
--- fighting, resting, in town or out in the field), as the bot's own plans (crafting, a quest, a battlefield) live
--- inside bots.lua, where no other module can read them. Town crowds and field parties are not written.
+--   * the town crowds and field parties of each area, when the server publishes them (xi.crowds.status)
 --
--- The bots come from BotList() (bots.cpp). A server without bot players writes nothing. A server that loads its own
--- bots_status.lua (the XIFO custom server) keeps that one: this file then does nothing.
+-- What a bot is doing comes from its plans when the server's bots.lua publishes them (xi.bots.plans: the XIFO custom
+-- server): a quest, a battlefield, crafting, fishing, a bot party hunt, in its own words. A server that keeps them to
+-- itself (plain XIFO) gets what the game shows instead: knocked out, in your party, fighting, resting, in town or out
+-- in the field; the file then says "basic": true.
+--
+-- The bots come from BotList() (bots.cpp). A server without bot players writes nothing. An older XIFO custom server
+-- that still loads its own bots_status.lua keeps that one, and this file writes nothing.
 -- The file is written to a .tmp file first and then renamed, so the page never reads half a file.
 -----------------------------------
 require('modules/module_utils')
 -----------------------------------
-local m = Module:new('bots_status_basic')
+local m = Module:new('world_monitor_world_status')
 
 xi = xi or {}
-xi.botsStatusBasic = xi.botsStatusBasic or {}
-xi.botsStatusBasic.file = 'log/world_status.json' -- (relative to the server folder; the tests point it elsewhere)
-xi.botsStatusBasic.lastZone = 300
+xi.worldStatus = xi.worldStatus or {}
+xi.worldStatus.file = 'log/world_status.json' -- (relative to the server folder; the tests point it elsewhere)
+xi.worldStatus.lastZone = 300
 
 local writeEvery = 5        -- seconds between two writes
 local botIdBase  = 16000000 -- bot characters have ids from here (bots.cpp), real players below
 local cityBit    = 1        -- zone_settings type CITY: the first bit of zone:getTypeMask()
-local fullModule = 'modules/custom/lua/bots_status'
+local oldModule  = 'modules/custom/lua/bots_status'
 
 local jobNames    = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP' }
 local raceNames   = { 'Hume', 'Hume', 'Elvaan', 'Elvaan', 'Tarutaru', 'Tarutaru', 'Mithra', 'Galka' }
@@ -70,7 +72,7 @@ local function encode(v)
     return 'null'
 end
 
-xi.botsStatusBasic.encode = encode -- (for the tests)
+xi.worldStatus.encode = encode -- (for the tests)
 
 -- an area's name, read once per area
 local function zoneName(zone)
@@ -82,9 +84,40 @@ local function zoneName(zone)
     return zoneNames[id]
 end
 
--- What a bot is doing, as far as the game shows it: a kind for the page's filters and a short sentence.
--- leader: its party leader (nil when alone or leading); town: it stands in a town
-function xi.botsStatusBasic.activity(bot, leader, town)
+-- What a bot is doing by its plans (xi.bots.plans: state, describe(st), realLeader(bot)): a kind for the page's
+-- filters and the sentence the bot would use itself; nil when it has no plan right now.
+function xi.worldStatus.planned(plans, bot)
+    if plans.realLeader then
+        local leader = plans.realLeader(bot)
+        if leader then
+            return 'your party', string.format('in a party with %s', leader:getName())
+        end
+    end
+
+    local st   = plans.state and plans.state[bot:getID()] or {}
+    local text = plans.describe and plans.describe(st) or nil
+    if st.bf then
+        return 'battlefield', text or 'in a battlefield'
+    elseif st.quest then
+        return 'quest', text or 'on a quest'
+    elseif st.task then
+        return st.task.kind or 'task', text or st.task.kind
+    elseif st.hunt then
+        if st.hunt.leaderOf or st.hunt.phase == 'member' then
+            return 'party hunt', 'hunting in a bot party'
+        end
+
+        return 'hunt', 'hunting monsters'
+    elseif st.life then
+        return 'town', 'hanging around town'
+    end
+
+    return nil, nil
+end
+
+-- What a bot is doing as far as the game shows it. leader: its party leader (nil when alone or leading);
+-- town: it stands in a town.
+function xi.worldStatus.seen(bot, leader, town)
     if bot:isDead() then
         return town and 'town' or 'hunt', 'knocked out'
     end
@@ -110,8 +143,8 @@ function xi.botsStatusBasic.activity(bot, leader, town)
     return inParty and 'party hunt' or 'hunt', inParty and 'out in the field with a bot party' or 'out in the field'
 end
 
--- one online bot's row (the fields bots_status.lua writes, less its plans)
-function xi.botsStatusBasic.row(bot)
+-- one online bot's row. plans: xi.bots.plans, or nil
+function xi.worldStatus.row(bot, plans)
     local zone   = bot:getZone()
     local pos    = bot:getPos()
     local leader = bot:getPartyLeader()
@@ -119,13 +152,20 @@ function xi.botsStatusBasic.row(bot)
         leader = nil
     end
 
-    local okMask, mask = pcall(function()
-        return zone:getTypeMask()
-    end)
+    local kind, doing
+    if plans then
+        kind, doing = xi.worldStatus.planned(plans, bot)
+    end
 
-    local town       = okMask and type(mask) == 'number' and bit.band(mask, cityBit) ~= 0
-    local kind, text = xi.botsStatusBasic.activity(bot, leader, town)
-    local row        =
+    if not kind then
+        local okMask, mask = pcall(function()
+            return zone:getTypeMask()
+        end)
+
+        kind, doing = xi.worldStatus.seen(bot, leader, okMask and type(mask) == 'number' and bit.band(mask, cityBit) ~= 0)
+    end
+
+    local row =
     {
         id    = bot:getID(),
         name  = bot:getName(),
@@ -141,7 +181,7 @@ function xi.botsStatusBasic.row(bot)
         hpp   = bot:getHPP(),
         mpp   = bot:getMPP(),
         kind  = kind,
-        doing = text,
+        doing = doing,
         fight = bot:isEngaged(),
     }
 
@@ -152,11 +192,13 @@ function xi.botsStatusBasic.row(bot)
         row.rank   = bot:getRank(bot:getNation())
     end)
 
-    if xi.bots and xi.bots.lsName then
-        pcall(function()
+    pcall(function()
+        if plans and plans.linkshellOf then
+            row.ls = plans.linkshellOf(bot)
+        elseif xi.bots and xi.bots.lsName then
             row.ls = xi.bots.lsName(bot)
-        end)
-    end
+        end
+    end)
 
     if leader then
         row.leader = leader:getName()
@@ -166,12 +208,13 @@ function xi.botsStatusBasic.row(bot)
 end
 
 -- The status now: { time, every, basic, bots, players, crowds }. now: unix seconds
-function xi.botsStatusBasic.status(now)
-    local bots = {}
+function xi.worldStatus.status(now)
+    local plans = xi.bots and type(xi.bots.plans) == 'table' and xi.bots.plans or nil
+    local bots  = {}
     for id, info in pairs(BotList()) do
         local bot = info.online and GetPlayerByID(id) or nil
         if bot then
-            local ok, row = pcall(xi.botsStatusBasic.row, bot)
+            local ok, row = pcall(xi.worldStatus.row, bot, plans)
             if ok and row then
                 table.insert(bots, row)
             end
@@ -183,7 +226,7 @@ function xi.botsStatusBasic.status(now)
     end)
 
     local people = {}
-    for zoneId = 0, xi.botsStatusBasic.lastZone do
+    for zoneId = 0, xi.worldStatus.lastZone do
         local okZone, zone = pcall(GetZone, zoneId)
         local okPlayers, players = false, nil
         if okZone and zone ~= nil then
@@ -209,41 +252,48 @@ function xi.botsStatusBasic.status(now)
         end
     end
 
-    return { time = now, every = writeEvery, basic = true, bots = bots, players = people, crowds = {} }
+    local crowds = {}
+    if xi.crowds and xi.crowds.status then
+        pcall(function()
+            crowds = xi.crowds.status()
+        end)
+    end
+
+    return { time = now, every = writeEvery, basic = plans == nil, bots = bots, players = people, crowds = crowds }
 end
 
 -- Writes the file every few seconds. Returns true when it wrote it.
-function xi.botsStatusBasic.tick(now)
-    if now < nextAt or package.loaded[fullModule] or type(BotList) ~= 'function' then
+function xi.worldStatus.tick(now)
+    if now < nextAt or package.loaded[oldModule] or type(BotList) ~= 'function' then
         return false
     end
 
     nextAt = now + writeEvery
 
-    local tmp = string.format('%s.tmp', xi.botsStatusBasic.file)
+    local tmp = string.format('%s.tmp', xi.worldStatus.file)
     local out = io.open(tmp, 'w')
     if not out then
         return false
     end
 
-    out:write(encode(xi.botsStatusBasic.status(now)))
+    out:write(encode(xi.worldStatus.status(now)))
     out:close()
-    os.remove(xi.botsStatusBasic.file)
-    os.rename(tmp, xi.botsStatusBasic.file)
+    os.remove(xi.worldStatus.file)
+    os.rename(tmp, xi.worldStatus.file)
     return true
 end
 
 -- (for the tests) forget the last write and the area names
-function xi.botsStatusBasic.reset()
+function xi.worldStatus.reset()
     nextAt    = 0
     zoneNames = {}
 end
 
 m:addOverride('xi.server.onTimeServerTick', function(...)
     local result = super(...)
-    local ok, err = pcall(xi.botsStatusBasic.tick, GetSystemTime())
+    local ok, err = pcall(xi.worldStatus.tick, GetSystemTime())
     if not ok then
-        print(string.format('[bots_status_basic] could not write the world status: %s', tostring(err)))
+        print(string.format('[world_monitor] could not write the world status: %s', tostring(err)))
         nextAt = GetSystemTime() + 60
     end
 
