@@ -84,17 +84,26 @@ python world_monitor.py                       # opens the page in your browser
 python world_monitor.py --no-browser --port 8870 --kit C:\FFXISOLO
 ```
 
-At every start the monitor also installs or updates its [server add-on](server-addon/README.md) in the game server
-(`--no-addon` skips it). Restart the game server once afterwards so it loads.
+### Where it finds things
 
-The monitor reads the kit's `config.json` (`server_dir`, `db_port`, `ffxi_client_dir`) and keeps its log, caches and
-your NM checklist in the kit's folder. It finds the kit by itself in this order:
+Run the monitor on the PC where the game server runs: it reads the server's folder, its logs and its database there.
+
+**The kit** (the folder with XI: Forever Offline's launcher and its `config.json`). The monitor keeps its log, caches
+and your NM checklist there, and finds it by itself in this order:
 
 1. `--kit`
 2. `XIFO_KIT`
 3. the folder above this one
 4. a `xifo-kit` folder beside this one
 5. `C:\FFXISOLO`
+
+**The game server**: `server_dir` in the kit's `config.json`, the folder the launcher starts the server from (the
+launcher's setup writes it). It works the same for the ready-built server download and a server you build yourself,
+wherever it is. The database is `db_port` there, and the map pictures come from your game client (`ffxi_client_dir`).
+
+**The server add-on**: at every start the monitor installs or updates its [server add-on](server-addon/README.md) in
+that server folder (`--no-addon` skips it). It is plain Lua, so nothing needs building: restart the map server once
+afterwards so it loads. If `server_dir` is not a game server folder, the page says so.
 
 ## Updates
 
