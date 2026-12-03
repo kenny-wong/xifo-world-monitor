@@ -2,7 +2,8 @@
 // region), on the game's own map of each area (pictures read from your FFXI client by world_monitor_maps.py), and in
 // a list with level, family, how it spawns and its times under your RULES. While the server runs, its state now:
 // up (HP and where), the respawn countdown, a lottery NM's cooldown; while it is off, the timers nm_timers.lua saved.
-// /api/nms (every NM, asked once), /api/nms/live (states, every 5 s while the tab is open), /api/nms/area (spawn
+// /api/nms (every NM, asked once), /api/nms/live (states, every 5 s while the tab is open), /api/nms/events (the NM
+// log: spawns, kills, despawns, placeholder rolls, from the server's log/nm_events.jsonl), /api/nms/area (spawn
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
 import { POS, regionOf as gameRegionOf } from './areas.js';
 
@@ -85,6 +86,64 @@ export function bubbleText(up, nms, r, base) {
   const text = up ? `${up}/${nms}` : String(nms);
   const fit = (2 * r - 3) / (text.length * 0.6); // (a bold digit is about 0.6 of the font size wide)
   return { text, font: Math.min(base, Math.max(5, Math.round(fit * 10) / 10)) };
+}
+
+// ------------------------------------------------------------------ the NM log (2026-12-03), DOM-free (tested)
+// One event of /api/nms/events (the server's log/nm_events.jsonl) as the log shows it: { cls, label, text }.
+const WHO = { you: 'you', bot: 'a bot', squad: 'your squad', pet: 'a pet', mob: 'a monster' };
+export function eventView(ev) {
+  if (ev.e === 'spawn') return { cls: 'ev-spawn', label: 'Spawned', text: ev.lvl ? `level ${ev.lvl}` : '' };
+  if (ev.e === 'death') {
+    const by = ev.by ? `by ${ev.by}` : 'killer unknown';
+    return { cls: 'ev-death', label: 'Killed', text: ev.who && ev.who !== 'you' ? `${by} (${WHO[ev.who] || ev.who})` : by };
+  }
+  if (ev.e === 'despawn') return { cls: 'ev-despawn', label: 'Despawned', text: 'gone without a kill' };
+  const ph = ev.ph || 'its placeholder';
+  const roll = {
+    pop: [`${ph} killed: ${ev.name} will spawn`, 'ev-pop'],
+    miss: [`${ph} killed: no luck this time`, 'ev-ph'],
+    cooldown: [`${ph} killed: ${ev.name} is still cooling down`, 'ev-ph'],
+    up: [`${ph} killed: ${ev.name} is up already`, 'ev-ph'],
+  }[ev.roll] || [`${ph} killed`, 'ev-ph'];
+  return { cls: roll[1], label: 'Placeholder', text: roll[0] };
+}
+
+// Adds new events to the kept list (oldest first, at most `max`), skipping ones already kept. Returns the keys of
+// the new ones, so the log can flash them once.
+const eventKey = (ev) => [ev.t, ev.e, ev.i, ev.zone, ev.name, ev.ph, ev.by, ev.roll].join('|');
+export function mergeEvents(list, fresh, max = 300) {
+  const have = new Set(list.map(eventKey));
+  const added = [];
+  for (const ev of fresh || []) {
+    const k = eventKey(ev);
+    if (have.has(k)) continue;
+    have.add(k);
+    list.push(ev);
+    added.push(k);
+  }
+  list.sort((a, b) => a.t - b.t);
+  if (list.length > max) list.splice(0, list.length - max);
+  return added;
+}
+
+// How many NMs came up (+) or went down (-) in each region since the last drawing of the world map: { region: n }.
+export function worldDeltas(prev, cur) {
+  const out = {};
+  if (!prev) return out;
+  for (const [region, t] of Object.entries(cur)) {
+    const before = prev[region];
+    if (before && before.up !== t.up) out[region] = t.up - before.up;
+  }
+  return out;
+}
+
+// Seconds before the map server writes the live NM file again (it writes every `every` s from `time`), or null when
+// there is no fresh file to count from.
+export function nextUpdateIn(live, now) {
+  if (!live?.ok || !live.time) return null;
+  const every = live.every || 10;
+  if (now - live.time > every + 20) return null;
+  return Math.max(0, live.time + every - now);
 }
 
 // The spawn dot an NM's live position is on (within 12 map pixels, the nearest one), or null. dots: [[x, y]] in map
@@ -213,11 +272,21 @@ const S = {
   checklist: {}, // NM key -> entry (/api/nms/checklist, kept in <kit>/nm_checklist.json)
   done: ['all', 'todo', 'beaten'].includes(saved.done) ? saved.done : 'all',
   checkError: '',
+  events: [], // the NM log, oldest first (/api/nms/events)
+  eventsReason: null, // why there is no log, when there is none
+  newEvents: new Set(), // keys of events that came since the last drawing (they flash once)
+  logKind: ['all', 'spawn', 'death', 'ph'].includes(saved.logKind) ? saved.logKind : 'all',
+  prevWorld: null, // each region's NM counts at the last drawing of the world map (for the +1 / -1 animation)
+  worldSig: '', // the filters at that drawing: a change of filters is not animated
+  anims: {}, // region -> { d: +n / -n, start: performance.now() } while its animation runs
+  animSig: '',
+  clockOff: 0, // the monitor's clock minus this browser's, in seconds
+  lastForce: 0, // when the countdown last asked for fresh data
 };
 
 function store() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done }));
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind }));
   } catch { /* storage blocked: keep it for this visit only */ }
 }
 
@@ -369,6 +438,19 @@ function drawWorld(list) {
     t.nms += 1;
     if (stateOf(n.i)?.s === 'up') t.up += 1;
   }
+  // (2026-12-03) a region whose NMs came up or went down since the last drawing gets a pulse, a floating +1 / -1 and
+  // its count rolling to the new number. Only the game's changes: a change of filters redraws without them.
+  const sig = JSON.stringify([[...S.exps].sort(), [...S.kinds].sort(), S.q, S.upOnly, S.done]);
+  const deltas = sig === S.worldSig ? worldDeltas(S.prevWorld, byRegion) : {};
+  S.worldSig = sig;
+  S.prevWorld = byRegion;
+  // (the page redraws often: each animation is kept with its start, drawn again on every redraw from where it was,
+  // until it ends; a filter change ends them all)
+  const t0 = performance.now();
+  if (sig !== S.animSig) S.anims = {};
+  S.animSig = sig;
+  for (const [region, d] of Object.entries(deltas)) S.anims[region] = { d, start: t0 };
+  for (const [region, a] of Object.entries(S.anims)) if (t0 - a.start > ANIM_MS) delete S.anims[region];
   const real = S.cat.world_file != null;
   const size = real ? 512 : 360;
   const most = Math.max(1, ...Object.values(byRegion).map((t) => t.nms));
@@ -407,6 +489,13 @@ function drawWorld(list) {
       const bt = bubbleText(t.up, t.nms, r, real ? 9.5 : 7);
       html += `<text x="${x}" y="${(y + bt.font * 0.35).toFixed(1)}" class="w-count" style="font-size: ${bt.font}px">${bt.text}</text>`;
     }
+    const anim = S.anims[region];
+    if (anim) {
+      const way = anim.d > 0 ? 'plus' : 'minus';
+      const late = `style="animation-delay: -${Math.round(t0 - anim.start)}ms"`;
+      html += `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="w-pulse ${way}" ${late}/>`
+        + `<text x="${x}" y="${(y - r - 3 * k).toFixed(1)}" class="w-delta ${way}" ${late}>${anim.d > 0 ? '+' : '−'}${Math.abs(anim.d)}</text>`;
+    }
     // (names near the edges are anchored inwards, so they are never cut off)
     const anchor = x < size * 0.14 ? 'start' : x > size * 0.86 ? 'end' : 'middle';
     const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(size - 2, x + r) : x;
@@ -416,6 +505,87 @@ function drawWorld(list) {
   }
   svg.innerHTML = html;
   $('#nm-worldmap').replaceChildren(svg);
+  // the changed counts roll from the old number to the new one (not when the user asked for less motion)
+  if (!Object.keys(deltas).length || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const start = performance.now();
+  const rolls = Object.entries(deltas).map(([region, d]) => {
+    const g = [...svg.querySelectorAll('.w-region')].find((el) => el.dataset.region === region);
+    const t = byRegion[region];
+    return { el: g?.querySelector('.w-count'), from: t.up - d, to: t.up, nms: t.nms };
+  }).filter((x) => x.el);
+  const step = (now) => {
+    const p = Math.min(1, (now - start) / 900);
+    const ease = 1 - (1 - p) ** 3;
+    for (const x of rolls) {
+      const up = Math.round(x.from + (x.to - x.from) * ease);
+      x.el.textContent = up ? `${up}/${x.nms}` : String(x.nms);
+    }
+    if (p < 1 && svg.isConnected) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const ANIM_MS = 3200; // how long a region's +1 / -1 shows (style.css: w-delta 3.2s, w-pulse 2 x 1.6s)
+
+// ------------------------------------------------------------------ the NM log: what happened to NMs, newest first
+const LOG_KINDS = { all: 'All', spawn: 'Spawns', death: 'Kills', ph: 'Placeholders' };
+function drawLog() {
+  const el = $('#nm-log');
+  if (!el) return;
+  const counts = { all: S.events.length, spawn: 0, death: 0, ph: 0 };
+  for (const ev of S.events) {
+    if (ev.e === 'despawn') counts.death += 1;
+    else counts[ev.e] = (counts[ev.e] || 0) + 1;
+  }
+  $('#nm-log-kinds').innerHTML = Object.entries(LOG_KINDS).map(([k, label]) =>
+    `<button data-log="${k}" class="${S.logKind === k ? 'on' : ''}" aria-pressed="${S.logKind === k}">${label} <span class="muted">${fmt(counts[k])}</span></button>`).join('');
+  const keep = (ev) => S.logKind === 'all' || ev.e === S.logKind || (S.logKind === 'death' && ev.e === 'despawn');
+  const list = S.events.filter(keep).slice(-150).reverse();
+  $('#nm-log-count').textContent = S.events.length ? `last ${fmt(S.events.length)}` : '';
+  if (!list.length) {
+    el.innerHTML = `<li class="nm-log-empty">${esc(S.eventsReason || (S.events.length ? 'Nothing of this kind yet.' : 'Nothing has happened to an NM since the log started.'))}</li>`;
+    return;
+  }
+  const now = Date.now() / 1000 + S.clockOff;
+  el.innerHTML = list.map((ev) => {
+    const v = eventView(ev);
+    const fresh = S.newEvents.has([ev.t, ev.e, ev.i, ev.zone, ev.name, ev.ph, ev.by, ev.roll].join('|'));
+    const when = new Date(ev.t * 1000);
+    const name = ev.i != null
+      ? `<button class="ev-nm" data-zone="${ev.zone}" data-i="${ev.i}" title="Show ${esc(ev.name)} on its map">${esc(ev.name)}</button>`
+      : `<span class="ev-nm">${esc(ev.name)}</span>`;
+    return `<li class="ev ${v.cls}${fresh ? ' fresh' : ''}">`
+      + `<time datetime="${when.toISOString()}" title="${esc(when.toLocaleString())}">${esc(when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }))}</time>`
+      + `<span class="ev-badge">${v.label}</span>${name}<span class="ev-area">${esc(zoneName(ev.zone))}</span>`
+      + `<span class="ev-text">${esc(v.text)}</span><span class="ev-ago">${clock(Math.max(0, now - ev.t))} ago</span></li>`;
+  }).join('');
+  S.newEvents.clear();
+}
+
+// the countdown to the map server's next NM file, once a second while the NMs tab is open; at zero it asks at once
+function tickNext() {
+  const el = $('#nm-next');
+  if (!el || el.closest('.view')?.hidden || !S.live) return;
+  const now = Date.now() / 1000 + S.clockOff;
+  const live = S.live.live;
+  const left = S.live.server_up === false ? null : nextUpdateIn(live, now);
+  if (left == null) {
+    el.className = 'nm-next off';
+    el.textContent = S.live.server_up === false ? 'map data: saved timers (server stopped)' : 'map data: waiting for the map server';
+    return;
+  }
+  const every = live.every || 10;
+  const frac = Math.min(1, Math.max(0, (every - left) / every));
+  const ring = 2 * Math.PI * 6;
+  el.className = 'nm-next on';
+  el.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" class="nx-track"/>`
+    + `<circle cx="8" cy="8" r="6" class="nx-fill" stroke-dasharray="${(ring * frac).toFixed(2)} ${ring.toFixed(2)}"/></svg>`
+    + `<span>${left > 0.5 ? `next map update in ${Math.ceil(left)} s` : 'updating...'}</span>`;
+  el.title = `The map server writes every NM's state every ${every} s; last at ${new Date(live.time * 1000).toLocaleTimeString()}.`;
+  if (left <= 0.5 && now - S.lastForce > 2) {
+    S.lastForce = now;
+    refreshNms();
+  }
 }
 
 // ------------------------------------------------------------------ the region: one card per area, with its map
@@ -750,6 +920,8 @@ async function drawAll() {
   drawDone();
   drawKinds();
   drawWorld(list);
+  drawLog();
+  tickNext();
   await drawRegion(list);
   await drawArea(list);
 }
@@ -770,6 +942,15 @@ export async function refreshNms() {
     if (!S.cat) return;
     const res = await fetch('/api/nms/live');
     S.live = await res.json();
+    if (S.live.now) S.clockOff = S.live.now - Date.now() / 1000;
+    // the NM log since the newest event kept (a second back, as two events can share a second; kept ones are skipped)
+    try {
+      const since = S.events.length ? S.events[S.events.length - 1].t - 1 : 0;
+      const log = await (await fetch(`/api/nms/events?since=${since}`)).json();
+      const added = mergeEvents(S.events, log.events);
+      if (since) added.forEach((k) => S.newEvents.add(k)); // (the first load does not flash)
+      S.eventsReason = log.reason || null;
+    } catch { /* the log is extra: the rest still draws */ }
     // (1.17.0) the list is asked once: when the RULES behind its times change (a server started with a new Timed NM
     // wait), ask for it again, so Retail / Yours never show the old times
     if (S.live.settings && JSON.stringify(S.live.settings) !== JSON.stringify(S.cat.settings)) {
@@ -883,4 +1064,20 @@ export function setupNms() {
   };
   $('#nm-map').addEventListener('click', select);
   $('#nm-table tbody').addEventListener('click', select);
+  // the NM log: which kinds of event to show, and an NM's name opens it on its map
+  $('#nm-log-kinds').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-log]');
+    if (!b) return;
+    S.logKind = b.dataset.log;
+    store();
+    drawLog();
+  });
+  $('#nm-log').addEventListener('click', async (e) => {
+    const b = e.target.closest('button.ev-nm');
+    if (!b) return;
+    const z = Number(b.dataset.zone);
+    if (S.cat.maps_ok) await area(z);
+    pickZone(z, Number(b.dataset.i));
+  });
+  setInterval(tickNext, 1000);
 }

@@ -119,7 +119,8 @@
     <div id="nm-kinds" class="seg wrap" role="group" aria-label="How they spawn"></div></div>
   <main class="nm-top">
     <section class="panel nm-world">
-      <div class="panel-head"><h2>Vana'diel</h2><span class="hint">the game's world map: bubble = NMs of a region (up now / all when some are up), green arc = up now</span></div>
+      <div class="panel-head"><h2>Vana'diel</h2><span id="nm-next" class="nm-next off" role="timer" aria-live="off"></span></div>
+      <p class="hint nm-world-hint">The game's world map: bubble = NMs of a region (up now / all when some are up), green arc = up now. A bubble pulses with +1 / &minus;1 when NMs there come up or go down.</p>
       <div id="nm-worldmap" class="nm-worldmap"></div>
       <div class="legend nm-legend">
         <span><i class="swatch s-up"></i>up</span><span><i class="swatch s-soon"></i>respawn within an hour</span>
@@ -127,10 +128,16 @@
         <span><i class="swatch s-none"></i>no timer known</span>
       </div>
     </section>
-    <section class="panel nm-region">
-      <div class="panel-head"><h2 id="nm-region-title">Region</h2><span class="hint">the game's own maps, from your FFXI client</span></div>
-      <div id="nm-areas" class="nm-cards scroll"></div>
-    </section>
+    <div class="nm-side">
+      <section class="panel nm-region">
+        <div class="panel-head"><h2 id="nm-region-title">Region</h2><span class="hint">the game's own maps, from your FFXI client</span></div>
+        <div id="nm-areas" class="nm-cards scroll"></div>
+      </section>
+      <section class="panel nm-log-panel">
+        <div class="panel-head"><h2>NM log <span class="muted" id="nm-log-count"></span></h2><div id="nm-log-kinds" class="seg" role="group" aria-label="NM log: show"></div></div>
+        <ol id="nm-log" class="nm-log scroll" aria-label="What happened to NMs, newest first"></ol>
+      </section>
+    </div>
   </main>
   <main class="nm-bottom">
     <section class="panel nm-area">

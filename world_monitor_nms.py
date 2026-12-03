@@ -9,6 +9,8 @@ Where the data comes from:
   * <server>/log/nm_status.json, written every 10 s by the server (modules/custom/late/nm_status.lua) while this tab
     asks for it: which NMs are up (HP, position, level), the respawn time of the others and lottery cooldowns.
     The tab asks by writing the time into <server>/log/nm_status.want.
+  * <server>/log/nm_events.jsonl, appended by the server (modules/custom/late/nm_events.lua) whether or not the tab is
+    open: one line per NM spawn, death (and who killed it), despawn and placeholder roll. Only its end is read.
   * the database's server variables kept by modules/custom/late/nm_timers.lua: "[NMT]<id>" (> 0 when it is due,
     -1 waiting its turn, -2 up), "[NML]<id>" and "[NMC]<id>" (lottery cooldown ends), "[NMT]beat" (last save). They
     say when an NM comes while the server is off.
@@ -358,7 +360,49 @@ def parse_live(text, now):
         if isinstance(r, list) and len(r) >= 8:
             by_id[int(r[0])] = (list(r[1:9]) + [0])[:8]   # (max HP: from nm_status.lua 2026-12-03 on)
     age = max(0, int(now - (d.get("time") or 0)))
-    return {"ok": True, "time": d.get("time"), "age": age, "stale": age > LIVE_STALE_S, "by_id": by_id}
+    return {"ok": True, "time": d.get("time"), "every": d.get("every") or 10, "age": age, "stale": age > LIVE_STALE_S,
+            "by_id": by_id}
+
+
+# ---------------------------------------------------------------- the NM log (tested)
+# <server>/log/nm_events.jsonl, appended by the server (modules/custom/late/nm_events.lua, 2026-12-03): one JSON object
+# a line for each NM spawn, death (with who killed it), despawn and placeholder roll. Only the end is read.
+EVENTS_TAIL_BYTES = 256 * 1024
+EVENT_KINDS = ("spawn", "death", "despawn", "ph")
+
+
+def parse_events(text, since=0, limit=200):
+    """Lines of nm_events.jsonl -> the newest events after `since` (at most `limit`, oldest first). A torn or broken
+    line is skipped."""
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(ev, dict) and ev.get("e") in EVENT_KINDS and isinstance(ev.get("t"), (int, float)) \
+                and ev["t"] > since:
+            out.append(ev)
+    return out[-limit:]
+
+
+def read_events(server, since=0, limit=200):
+    """The end of the server's NM log -> (events, None) or ([], why there is none)."""
+    path = os.path.join(server, "log", "nm_events.jsonl")
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - EVENTS_TAIL_BYTES))
+            text = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return [], "no NM log yet: it starts when the map server runs with nm_events.lua (restart the server once)"
+    if size > EVENTS_TAIL_BYTES:
+        text = text.split("\n", 1)[-1]   # (the first line may be cut in half)
+    return parse_events(text, since, limit), None
 
 
 def read_live(server, now):
@@ -696,11 +740,35 @@ class Nms:
             counts[st["s"]] += 1
             if st["s"] != "unknown":
                 states[i] = st
-        info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time")}
+        info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every")}
         if server_up is False:
             info["reason"] = "the server is stopped"
         return {"states": states, "counts": counts, "live": info, "server_up": server_up, "db_error": db_error,
                 "mode": mode, "beat": saved.get("beat"), "now": int(now), "settings": nm_settings(settings)}
+
+    def events(self, since=0, limit=200):
+        """The NM log after `since`: each event with the NM's index in the list (i, None for a mob nm_data.json does
+        not have) and its name as the list writes it; a placeholder's event names its NM. Oldest first."""
+        nms = self._data().get("nms") or []
+        index = {}
+        for i, nm in enumerate(nms):
+            for mid in nm.get("ids") or []:
+                index.setdefault(int(mid), i)
+        raw, why = read_events(self.server, since, limit)
+        out = []
+        for ev in raw:
+            nm_id = ev.get("nm") if ev["e"] == "ph" else ev.get("id")
+            i = index.get(int(nm_id)) if isinstance(nm_id, (int, float)) else None
+            fallback = ev.get("nmname") if ev["e"] == "ph" else ev.get("name")
+            row = {"t": int(ev["t"]), "e": ev["e"], "i": i, "zone": ev.get("zone"),
+                   "name": nms[i]["name"] if i is not None else str(fallback or "?").replace("_", " ")}
+            for key in ("by", "who", "roll", "lvl"):
+                if ev.get(key) not in (None, ""):
+                    row[key] = ev[key]
+            if ev["e"] == "ph":
+                row["ph"] = str(ev.get("name") or "").replace("_", " ")
+            out.append(row)
+        return {"events": out, "reason": why, "now": int(time.time())}
 
     def detail(self, i):
         """One NM's details for its card: HP / MP, behaviour, drops (with each item's name, rate and whether it is a
