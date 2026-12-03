@@ -183,8 +183,15 @@ check(w["live"]["ok"] is False and w["live"].get("asleep") is True and abs(w["li
       "(2026-12-03) the server runs with an old bot status: the bots are asleep until you log in")
 check(w["totals"]["online"] == 0 and w["totals"]["players"] == 0 and len(w["bots"]) == 3,
       "an old bot status is the last session: its 2 bots and 1 player are not counted as online now")
+with open(live_path, "w", encoding="utf-8") as f:   # (2.7.1) fresh, but nobody online: the add-on writes it anyway
+    json.dump(dict(live, time=int(time.time()), bots=[], players=[]), f)
+w = json.loads(get("/api/world")[2])
+check(w["live"]["ok"] is False and w["live"].get("asleep") is True and not w["live"].get("stale"),
+      "a fresh bot status with no bot and no player online: the bots are asleep until you log in")
 with open(live_path, "w", encoding="utf-8") as f:
     json.dump(dict(live, time=int(time.time())), f)
+w = json.loads(get("/api/world")[2])
+check(w["live"]["ok"] is True and not w["live"].get("asleep"), "  and with bots online again: live")
 code, body = get("/api/ai")[0], get("/api/ai")[2]
 check(code == 200 and json.loads(body)["models"][0]["name"] == "gemma4:12b", "/api/ai: the local AI")
 code, _, body = get("/api/bot?id=16000001")

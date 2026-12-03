@@ -184,7 +184,9 @@ import world_monitor_update as update_info
 #         takes requests (logs/launcher-alive.json): it runs the servers with administrator rights, which the page may
 #         not stop; the add-on notice says since when the map server runs; the desktop shortcut's icon is a copy named
 #         after its contents, so Explorer shows a new icon at once
-VERSION = "2.7.0"
+#   2.7.1 the Bots tab says again that the bots wait for you when no bot and no player is online (the add-on keeps
+#         its file fresh, so it no longer goes stale then)
+VERSION = "2.7.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -694,6 +696,11 @@ class Monitor:
             # file is the last session, not now: who is online comes from the database's sessions instead (the map
             # server clears those when it starts). It said "390 online" just after a start, with nobody logged in.
             live = {"ok": False, "asleep": True, "stale": True, "age": live.get("age"), "time": live.get("time"),
+                    "reason": "the bots are waiting for you: they play only while you are logged in to the game"}
+        elif live.get("ok") and not live.get("bots") and not live.get("players"):
+            # (2.7.1) the same when the file is fresh but nobody is in it: the server add-on keeps writing it every
+            # 5 s while no bot and no player is online (the old writer stopped, so its file went stale)
+            live = {"ok": False, "asleep": True, "age": live.get("age"), "time": live.get("time"),
                     "reason": "the bots are waiting for you: they play only while you are logged in to the game"}
         try:
             roster = self.db.roster()
