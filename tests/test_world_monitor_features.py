@@ -61,8 +61,9 @@ try:
     f = feats.server_features(base)
     check(set(f) == {"world_status", "party_feed", "nm_status", "nm_events"}, "the four feeds (%s)" % sorted(f))
     check(not any(v["on"] for v in f.values()), "all off on a plain server (%s)" % {k: v["on"] for k, v in f.items()})
-    check("xifo-server" in f["world_status"]["from"] and "add-on" not in f["world_status"]["from"],
-          "live bot status: only from the custom server")
+    check("xifo-server" in f["world_status"]["from"] and "basic version from the World monitor's server add-on" in f["world_status"]["from"],
+          "live bot status: the custom server, or a basic version from the add-on")
+    check("add-on" not in f["party_feed"]["from"], "party chat feed: only from the custom server")
     check("add-on" in f["nm_status"]["from"] and "add-on" in f["nm_events"]["from"], "NM feeds: the add-on can add them")
     check(feats.missing_text(f["party_feed"]).startswith("This server does not write the squad's party chat feed"),
           "the sentence: %s" % feats.missing_text(f["party_feed"]))
@@ -92,14 +93,17 @@ try:
 
     check(installer.install(base, out=quiet) == 0, "a plain server: installed")
     addon_dir = os.path.join(base, "modules", "world_monitor")
-    check(sorted(os.listdir(addon_dir)) == ["nm_events.lua", "nm_status.lua"], "the two files copied (%s)" % os.listdir(addon_dir))
+    check(sorted(os.listdir(addon_dir)) == ["bots_status_basic.lua", "nm_events.lua", "nm_status.lua"],
+          "the three files copied (%s)" % os.listdir(addon_dir))
     with open(os.path.join(base, "modules", "init.txt"), encoding="utf-8") as fh:
         after = fh.read()
     check(after.splitlines()[-1] == "world_monitor" and after.startswith(init), "init.txt: one line added at the end")
     f = feats.server_features(base)
     check(f["nm_status"]["on"] and f["nm_status"]["via"] == "addon" and f["nm_events"]["via"] == "addon",
           "the NM feeds now on, from the add-on")
-    check(not f["world_status"]["on"] and not f["party_feed"]["on"], "the custom server's two feeds still off")
+    check(f["world_status"]["on"] and f["world_status"]["via"] == "addon" and f["world_status"]["basic"],
+          "live bot status on: the add-on's basic one")
+    check(not f["party_feed"]["on"], "the party chat feed still off")
     write(os.path.join(addon_dir, "old_feed.lua"), "-- from an older add-on\n")
     check(installer.install(base, out=quiet) == 0, "installed again")
     with open(os.path.join(base, "modules", "init.txt"), encoding="utf-8") as fh:
@@ -108,10 +112,37 @@ try:
     out = []
     installer.status(base, out=out.append)
     check(any(ln.startswith("nm_status") and "the add-on" in ln for ln in out), "--status: %s" % out)
+    check(any(ln.startswith("world_status") and "the add-on, basic" in ln for ln in out), "--status: basic")
     check(installer.remove(base, out=quiet) == 0 and not os.path.exists(addon_dir), "removed: the folder gone")
     with open(os.path.join(base, "modules", "init.txt"), encoding="utf-8") as fh:
         check(fh.read() == init, "  init.txt back as it was")
     check(installer.install(os.path.join(tmp, "nowhere"), out=quiet) == 2, "not a server folder: 2")
+
+    print("== a server with its own NM files but no live bot status: only the basic status")
+    half = os.path.join(tmp, "half")
+    write(os.path.join(half, "modules", "init.txt"), init)
+    write(os.path.join(half, "modules", "custom", "lua", "bots.lua"), "-- bots\n")
+    for name in ("nm_status.lua", "nm_events.lua"):
+        write(os.path.join(half, "modules", "custom", "late", name), "-- " + name + "\n")
+    lines = []
+    check(installer.install(half, out=lines.append) == 0, "installed")
+    check(os.listdir(os.path.join(half, "modules", "world_monitor")) == ["bots_status_basic.lua"],
+          "only bots_status_basic.lua (%s)" % os.listdir(os.path.join(half, "modules", "world_monitor")))
+    check(any("Left out" in ln and "nm_status.lua" in ln for ln in lines), "says what it left out (%s)" % lines)
+    f = feats.server_features(half)
+    check(f["nm_status"]["via"] == "server" and not f["nm_status"]["twice"] and f["world_status"]["basic"],
+          "NM feeds the server's own, once; live status basic")
+
+    print("== the server gets its own bots_status.lua later: the basic one is not counted, and is taken out")
+    write(os.path.join(half, "modules", "custom", "lua", "bots.lua"), "pcall(require, 'modules/custom/lua/bots_status')\n")
+    write(os.path.join(half, "modules", "custom", "lua", "bots_status.lua"), "-- full\n")
+    f = feats.server_features(half)
+    check(f["world_status"]["via"] == "server" and not f["world_status"]["basic"] and not f["world_status"]["twice"],
+          "the full one wins (%s)" % f["world_status"])
+    check(installer.install(half, out=quiet) == 1 and not os.path.exists(os.path.join(half, "modules", "world_monitor")),
+          "installing again: nothing needed, the add-on folder taken out")
+    with open(os.path.join(half, "modules", "init.txt"), encoding="utf-8") as fh:
+        check(fh.read() == init, "  and its init.txt line")
 
     print("== the page's sentence (monitor-state.js featureMissing, Node)")
     page = "file:///" + os.path.join(ROOT, "world_monitor", "monitor-state.js").replace(os.sep, "/").lstrip("/")
@@ -190,6 +221,7 @@ try:
             f = feats.server_features(plain)
             check(f["nm_status"]["on"] and f["nm_events"]["on"] and not f["nm_status"]["twice"],
                   "then the NM feeds are on, once each")
+            check(f["world_status"]["on"] and f["world_status"]["basic"], "and the basic live bot status")
         else:
             print("  (no upstream remote: the plain server check skipped)")
     else:

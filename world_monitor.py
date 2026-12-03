@@ -154,7 +154,10 @@ import world_monitor_perf as perf
 #         (world_monitor_features.py), and server-addon/ adds the live NM state and NM log to any server
 #   2.1.0 a desktop icon (tools/make_desktop_shortcut.py, world_monitor/icon.ico): start_world_monitor.pyw opens the
 #         page when the monitor runs, else starts it without a console window and opens the page once it answers
-VERSION = "2.1.0"
+#   2.2.0 the server add-on's basic live bot status (server-addon/bots_status_basic.lua) for a plain XIFO server:
+#         positions, HP/MP, party and an activity seen from the game; the page marks it "basic: seen from the game";
+#         the add-on installer adds only the files whose feed the server does not write itself
+VERSION = "2.2.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -673,7 +676,7 @@ class Monitor:
         setting = read_bot_config(self.paths.get("config", "")).get("online")
         totals["online_max"] = setting
         totals["online_target"] = min(setting, int(totals["roster"] * ONLINE_SHARE + 0.5)) if setting is not None else None
-        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped", "asleep")}
+        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped", "asleep", "basic")}
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time()),

@@ -12,12 +12,13 @@ import sys
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # this project
 ADDON = os.path.join(ROOT_DIR, "server-addon")
 SOURCE = os.path.join("modules", "custom", "late")
+COPIES = ("nm_events.lua", "nm_status.lua")    # bots_status_basic.lua is the add-on's own (no copy in the server)
 
 
 def differing(server, addon=ADDON):
     """The add-on files whose copy in <server>/modules/custom/late differs (or is missing there)."""
     out = []
-    for name in sorted(n for n in os.listdir(addon) if n.endswith(".lua")):
+    for name in COPIES:
         theirs = os.path.join(server, SOURCE, name)
         with open(os.path.join(addon, name), "rb") as f:
             ours = f.read().replace(b"\r\n", b"\n")
