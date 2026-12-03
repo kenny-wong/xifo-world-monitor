@@ -306,6 +306,7 @@ const out = {
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
   ],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
+  avoid: page.placeLabels([{ x: 100, y: 100, text: 'Argus' }], 512, 6.6, 13, [{ x: 105, y: 90, w: 80, h: 20 }]),
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
 console.log(JSON.stringify(out));
@@ -333,6 +334,7 @@ console.log(JSON.stringify(out));
         check(abs(((x1 - 202) ** 2 + (y1 - 201) ** 2) ** 0.5 - 6) < 0.2, "the pointer starts at the dot's edge")
         check(lb[2]["line"] is None, "a lone mark keeps its place")
         check(lb[3]["line"] is not None and lb[3]["anchor"] != "start", "a name that would run off the map moves inwards")
+        check(o["avoid"][0]["line"] is not None, "a name keeps clear of the boxes it is told to avoid (region names)")
         check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
 
 shutil.rmtree(tmp, ignore_errors=True)
