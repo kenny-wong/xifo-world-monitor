@@ -190,7 +190,8 @@ import world_monitor_update as update_info
 #         region's mini maps under it | the area map with its NM list | the picked NM with the NM log; both maps are
 #         sized from the room the window leaves, the filters and tiles take two short rows; the Commands page's tabs
 #         are named as on the main page (Bots, NMs, Local AI, Server, Commands)
-VERSION = "2.8.0"
+#   2.8.1 the NMs tab's expansion chips say "off" for a release your server does not have (the rest on hover)
+VERSION = "2.8.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
