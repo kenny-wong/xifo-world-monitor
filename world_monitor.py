@@ -98,7 +98,9 @@ import world_monitor_perf as perf
 #          and a spawn far above or below the usual height of the floor the pictures picked goes on one that matches
 #          (Gusgen Mines' NMs sat on Map 1's edge and title); the world map's green ring is a whole circle when all
 #          shown are up (it was drawn off centre with "up now only")
-VERSION = "1.15.1"
+#   1.15.2 NMs tab: an NM a version update added after its area came out shows that update and date (Vrtra, Tiamat and
+#          Jormungand: First Promathia Update, 7 Oct 2004; Vrtra said 16 May 2002 from its Original area)
+VERSION = "1.15.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -323,9 +323,14 @@ function drawKinds() {
 
 // ------------------------------------------------------------------ expansions: the game's own Japanese logos
 const expOf = (id) => S.cat.expansions.find((e) => e.id === id);
+// When an NM came: a version update checked for this NM (n.added) over its expansion's release date.
+export function addedWhen(n, exp) {
+  if (n.added) return { date: n.added.date, update: n.added.update, source: n.added.source };
+  return exp ? { date: exp.date, update: null, source: null } : null;
+}
 const addedCell = (n) => {
   const e = expOf(n.exp);
-  return e ? `${expLogo(e, 'exp-logo tiny')}<span class="exp-when">${esc(e.date)}</span>` : '';
+  return e ? `${expLogo(e, 'exp-logo tiny')}<span class="exp-when">${esc(addedWhen(n, e).date)}</span>` : '';
 };
 const expLogo = (e, cls) => (e.logo
   ? `<img class="${cls}" src="/api/logo?exp=${e.id}" alt="${esc(e.ja)}" title="${esc(e.ja)} (${esc(e.en)})">`
@@ -638,7 +643,17 @@ function drawDetail(spawnsOf = {}) {
   })();
   const behave = d ? [...d.behave.map((b) => ({ aggressive: 'Aggressive', links: 'Links', true_detection: 'True sight and sound' }[b] || b)),
     ...d.detects.map((x) => `detects ${x}`)] : [];
-  const added = expOf(n.exp) ? `${expLogo(expOf(n.exp), 'exp-logo small')} ${esc(expOf(n.exp).en)}, ${esc(expOf(n.exp).date)} <span class="muted">(Japan)</span>${n.exp !== n.area_exp && expOf(n.area_exp) ? ` <span class="muted">in an area from ${esc(expOf(n.area_exp).en)}</span>` : ''}` : '';
+  const added = (() => {
+    const e = expOf(n.exp);
+    if (!e) return '';
+    const when = addedWhen(n, e);
+    if (when.update) {
+      return `${expLogo(e, 'exp-logo small')} ${esc(when.update)}, ${esc(when.date)} <span class="muted">(a version update, in an area from ${esc((expOf(n.area_exp) || e).en)}; `
+        + `<a href="${esc(when.source)}" target="_blank" rel="noopener noreferrer">source</a>)</span>`;
+    }
+    return `${expLogo(e, 'exp-logo small')} ${esc(e.en)}, ${esc(e.date)} <span class="muted">(Japan)</span>`
+      + `${n.exp !== n.area_exp && expOf(n.area_exp) ? ` <span class="muted">in an area from ${esc(expOf(n.area_exp).en)}</span>` : ''}`;
+  })();
   const figure = photo?.src
     ? `<figure class="nm-photo" data-key="${esc(photo.src)}"><a href="${esc(photo.page)}" target="_blank" rel="noopener noreferrer"><img src="${esc(photo.src)}" referrerpolicy="no-referrer" alt="${esc(n.name)}"></a>`
       + `<figcaption>Photo: <a href="${esc(photo.page)}" target="_blank" rel="noopener noreferrer">FFXIclopedia</a> (CC BY-SA)</figcaption></figure>`
