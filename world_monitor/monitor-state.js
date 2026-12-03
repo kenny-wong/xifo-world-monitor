@@ -76,7 +76,9 @@ export function addonNotice(a) {
   if (!a) return null;
   if (a.install && a.install.ok === false) return { kind: 'failed', text: a.install.message };
   if (a.pending) {
-    return { kind: '', text: 'The server add-on changed after the map server started, so the map server still runs the old one. Restart the map server to load it (from the launcher: PLAY, or close the launcher and start again).' };
+    const at = (t) => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const when = a.map_started && a.changed ? ` (map server running since ${at(a.map_started)}; add-on changed ${at(a.changed)})` : '';
+    return { kind: '', text: `The server add-on changed after the map server started, so the map server still runs the old one${when}. Restart the map server to load it (from the launcher: PLAY, or close the launcher and start again).` };
   }
   return null;
 }
