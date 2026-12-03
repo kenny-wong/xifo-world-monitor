@@ -265,6 +265,16 @@ for page in ("/commands.html", "/commands.js", "/commands-view.js"):
         check(res.status == 200, "the page file %s is served" % page)
 with urllib.request.urlopen(base + "/", timeout=5) as res:
     check(b'href="commands.html"' in res.read(), "the World page links to the Commands page")
+# (2026-12-03) the Commands page has the same top bar as the other tabs, drawn by header.js
+with urllib.request.urlopen(base + "/commands.html", timeout=5) as res:
+    html = res.read()
+for part in (b'id="version"', b'id="top-chips"', b'id="live"', b'id="tab-server-dot"', b'id="mon-banner"', b'id="upd-banner"',
+             b'id="addon-banner"', b'>Bots<', b'>NMs<'):
+    check(part in html, "the Commands page's top bar has %s" % part.decode())
+with urllib.request.urlopen(base + "/commands.js", timeout=5) as res:
+    check(b"startHeader()" in res.read(), "the Commands page starts the shared header")
+with urllib.request.urlopen(base + "/header.js", timeout=5) as res:
+    check(res.status == 200, "header.js is served")
 
 
 class DeadDb:

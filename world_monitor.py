@@ -191,7 +191,9 @@ import world_monitor_update as update_info
 #         sized from the room the window leaves, the filters and tiles take two short rows; the Commands page's tabs
 #         are named as on the main page (Bots, NMs, Local AI, Server, Commands)
 #   2.8.1 the NMs tab's expansion chips say "off" for a release your server does not have (the rest on hover)
-VERSION = "2.8.1"
+#   2.8.2 the Commands page has the same top bar as the other tabs: the version (running against on disk), the server
+#         chips and pill, the Server tab's dot, and the Restart monitor, update and add-on banners (header.js, shared)
+VERSION = "2.8.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
