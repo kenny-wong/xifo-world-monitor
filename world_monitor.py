@@ -23,6 +23,10 @@ Where the data comes from:
   * <server>/log/squad_chat_feed.log, written by squad.lua (squadChatLog): every line your squad mates say in party
     chat or on the linkshell, marked AI (the chat helper's model wrote it) or built-in, and what you said to them
     (/api/party, the Party chat feed).
+  * the NMs tab (world_monitor_nms.py, /api/nms, /api/nms/live, /api/nms/area): every notorious monster from
+    world_monitor/nm_data.json, its state now from <server>/log/nm_status.json (nm_status.lua, written only while the
+    tab asks) and the NM timers saved in the database; the area maps are the game's own pictures, read from the FFXI
+    client folder (config.json ffxi_client_dir) by world_monitor_maps.py (/api/map).
 
 It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
@@ -40,6 +44,8 @@ from urllib.parse import parse_qs, urlparse
 
 import world_monitor_ai as ai_info
 import world_monitor_commands as commands_info
+import world_monitor_maps as maps_info
+import world_monitor_nms as nms_info
 import world_monitor_ollama as ollama_log
 import world_monitor_perf as perf
 
@@ -54,7 +60,10 @@ import world_monitor_perf as perf
 #   1.7.0 Party chat feed: every squad line in party chat or on the linkshell, AI-written or built-in, and yours
 #   1.8.0 tabs: World (totals, areas, bots, news), Party chat, Local AI (Ollama and its activity), Server (programs
 #         and performance); only the open tab's data is read
-VERSION = "1.8.0"
+#   1.9.0 NMs tab: every NM on a map of Vana'diel and on each area's own map (the game client's pictures), with its
+#         level, family, how it spawns and its times under your RULES, and live: up (HP, where), respawn countdown,
+#         lottery cooldown; the saved NM timers while the server is off
+VERSION = "1.9.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -71,7 +80,7 @@ JOB_COLUMNS = ["war", "mnk", "whm", "blm", "rdm", "thf", "pld", "drk", "bst", "b
 RACES = {1: "Hume", 2: "Hume", 3: "Elvaan", 4: "Elvaan", 5: "Tarutaru", 6: "Tarutaru", 7: "Mithra", 8: "Galka"}
 NATIONS = {0: "San d'Oria", 1: "Bastok", 2: "Windurst"}
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8"}
 
 
 # ---------------------------------------------------------------- settings
@@ -377,6 +386,8 @@ class Monitor:
         self.commands_cache, self.commands_at = None, 0
         self.status = ai_info.Status(HERE)
         self.activity = ollama_log.Activity(HERE)
+        self.maps = maps_info.Maps(cfg.get("ffxi_client_dir") or "")
+        self.nms = nms_info.Nms(self.paths["server"], self.db, self.maps)
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online)
 
@@ -444,6 +455,10 @@ class Monitor:
         out["exists"] = os.path.exists(self.paths["feed"])
         return out
 
+    def nms_live(self):
+        server = self.status.server()
+        return self.nms.live_states(server["up"] if server else None)
+
     def news(self, limit=60):
         lines = read_story(self.paths["story"])[-limit:]
         return [{"t": t, "name": n, "text": text} for t, n, text in reversed(lines)]
@@ -454,12 +469,12 @@ def make_handler(monitor):
         def log_message(self, fmt, *args):     # quiet: the page asks every 5 s
             pass
 
-        def send(self, code, body, ctype="application/json; charset=utf-8"):
+        def send(self, code, body, ctype="application/json; charset=utf-8", cache="no-store"):
             data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
                                                         "img-src 'self' data:; frame-ancestors 'none'")
@@ -491,6 +506,23 @@ def make_handler(monitor):
                     return self.send(200, monitor.commands())
                 if url.path == "/api/party":
                     return self.send(200, monitor.party())
+                if url.path == "/api/nms":
+                    return self.send(200, monitor.nms.catalogue())
+                if url.path == "/api/nms/live":
+                    return self.send(200, monitor.nms_live())
+                if url.path in ("/api/nms/area", "/api/map"):
+                    q = parse_qs(url.query)
+                    try:
+                        key = int((q.get("zone" if url.path == "/api/nms/area" else "file") or [""])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "bad number"})
+                    if url.path == "/api/nms/area":
+                        return self.send(200, monitor.nms.area(key))
+                    known = {m["file"] for maps in monitor.maps.table.values() for m in maps}
+                    data = monitor.maps.png(key) if key in known else None
+                    if data is None:
+                        return self.send(404, b"no such map", "text/plain; charset=utf-8")
+                    return self.send(200, data, "image/png", "max-age=86400")
                 if url.path == "/api/news":
                     return self.send(200, monitor.news())
                 if url.path == "/api/bot":
