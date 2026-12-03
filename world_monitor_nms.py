@@ -366,7 +366,8 @@ def parse_live(text, now):
 
 # ---------------------------------------------------------------- the NM log (tested)
 # <server>/log/nm_events.jsonl, appended by the server (modules/custom/late/nm_events.lua, 2026-12-03): one JSON object
-# a line for each NM spawn, death (with who killed it), despawn and placeholder roll. Only the end is read.
+# a line for each NM spawn, death (with who killed it), despawn (why: "dawn" for a night-only NM sent away by day) and
+# placeholder roll. Only the end is read.
 EVENTS_TAIL_BYTES = 256 * 1024
 EVENT_KINDS = ("spawn", "death", "despawn", "ph")
 
@@ -762,7 +763,7 @@ class Nms:
             fallback = ev.get("nmname") if ev["e"] == "ph" else ev.get("name")
             row = {"t": int(ev["t"]), "e": ev["e"], "i": i, "zone": ev.get("zone"),
                    "name": nms[i]["name"] if i is not None else str(fallback or "?").replace("_", " ")}
-            for key in ("by", "who", "roll", "lvl"):
+            for key in ("by", "who", "roll", "lvl", "why"):
                 if ev.get(key) not in (None, ""):
                     row[key] = ev[key]
             if ev["e"] == "ph":

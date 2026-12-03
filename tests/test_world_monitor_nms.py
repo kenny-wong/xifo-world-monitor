@@ -541,6 +541,7 @@ const out = {
   beaten: page.beatenCount([{ key: 'a' }, { key: 'b' }, { key: 'c' }], { a: { kills: 2 }, c: { kills: 0 } }),
   evView: [page.eventView({ e: 'spawn', lvl: 51 }), page.eventView({ e: 'death', by: 'Kenny', who: 'you' }),
     page.eventView({ e: 'death', by: 'Botty', who: 'bot' }), page.eventView({ e: 'death' }), page.eventView({ e: 'despawn' }),
+    page.eventView({ e: 'despawn', why: 'dawn' }),
     page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'pop' }), page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'miss' }),
     page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'cooldown' }), page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'up' })],
   merge: (() => {
@@ -587,12 +588,14 @@ console.log(JSON.stringify(out));
         check(bt[0]["font"] == 9.5 and bt[2]["font"] < 9.5, "world map bubble: the text shrinks only to fit a small bubble: %s" % bt)
         check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
         ev = o["evView"]
-        check([v["label"] for v in ev] == ["Spawned", "Killed", "Killed", "Killed", "Despawned", "Placeholder", "Placeholder", "Placeholder", "Placeholder"]
+        check([v["label"] for v in ev] == ["Spawned", "Killed", "Killed", "Killed", "Despawned", "Despawned", "Placeholder", "Placeholder", "Placeholder", "Placeholder"]
               and ev[0]["text"] == "level 51" and ev[1]["text"] == "by Kenny" and ev[2]["text"] == "by Botty (a bot)"
               and ev[3]["text"] == "killer unknown", "eventView: spawn, killed by you / a bot / nobody known: %s" % ev[:4])
-        check(ev[5] == {"cls": "ev-pop", "label": "Placeholder", "text": "Orc Grunt killed: Orctrap will spawn"}
-              and ev[6]["text"] == "Orc Grunt killed: no luck this time" and "cooling down" in ev[7]["text"] and "up already" in ev[8]["text"],
-              "eventView: a placeholder's roll in words: %s" % ev[5:])
+        check(ev[4]["text"] == "gone without a kill" and ev[5]["text"] == "left at dawn (night-only NM)",
+              "eventView: a despawn, and a night-only NM gone at dawn: %s" % ev[4:6])
+        check(ev[6] == {"cls": "ev-pop", "label": "Placeholder", "text": "Orc Grunt killed: Orctrap will spawn"}
+              and ev[7]["text"] == "Orc Grunt killed: no luck this time" and "cooling down" in ev[8]["text"] and "up already" in ev[9]["text"],
+              "eventView: a placeholder's roll in words: %s" % ev[6:])
         check(o["merge"] == {"added": 2, "ts": [5, 9]}, "mergeEvents: kept ones skipped, oldest first, at most max: %s" % o["merge"])
         check(o["deltas"] == [{}, {"R": 1, "S": -2}], "worldDeltas: regions whose NMs came up or went down: %s" % o["deltas"])
         check(o["nextIn"] == [6, 0, None, None, None], "nextUpdateIn: seconds left, 0 when due, none when old or missing: %s" % o["nextIn"])
