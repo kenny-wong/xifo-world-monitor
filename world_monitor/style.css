@@ -443,6 +443,21 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .perf-programs { grid-column: 1 / -1; }
 .pg-table td, .pg-table th { padding: 6px 10px; vertical-align: middle; }
 .pg-table tbody tr { cursor: default; }
+/* (2026-12-03) the Server tab's Start / Stop buttons */
+.srv-control { margin: 12px 18px 0; flex: none; }
+.srv-control #srv-owner { margin-left: 0; }
+.srv-buttons { margin-left: auto; display: flex; gap: 8px; }
+.btn { font: inherit; font-weight: 650; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--text); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.go { background: rgba(79, 195, 138, .16); border-color: rgba(79, 195, 138, .55); color: var(--on); }
+.btn.danger { background: rgba(208, 96, 94, .16); border-color: rgba(208, 96, 94, .55); color: #f08b88; }
+.srv-body { padding: 8px 12px 10px; }
+.srv-body:empty { display: none; }
+.srv-line { margin: 2px 0; color: var(--muted); }
+.srv-ask { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 6px; border: 1px solid rgba(208, 96, 94, .55); border-radius: 8px; background: rgba(208, 96, 94, .08); }
+.srv-ask span { font-weight: 600; margin-right: auto; }
+.srv-log { margin: 6px 0 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; white-space: pre-wrap; }
 .pg-table th.num { text-align: right; }
 .pg-table .pg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--on); vertical-align: 1px; }
 .pg-table tr.off .pg-dot { background: var(--off); }

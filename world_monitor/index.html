@@ -213,6 +213,16 @@
 </div>
 
 <div class="view view-server" data-view="server" hidden>
+  <section class="panel srv-control" aria-label="Start and stop the server">
+    <div class="panel-head">
+      <h2>Server</h2><span class="hint" id="srv-owner"></span>
+      <div class="srv-buttons">
+        <button type="button" id="srv-start" class="btn go" disabled>Start server</button>
+        <button type="button" id="srv-stop" class="btn danger" disabled>Stop server</button>
+      </div>
+    </div>
+    <div id="srv-body" class="srv-body" aria-live="polite"></div>
+  </section>
   <section id="perf" class="perf panel" aria-label="Server performance">
     <div class="panel-head">
       <h2>Server performance</h2>
