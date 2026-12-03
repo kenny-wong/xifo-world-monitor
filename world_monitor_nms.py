@@ -56,14 +56,18 @@ EXPANSIONS = [
 # these over the expansion's date: an NM's own entry first, else its area's (not for an NM tagged with later content,
 # which keeps that content's date). The NM still counts under its expansion for the filters, because that is what a
 # player needs to own. Vrtra, say, is in an Original area, so the area's date said 2002 although the wyrm came in 2004.
-# Not dated here because the page says nothing clear: Fafnir, Adamantoise, Aspidochelone, Nidhogg (Jul and Dec 2003
-# both claimed), Taisaijin ("later on in 2005"), Serket in Ghoyu's Reverie.
+# The three kings (Nidhogg, King Behemoth, Aspidochelone) come from the Japanese "FFXI shi" history instead: BG-Wiki
+# claims both Jul and Dec 2003, the Japanese page puts them in Dec 2003 with the Abjurations, and all three drop
+# Abjurations, which came then. Fafnir and Adamantoise keep Zilart's date: their areas are reached through Zilart
+# areas, and the Japanese page has "many HNMs in the new areas" in Zilart's pre-patch (15 Apr 2003).
+# Not dated here because nothing clear was found: Taisaijin ("later on in 2005"), Serket in Ghoyu's Reverie.
+# A row is (key, date, what it added) and, when it was not checked in BG-Wiki's page for that year, its source.
 _HISTORY = "https://www.bg-wiki.com/ffxi/The_History_of_Final_Fantasy_XI/%s"
-UPDATES = {key: (date, what, _HISTORY % date[-4:]) for key, date, what in [
+UPDATES = {row[0]: (row[1], row[2], row[3] if len(row) > 3 else _HISTORY % row[1][-4:]) for row in [
     ("hnm", "12 Sep 2002", "high-level NMs such as Behemoth"),
     ("serket", "19 Dec 2002", "Serket"),
-    ("lv70", "17 Jul 2003", "new HNMs such as King Behemoth"),
     ("lv75", "16 Dec 2003", "the four gods of the sky and Kirin"),
+    ("kings", "16 Dec 2003", "the upper HNMs Nidhogg, King Behemoth and Aspidochelone", "https://wikiwiki.jp/online/Past3"),
     ("dynamis", "26 Feb 2004", "Dynamis in San d'Oria, Bastok, Windurst and Jeuno"),
     ("dynamis2", "22 Apr 2004", "Dynamis - Beaucedine and Dynamis - Xarcabard"),
     ("wyrms", "7 Oct 2004", "the three wyrms Jormungand, Tiamat and Vrtra"),
@@ -89,7 +93,7 @@ AREA_ADDED = {
 NM_ADDED = {key: update for update, keys in [
     ("hnm", ["127:Behemoth"]),
     ("serket", ["200:Serket"]),
-    ("lv70", ["127:King Behemoth"]),
+    ("kings", ["127:King Behemoth", "128:Aspidochelone", "154:Nidhogg"]),
     ("lv75", ["130:Byakko", "130:Genbu", "130:Seiryu", "130:Suzaku", "178:Kirin"]),
     ("wyrms", ["5:Jormungand", "7:Tiamat", "190:Vrtra", "190:Pey", "190:Iruci", "190:Airi"]),
     ("lumoria", ["24:Amaltheia"]),
