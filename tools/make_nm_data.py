@@ -230,6 +230,9 @@ for m in re.finditer(r"\[xi\.zone\.(\w+)\]\s*=\s*\{[^}]*?mobBoss\s*=\s*'([^']+)'
     garrisonBoss[m.group(1).lower()] = m.group(2)
 
 nms, kinds_seen = [], {}
+used_items = set()
+# drop rates in tenths of a percent (data/enums/drop_rate.yaml: always 1000, very_common 240, ... ultra_rare 1)
+DROP_RATE = {k: int(v) for k, v in re.findall(r"^\s+(\w+):\s+(\d+)", read(P("data", "enums", "drop_rate.yaml")), re.M)}
 zones = {}
 for folder, zid in enum.items():
     yf = P("data", "zones", folder, "mobs.yaml")
@@ -376,6 +379,34 @@ for folder, zid in enum.items():
         rec = {"zone": zid, "name": name.replace("_", " "), "ids": [sid for sid, _ in entries], "types": types,
                "cond": cond, "species": tm.get("species") or "", "jobs": ((tm.get("attributes") or {}).get("jobs") or [])[:2],
                "lvl": level_range(entries), "spawn": [p for p in (spawn_place(sid, s, regions) for sid, s in entries) if p]}
+        # (2026-12-03) the details: HP / MP when the zone data sets them, behaviour, drops and steal
+        attrs = tm.get("attributes") or {}
+        stats = attrs.get("stats") or {}
+        for key in ("hp", "mp"):
+            if stats.get(key):
+                rec[key] = stats[key]
+        behave = [k for k in ("aggressive", "links", "true_detection") if (attrs.get("behaviors") or {}).get(k)]
+        if behave:
+            rec["behave"] = behave
+        if attrs.get("detects"):
+            rec["detects"] = attrs["detects"]
+        loot = tm.get("loot") or {}
+        drops = []
+        for dr in loot.get("drops") or []:
+            dr = dr or {}
+            chance = dr.get("chance")
+            rate = DROP_RATE.get(chance, chance if isinstance(chance, (int, float)) else 0)
+            if dr.get("item"):
+                drops.append([dr["item"], rate])
+                used_items.add(dr["item"])
+            elif isinstance(dr.get("one_of"), dict):
+                drops.append([None, rate, [[k, w] for k, w in dr["one_of"].items()]])
+                used_items.update(dr["one_of"])
+        if drops:
+            rec["drops"] = drops
+        if loot.get("steal"):
+            rec["steal"] = loot["steal"] if isinstance(loot["steal"], list) else [loot["steal"]]
+            used_items.update(rec["steal"])
         if tm.get("content") and tm.get("content") != "none":
             rec["content"] = tm["content"]  # the content it came with (rotz, wotg, abyssea, rov...), over its area's
         if not notorious:
@@ -446,10 +477,26 @@ for folder, zid in enum.items():
 
 nms.sort(key=lambda n: (n["zone"], n["name"]))
 used = {n["zone"] for n in nms}
+
+# the items NMs drop or have stolen: [id, Japanese name, kind (equip / weapon / item), rare, ex, level, jobs, slot]
+equip = {}
+for m in re.finditer(r"VALUES \((\d+),'([^']*)',(\d+),(\d+),(\d+),\d+,\d+,\d+,(\d+),", read(P("sql", "item_equipment.sql"))):
+    equip[m.group(2)] = (int(m.group(3)), int(m.group(5)), int(m.group(6)))
+items = {}
+for m in re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+,([^,]*),", read(P("sql", "item_basic.sql"))):
+    slug = m.group(2)
+    if slug not in used_items:
+        continue
+    flags = m.group(5)
+    kind = {"EQUIPMENT_TYPE": "equip", "WEAPON_TYPE": "weapon"}.get(m.group(4), "item")
+    lvl, jobs, slot = equip.get(slug, (0, 0, 0))
+    items[slug] = [int(m.group(1)), m.group(3), kind, int("FLAG_RARE" in flags), int("FLAG_EX" in flags), lvl, jobs, slot]
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write('{"note": "Made by dev/world-monitor/make_nm_data.py from the server zone data and scripts. Do not edit.",\n')
     f.write(' "zones": {\n')
     f.write(",\n".join('  "%d": %s' % (z, json.dumps(zones[z], ensure_ascii=True)) for z in sorted(used)))
+    f.write('\n },\n "items": {\n')
+    f.write(",\n".join('  "%s": %s' % (k, json.dumps(items[k], ensure_ascii=True)) for k in sorted(items)))
     f.write('\n },\n "nms": [\n')
     f.write(",\n".join("  " + json.dumps(n, ensure_ascii=True, separators=(",", ":")) for n in nms))
     f.write("\n]}\n")
