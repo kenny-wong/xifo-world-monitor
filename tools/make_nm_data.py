@@ -25,8 +25,11 @@ import yaml
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # this project
 sys.path.insert(0, ROOT_DIR)
-import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
 import world_monitor_paths as paths  # noqa: E402  (the kit's config.json server_dir)
+# (2026-12-03) build_mobdb_data.py stayed in xifo-kit when the monitor moved out: found through the kit folder
+if paths.KIT:
+    sys.path.insert(1, paths.KIT)
+import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
 ROOT = sys.argv[1] if len(sys.argv) > 1 else (paths.server_dir() or ".")
 OUT = os.path.join(ROOT_DIR, "world_monitor", "nm_data.json")
 # (2026-12-03) how each script-spawned NM comes out, written by hand from its scripts: copied into the records

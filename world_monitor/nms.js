@@ -99,6 +99,7 @@ const WHO = { you: 'you', bot: 'a bot', squad: 'your squad', pet: 'a pet', mob: 
 export function spawnHow(nm, pop) {
   if (pop) return `${pop.ph || 'its placeholder'} was killed and rolled it`;
   if (!nm) return '';
+  if (nm.has_how) return firstSentence(nm.yours);
   const fixed = {
     king: 'its spawn window opened',
     timed: 'its respawn timer ran out',
@@ -109,7 +110,11 @@ export function spawnHow(nm, pop) {
   }[nm.kind];
   if (fixed != null) return fixed;
   if (nm.kind === 'forcepop') return nm.yours ? `called ${nm.yours}` : 'called at its ???';
-  const words = (nm.yours || '').split(/(?<=\.)\s/)[0];
+  return firstSentence(nm.yours);
+}
+
+function firstSentence(text) {
+  const words = (text || '').split(/(?<=\.)\s/)[0];
   return words.length > 120 ? `${words.slice(0, 117)}...` : words;
 }
 
