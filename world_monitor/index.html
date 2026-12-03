@@ -109,6 +109,8 @@
   <div class="nm-bar">
     <input id="nm-q" type="search" placeholder="Find an NM or family..." aria-label="Find an NM">
     <label class="check"><input type="checkbox" id="nm-up"> up now only</label>
+    <span class="nm-done-wrap"><span class="hint">Checklist:</span> <span id="nm-done" class="seg" role="group" aria-label="Checklist: show"></span></span>
+    <span id="nm-check-msg" class="nm-check-msg" role="alert" hidden></span>
     <span id="nm-live" class="nm-live off" role="status">Reading...</span>
   </div>
   <div class="nm-exps-row"><span class="hint">Added with (release dates in Japan; your server's are on at first). Click to show or hide, Ctrl+click for one only, Shift+click for the world as of that release:</span>
@@ -139,7 +141,7 @@
       <div class="panel-head"><h2>NMs here <span class="muted" id="nm-count"></span></h2><span class="hint">times under your RULES</span></div>
       <div class="scroll nm-table-scroll">
         <table id="nm-table" class="grid">
-          <thead><tr><th>NM</th><th class="num">Lv</th><th>How</th><th title="The release it came with (Japan)">Added</th><th>Now</th><th title="Grid square on the map">Where</th><th>Spawns</th></tr></thead>
+          <thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>How</th><th title="The release it came with (Japan)">Added</th><th>Now</th><th title="Grid square on the map">Where</th><th>Spawns</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>

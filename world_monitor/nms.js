@@ -144,11 +144,47 @@ export function placeLabels(marks, size = 512, charW = 6.6, lineH = 13, avoid = 
   });
 }
 
-// does an NM pass the filters
-export function keepNm(nm, f, states) {
+// ------------------------------------------------------------------ the NM checklist (DOM-free, tested)
+// An entry is {kills, drops: [item slug], first, last} (world_monitor_nms.py clean_entry); none = not beaten.
+export const isBeaten = (entry) => (entry?.kills || 0) > 0;
+
+// What to send for a checklist action on an NM: {kills, drops}. toggle: beaten <-> not beaten (unticking clears the
+// kills and drops), more / less: one kill more or fewer (never under 1 while beaten), drop: tick or untick an item
+// (a drop got means it was beaten).
+export function nextEntry(entry, action, slug) {
+  const kills = entry?.kills || 0;
+  const drops = [...(entry?.drops || [])];
+  switch (action) {
+    case 'toggle': return kills > 0 ? { kills: 0, drops: [] } : { kills: 1, drops };
+    case 'more': return { kills: kills + 1, drops };
+    case 'less': return { kills: Math.max(1, kills - 1), drops };
+    case 'drop': {
+      const at = drops.indexOf(slug);
+      if (at >= 0) drops.splice(at, 1); else drops.push(slug);
+      return { kills: Math.max(1, kills), drops };
+    }
+    default: return { kills, drops };
+  }
+}
+
+// how many of the NMs in a list are beaten
+export const beatenCount = (list, done) => list.filter((n) => isBeaten(done?.[n.key])).length;
+
+// the checklist line on an NM's card
+export function doneText(entry) {
+  if (!isBeaten(entry)) return 'Not beaten yet';
+  const times = entry.kills === 1 ? 'once' : `${entry.kills} times`;
+  const when = entry.first && entry.last && entry.first !== entry.last ? `first ${entry.first}, last ${entry.last}` : (entry.first ? `on ${entry.first}` : '');
+  return `Beaten ${times}${when ? `, ${when}` : ''}`;
+}
+
+// does an NM pass the filters (f.done: 'all', 'todo' or 'beaten', with the checklist)
+export function keepNm(nm, f, states, done) {
   if (f.exps && !f.exps.has(nm.exp)) return false;
   if (!f.kinds.has(nm.kind)) return false;
   if (f.upOnly && (states?.[nm.i]?.s !== 'up')) return false;
+  if (f.done === 'todo' && isBeaten(done?.[nm.key])) return false;
+  if (f.done === 'beaten' && !isBeaten(done?.[nm.key])) return false;
   if (f.q) {
     const q = f.q.toLowerCase();
     if (!nm.name.toLowerCase().includes(q) && !(nm.species || '').replace(/_/g, ' ').includes(q)) return false;
@@ -174,18 +210,48 @@ const S = {
   exps: new Set(saved.exps || []), // expansion ids shown (at first: those on your server)
   upOnly: false,
   areas: {}, // zone -> /api/nms/area answer
+  checklist: {}, // NM key -> entry (/api/nms/checklist, kept in <kit>/nm_checklist.json)
+  done: ['all', 'todo', 'beaten'].includes(saved.done) ? saved.done : 'all',
+  checkError: '',
 };
 
 function store() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps] }));
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done }));
   } catch { /* storage blocked: keep it for this visit only */ }
 }
 
 const zoneName = (z) => S.cat?.zones[String(z)]?.name || `Area ${z}`;
 const regionOf = (z) => nmRegion(z, S.cat?.zones[String(z)]?.name);
-const shown = () => (S.cat ? S.cat.nms.filter((n) => keepNm(n, S, S.live?.states)) : []);
+const shown = () => (S.cat ? S.cat.nms.filter((n) => keepNm(n, S, S.live?.states, S.checklist)) : []);
 const stateOf = (i) => S.live?.states?.[i] || null;
+const entryOf = (n) => S.checklist[n.key] || null;
+const doneBox = (n) => `<input type="checkbox" class="done-box" data-key="${esc(n.key)}"${isBeaten(entryOf(n)) ? ' checked' : ''} `
+  + `aria-label="${esc(n.name)} beaten" title="${isBeaten(entryOf(n)) ? 'Beaten: untick to clear it (kills and drops)' : 'Tick when you have beaten it'}">`;
+
+// saves one NM's checklist entry: shown at once, put back if the save fails
+async function markNm(key, action, slug) {
+  const before = S.checklist[key];
+  const body = nextEntry(before, action, slug);
+  if (body.kills > 0) S.checklist[key] = { ...before, ...body };
+  else delete S.checklist[key];
+  drawAll();
+  try {
+    const res = await fetch('/api/nms/checklist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-World-Monitor': 'checklist' },
+      body: JSON.stringify({ key, ...body }),
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
+    if (out.entry) S.checklist[key] = out.entry; else delete S.checklist[key];
+    S.checkError = '';
+  } catch (e) {
+    if (before) S.checklist[key] = before; else delete S.checklist[key];
+    S.checkError = `Checklist not saved: ${e.message}`;
+  }
+  drawAll();
+}
 
 async function area(zone) {
   if (!S.areas[zone]) {
@@ -208,8 +274,10 @@ function drawTiles(list) {
   }
   const areas = new Set(list.map((n) => n.zone)).size;
   const tile = (label, value, note) => `<div class="tile"><span class="t-label">${label}</span><span class="t-value">${value}</span><span class="t-note">${note}</span></div>`;
+  const beaten = beatenCount(list, S.checklist);
   $('#nm-tiles').innerHTML = [
     tile('NMs shown', fmt(list.length), `in ${fmt(areas)} areas`),
+    tile('Beaten', `${fmt(beaten)}<span class="t-of"> / ${fmt(list.length)}</span>`, S.done === 'all' ? 'your checklist' : `showing ${S.done === 'todo' ? 'to do' : 'beaten'} only`),
     tile('Up now', fmt(c.up), 'spawned on your server'),
     tile('Within an hour', fmt(c.soon), 'their respawn timer ends'),
     tile('Lottery: can pop', fmt(c.ready), 'no cooldown: kill the placeholder'),
@@ -235,6 +303,15 @@ function drawLive() {
     el.title = '';
     el.className = 'nm-live warn';
   }
+}
+
+const DONE_LABEL = { all: 'All', todo: 'To do', beaten: 'Beaten' };
+function drawDone() {
+  $('#nm-done').innerHTML = Object.entries(DONE_LABEL).map(([k, label]) =>
+    `<button data-done="${k}" class="${S.done === k ? 'on' : ''}" aria-pressed="${S.done === k}">${label}</button>`).join('');
+  const msg = $('#nm-check-msg');
+  msg.textContent = S.checkError;
+  msg.hidden = !S.checkError;
 }
 
 function drawKinds() {
@@ -352,9 +429,9 @@ async function drawRegion(list) {
     $('#nm-region-title').textContent = `Found: ${list.length} NM${list.length === 1 ? '' : 's'}`;
     el.dataset.drawn = '';
     el.className = 'nm-found scroll';
-    el.innerHTML = list.length ? `<table class="grid"><thead><tr><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Added</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
+    el.innerHTML = list.length ? `<table class="grid"><thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Added</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
       const st = stateText(stateOf(n.i), n.kind);
-      return `<tr data-zone="${n.zone}" data-i="${n.i}"><td>${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${esc(zoneName(n.zone))}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
+      return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${esc(zoneName(n.zone))}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
     return;
   }
@@ -368,6 +445,7 @@ async function drawRegion(list) {
   if (S.cat.maps_ok) await Promise.all(ids.filter((z) => S.cat.zones[String(z)]?.maps).map((z) => area(z).catch(() => null)));
   const html = ids.map((z) => {
     const up = zones[z].filter((n) => stateOf(n.i)?.s === 'up').length;
+    const beaten = beatenCount(zones[z], S.checklist);
     const a = S.areas[z];
     const m = a?.maps?.[0];
     const thumb = S.cat.maps_ok && m
@@ -376,7 +454,8 @@ async function drawRegion(list) {
     return `<button class="nm-card${z === S.zone ? ' sel' : ''}" data-zone="${z}">
       <div class="nm-thumb">${thumb}</div>
       <span class="nm-card-name">${esc(zoneName(z))}</span>
-      <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${up ? `, <b class="s-up">${up} up</b>` : ''}</span></button>`;
+      <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${up ? `, <b class="s-up">${up} up</b>` : ''}</span>
+      <span class="nm-card-done${beaten === zones[z].length ? ' all' : ''}">${beaten ? `&#10003; ${beaten}/${zones[z].length} beaten` : '&nbsp;'}</span></button>`;
   }).join('');
   if (el.dataset.drawn !== html) { // (unchanged cards are left alone, pictures and all)
     el.innerHTML = html;
@@ -412,10 +491,11 @@ async function drawArea(list) {
   $('#nm-table tbody').innerHTML = here.map((n) => {
     const st = stateText(stateOf(n.i), n.kind);
     const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
-    return `<tr data-i="${n.i}" class="${n.i === S.sel ? 'sel' : ''}"><td>${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td>`
+    const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : ''].filter(Boolean).join(' ');
+    return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
       + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.yours)}</td></tr>`;
-  }).join('') || '<tr><td colspan="7" class="empty">No NMs here with these filters.</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="empty">No NMs here with these filters.</td></tr>';
 
   // the map
   const m = a.maps.find((mm) => mm.map === S.map);
@@ -428,7 +508,8 @@ async function drawArea(list) {
     const shown = a.spawns.filter((sp) => sp.map === m.map && keep.has(sp.i));
     // (the selected NM's name is placed first, so it keeps the best spot)
     shown.sort((p, q) => (q.i === S.sel) - (p.i === S.sel));
-    const labels = placeLabels(shown.map((sp) => ({ x: sp.c[0], y: sp.c[1], text: S.cat.nms[sp.i].name, big: sp.i === S.sel })));
+    const labelOf = (i) => `${isBeaten(entryOf(S.cat.nms[i])) ? '✓ ' : ''}${S.cat.nms[i].name}`;
+    const labels = placeLabels(shown.map((sp) => ({ x: sp.c[0], y: sp.c[1], text: labelOf(sp.i), big: sp.i === S.sel })));
     // where each up NM stands now (the live position, on the map its spawn area is on), and the spawn dot it stands
     // on, if any: that dot gets a ring instead of a diamond on top of it
     const now = {};
@@ -445,11 +526,11 @@ async function drawArea(list) {
       const sel = sp.i === S.sel ? ' sel' : '';
       const lb = labels[k];
       if (sp.poly) shapes += `<polygon points="${sp.poly.map((p) => p.join(',')).join(' ')}" class="area ${st.cls}${sel}" data-i="${sp.i}"/>`;
-      marks += `<g class="mark ${st.cls}${sel}" data-i="${sp.i}">`
+      marks += `<g class="mark ${st.cls}${sel}${isBeaten(entryOf(n)) ? ' beaten' : ''}" data-i="${sp.i}">`
         + (lb.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
         + (now[sp.i]?.on === sp.c ? `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 10.5 : 8.5}" class="here"/><title>${esc(n.name)} is here now (${now[sp.i].hpp}% HP)</title>` : '')
         + `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 7 : 5}" class="dot"/>`
-        + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(n.name)}</text></g>`;
+        + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(labelOf(sp.i))}</text></g>`;
     });
     // an up NM away from its spawn dots: a diamond where it stands
     for (const n of here) {
@@ -483,26 +564,28 @@ export function rateText(r) {
 
 const KIND_ITEM = { weapon: 'Weapon', equip: 'Armour', item: 'Item' };
 
-function itemRow(it, sub) {
+function itemRow(it, sub, got) {
   const badges = `<span class="ib ib-${it.kind}">${KIND_ITEM[it.kind] || 'Item'}</span>`
     + (it.rare ? '<span class="ib ib-rare">Rare</span>' : '') + (it.ex ? '<span class="ib ib-ex">Ex</span>' : '');
   const gear = it.lvl ? `Lv ${it.lvl}${it.slot ? ` ${esc(it.slot)}` : ''}${it.jobs ? `: ${esc(it.jobs)}` : ''}` : '';
   return `<tr class="${it.key ? 'key' : ''}${sub ? ' sub' : ''}" title="${esc(it.ja || '')}">`
     + `<td class="star">${it.key ? '&#9733;' : ''}</td>`
     + `<td><span class="iname">${esc(it.name)}</span>${it.ja ? ` <span class="ija">${esc(it.ja)}</span>` : ''}${gear ? `<div class="igear">${gear}</div>` : ''}</td>`
-    + `<td>${badges}</td><td class="num">${it.rate != null ? rateText(it.rate) : ''}</td></tr>`;
+    + `<td>${badges}</td><td class="num">${it.rate != null ? rateText(it.rate) : ''}</td>`
+    + `<td class="got"><input type="checkbox" class="got-box" data-slug="${esc(it.slug)}"${got.has(it.slug) ? ' checked' : ''} aria-label="Got ${esc(it.name)}" title="Tick when it dropped for you"></td></tr>`;
 }
 
-function dropsHtml(d) {
+function dropsHtml(d, entry) {
   if (!d.drops.length) return '<p class="hint">No drops in the zone data.</p>';
+  const got = new Set(entry?.drops || []);
   let rows = '';
   for (const dr of d.drops) {
-    if (!dr.group) { rows += itemRow(dr, false); continue; }
+    if (!dr.group) { rows += itemRow(dr, false, got); continue; }
     rows += `<tr class="grp${dr.items.some((x) => x.key) ? ' key' : ''}"><td class="star">${dr.items.some((x) => x.key) ? '&#9733;' : ''}</td>`
-      + `<td colspan="2">One of these</td><td class="num">${rateText(dr.rate)}</td></tr>`;
-    rows += dr.items.slice().sort((a, b) => (b.key - a.key) || b.rate - a.rate).map((x) => itemRow(x, true)).join('');
+      + `<td colspan="2">One of these</td><td class="num">${rateText(dr.rate)}</td><td></td></tr>`;
+    rows += dr.items.slice().sort((a, b) => (b.key - a.key) || b.rate - a.rate).map((x) => itemRow(x, true, got)).join('');
   }
-  return `<table class="grid drops"><thead><tr><th></th><th>Drop</th><th></th><th class="num" title="Chance a kill (one item of a group shares the group's chance)">Chance</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="grid drops"><thead><tr><th></th><th>Drop</th><th></th><th class="num" title="Chance a kill (one item of a group shares the group's chance)">Chance</th><th class="got" title="Tick the drops you got">Got</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 async function loadDetail(i) {
@@ -517,6 +600,18 @@ async function loadDetail(i) {
     }
     if (S.sel === i) drawDetail(lastSpawnsOf);
   }
+}
+
+// the checklist bar on an NM's card: beaten or not, how many times (- / +), and how many of its drops you got
+function checkBar(n, d) {
+  const e = entryOf(n);
+  const beaten = isBeaten(e);
+  const items = d ? new Set(d.drops.flatMap((x) => (x.group ? x.items : [x]).map((it) => it.slug))).size : 0;
+  return `<div class="nm-check${beaten ? ' beaten' : ''}">`
+    + `<label class="check-big">${doneBox(n)} Beaten</label>`
+    + (beaten ? `<span class="kills" role="group" aria-label="Times beaten"><button data-kills="less" title="One fewer"${e.kills <= 1 ? ' disabled' : ''}>&minus;</button>`
+      + `<b>${fmt(e.kills)}</b><button data-kills="more" title="Beaten once more">+</button></span>` : '')
+    + `<span class="done-text">${esc(doneText(e))}${items ? `; drops got: ${(e?.drops || []).length} of ${items}` : ''}</span></div>`;
 }
 
 function drawDetail(spawnsOf = {}) {
@@ -550,6 +645,7 @@ function drawDetail(spawnsOf = {}) {
   el.dataset.nm = String(n.i);
   el.innerHTML = `<div class="nm-card-top">${keepFigure ? '<i class="ph-slot"></i>' : figure}<div class="nm-card-info">
     <h3 class="nm-dname">${esc(n.name)} <span class="kind-badge k-${n.kind}">${esc(KIND_LABEL[n.kind])}</span></h3>
+    ${checkBar(n, d)}
     <dl class="nm-dl">
       ${row('Now', s.text ? `<span class="${s.cls}">${esc(s.text)}</span>${st?.src === 'saved' ? ' <span class="muted">(saved timer)</span>' : ''}` : '')}
       ${row('Level', esc(levelText(n.lvl)))}
@@ -568,7 +664,7 @@ function drawDetail(spawnsOf = {}) {
     </dl></div></div>
     ${n.on ? '' : '<p class="hint">Not on your server (its expansion or content is off in RULES, or the area is closed).</p>'}
     <h4 class="nm-h4">Drops <span class="hint">&#9733; = key drop: equipment, a weapon or a Rare item</span></h4>
-    ${d ? dropsHtml(d) : '<p class="hint">Reading...</p>'}
+    ${d ? dropsHtml(d, entryOf(n)) : '<p class="hint">Reading...</p>'}
     ${d?.steal?.length ? `<p class="nm-steal"><span class="muted">Steal:</span> ${d.steal.map((x) => `<span title="${esc(x.ja || '')}">${esc(x.name)}</span>`).join(', ')}</p>` : ''}
     ${d ? `<p class="nm-links">More: <a href="${esc(d.links.bgwiki)}" target="_blank" rel="noopener noreferrer">BG-Wiki</a> &middot; <a href="${esc(d.links.ffxiclopedia)}" target="_blank" rel="noopener noreferrer">FFXIclopedia</a></p>` : ''}`;
   if (keepFigure) { el.querySelector('.ph-slot').replaceWith(keepFigure); return; }
@@ -585,6 +681,7 @@ async function drawAll() {
   drawTiles(list);
   drawLive();
   drawExps();
+  drawDone();
   drawKinds();
   drawWorld(list);
   await drawRegion(list);
@@ -597,6 +694,7 @@ export async function refreshNms() {
       S.loading = true;
       const res = await fetch('/api/nms');
       S.cat = await res.json();
+      try { S.checklist = (await (await fetch('/api/nms/checklist')).json()).nms || {}; } catch { S.checklist = {}; }
       if (!S.kinds.size) S.cat.open_world.forEach((k) => S.kinds.add(k));
       if (S.zone != null) S.region = regionOf(S.zone);
       if (S.linkedNm) S.sel = S.cat.nms.find((n) => n.zone === S.zone && n.name === S.linkedNm)?.i ?? null;
@@ -641,6 +739,27 @@ export function setupNms() {
     drawAll();
   });
   $('#nm-up').addEventListener('change', (e) => { S.upOnly = e.target.checked; drawAll(); });
+  $('#nm-done').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-done]');
+    if (!b) return;
+    S.done = b.dataset.done;
+    store();
+    drawAll();
+  });
+  // the checklist: tick boxes in the lists and on the card, kills - / +, drops got
+  const checklistClick = (e) => {
+    const box = e.target.closest('.done-box');
+    if (box) { e.stopPropagation(); markNm(box.dataset.key, 'toggle'); return true; }
+    if (!e.target.closest('#nm-detail')) return false;
+    const n = S.cat?.nms[S.sel];
+    if (!n) return false;
+    const k = e.target.closest('[data-kills]');
+    if (k) { markNm(n.key, k.dataset.kills); return true; }
+    const got = e.target.closest('.got-box');
+    if (got) { markNm(n.key, 'drop', got.dataset.slug); return true; }
+    return false;
+  };
+  $('#nm-detail').addEventListener('click', checklistClick);
   $('#nm-kinds').addEventListener('click', (e) => {
     const b = e.target.closest('[data-kind]');
     if (!b) return;
@@ -663,6 +782,7 @@ export function setupNms() {
   $('#nm-worldmap').addEventListener('click', pickRegion);
   $('#nm-worldmap').addEventListener('keydown', pickRegion);
   $('#nm-areas').addEventListener('click', async (e) => {
+    if (checklistClick(e)) return;
     const t = e.target.closest('[data-zone]');
     if (!t) return;
     const z = Number(t.dataset.zone);
@@ -677,6 +797,7 @@ export function setupNms() {
     drawAll();
   });
   const select = (e) => {
+    if (checklistClick(e)) return;
     const t = e.target.closest('[data-i]');
     if (!t) return;
     const i = Number(t.dataset.i);

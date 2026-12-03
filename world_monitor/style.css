@@ -645,6 +645,31 @@ td.added { white-space: nowrap; }
 .ib-ex { color: var(--town); border-color: rgba(111, 143, 214, .5); }
 .nm-steal, .nm-links { margin: 8px 0 0; font-size: 12px; }
 
+/* the NM checklist: tick boxes in the lists, a bar on the card, drops got */
+.nm-done-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.nm-check-msg { color: var(--off); font-weight: 600; font-size: 12px; }
+.done-box, .got-box { accent-color: var(--on); width: 15px; height: 15px; margin: 0; cursor: pointer; vertical-align: middle; }
+.grid th.done, .grid td.done { width: 22px; padding-right: 0; text-align: center; }
+.grid tr.beaten .nm-name { color: var(--on); }
+.grid tr.beaten .nm-name::after { content: " \2713"; }
+.nm-card-done { color: var(--muted); font-size: 11px; }
+.nm-card-done.all { color: var(--on); font-weight: 600; }
+.t-of { color: var(--muted); font-size: .6em; font-weight: 600; }
+.nm-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.nm-check.beaten { border-color: rgba(79, 195, 138, .55); background: rgba(79, 195, 138, .09); }
+.check-big { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; cursor: pointer; }
+.check-big .done-box { width: 18px; height: 18px; }
+.nm-check.beaten .check-big { color: var(--on); }
+.kills { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.kills b { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.kills button { background: var(--panel); color: var(--text); border: 0; width: 26px; height: 24px; font: inherit; font-weight: 700; cursor: pointer; }
+.kills button:hover:not(:disabled) { background: var(--line); }
+.kills button:disabled { color: var(--line); cursor: default; }
+.done-text { color: var(--muted); font-size: 12px; }
+.drops th.got, .drops td.got { width: 34px; text-align: center; }
+.drops tr:has(.got-box:checked) .iname::after { content: " \2713"; color: var(--on); }
+.nm-mapbox svg .mark.beaten .label { fill: #0e5a34; }
+
 @media (max-width: 1150px) {
   .nm-top, .nm-bottom { grid-template-columns: 1fr; }
 }

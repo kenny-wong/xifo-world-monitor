@@ -1,7 +1,8 @@
 """World monitor's NMs tab (2026-12-03): world_monitor_maps.py (the game's area maps from the client's DAT files, the
 position formula, which floor a spawn area is on, the expansions' logos) and world_monitor_nms.py (settings, how an NM spawns in words, the
 live file from nm_status.lua, the timers nm_timers.lua saves, each NM's state), the /api/nms routes, and the page's
-helpers in world_monitor/nms.js (run in Node when it is installed). No server, database, game or screen needed: the
+helpers in world_monitor/nms.js (run in Node when it is installed), and the NM checklist (nm_checklist.json, kept in
+the temporary folder here). No server, database, game or screen needed: the
 game folder is a small one made in a temporary folder.
 
     python dev/launcher-tests/test_world_monitor_nms.py
@@ -287,6 +288,38 @@ with open(os.path.join(server, "log", "nm_status.want")) as f:
     check(f.read().strip() == str(now), "asking for the live file writes the time into log/nm_status.want")
 
 # ----------------------------------------------------------------- the whole thing and its routes
+print("== the NM checklist")
+jack = {"zone": 100, "name": "Jaggedy-Eared Jack",
+        "drops": [["lizard_tail", 240], ["bounding_boots", 150], [None, 100, [["lizard_tail", 3], ["ice_shield", 1]]]]}
+check(nms.nm_key(jack) == "100:Jaggedy-Eared Jack", "checklist key: zone and name")
+check(nms.drop_slugs(jack) == ["lizard_tail", "bounding_boots", "ice_shield"], "every item an NM drops, groups too, once each")
+e1 = nms.clean_entry({"kills": 1, "drops": []}, jack, None, today="2026-12-01")
+check(e1 == {"kills": 1, "drops": [], "first": "2026-12-01", "last": "2026-12-01"}, "first kill: its day is first and last")
+e2 = nms.clean_entry({"kills": 3, "drops": ["ice_shield", "bounding_boots"]}, jack, e1, today="2026-12-03")
+check(e2["first"] == "2026-12-01" and e2["last"] == "2026-12-03", "more kills: last moves, first stays")
+check(e2["drops"] == ["bounding_boots", "ice_shield"], "drops kept in the NM's own order")
+e3 = nms.clean_entry({"kills": 3, "drops": []}, jack, e2, today="2026-12-05")
+check(e3["last"] == "2026-12-03", "unticking a drop does not move the last kill's day")
+check(nms.clean_entry({"kills": 0, "drops": ["lizard_tail"]}, jack, None)["kills"] == 1, "a drop got means beaten once at least")
+check(nms.clean_entry({"kills": 0, "drops": []}, jack, e2) is None, "no kills, no drops: nothing kept")
+for bad, why in (({"kills": -1}, "negative kills"), ({"kills": 1.5}, "a fraction"), ({"kills": True}, "true is not a number"),
+                 ({"kills": 1, "drops": ["scorpion_harness"]}, "an item it does not drop"), ({"kills": 1, "drops": "x"}, "drops not a list"),
+                 ([], "not an object")):
+    try:
+        nms.clean_entry(bad, jack, None)
+        check(False, "refused: %s" % why)
+    except ValueError:
+        check(True, "refused: %s" % why)
+ck_file = os.path.join(tmp, "ck", "nm_checklist.json")
+check(nms.load_checklist(ck_file) == {}, "no checklist file: nothing beaten")
+os.makedirs(os.path.dirname(ck_file))
+nms.save_checklist(ck_file, {"100:Jaggedy-Eared Jack": e2})
+check(nms.load_checklist(ck_file) == {"100:Jaggedy-Eared Jack": e2} and not os.path.exists(ck_file + ".tmp"),
+      "the checklist file is written whole and read back")
+with open(ck_file, "w") as f:
+    f.write("{broken")
+check(nms.load_checklist(ck_file) == {}, "an unreadable checklist file: nothing beaten (no crash)")
+
 print("== routes")
 os.makedirs(os.path.join(server, "settings", "default"))
 with open(os.path.join(server, "settings", "default", "main.lua"), "w") as f:
@@ -306,7 +339,8 @@ with open(data_file, "w") as f:
                         "time": {"timer": [3600, 3600]}, "spawn": [{"id": 17, "at": [600, -100], "y": 0}]}]}, f)
 mon = wm.Monitor({"server_dir": server, "ffxi_client_dir": game}, perf_csv=os.path.join(tmp, "perf.csv"))
 mon.maps = mp
-mon.nms = nms.Nms(server, None, mp, data_path=data_file)
+checklist_file = os.path.join(tmp, "nm_checklist.json")
+mon.nms = nms.Nms(server, None, mp, data_path=data_file, checklist_path=checklist_file)
 mon.status.server = lambda: {"up": True, "programs": {}, "all": True}
 with open(os.path.join(server, "log", "nm_status.json"), "w") as f:
     json.dump({"time": int(time.time()), "every": 10, "nms": [[17187111, 1, 80, -440, -260, 0, 0, 10]]}, f)
@@ -373,6 +407,38 @@ _, _, body = get("/api/nms/photo?i=1")
 check(json.loads(body)["src"] is None, "/api/nms/photo: no photo")
 status, _, _ = get("/nms.js")
 check(status == 200, "the page's nms.js is served")
+
+host = "127.0.0.1:%d" % httpd.server_address[1]
+
+
+def post(path, body, headers):
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers=dict({"Content-Type": "application/json"}, **headers))
+    try:
+        with urllib.request.urlopen(req, timeout=5) as res:
+            return res.status, json.loads(res.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+page = {"X-World-Monitor": "checklist", "Origin": "http://" + host}
+check(cat["nms"][0]["key"] == "100:Jaggedy-Eared Jack", "/api/nms: each NM's checklist key")
+check(json.loads(get("/api/nms/checklist")[2]) == {"nms": {}}, "/api/nms/checklist: nothing beaten at first")
+code, out = post("/api/nms/checklist", {"key": "100:Jaggedy-Eared Jack", "kills": 2, "drops": ["bounding_boots"]}, page)
+check(code == 200 and out["entry"]["kills"] == 2 and out["entry"]["drops"] == ["bounding_boots"], "POST: an NM marked beaten with a drop")
+check(json.loads(get("/api/nms/checklist")[2])["nms"]["100:Jaggedy-Eared Jack"]["kills"] == 2, "GET: the mark is read back")
+with open(checklist_file, encoding="utf-8") as f:
+    check(json.load(f)["nms"]["100:Jaggedy-Eared Jack"]["drops"] == ["bounding_boots"], "the mark is in nm_checklist.json")
+code, _ = post("/api/nms/checklist", {"key": "100:Jaggedy-Eared Jack", "kills": 1}, {"Origin": "http://" + host})
+check(code == 403, "POST: refused without the page's header")
+code, _ = post("/api/nms/checklist", {"key": "100:Jaggedy-Eared Jack", "kills": 1}, dict(page, Origin="http://evil.example"))
+check(code == 403, "POST: refused from another site")
+code, out = post("/api/nms/checklist", {"key": "100:Nobody", "kills": 1}, page)
+check(code == 400 and "no such NM" in out["error"], "POST: an unknown NM is refused")
+code, out = post("/api/nms/checklist", {"key": "2:Orctrap", "kills": 1, "drops": ["bounding_boots"]}, page)
+check(code == 400, "POST: a drop of another NM is refused")
+code, out = post("/api/nms/checklist", {"key": "100:Jaggedy-Eared Jack", "kills": 0, "drops": []}, page)
+check(code == 200 and out["entry"] is None and json.loads(get("/api/nms/checklist")[2]) == {"nms": {}}, "POST: unticked, the NM leaves the list")
 httpd.shutdown()
 
 # ----------------------------------------------------------------- the page's helpers (Node)
@@ -402,6 +468,12 @@ const out = {
   avoid: page.placeLabels([{ x: 100, y: 100, text: 'Argus' }], 512, 6.6, 13, [{ x: 105, y: 90, w: 80, h: 20 }]),
   onDot: [page.onSpawnDot(103, 104, [[50, 50], [100, 100]]), page.onSpawnDot(140, 100, [[100, 100]]), page.onSpawnDot(100, 100, [])],
   bubble: [page.bubbleText(4, 45, 18, 9.5), page.bubbleText(0, 45, 18, 9.5), page.bubbleText(1, 61, 8, 9.5)],
+  next: [page.nextEntry(null, 'toggle'), page.nextEntry({ kills: 2, drops: ['a'] }, 'toggle'), page.nextEntry({ kills: 2, drops: ['a'] }, 'more'),
+    page.nextEntry({ kills: 1, drops: [] }, 'less'), page.nextEntry(null, 'drop', 'a'), page.nextEntry({ kills: 3, drops: ['a', 'b'] }, 'drop', 'a')],
+  doneText: [page.doneText(null), page.doneText({ kills: 1, first: '2026-12-01', last: '2026-12-01' }), page.doneText({ kills: 4, first: '2026-12-01', last: '2026-12-03' })],
+  doneKeep: ['all', 'todo', 'beaten'].map((done) => [{ key: 'a', exp: 'orig', kind: 'timed', name: 'A', i: 0 }, { key: 'b', exp: 'orig', kind: 'timed', name: 'B', i: 1 }]
+    .filter((n) => page.keepNm(n, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', done }, {}, { a: { kills: 1 } })).map((n) => n.key).join('')),
+  beaten: page.beatenCount([{ key: 'a' }, { key: 'b' }, { key: 'c' }], { a: { kills: 2 }, c: { kills: 0 } }),
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
 console.log(JSON.stringify(out));
@@ -436,6 +508,13 @@ console.log(JSON.stringify(out));
         check([b["text"] for b in bt] == ["4/45", "45", "1/61"], "world map bubble: up / all, or all when none is up: %s" % bt)
         check(bt[0]["font"] == 9.5 and bt[2]["font"] < 9.5, "world map bubble: the text shrinks only to fit a small bubble: %s" % bt)
         check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
+        nx = o["next"]
+        check(nx[0] == {"kills": 1, "drops": []} and nx[1] == {"kills": 0, "drops": []}, "checklist: tick beaten, untick clears kills and drops")
+        check(nx[2]["kills"] == 3 and nx[3]["kills"] == 1, "checklist: one kill more, never under 1 while beaten")
+        check(nx[4] == {"kills": 1, "drops": ["a"]} and nx[5] == {"kills": 3, "drops": ["b"]}, "checklist: a drop ticked marks it beaten, untick removes it")
+        check(o["doneText"] == ["Not beaten yet", "Beaten once, on 2026-12-01", "Beaten 4 times, first 2026-12-01, last 2026-12-03"], "checklist words: %s" % o["doneText"])
+        check(o["doneKeep"] == ["ab", "b", "a"], "checklist filter: all, to do, beaten: %s" % o["doneKeep"])
+        check(o["beaten"] == 1, "checklist: beaten count")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
