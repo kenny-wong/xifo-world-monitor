@@ -137,6 +137,16 @@ check(mp.place(2, [(-1000, -100), (-990, -110)]) == 0, "a spawn area on the inke
 check(mp.place(2, [(600, -100), (610, -110)]) == 1, "one on the inked part of floor 1 is on floor 1")
 check(mp.place(2, [(9000, 9000)]) is None, "one off every map is on none")
 check(mp.place(100, [(-460, -277)]) == 0, "an area with one map: that map")
+# (2026-12-03) the frame (outer 16 px, grid letters) is ink on every floor: it does not count. x = -1320 -> px 8
+check([sc for _, sc in mp.scores(2, [(-1320, -100)])] == [-0.5, -0.5], "a spawn area only on the frame: last resort on every floor")
+check(mp.scores(2, [(-1000, -100)])[0][0] == 0 and mp.scores(2, [(-1000, -100)])[0][1] > 0, "scores: best floor first")
+# the heights put right what the pictures got wrong (Gusgen Mines: floors at about -58, -20 and 0)
+S = lambda y, *order: {"y": y, "scores": [(m, 10.0 - k) for k, m in enumerate(order)]}
+fl = maps.by_height([S(-58, 1), S(-60, 1), S(-57, 1), S(-20, 16), S(-20, 16), S(-11, 16), S(-5, 16), S(-20, 16), S(2, 1, 16, 17), S(-1, 1, 17, 16)])
+check(fl == [1, 1, 1, 16, 16, 16, 16, 16, 17, 17], "a spawn far from its floor's height goes on a floor that matches or has none yet: %s" % fl)
+fl = maps.by_height([S(-58, 1), S(-60, 1), S(0, 1, 16), S(-30, 16), S(-31, 16), S(-30, 16), {"y": None, "scores": [(1, 5.0)]}, {"y": 3, "scores": []}])
+check(fl == [1, 1, 1, 16, 16, 16, 1, None], "no floor fits better: kept; no height: the picture's choice; on no map: None: %s" % fl)
+check(maps.by_height([S(-58, 1, 16), S(0, 1, 16)]) == [1, 1], "a floor's height is the median, so with two spawns neither is out of place")
 
 # ----------------------------------------------------------------- settings and words
 print("== settings and how NMs spawn")

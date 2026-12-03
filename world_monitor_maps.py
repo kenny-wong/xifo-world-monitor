@@ -195,6 +195,37 @@ def ink_at(width, height, rgba, bg, px, py, size=512):
     return total / n if n else 0
 
 
+FRAME = 16          # the picture's frame with its grid letters, in pixels of the 512 map (grid() starts inside it)
+
+
+HEIGHT_GAP = 20     # yalms: a spawn this far above or below its floor's usual height is on another floor
+
+
+def by_height(spawns, gap=HEIGHT_GAP):
+    """The floor of each spawn area of one area, from the pictures and then the heights (2026-12-03). spawns:
+    [{"y": height or None, "scores": [(map, score)] best first (Maps.scores)}]. Returns the maps, in order (None
+    for a spawn area on no map). The pictures alone are fooled where a floor's picture has decoration (Gusgen
+    Mines' title ribbon) or a spawn is inside a wide room (only outlines are ink); the floors of an area lie at
+    different heights, so each floor's height is the median of the spawns the pictures put on it, and a spawn more
+    than gap from its floor's height (known from three spawns or more) goes on the best floor it fits whose height is within gap, or that has no
+    spawns yet. DOM-free (tested)."""
+    picks = [s["scores"][0][0] if s["scores"] else None for s in spawns]
+    heights = {}
+    for s, mp in zip(spawns, picks):
+        if mp is not None and s.get("y") is not None:
+            heights.setdefault(mp, []).append(s["y"])
+    known = {mp for mp, ys in heights.items() if len(ys) >= 3}  # (fewer cannot say which one is out of place)
+    heights = {mp: sorted(ys)[len(ys) // 2] for mp, ys in heights.items()}
+    out = []
+    for s, mp in zip(spawns, picks):
+        y = s.get("y")
+        if mp in known and y is not None and abs(y - heights[mp]) > gap:
+            fits = [m for m, score in s["scores"] if score >= 0 and (m not in heights or abs(heights[m] - y) <= gap)]
+            mp = fits[0] if fits else mp
+        out.append(mp)
+    return out
+
+
 def grid(px, py):
     """The map's grid square of a pixel, as the game names it ("G-8")."""
     col = int((px - 16) // 32)
@@ -282,18 +313,29 @@ class Maps:
         return data
 
     def place(self, zone, points):
-        """Which map (floor) of an area a spawn area is on. points: [(x, z)]. With one map, that map when the points
-        fit on it. With several, the map with the most drawn under the points that fit (see ink_at). None when they
-        fit on no map."""
+        """Which map (floor) of an area a spawn area is on: the first of scores(), or None when it fits on no map."""
+        ranked = self.scores(zone, points)
+        return ranked[0][0] if ranked else None
+
+    def scores(self, zone, points):
+        """The maps (floors) of an area a spawn area fits on, best first: [(map, score)]. points: [(x, z)]. With one
+        map, that map. With several, by how much is drawn under the points (see ink_at), counting only the part
+        inside the picture's frame: (2026-12-03) the frame and its grid letters (the outer 16 px, see grid()) are ink
+        on every floor and had put spawn areas of other floors on Map 1's top edge (Gusgen Mines). A map the spawn
+        area fits only on the frame of comes last, with score -0.5. The heights then correct it (by_height)."""
         maps = self.maps_of(zone)
-        best, best_score = None, -1.0
+        ranked = []
         for m in maps:
-            inside = [to_pixel(m, x, z) for x, z in points]
-            inside = [(px, py) for px, py in inside if 0 <= px < 512 and 0 <= py < 512]
-            if not inside:
+            onto = [to_pixel(m, x, z) for x, z in points]
+            onto = [(px, py) for px, py in onto if 0 <= px < 512 and 0 <= py < 512]
+            if not onto:
                 continue
             if len(maps) == 1:
-                return m["map"]
+                return [(m["map"], 0.0)]
+            inside = [(px, py) for px, py in onto if FRAME <= px < 512 - FRAME and FRAME <= py < 512 - FRAME]
+            if not inside:
+                ranked.append((m["map"], -0.5))
+                continue
             pic = self.picture(m["file"])
             if pic is None:
                 score = 0.0
@@ -302,6 +344,6 @@ class Maps:
                 if bg is None:
                     bg = self.backgrounds[m["file"]] = background(*pic)
                 score = sum(ink_at(pic[0], pic[1], pic[2], bg, px, py) for px, py in inside) / len(points)
-            if score > best_score:
-                best, best_score = m["map"], score
-        return best
+            ranked.append((m["map"], score))
+        ranked.sort(key=lambda r: -r[1])
+        return ranked
