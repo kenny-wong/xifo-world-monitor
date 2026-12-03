@@ -562,7 +562,8 @@ const out = {
   evSpawn: [page.eventView({ e: 'spawn', lvl: 51 }, { kind: 'timed' }),
     page.eventView({ e: 'spawn', lvl: 30 }, { kind: 'lottery' }, { ph: 'Rock Lizard' }),
     page.eventView({ e: 'spawn', lvl: 28 }, { kind: 'linked', yours: 'Appears at 03:00 and 15:00. Leaves after 3.5 minutes.' }),
-    page.eventView({ e: 'spawn' }, { kind: 'forcepop', yours: 'at the ???: a pot of honey' }), page.eventView({ e: 'spawn', lvl: 9 }, { kind: 'quest' })],
+    page.eventView({ e: 'spawn' }, { kind: 'forcepop', yours: 'at the ???: a pot of honey' }), page.eventView({ e: 'spawn', lvl: 9 }, { kind: 'quest' }),
+    page.eventView({ e: 'spawn', lvl: 80 }, { kind: 'timed', has_how: true, yours: 'Once 1 min has passed, it comes out in sand storms. Leaves when it ends.' })],
   pops: (() => {
     const pop = { t: 100, e: 'ph', i: 7, roll: 'pop', ph: 'Rock Lizard' };
     const late = { t: 200, e: 'spawn', i: 7 };
@@ -625,8 +626,9 @@ console.log(JSON.stringify(out));
               "eventView: a despawn, and a night-only NM gone at dawn: %s" % ev[4:6])
         sp = [v["text"] for v in o["evSpawn"]]
         check(sp == ["level 51: its respawn timer ran out", "level 30: Rock Lizard was killed and rolled it",
-                     "level 28: Appears at 03:00 and 15:00.", "called at the ???: a pot of honey", "level 9"],
-              "eventView: how a spawn came about (timer, placeholder roll, its How words, ???, not known): %s" % sp)
+                     "level 28: Appears at 03:00 and 15:00.", "called at the ???: a pot of honey", "level 9",
+                     "level 80: Once 1 min has passed, it comes out in sand storms."],
+              "eventView: how a spawn came about (timer, placeholder roll, its How words, ???, not known; How words before the timer): %s" % sp)
         check(o["pops"] == [True, False, False, False],
               "popsBySpawn: a placeholder pop goes with the NM's next spawn only, within 20 minutes: %s" % o["pops"])
         why = [v["text"] for v in o["evWhy"]]

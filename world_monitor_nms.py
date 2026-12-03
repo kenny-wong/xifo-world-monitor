@@ -713,6 +713,7 @@ class Nms:
         nms = []
         for i, nm in enumerate(d.get("nms") or []):
             row = {k: nm.get(k) for k in ("zone", "name", "kind", "lvl", "species", "jobs", "ids", "cond", "big")}
+            row["has_how"] = bool(nm.get("how"))   # (2026-12-03) hand-written spawn words: the NM log's spawn lines use them
             row["i"] = i
             row["key"] = nm_key(nm)
             row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
