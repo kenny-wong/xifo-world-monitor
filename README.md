@@ -94,16 +94,26 @@ your NM checklist in the kit's folder. It finds the kit by itself in this order:
 4. a `xifo-kit` folder beside this one
 5. `C:\FFXISOLO`
 
+## Updates
+
+The page tells you when a newer World monitor is out: a green notice at the top with what's new, **Update now** and
+**Later**. The monitor asks GitHub at most once a day. **Update now** downloads the new version, keeps the files it
+replaces in the kit's `logs/world_monitor_updates/`, restarts the monitor and reloads the page. Your NM checklist,
+logs and settings are not touched. A git checkout is only told: update it with `git pull`.
+
+When the server add-on is new or has changed, restart the map server once so it loads it (the map server reads its Lua
+only when it starts). The page says so until you do.
+
 ## Project layout
 
 | Path | What |
 |---|---|
 | `world_monitor.py` | the web server and the World tab's data |
-| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `paths` (where the kit is) |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
-| `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the desktop icon (`make_icon.py`, `make_desktop_shortcut.py`), the test runner |
+| `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the desktop icon (`make_icon.py`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
 | `tests/` | one script per part |
 | `docs/screenshots/` | the pictures in this README |
 

@@ -796,3 +796,8 @@ td.added { white-space: nowrap; }
 .nm-stat-name { font-size: 10px; letter-spacing: .06em; color: var(--muted); grid-column: 1 / -1; }
 .nm-stat-v { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .nm-stat-rank { font-size: 10px; color: var(--muted); }
+/* (2.6.0) a newer version on GitHub; the server add-on waiting for a map server restart */
+.mon-banner.upd { border-color: var(--good, #3fb978); background: rgba(63, 185, 120, .08); }
+.mon-banner.upd button { background: var(--good, #3fb978); color: #08160e; }
+.mon-banner button.ghost { background: transparent; color: inherit; border: 1px solid var(--line, #2a3142); font-weight: 500; }
+.mon-banner a { flex: none; color: inherit; }
