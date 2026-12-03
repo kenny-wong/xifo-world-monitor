@@ -397,7 +397,8 @@ class Nms:
             return parse_saved(rows), None
         except Exception as e:
             self.db_retry_at = time.time() + 30
-            self.db_error = "database not reachable: %s" % e
+            problem = getattr(self.db, "problem", None)
+            self.db_error = problem(e) if problem else "database not reachable: %s" % e
             return empty, self.db_error
 
     def live_states(self, server_up, now=None):

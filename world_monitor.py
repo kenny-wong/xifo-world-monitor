@@ -73,7 +73,10 @@ import world_monitor_perf as perf
 #   1.12.0 NMs tab: when each NM was added (the release it came with and its date in Japan, from its area or from its
 #          own content tag in the zone data), the add-on scenarios as releases too, Shift+click for the world as of a
 #          release; monsters whose content is off (RESTRICT_CONTENT) are marked as not on your server
-VERSION = "1.12.0"
+#   1.12.1 clearer status: the header chip says the server is running and how old the bot status is (in s, min or
+#          h), the NMs chip says it is about NM timers, the database notice names MariaDB, its host and port;
+#          status chips no longer squeeze or wrap
+VERSION = "1.12.1"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -311,6 +314,12 @@ def summarize(rows, live, zone_names=None):
 
 
 # ---------------------------------------------------------------- database
+def db_problem(cfg, error):
+    """What the page says when the database does not answer: which one, where, and the driver's error."""
+    return ("The game database (MariaDB on %s:%s) is not answering. It runs while the server runs: start the server "
+            "from the launcher. (%s)" % (cfg.get("db_host", "127.0.0.1"), cfg.get("db_port", 3306), error))
+
+
 class Database:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -319,6 +328,9 @@ class Database:
         self.cache = None
         self.cache_at = 0
         self.zone_names = {}
+
+    def problem(self, error):
+        return db_problem(self.cfg, error)
 
     def _connect(self):
         import mariadb
@@ -391,6 +403,7 @@ class Database:
 # ---------------------------------------------------------------- the web server
 class Monitor:
     def __init__(self, cfg, perf_csv=None):
+        self.cfg = cfg
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
         self.commands_cache, self.commands_at = None, 0
@@ -420,7 +433,7 @@ class Monitor:
             zone_names = self.db.zones()
             db_error = None
         except Exception as e:
-            roster, zone_names, db_error = [], {}, "database not reachable (is the server running?): %s" % e
+            roster, zone_names, db_error = [], {}, db_problem(self.cfg, e)
         rows = merge(roster, live, read_retired(self.paths["retired"]), server_up)
         totals, zones = summarize(rows, live, zone_names)
         live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped")}
@@ -454,7 +467,7 @@ class Monitor:
         try:
             out["players"], out["db_error"] = self.db.players(), None
         except Exception as e:
-            out["players"], out["db_error"] = [], "database not reachable (is the server running?): %s" % e
+            out["players"], out["db_error"] = [], db_problem(self.cfg, e)
         out["version"] = VERSION
         return out
 

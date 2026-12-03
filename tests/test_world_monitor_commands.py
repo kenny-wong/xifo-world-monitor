@@ -276,6 +276,9 @@ with urllib.request.urlopen(base + "/api/commands", timeout=10) as res:
     api = json.loads(res.read())
 check(api["players"] == [] and "no database" in api["db_error"] and len(api["commands"]) == 9,
       "no database: the commands still come, with a note")
+check("MariaDB on 127.0.0.1:3306" in api["db_error"], "the note names the database and where it is looked for")
+check("MariaDB on db.lan:3307" in wm.db_problem({"db_host": "db.lan", "db_port": 3307}, "refused"),
+      "the note uses the host and port from config.json")
 httpd.shutdown()
 
 print("== commands-view.js (Node)")
