@@ -82,9 +82,10 @@ export function stateText(st, kind) {
 // Labels of the area map's NM marks. A name sits right of its dot unless it would cover another name or dot, or run
 // off the map; then it moves to the nearest free spot around the dot (rings of 12 directions, further out each time)
 // and a line points from the name back to its dot. marks: [{x, y, text, big}] in map pixels. Returns, in the same
-// order, {tx, ty, anchor, line: [x1, y1, x2, y2] or null}. DOM-free (tested).
-export function placeLabels(marks, size = 512, charW = 6.6, lineH = 13) {
-  const placed = [];
+// order, {tx, ty, anchor, line: [x1, y1, x2, y2] or null}. avoid: more boxes {x, y, w, h} to keep clear of (the
+// world map's region bubbles and names). DOM-free (tested).
+export function placeLabels(marks, size = 512, charW = 6.6, lineH = 13, avoid = []) {
+  const placed = [...avoid];
   const dots = marks.map((m) => ({ x: m.x - 6, y: m.y - 6, w: 12, h: 12 }));
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const free = (box, own) => box.x >= 2 && box.y >= 2 && box.x + box.w <= size - 2 && box.y + box.h <= size - 2
@@ -272,6 +273,8 @@ function drawWorld(list) {
       + '<rect x="190" y="430" width="250" height="74" rx="6" class="w-inset"/><text x="196" y="441" class="w-note">Aht Urhgan (far to the west, off this map)</text>'
     : '<rect x="0" y="0" width="360" height="244" class="w-sea"/>';
   const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
+  const regionAt = {}; // region -> [x, y, r], and the boxes of the bubbles and names, for the NMs up now
+  const taken = [];
   const places = real ? Object.entries(WORLD_POS).filter(([r]) => !EXTRA_POS[r] || byRegion[r]) : Object.entries(POS);
   if (!real) for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
   for (const [region, [x, y]] of places) {
@@ -292,8 +295,54 @@ function drawWorld(list) {
     // (names near the edges are anchored inwards, so they are never cut off)
     const anchor = x < size * 0.14 ? 'start' : x > size * 0.86 ? 'end' : 'middle';
     const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(size - 2, x + r) : x;
-    html += `<text x="${tx.toFixed(1)}" y="${(y + r + 8 * k).toFixed(1)}" class="w-name" text-anchor="${anchor}">${esc(real ? SHORT[region] || region : region)}</text></g>`;
+    const label = real ? SHORT[region] || region : region;
+    html += `<text x="${tx.toFixed(1)}" y="${(y + r + 8 * k).toFixed(1)}" class="w-name" text-anchor="${anchor}">${esc(label)}</text></g>`;
+    regionAt[region] = [x, y, r];
+    const nameW = label.length * 5.4 * k;
+    const nameX = anchor === 'start' ? tx : anchor === 'end' ? tx - nameW : tx - nameW / 2;
+    taken.push({ x: x - r, y: y - r, w: 2 * r, h: 2 * r }, { x: nameX, y: y + r + 1, w: nameW, h: 9 * k });
   }
+
+  // NMs up now: a diamond each around its region's bubble (the game has no way to put an area's own spot on this map,
+  // so where in the region is not shown), its name pointing to it while there are not too many; hover for the area
+  // and HP, click to open its area map with it selected
+  const groups = {};
+  for (const n of list) if (stateOf(n.i)?.s === 'up') (groups[regionOf(n.zone)] = groups[regionOf(n.zone)] || []).push(n);
+  const pts = [];
+  const d = 5 * k;
+  const clear = (bx, by) => !taken.some((b) => bx + d > b.x && bx - d < b.x + b.w && by + d > b.y && by - d < b.y + b.h);
+  // (spots round the bubble, top first and then down both sides; the bottom is left to the region's name)
+  const ANGLES = [-90, -60, -120, -30, -150, 0, 180, 30, 150].map((deg) => (deg * Math.PI) / 180);
+  for (const [region, ns] of Object.entries(groups)) {
+    const at = regionAt[region];
+    if (!at) continue;
+    const [x, y, r] = at;
+    for (const n of ns) {
+      let spot = null;
+      for (let ring = r + 7 * k; !spot && ring < r + 60 * k; ring += 9 * k) {
+        for (const a of ANGLES) {
+          const px = x + ring * Math.cos(a);
+          const py = y + ring * Math.sin(a);
+          if (px > d && px < size - d && py > d && py < size - d && clear(px, py)) { spot = [px, py]; break; }
+        }
+      }
+      spot = spot || [x, y - r - 7 * k];
+      taken.push({ x: spot[0] - d, y: spot[1] - d, w: 2 * d, h: 2 * d });
+      pts.push({ n, x: spot[0], y: spot[1] });
+    }
+  }
+  const named = pts.length <= 30;
+  const labels = named ? placeLabels(pts.map((p) => ({ x: p.x, y: p.y, text: p.n.name })), size, 5.2 * k, 9 * k, taken) : [];
+  pts.forEach((p, j) => {
+    const st = stateOf(p.n.i);
+    const lb = labels[j];
+    html += `<g class="w-now" data-nmzone="${p.n.zone}" data-nmi="${p.n.i}" tabindex="0" role="button">`
+      + `<title>${esc(p.n.name)} is up in ${esc(zoneName(p.n.zone))}${st.hpp != null ? ` (${st.hpp}% HP)` : ''}: click for its map</title>`
+      + (lb?.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
+      + `<path d="M ${p.x.toFixed(1)} ${(p.y - d).toFixed(1)} l ${d * 0.8} ${d} l ${-d * 0.8} ${d} l ${-d * 0.8} ${-d} Z" class="diamond"/>`
+      + (lb ? `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="w-nowname">${esc(p.n.name)}</text>` : '')
+      + '</g>';
+  });
   svg.innerHTML = html;
   $('#nm-worldmap').replaceChildren(svg);
 }
@@ -521,7 +570,17 @@ export function setupNms() {
     store();
     drawAll();
   });
-  const pickRegion = (e) => {
+  const pickRegion = async (e) => {
+    const up = e.target.closest('[data-nmi]');
+    if (up && (e.type === 'click' || e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      const z = Number(up.dataset.nmzone);
+      S.q = '';
+      $('#nm-q').value = '';
+      if (S.cat.maps_ok) await area(z);
+      pickZone(z, Number(up.dataset.nmi));
+      return;
+    }
     const g = e.target.closest('[data-region]');
     if (!g || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();

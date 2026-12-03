@@ -68,7 +68,9 @@ import world_monitor_perf as perf
 #          from the game client; Vana'diel is the game's own world map (the Region Info map)
 #   1.10.1 NMs tab: Voidwalker NMs are a kind of their own (hidden at first, as they need an Abyssite and /heal);
 #          map names that would cover each other move aside with a line to their NM
-VERSION = "1.10.1"
+#   1.11.0 NMs tab: the NMs up now on the world map, a diamond each round its region with its name pointing to it;
+#          click one for its area map
+VERSION = "1.11.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
