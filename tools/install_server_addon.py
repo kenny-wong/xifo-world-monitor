@@ -1,13 +1,15 @@
-"""Installs the World monitor's server add-on (server-addon/: nm_status.lua, nm_events.lua) into a game server.
+"""Installs the World monitor's server add-on (server-addon/: nm_status.lua, nm_events.lua, bots_status_basic.lua) into
+a game server.
 
     python tools/install_server_addon.py <server folder>             install (or update) it
     python tools/install_server_addon.py <server folder> --status    which live feeds the server writes
     python tools/install_server_addon.py <server folder> --remove    take it out again
 
 Installing copies the add-on's .lua files to <server>/modules/world_monitor/ and adds the line "world_monitor" to
-<server>/modules/init.txt, so the map server loads them at its next start (Lua only: no rebuild). A server that
-already loads its own nm_status.lua / nm_events.lua (the XIFO custom server, modules/custom/late) is left alone:
-both copies would put their listeners on every NM.
+<server>/modules/init.txt, so the map server loads them at its next start (Lua only: no rebuild). A file whose feed
+the server already writes with its own module is left out: the XIFO custom server has all three (nm_status.lua and
+nm_events.lua in modules/custom/late, bots_status.lua through bots.lua), so nothing is installed there. Two copies
+of the NM files would put their listeners on every NM twice, and two world status writers would take turns.
 """
 import argparse
 import os
@@ -47,24 +49,32 @@ def listed(lines):
 
 
 def own_copies(server):
-    """The NM feeds the server loads from somewhere other than the add-on's folder (its own copies)."""
+    """The feeds the server writes with its own modules (not the add-on's folder)."""
     feats = features.server_features(server)
-    return [k for k in ("nm_status", "nm_events") if feats[k]["on"] and feats[k]["via"] == "server"]
+    return [k for k, f in feats.items() if f["on"] and f["via"] == "server"]
+
+
+def feed_of(name):
+    """The feed an add-on file writes (world_monitor_features.FEEDS addon_file), or None."""
+    return next((k for k, f in features.FEEDS.items() if f.get("addon_file") == name), None)
 
 
 def install(server, src=ADDON_SRC, out=print):
-    """Returns 0 when installed (or already up to date), 1 when the server has its own copies, 2 on a bad folder."""
+    """Returns 0 when installed (or already up to date), 1 when the server writes every feed itself, 2 on a bad folder."""
     if not os.path.isfile(init_path(server)):
         out("Not a game server folder (no modules/init.txt): %s" % server)
         return 2
     own = own_copies(server)
-    if own:
-        out("This server already writes %s with its own modules: the add-on is not needed (nothing changed)."
-            % " and ".join(features.FEEDS[k]["file"] for k in own))
+    names = [n for n in addon_files(src) if feed_of(n) not in own]
+    skipped = [n for n in addon_files(src) if feed_of(n) in own]
+    if not names:
+        if os.path.isdir(os.path.join(server, "modules", FOLDER)):
+            remove(server, out=lambda *_: None)
+        out("This server already writes %s with its own modules: the add-on is not needed (nothing installed)."
+            % " and ".join(features.FEEDS[k]["file"] for k in own if k in map(feed_of, skipped)))
         return 1
     dest = os.path.join(server, "modules", FOLDER)
     os.makedirs(dest, exist_ok=True)
-    names = addon_files(src)
     for name in names:
         shutil.copyfile(os.path.join(src, name), os.path.join(dest, name))
     for name in sorted(os.listdir(dest)):      # files a newer add-on dropped
@@ -75,6 +85,8 @@ def install(server, src=ADDON_SRC, out=print):
         write_init(server, lines + ["", INIT_NOTE, INIT_LINE])
     out("Installed %s in %s and listed it in modules/init.txt. Restart the game server to load it."
         % (", ".join(names), dest))
+    if skipped:
+        out("Left out %s: the server writes that itself." % ", ".join(skipped))
     return 0
 
 
@@ -98,7 +110,8 @@ def remove(server, out=print):
 def status(server, out=print):
     feats = features.server_features(server)
     for key, f in feats.items():
-        state = ("on (%s)" % ("the add-on" if f["via"] == "addon" else "the server's own module")) if f["on"] else "off"
+        state = ("on (%s)" % ("the add-on, basic" if f["basic"] else "the add-on" if f["via"] == "addon"
+                              else "the server's own module")) if f["on"] else "off"
         out("%-13s %-28s %s" % (key, state, "" if f["on"] else "from " + f["from"]))
         if f["twice"]:
             out("              warning: %s is loaded twice" % f["file"])

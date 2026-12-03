@@ -28,6 +28,9 @@ const KINDS = {
   'online': { label: 'Online', cls: 'k-idle' }, // (no live file: the database only knows it is logged in)
 };
 const kindOf = (k) => KINDS[k] || { label: k || 'Offline', cls: 'k-idle' };
+const basicLiveNote = 'This server writes the basic live status (the World monitor server add-on, bots_status_basic.lua): '
+  + 'what each bot does is seen from the game: fighting, resting, knocked out, in your party, in town or out in the field. '
+  + 'The XIFO custom server also tells its plans (crafting, quests, battlefields, the auction house) and the town crowds.';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -96,6 +99,10 @@ function drawLive(w) {
   dot.hidden = !s || s.all;
   dot.className = `tdot ${s && s.up ? 'warn' : 'off'}`;
   dot.title = s && !s.all ? (s.up ? 'Server partly running' : 'Server stopped') : '';
+  // (2.2.0) a basic live file (the server add-on's bots_status_basic.lua): what bots do is seen from the game
+  const basic = $('#doing-basic');
+  basic.hidden = !(w.live.ok && w.live.basic);
+  basic.title = basicLiveNote;
   const notice = $('#notice');
   const stopped = w.server && !w.server.up;
   const text = stopped
@@ -294,7 +301,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '2.1.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.2.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {

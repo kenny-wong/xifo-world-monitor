@@ -28,7 +28,9 @@ The monitor works with both. What it shows depends on what the server writes:
 | NM list, maps, drops, saved NM timers, your checklist | yes | yes | yes |
 | Commands, server programs and performance, local AI | yes | yes | yes |
 | Live NM state (up, HP, place, respawn, cooldown) and the NM log | no | yes | yes |
-| Live bot activity (positions, HP, what each bot is doing) | no | no | yes |
+| Live bots: positions on the map, HP/MP, level, party | no | yes | yes |
+| What each bot is doing | no | basic: seen from the game (fighting, resting, in town, in the field, in your party) | full: its plans (crafting, quests, battlefields, auction house) |
+| Town crowds and field parties | no | no | yes |
 | Squad party chat feed | no | no | yes |
 
 The XIFO custom server is [kenny-wong/xifo-server](https://github.com/kenny-wong/xifo-server). When a feed is missing,
