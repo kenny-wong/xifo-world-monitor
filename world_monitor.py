@@ -168,7 +168,9 @@ import world_monitor_perf as perf
 #         with administrator rights) instead of claiming it restarted
 #   2.4.1 docs and messages describe a plain XIFO server and the server add-on; tests and tools take the game server
 #         folder from XIFO_SERVER or the kit's config.json (world_monitor_paths.server_dir)
-VERSION = "2.4.1"
+#   2.5.0 the NM log says how each NM spawned (the placeholder roll that brought it, its timer, its spawn lottery, or
+#         the words of How for an NM a script calls), and Despawns have their own button apart from Kills
+VERSION = "2.5.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
