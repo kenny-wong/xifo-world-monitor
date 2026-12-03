@@ -569,6 +569,7 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .nm-mapbox svg .mark.sel .label { font-size: 13px; }
 .nm-mapbox svg .leader { stroke: #2a1d08; stroke-width: 1.2; stroke-opacity: .85; fill: none; }
 .nm-mapbox svg .diamond { fill: var(--on); stroke: #0b2a19; stroke-width: 1.5; }
+.nm-mapbox svg .here { fill: none; stroke: var(--on); stroke-width: 2.5; } /* an up NM standing on this spawn dot */
 .nm-thumb .dot { stroke: #1b1608; stroke-width: 2.5; }
 
 /* state colours: always with words beside them in the list */

@@ -88,7 +88,8 @@ import world_monitor_perf as perf
 #          MP, behaviour, drops with their chances and key drops starred (equipment, weapons, Rare items), steal, and
 #          links to BG-Wiki and FFXIclopedia
 #   1.14.1 NMs tab: the world map no longer marks each NM up with a diamond; a region's bubble says how many of its
-#          NMs are up ("4/45")
+#          NMs are up ("4/45"); on an area map an up NM standing on its spawn dot rings that dot instead of
+#          covering it with a diamond
 VERSION = "1.14.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
