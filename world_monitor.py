@@ -15,7 +15,7 @@ Where the data comes from:
   * <server>/modules/custom/lua/bots_retired.lua: bots that stopped playing for good.
   * the map server process itself (world_monitor_perf.py): its CPU and memory every 5 s, with the bots online and
     the overload warnings in its log, kept in <kit>/logs/world_monitor_perf.csv for the Server performance charts.
-  * the Commands page (commands.html, /api/commands): every in-game "!" command of the server by GM level, read from
+  * the Commands tab (#tab=commands, /api/commands; commands.html sends old links there): every in-game "!" command of the server by GM level, read from
     <server>/scripts/commands and the modules init.txt loads (world_monitor_commands.py), with the hand-written notes
     in world_monitor/commands_notes.json, and your own characters' GM levels from the database.
   * this PC's process list (world_monitor_ai.py): which of the five server programs run, so a stopped server says so
@@ -194,7 +194,10 @@ import world_monitor_update as update_info
 #   2.8.2 the Commands page has the same top bar as the other tabs: the version (running against on disk), the server
 #         chips and pill, the Server tab's dot, and the Restart monitor, update and add-on banners (header.js, shared)
 #   2.8.3 the Commands page's "Show for" character picker sits by the GM levels heading, out of the top bar
-VERSION = "2.8.3"
+#   2.9.0 Commands is a tab of the page like the others, so switching to it or back no longer reloads the page (no
+#         flash, no jumping); its filters stay in the address (#tab=commands&q=...) and when you switch tabs;
+#         commands.html sends an old link or bookmark to the tab
+VERSION = "2.9.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -630,7 +633,7 @@ class Database:
         return int(self.query("SELECT COUNT(*) FROM accounts_sessions WHERE charid < ?", (BOT_ID_BASE,))[0][0])
 
     def players(self):
-        """Your own characters (not bots) with their GM level, for the Commands page."""
+        """Your own characters (not bots) with their GM level, for the Commands tab."""
         rows = self.query("SELECT charid, charname, gmlevel FROM chars WHERE charid < ? ORDER BY charid", (BOT_ID_BASE,))
         return [{"id": int(i), "name": n, "gm": int(g or 0)} for i, n, g in rows]
 

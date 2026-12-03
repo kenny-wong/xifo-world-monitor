@@ -1,13 +1,15 @@
-// Commands page: every in-game "!" command of the server (GET /api/commands, read from the server folder by
-// world_monitor_commands.py), by GM level, with how to use it and what it does.
+// Commands tab: every in-game "!" command of the server (GET /api/commands, read from the server folder by
+// world_monitor_commands.py), by GM level, with how to use it and what it does. (2026-12-03) a tab of index.html:
+// app.js calls setupCommands() once and showCommands() when the tab opens.
 import { filterCommands, groupCommands, howLines, levelCounts, originCounts } from './commands-view.js';
-import { startHeader } from './header.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// filters live in the address (#level=1&q=zone&cmd=zone), so a reload or a bookmark keeps them
-const params = new URLSearchParams(location.hash.slice(1));
+// filters live in the address (#tab=commands&level=1&q=zone&cmd=zone), so a reload or a bookmark keeps them; another
+// tab's address gives none
+const hashParams = new URLSearchParams(location.hash.slice(1));
+const params = hashParams.get('tab') === 'commands' ? hashParams : new URLSearchParams();
 const view = {
   q: params.get('q') || '',
   level: params.has('level') ? Number(params.get('level')) : null,
@@ -21,6 +23,7 @@ let data = null;
 
 function saveView() {
   const p = new URLSearchParams();
+  p.set('tab', 'commands');
   if (view.q) p.set('q', view.q);
   if (view.level != null) p.set('level', view.level);
   if (view.group) p.set('group', view.group);
@@ -28,7 +31,7 @@ function saveView() {
   if (view.char != null) p.set('char', view.char);
   if (view.mine) p.set('mine', '1');
   if (view.cmd) p.set('cmd', view.cmd);
-  history.replaceState(null, '', p.toString() ? `#${p}` : location.pathname);
+  history.replaceState(null, '', `#${p}`);
 }
 
 const player = () => (data?.players || []).find((p) => p.id === view.char) || null;
@@ -94,7 +97,7 @@ function drawList() {
   drawOrigins(who);
   const rows = filterCommands(data.commands, { ...view, gm: who ? who.gm : null });
   const groups = groupCommands(rows, data.group_order || []);
-  $('#count').textContent = rows.length === data.commands.length ? `(${rows.length})` : `(${rows.length} of ${data.commands.length})`;
+  $('#cmd-count').textContent = rows.length === data.commands.length ? `(${rows.length})` : `(${rows.length} of ${data.commands.length})`;
   if (!rows.length) {
     $('#list').innerHTML = '<div class="empty">No command matches. Clear the search or pick another level.</div>';
     return;
@@ -200,8 +203,8 @@ function drawToolbar() {
   const notes = [];
   if (data.db_error) notes.push(`Your characters' GM levels are not shown: ${data.db_error}`);
   if (data.errors?.length) notes.push(...data.errors);
-  $('#notice').hidden = !notes.length;
-  $('#notice').textContent = notes.join(' ');
+  $('#cmd-notice').hidden = !notes.length;
+  $('#cmd-notice').textContent = notes.join(' ');
 }
 
 function redraw() {
@@ -217,8 +220,8 @@ async function load() {
     if (!res.ok) throw new Error(`${res.status}`);
     data = await res.json();
   } catch (e) {
-    $('#notice').hidden = false;
-    $('#notice').textContent = `Could not read the commands from world_monitor.py (${e.message}). Is it still running?`;
+    $('#cmd-notice').hidden = false;
+    $('#cmd-notice').textContent = `Could not read the commands from world_monitor.py (${e.message}). Is it still running?`;
     return;
   }
   if (view.char == null && data.players?.length === 1) view.char = data.players[0].id;
@@ -227,21 +230,34 @@ async function load() {
   redraw();
 }
 
-$('#q').value = view.q;
-$('#q').addEventListener('input', (e) => { view.q = e.target.value; saveView(); drawList(); });
-$('#group').addEventListener('change', (e) => { view.group = e.target.value; saveView(); drawList(); });
-$('#mine').addEventListener('change', (e) => { view.mine = e.target.checked; saveView(); drawList(); });
-$('#char').addEventListener('change', (e) => {
-  view.char = e.target.value ? Number(e.target.value) : null;
-  if (view.char == null) view.mine = false;
-  drawToolbar();
-  redraw();
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === '/' && document.activeElement !== $('#q')) { e.preventDefault(); $('#q').focus(); }
-});
-// a GM level changed in the database shows up when you come back to the page
-document.addEventListener('visibilitychange', () => { if (!document.hidden && data) load(); });
-load();
-// (2026-12-03) the same top bar as the other tabs: version (running against on disk), server chips and pill, banners
-startHeader();
+const shown = () => !$('.view-commands').hidden;
+let loading = null;
+
+// Once, at the page's start: the controls.
+export function setupCommands() {
+  $('#cmd-q').value = view.q;
+  $('#cmd-q').addEventListener('input', (e) => { view.q = e.target.value; saveView(); drawList(); });
+  $('#group').addEventListener('change', (e) => { view.group = e.target.value; saveView(); drawList(); });
+  $('#mine').addEventListener('change', (e) => { view.mine = e.target.checked; saveView(); drawList(); });
+  $('#char').addEventListener('change', (e) => {
+    view.char = e.target.value ? Number(e.target.value) : null;
+    if (view.char == null) view.mine = false;
+    drawToolbar();
+    redraw();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (shown() && e.key === '/' && document.activeElement !== $('#cmd-q')) { e.preventDefault(); $('#cmd-q').focus(); }
+  });
+  // a GM level changed in the database shows up when you come back to the page
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && data && shown()) load(); });
+}
+
+// When the tab opens (and at each refresh while it is open): the commands are read once, then the address keeps the
+// filters.
+export function showCommands() {
+  if (!data) {
+    if (!loading) loading = load().finally(() => { loading = null; });
+    return;
+  }
+  saveView();
+}
