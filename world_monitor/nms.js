@@ -472,7 +472,7 @@ function drawExps() {
   $('#nm-exps').innerHTML = S.cat.expansions.map((e) =>
     `<button data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(e.ja)} / ${esc(e.en)}, ${esc(e.date)}${e.on ? '' : ' (not on your server)'}">`
     + `${expLogo(e, 'exp-logo')}<span class="exp-name">${esc(e.en)} <span class="exp-date">${esc(e.date)}</span></span>`
-    + `<span class="exp-count">${fmt(counts[e.id] || 0)} NMs${e.on ? '' : ' <b class="exp-off">off on your server</b>'}</span></button>`).join('');
+    + `<span class="exp-count">${fmt(counts[e.id] || 0)} NMs${e.on ? '' : ' <b class="exp-off" title="This release is switched off on your server">off</b>'}</span></button>`).join('');
 }
 
 // ------------------------------------------------------------------ the world: a bubble per region
