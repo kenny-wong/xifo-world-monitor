@@ -301,7 +301,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .tabs a { color: var(--muted); text-decoration: none; padding: 4px 14px; border-radius: 6px; font-weight: 600; }
 .tabs a:hover { color: var(--text); }
 .tabs a[aria-current=page] { background: var(--accent); color: #1b1608; }
-.top .who { display: flex; align-items: center; gap: 8px; }
+.who { display: flex; align-items: center; gap: 8px; }
 
 /* ---------------- Commands page ---------------- */
 :root { --lv0: #4fc38a; --lv1: #d9b45a; --lv2: #6f8fd6; --lv3: #5bb8a8; --lv4: #e39a4c; --lv5: #d0605e; }
@@ -311,7 +311,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .lv3 { background: var(--lv3); } .lv4 { background: var(--lv4); } .lv5 { background: var(--lv5); }
 
 .levels { margin: 12px 18px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; }
-.levels-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 10px; }
+.levels-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
 .howto { margin-left: auto; color: var(--muted); }
 .howto summary { cursor: pointer; }
 .howto summary:hover { color: var(--text); }

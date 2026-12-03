@@ -193,7 +193,8 @@ import world_monitor_update as update_info
 #   2.8.1 the NMs tab's expansion chips say "off" for a release your server does not have (the rest on hover)
 #   2.8.2 the Commands page has the same top bar as the other tabs: the version (running against on disk), the server
 #         chips and pill, the Server tab's dot, and the Restart monitor, update and add-on banners (header.js, shared)
-VERSION = "2.8.2"
+#   2.8.3 the Commands page's "Show for" character picker sits by the GM levels heading, out of the top bar
+VERSION = "2.8.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

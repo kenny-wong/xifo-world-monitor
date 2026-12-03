@@ -22,10 +22,6 @@
     <a href="./#tab=server">Server <i id="tab-server-dot" class="tdot" hidden></i></a>
     <a href="commands.html" aria-current="page">Commands</a>
   </nav>
-  <label class="who">
-    <span class="muted">Show for</span>
-    <select id="char" aria-label="Character"><option value="">every GM level</option></select>
-  </label>
   <!-- (2026-12-03) the same top bar and banners as the other tabs, drawn by header.js -->
   <div id="top-chips" class="schips top-chips" role="group" aria-label="Server programs and the database"></div>
   <div id="live" class="live off" role="status">Connecting...</div>
@@ -48,6 +44,11 @@
 <section class="levels" aria-label="GM levels">
   <div class="levels-head">
     <h2>GM levels</h2>
+    <!-- (2026-12-03, kenny-wong: "can move the Show for below, can be near GM levels") -->
+    <label class="who">
+      <span class="muted">Show for</span>
+      <select id="char" aria-label="Character"><option value="">every GM level</option></select>
+    </label>
     <span class="hint">Each level can use its own commands and every level below it. Click a level to list only its commands.</span>
     <details class="howto">
       <summary>How to change a character's GM level</summary>
