@@ -618,9 +618,6 @@ td.added { white-space: nowrap; }
 .nm-worldsvg.real .w-region.sel .w-name { fill: #000; }
 .nm-worldsvg.real .w-up { stroke: #1f9d5c; stroke-width: 3; }
 .nm-worldsvg .w-note { font-size: 9px; font-style: italic; fill: #6b5530; }
-/* how many of a region's NMs are up now, beside its bubble */
-.w-upcount { font-size: 6.5px; font-weight: 700; fill: var(--on); pointer-events: none; }
-.nm-worldsvg.real .w-upcount { font-size: 8.5px; fill: #0b5a2f; paint-order: stroke; stroke: rgba(250, 238, 205, .9); stroke-width: 2.5px; }
 .nm-worldsvg .w-inset { fill: rgba(250, 238, 205, .35); stroke: #8a6d3b; stroke-width: 1; stroke-dasharray: 4 3; }
 .nm-worldsvg.real .w-region:hover .w-bubble, .nm-worldsvg.real .w-region:focus .w-bubble { stroke: #000; }
 

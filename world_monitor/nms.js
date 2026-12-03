@@ -79,10 +79,12 @@ export function stateText(st, kind) {
   }
 }
 
-// What the world map says beside a region's bubble: how many of its NMs are up now ("4/45 up"; short, so it stays
-// clear of the next bubble). DOM-free (tested).
-export function upLine(up, nms) {
-  return `${up}/${nms} up`;
+// What a region's bubble on the world map says: "4/45" when some of its NMs are up now, else just "45"; and the font
+// size that fits it inside a bubble of radius r (base, or smaller for a small bubble). DOM-free (tested).
+export function bubbleText(up, nms, r, base) {
+  const text = up ? `${up}/${nms}` : String(nms);
+  const fit = (2 * r - 3) / (text.length * 0.6); // (a bold digit is about 0.6 of the font size wide)
+  return { text, font: Math.min(base, Math.max(5, Math.round(fit * 10) / 10)) };
 }
 
 // Labels of the area map's NM marks. A name sits right of its dot unless it would cover another name or dot, or run
@@ -286,7 +288,6 @@ function drawWorld(list) {
       + '<rect x="190" y="430" width="250" height="74" rx="6" class="w-inset"/><text x="196" y="441" class="w-note">Aht Urhgan (far to the west, off this map)</text>'
     : '<rect x="0" y="0" width="360" height="244" class="w-sea"/>';
   const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
-  const bubbles = []; // {x, y, r, text}: where each region's bubble is, for the up counts beside them
   const places = real ? Object.entries(WORLD_POS).filter(([r]) => !EXTRA_POS[r] || byRegion[r]) : Object.entries(POS);
   if (!real) for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
   for (const [region, [x, y]] of places) {
@@ -303,28 +304,16 @@ function drawWorld(list) {
       const y2 = y - rr * Math.cos(a);
       html += `<path d="M ${x} ${y - rr} A ${rr} ${rr} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" class="w-up"/>`;
     }
-    if (t.nms) html += `<text x="${x}" y="${(y + 3 * k).toFixed(1)}" class="w-count">${t.nms}</text>`;
+    if (t.nms) {
+      const bt = bubbleText(t.up, t.nms, r, real ? 9.5 : 7);
+      html += `<text x="${x}" y="${(y + bt.font * 0.35).toFixed(1)}" class="w-count" style="font-size: ${bt.font}px">${bt.text}</text>`;
+    }
     // (names near the edges are anchored inwards, so they are never cut off)
     const anchor = x < size * 0.14 ? 'start' : x > size * 0.86 ? 'end' : 'middle';
     const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(size - 2, x + r) : x;
     const label = real ? SHORT[region] || region : region;
     html += `<text x="${tx.toFixed(1)}" y="${(y + r + 8 * k).toFixed(1)}" class="w-name" text-anchor="${anchor}">${esc(label)}</text>`;
     html += '</g>';
-    bubbles.push({ x, y, r, text: t.up ? upLine(t.up, t.nms) : null });
-  }
-  // How many of each region's NMs are up now, beside its bubble past the green arc: on the right, or on the left
-  // when the right would leave the map or touch another bubble. Drawn after every bubble, so none covers them.
-  const counts = []; // (the counts already placed: {x, w, y})
-  for (const b of bubbles) {
-    if (!b.text) continue;
-    const w = b.text.length * (real ? 4.8 : 3.7);
-    const fits = (x0) => x0 > 2 && x0 + w < size - 2
-      && !bubbles.some((o) => o !== b && x0 < o.x + o.r && o.x - o.r < x0 + w && Math.abs(o.y - b.y) < o.r + 4 * k)
-      && !counts.some((c) => x0 < c.x + c.w && c.x < x0 + w && Math.abs(c.y - b.y) < 9 * k);
-    const right = fits(b.x + b.r + 4.5 * k) || !fits(b.x - b.r - 4.5 * k - w);
-    const ux = right ? b.x + b.r + 4.5 * k : b.x - b.r - 4.5 * k;
-    counts.push({ x: right ? ux : ux - w, w, y: b.y });
-    html += `<text x="${ux.toFixed(1)}" y="${(b.y + 3 * k).toFixed(1)}" class="w-upcount" text-anchor="${right ? 'start' : 'end'}">${b.text}</text>`;
   }
   svg.innerHTML = html;
   $('#nm-worldmap').replaceChildren(svg);
