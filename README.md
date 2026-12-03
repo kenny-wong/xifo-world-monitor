@@ -1,4 +1,6 @@
-# XI: Forever Offline World monitor
+<img src="world_monitor/icon-128.png" width="96" height="96" align="right" alt="">
+
+# XIFO World Monitor
 
 **See your whole offline world at a glance.** A local web page for [XI: Forever Offline](https://github.com/kenny-wong/xifo-kit)
 that shows what is happening while you play: hundreds of bot adventurers and what each one is doing, every notorious
@@ -113,7 +115,7 @@ only when it starts). The page says so until you do.
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
-| `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the desktop icon (`make_icon.py`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
+| `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
 | `tests/` | one script per part |
 | `docs/screenshots/` | the pictures in this README |
 

@@ -31,6 +31,7 @@ sw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sw)
 
 os.environ["XIFO_WM_NO_ADDON"] = "1"   # real starts of the monitor leave the game server's add-on alone
+PNG_SIG = bytes([137, 80, 78, 71, 13, 10, 26, 10])   # every PNG file starts so
 passed = failed = 0
 
 
@@ -111,26 +112,34 @@ try:
     os.remove(os.path.join(fake, "pythonw.exe"))
     check(sw.python_for(os.path.join(fake, "python.exe")) == os.path.join(fake, "python.exe"), "no pythonw.exe: python.exe")
 
-    print("== world_monitor/icon.ico")
-    with open(make_icon.OUT, "rb") as f:
+    print("== the icons (tools/make_icon.py from art/icon-source.png)")
+    with open(make_icon.ICO, "rb") as f:
         data = f.read()
     reserved, kind, count = struct.unpack("<HHH", data[:6])
-    check((reserved, kind, count) == (0, 1, len(make_icon.SIZES)), "an icon file with %d images" % len(make_icon.SIZES))
+    check((reserved, kind, count) == (0, 1, len(make_icon.ICO_SIZES)), "an icon file with %d images" % len(make_icon.ICO_SIZES))
     sizes = []
     for i in range(count):
         w, h, _, _, planes, bits, size, off = struct.unpack("<BBBBHHII", data[6 + 16 * i:22 + 16 * i])
         sizes.append(w or 256)
-        check(data[off:off + 8] == b"\x89PNG\r\n\x1a\n" and off + size <= len(data) and bits == 32, "image %d: a 32-bit PNG" % i)
-    check(sizes == list(make_icon.SIZES), "sizes %s" % sizes)
-    check(data == make_icon.ico(), "the file is what tools/make_icon.py makes now")
-    corner, middle = make_icon.colour_at(0.01, 0.01), make_icon.colour_at(0.47, 0.5)
-    check(corner[3] == 0 and middle[3] == 255, "clear corners, a solid globe")
+        check(data[off:off + 8] == PNG_SIG and off + size <= len(data) and bits == 32, "image %d: a 32-bit PNG" % i)
+    check(sizes == list(make_icon.ICO_SIZES), "sizes %s" % sizes)
+    for size in make_icon.PNG_SIZES:
+        path = os.path.join(make_icon.PAGE_DIR, "icon-%d.png" % size)
+        with open(path, "rb") as f:
+            head = f.read(26)
+        w, h, depth, ctype = struct.unpack(">IIBB", head[16:26])
+        check(head[:8] == PNG_SIG and (w, h) == (size, size) and ctype == 6,
+              "icon-%d.png: %d px with transparency (corners cut)" % (size, size))
+    check(os.path.isfile(make_icon.SOURCE), "the source picture is kept (art/icon-source.png)")
+    check(make_icon.ico([(16, b"a"), (256, b"bc")])[:6] == struct.pack("<HHH", 0, 1, 2), "ico(): its header")
+    page = open(os.path.join(ROOT, "world_monitor", "index.html"), encoding="utf-8").read()
+    check('href="icon-32.png"' in page and 'src="icon-128.png"' in page, "the page uses them: tab icon and header logo")
 
     print("== the desktop shortcut's fields")
     f = shortcut.shortcut_fields("World monitor", None, exe=os.path.join(fake, "python.exe"))
     check(f["WM_TARGET"] == os.path.join(fake, "python.exe")
           and f["WM_ARGS"] == '"%s"' % os.path.join(ROOT, "start_world_monitor.pyw"), "runs start_world_monitor.pyw (%s)" % f["WM_ARGS"])
-    check(f["WM_DIR"] == ROOT and f["WM_ICON"] == make_icon.OUT and f["WM_NAME"] == "World monitor", "its folder and icon")
+    check(f["WM_DIR"] == ROOT and f["WM_ICON"] == make_icon.ICO and f["WM_NAME"] == "World monitor", "its folder and icon")
     f = shortcut.shortcut_fields("World monitor", r"C:\My Kit")
     check(f["WM_ARGS"].endswith(' --kit "C:\\My Kit"') and f["WM_TARGET"].lower().endswith("pythonw.exe"),
           "with a kit, quoted; pythonw.exe (%s %s)" % (f["WM_TARGET"], f["WM_ARGS"]))
