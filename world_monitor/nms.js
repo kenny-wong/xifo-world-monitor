@@ -92,8 +92,49 @@ export function bubbleText(up, nms, r, base) {
 // ------------------------------------------------------------------ the NM log (2026-12-03), DOM-free (tested)
 // One event of /api/nms/events (the server's log/nm_events.jsonl) as the log shows it: { cls, label, text }.
 const WHO = { you: 'you', bot: 'a bot', squad: 'your squad', pet: 'a pet', mob: 'a monster' };
-export function eventView(ev) {
-  if (ev.e === 'spawn') return { cls: 'ev-spawn', label: 'Spawned', text: ev.lvl ? `level ${ev.lvl}` : '' };
+
+// (2026-12-03, kenny-wong: "also show how the NM spawned in the NM history") how a spawn came about, in a few words:
+// the placeholder roll that brought it (pop: the 'ph' event just before it), else what its kind says (nm: its catalogue
+// row, with the words of How for an NM a script calls). '' when not known.
+export function spawnHow(nm, pop) {
+  if (pop) return `${pop.ph || 'its placeholder'} was killed and rolled it`;
+  if (!nm) return '';
+  const fixed = {
+    king: 'its spawn window opened',
+    timed: 'its respawn timer ran out',
+    condition: 'its timer ran out and its conditions were met',
+    lottery: 'won its spawn lottery',
+    voidwalker: 'sensed with an Abyssite',
+    system: nm.yours || '',
+  }[nm.kind];
+  if (fixed != null) return fixed;
+  if (nm.kind === 'forcepop') return nm.yours ? `called ${nm.yours}` : 'called at its ???';
+  const words = (nm.yours || '').split(/(?<=\.)\s/)[0];
+  return words.length > 120 ? `${words.slice(0, 117)}...` : words;
+}
+
+// The spawn each placeholder roll that popped an NM led to: Map(spawn event -> its 'ph' pop event), for the log. A pop
+// counts for the NM's next spawn within 20 minutes. events: oldest first.
+export function popsBySpawn(events) {
+  const lastPop = new Map();
+  const out = new Map();
+  for (const ev of events) {
+    if (ev.i == null) continue;
+    if (ev.e === 'ph' && ev.roll === 'pop') lastPop.set(ev.i, ev);
+    else if (ev.e === 'spawn') {
+      const pop = lastPop.get(ev.i);
+      if (pop && ev.t - pop.t <= 1200) out.set(ev, pop);
+      lastPop.delete(ev.i);
+    }
+  }
+  return out;
+}
+
+export function eventView(ev, nm = null, pop = null) {
+  if (ev.e === 'spawn') {
+    const how = spawnHow(nm, pop);
+    return { cls: 'ev-spawn', label: 'Spawned', text: [ev.lvl ? `level ${ev.lvl}` : '', how].filter(Boolean).join(': ') };
+  }
   if (ev.e === 'death') {
     const by = ev.by ? `by ${ev.by}` : 'killer unknown';
     return { cls: 'ev-death', label: 'Killed', text: ev.who && ev.who !== 'you' ? `${by} (${WHO[ev.who] || ev.who})` : by };
@@ -286,7 +327,7 @@ const S = {
   events: [], // the NM log, oldest first (/api/nms/events)
   eventsReason: null, // why there is no log, when there is none
   newEvents: new Set(), // keys of events that came since the last drawing (they flash once)
-  logKind: ['all', 'spawn', 'death', 'ph'].includes(saved.logKind) ? saved.logKind : 'all',
+  logKind: ['all', 'spawn', 'death', 'despawn', 'ph'].includes(saved.logKind) ? saved.logKind : 'all',
   prevWorld: null, // each region's NM counts at the last drawing of the world map (for the +1 / -1 animation)
   worldSig: '', // the filters at that drawing: a change of filters is not animated
   anims: {}, // region -> { d: +n / -n, start: performance.now() } while its animation runs
@@ -529,18 +570,17 @@ function drawWorld(list) {
 const ANIM_MS = 3200; // how long a region's +1 / -1 shows (style.css: w-delta 3.2s, w-pulse 2 x 1.6s)
 
 // ------------------------------------------------------------------ the NM log: what happened to NMs, newest first
-const LOG_KINDS = { all: 'All', spawn: 'Spawns', death: 'Kills', ph: 'Placeholders' };
+// (2026-12-03, kenny-wong: "Kill tab is actually kill/despawned? Can separate them?") despawns have their own button
+const LOG_KINDS = { all: 'All', spawn: 'Spawns', death: 'Kills', despawn: 'Despawns', ph: 'Placeholders' };
 function drawLog() {
   const el = $('#nm-log');
   if (!el) return;
-  const counts = { all: S.events.length, spawn: 0, death: 0, ph: 0 };
-  for (const ev of S.events) {
-    if (ev.e === 'despawn') counts.death += 1;
-    else counts[ev.e] = (counts[ev.e] || 0) + 1;
-  }
+  const counts = { all: S.events.length, spawn: 0, death: 0, despawn: 0, ph: 0 };
+  for (const ev of S.events) counts[ev.e] = (counts[ev.e] || 0) + 1;
   $('#nm-log-kinds').innerHTML = Object.entries(LOG_KINDS).map(([k, label]) =>
     `<button data-log="${k}" class="${S.logKind === k ? 'on' : ''}" aria-pressed="${S.logKind === k}">${label} <span class="muted">${fmt(counts[k])}</span></button>`).join('');
-  const keep = (ev) => S.logKind === 'all' || ev.e === S.logKind || (S.logKind === 'death' && ev.e === 'despawn');
+  const keep = (ev) => S.logKind === 'all' || ev.e === S.logKind;
+  const pops = popsBySpawn(S.events);
   const list = S.events.filter(keep).slice(-150).reverse();
   $('#nm-log-count').textContent = S.events.length ? `last ${fmt(S.events.length)}` : '';
   if (!list.length) {
@@ -549,7 +589,7 @@ function drawLog() {
   }
   const now = Date.now() / 1000 + S.clockOff;
   el.innerHTML = list.map((ev) => {
-    const v = eventView(ev);
+    const v = eventView(ev, ev.i != null ? S.cat?.nms[ev.i] : null, pops.get(ev));
     const fresh = S.newEvents.has([ev.t, ev.e, ev.i, ev.zone, ev.name, ev.ph, ev.by, ev.roll].join('|'));
     const when = new Date(ev.t * 1000);
     const name = ev.i != null

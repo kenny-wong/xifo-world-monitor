@@ -559,6 +559,21 @@ const out = {
     page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'cooldown' }), page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'up' })],
   evWhy: [page.eventView({ e: 'despawn', why: 'idle', idle: 180, up: 180 }), page.eventView({ e: 'despawn', why: 'weather', up: 60 }),
     page.eventView({ e: 'despawn', up: 600 })],
+  evSpawn: [page.eventView({ e: 'spawn', lvl: 51 }, { kind: 'timed' }),
+    page.eventView({ e: 'spawn', lvl: 30 }, { kind: 'lottery' }, { ph: 'Rock Lizard' }),
+    page.eventView({ e: 'spawn', lvl: 28 }, { kind: 'linked', yours: 'Appears at 03:00 and 15:00. Leaves after 3.5 minutes.' }),
+    page.eventView({ e: 'spawn' }, { kind: 'forcepop', yours: 'at the ???: a pot of honey' }), page.eventView({ e: 'spawn', lvl: 9 }, { kind: 'quest' })],
+  pops: (() => {
+    const pop = { t: 100, e: 'ph', i: 7, roll: 'pop', ph: 'Rock Lizard' };
+    const late = { t: 200, e: 'spawn', i: 7 };
+    const again = { t: 300, e: 'spawn', i: 7 };
+    const miss = { t: 400, e: 'ph', i: 8, roll: 'miss' };
+    const other = { t: 410, e: 'spawn', i: 8 };
+    const old = { t: 500, e: 'ph', i: 9, roll: 'pop' };
+    const tooLate = { t: 5000, e: 'spawn', i: 9 };
+    const m = page.popsBySpawn([pop, late, again, miss, other, old, tooLate]);
+    return [m.get(late) === pop, m.has(again), m.has(other), m.has(tooLate)];
+  })(),
   merge: (() => {
     const list = [{ t: 5, e: 'spawn', i: 1, zone: 2, name: 'A' }];
     const added = page.mergeEvents(list, [{ t: 5, e: 'spawn', i: 1, zone: 2, name: 'A' }, { t: 4, e: 'death', i: 1, zone: 2, name: 'A' }, { t: 9, e: 'ph', i: 1, zone: 2, name: 'A', ph: 'P', roll: 'miss' }], 2);
@@ -608,6 +623,12 @@ console.log(JSON.stringify(out));
               and ev[3]["text"] == "killer unknown", "eventView: spawn, killed by you / a bot / nobody known: %s" % ev[:4])
         check(ev[4]["text"] == "gone without a kill" and ev[5]["text"] == "left at dawn (night-only NM)",
               "eventView: a despawn, and a night-only NM gone at dawn: %s" % ev[4:6])
+        sp = [v["text"] for v in o["evSpawn"]]
+        check(sp == ["level 51: its respawn timer ran out", "level 30: Rock Lizard was killed and rolled it",
+                     "level 28: Appears at 03:00 and 15:00.", "called at the ???: a pot of honey", "level 9"],
+              "eventView: how a spawn came about (timer, placeholder roll, its How words, ???, not known): %s" % sp)
+        check(o["pops"] == [True, False, False, False],
+              "popsBySpawn: a placeholder pop goes with the NM's next spawn only, within 20 minutes: %s" % o["pops"])
         why = [v["text"] for v in o["evWhy"]]
         check(why == ["left after 3 min with nobody fighting it", "left when its weather ended", "gone without a kill after 10 min up"],
               "eventView: why a despawn left (idle, weather) or how long it was up: %s" % why)
