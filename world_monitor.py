@@ -84,7 +84,10 @@ import world_monitor_perf as perf
 #   1.13.0 the page compares the running program with its files (version, and program files changed since it
 #          started) and offers Restart monitor, which starts a fresh copy on the same port from the page; a page
 #          older than the program offers Reload page
-VERSION = "1.13.0"
+#   1.14.0 NMs tab: an NM card with its photo (FFXIclopedia's page picture), HP (live when up, else the zone data),
+#          MP, behaviour, drops with their chances and key drops starred (equipment, weapons, Rare items), steal, and
+#          links to BG-Wiki and FFXIclopedia
+VERSION = "1.14.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
