@@ -122,7 +122,9 @@ import world_monitor_perf as perf
 #   1.19.0 NMs tab: an NM log (spawned, killed and by whom, despawned, placeholder killed and how its roll went) from
 #          the server's log/nm_events.jsonl (nm_events.lua); the world map's bubbles pulse with +1 / -1 and roll their
 #          count when NMs come up or go down; a countdown to the next map update
-VERSION = "1.19.0"
+#   1.19.1 the World tab is called Bots; a running server with an old bot status (nobody logged in yet: bots only
+#          play while you do) no longer counts the last session's bots as online, and says they wait for you
+VERSION = "1.19.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -583,6 +585,13 @@ class Monitor:
         if server_up is False:              # the last live file of a stopped server is history, not the world now
             live = {"ok": False, "stopped": True, "reason": "the server is stopped",
                     "age": live.get("age"), "time": live.get("time")}
+        elif live.get("ok") and live.get("stale"):
+            # (2026-12-03) the server runs but its bot status is old: the bots play only while a real player is logged
+            # in (bots.cpp logs them all out a minute after the last one leaves, and the status file stops). The old
+            # file is the last session, not now: who is online comes from the database's sessions instead (the map
+            # server clears those when it starts). It said "390 online" just after a start, with nobody logged in.
+            live = {"ok": False, "asleep": True, "stale": True, "age": live.get("age"), "time": live.get("time"),
+                    "reason": "the bots are waiting for you: they play only while you are logged in to the game"}
         try:
             roster = self.db.roster()
             zone_names = self.db.zones()
@@ -591,7 +600,7 @@ class Monitor:
             roster, zone_names, db_error = [], {}, db_problem(self.cfg, e)
         rows = merge(roster, live, read_retired(self.paths["retired"]), server_up)
         totals, zones = summarize(rows, live, zone_names)
-        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped")}
+        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped", "asleep")}
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time())}
