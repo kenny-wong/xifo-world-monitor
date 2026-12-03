@@ -104,15 +104,16 @@
   <section id="nm-tiles" class="tiles" aria-label="NM totals"></section>
   <div class="nm-bar">
     <input id="nm-q" type="search" placeholder="Find an NM or family..." aria-label="Find an NM">
-    <label class="check"><input type="checkbox" id="nm-on" checked> only areas on your server</label>
     <label class="check"><input type="checkbox" id="nm-up"> up now only</label>
     <span id="nm-live" class="nm-live off" role="status">Reading...</span>
   </div>
+  <div class="nm-exps-row"><span class="hint">Expansions (those on your server are on at first; click to show or hide, Ctrl+click for one only):</span>
+    <div id="nm-exps" class="exp-chips" role="group" aria-label="Expansions"></div></div>
   <div class="nm-kinds-row"><span class="hint">How they spawn (click to show or hide, Ctrl+click for one kind only):</span>
     <div id="nm-kinds" class="seg wrap" role="group" aria-label="How they spawn"></div></div>
   <main class="nm-top">
     <section class="panel nm-world">
-      <div class="panel-head"><h2>Vana'diel</h2><span class="hint">a sketch of the regions: bubble = NMs, green arc = up now</span></div>
+      <div class="panel-head"><h2>Vana'diel</h2><span class="hint">the game's world map: bubble = NMs of a region, green arc = up now</span></div>
       <div id="nm-worldmap" class="nm-worldmap"></div>
       <div class="legend nm-legend">
         <span><i class="swatch s-up"></i>up</span><span><i class="swatch s-soon"></i>respawn within an hour</span>

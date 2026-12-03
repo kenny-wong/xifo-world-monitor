@@ -22,6 +22,15 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLE_FILE = os.path.join(HERE, "world_monitor", "map_table.json")
 PICTURE_BASE = {0: 0x14C0, 1: 0xD02F, 2: 0xD417}    # by category; any other category: 0x1592
+WORLD_FILE = 0x14C0      # "menumap conquest": the map of Vana'diel the Region Info menu shows (no names on it)
+
+# The expansions' Japanese logos in the client: ROM/0/2.DAT holds textures "menu    xilogo" (the FINAL FANTASY XI
+# logo at the bottom), "ex1jp" (240 x 48 strips: Zilart, Promathia, Aht Urhgan, Altana, Stone), "ex2jp" (the
+# add-ons, Abyssea third) and "ex5jp" (Adoulin). (texture, x, y, w, h) by expansion id.
+LOGO_FILE = os.path.join("ROM", "0", "2.DAT")
+LOGOS = {"orig": ("xilogo", 0, 168, 256, 88), "rotz": ("ex1jp", 0, 0, 240, 48), "cop": ("ex1jp", 0, 48, 240, 48),
+         "toau": ("ex1jp", 0, 96, 240, 48), "wotg": ("ex1jp", 0, 144, 240, 48), "abyssea": ("ex2jp", 0, 96, 240, 48),
+         "soa": ("ex5jp", 0, 0, 240, 48)}
 OTHER_BASE = 0x1592
 HEADER_AT = 0x41
 
@@ -98,7 +107,7 @@ def decode_dxt3(data, at, width, height):
                 if px >= width or py >= height:
                     continue
                 r, g, b = pal[(bits >> (2 * i)) & 3]
-                a = ((alpha >> (4 * i)) & 15) * 17
+                a = min(255, ((alpha >> (4 * i)) & 15) * 34)   # (8 = solid, as the palette maps' 128)
                 o = (py * width + px) * 4
                 out[o:o + 4] = bytes((r, g, b, a))
     return bytes(out)
@@ -143,6 +152,22 @@ def png(width, height, rgba):
             chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
+def find_texture(data, name):
+    """(w, h, rgba) of the texture called "menu    <name>" in a DAT, or None."""
+    key = ("menu    %s" % name).ljust(16).encode("ascii")
+    at = data.find(bytes([0xA1]) + key + bytes([0x28, 0, 0, 0]))
+    if at < 0:
+        return None
+    try:
+        return decode_map(bytes(0x30) + data[at:])
+    except (ValueError, struct.error):
+        return None
+
+
+def crop(width, rgba, x, y, w, h):
+    return b"".join(rgba[((y + row) * width + x) * 4:((y + row) * width + x + w) * 4] for row in range(h))
+
+
 def background(width, height, rgba):
     """The picture's most common colour (the parchment), from a coarse sample."""
     counts = {}
@@ -180,6 +205,8 @@ def grid(px, py):
 
 # ---------------------------------------------------------------- the pictures, cached
 class Maps:
+    WORLD = WORLD_FILE
+
     def __init__(self, game_dir, cache_dir=None, table=None):
         self.game = game_dir or ""
         self.cache_dir = cache_dir or os.path.join(HERE, "logs", "world_monitor_maps")
@@ -232,6 +259,25 @@ class Maps:
             except OSError:
                 pass
         self.pngs[file_id] = data
+        return data
+
+    def logo(self, key):
+        """PNG bytes of an expansion's Japanese logo from the client, or None."""
+        if key not in LOGOS:
+            return None
+        cache_key = "logo-%s" % key
+        if cache_key in self.pngs:
+            return self.pngs[cache_key]
+        name, x, y, w, h = LOGOS[key]
+        data = None
+        try:
+            with open(os.path.join(self.game, LOGO_FILE), "rb") as f:
+                tex = find_texture(f.read(), name)
+            if tex is not None and x + w <= tex[0] and y + h <= tex[1]:
+                data = png(w, h, crop(tex[0], tex[2], x, y, w, h))
+        except OSError:
+            pass
+        self.pngs[cache_key] = data
         return data
 
     def place(self, zone, points):

@@ -26,11 +26,20 @@ LIVE_STALE_S = 30           # the server writes every 10 s while asked
 KINDS = ["king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other", "battlefield",
          "instance", "unused"]
 OPEN_WORLD = {"king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other"}
-EXPANSION_SETTING = {"Chains of Promathia": "ENABLE_COP", "Treasures of Aht Urhgan": "ENABLE_TOAU",
-                     "Wings of the Goddess": "ENABLE_WOTG", "Abyssea": "ENABLE_ABYSSEA",
-                     "Seekers of Adoulin+": "ENABLE_SOA"}
+# the expansions, in release order: (id, English name as nm_data.json has it, Japanese name, RULES switch)
+EXPANSIONS = [
+    ("orig", "Original", "ファイナルファンタジーXI", None),
+    ("rotz", "Rise of the Zilart", "ジラートの幻影", "ENABLE_ROTZ"),
+    ("cop", "Chains of Promathia", "プロマシアの呪縛", "ENABLE_COP"),
+    ("toau", "Treasures of Aht Urhgan", "アトルガンの秘宝", "ENABLE_TOAU"),
+    ("wotg", "Wings of the Goddess", "アルタナの神兵", "ENABLE_WOTG"),
+    ("abyssea", "Abyssea", "禁断の地アビセア", "ENABLE_ABYSSEA"),
+    ("soa", "Seekers of Adoulin+", "アドゥリンの魔境", "ENABLE_SOA"),
+]
+EXPANSION_ID = {en: key for key, en, _, _ in EXPANSIONS}
+EXPANSION_SETTING = {en: setting for _, en, _, setting in EXPANSIONS if setting}
 SETTINGS = {"NM_TIMED_RESPAWN": 1.0, "NM_LOTTERY_CHANCE": 1.0, "NM_LOTTERY_COOLDOWN": 1.0, "LAND_KINGS_TIMED": 0,
-            "NM_TIMER_MODE": 1, "ENABLE_COP": 1, "ENABLE_TOAU": 1, "ENABLE_WOTG": 1, "ENABLE_ABYSSEA": 1, "ENABLE_SOA": 1}
+            "NM_TIMER_MODE": 1, "ENABLE_ROTZ": 1, "ENABLE_COP": 1, "ENABLE_TOAU": 1, "ENABLE_WOTG": 1, "ENABLE_ABYSSEA": 1, "ENABLE_SOA": 1}
 
 
 # ---------------------------------------------------------------- settings and data (tested)
@@ -337,13 +346,18 @@ class Nms:
             row = {k: nm.get(k) for k in ("zone", "name", "kind", "lvl", "species", "jobs", "ids", "cond", "big")}
             row["i"] = i
             row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
+            row["exp"] = EXPANSION_ID.get(zones.get(str(nm["zone"]), {}).get("exp"), "orig")
             row["placed"] = bool(nm.get("spawn"))
             row.update(describe(nm, settings))
             nms.append(row)
-        return {"kinds": KINDS, "open_world": sorted(OPEN_WORLD), "zones": zones, "nms": nms,
+        game_ok = bool(self.maps and self.maps.available())
+        expansions = [{"id": key, "en": en, "ja": ja, "on": setting is None or settings.get(setting, 1) != 0,
+                       "logo": game_ok and self.maps.logo(key) is not None} for key, en, ja, setting in EXPANSIONS]
+        return {"kinds": KINDS, "open_world": sorted(OPEN_WORLD), "zones": zones, "nms": nms, "expansions": expansions,
+                "world_file": self.maps.WORLD if game_ok and self.maps.picture(self.maps.WORLD) else None,
                 "settings": {k: settings[k] for k in ("NM_TIMED_RESPAWN", "NM_LOTTERY_CHANCE", "NM_LOTTERY_COOLDOWN",
                                                       "LAND_KINGS_TIMED", "NM_TIMER_MODE")},
-                "maps_ok": bool(self.maps and self.maps.available())}
+                "maps_ok": game_ok}
 
     def saved(self):
         empty = {"beat": 0, "timer": {}, "cooldown": {}}

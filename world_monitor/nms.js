@@ -80,7 +80,7 @@ export function stateText(st, kind) {
 
 // does an NM pass the filters
 export function keepNm(nm, f, states) {
-  if (f.onlyOn && !nm.on) return false;
+  if (f.exps && !f.exps.has(nm.exp)) return false;
   if (!f.kinds.has(nm.kind)) return false;
   if (f.upOnly && (states?.[nm.i]?.s !== 'up')) return false;
   if (f.q) {
@@ -105,14 +105,14 @@ const S = {
   sel: null,
   q: '',
   kinds: new Set(saved.kinds || []),
-  onlyOn: saved.onlyOn !== false,
+  exps: new Set(saved.exps || []), // expansion ids shown (at first: those on your server)
   upOnly: false,
   areas: {}, // zone -> /api/nms/area answer
 };
 
 function store() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], onlyOn: S.onlyOn }));
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps] }));
   } catch { /* storage blocked: keep it for this visit only */ }
 }
 
@@ -170,12 +170,42 @@ function drawLive() {
 
 function drawKinds() {
   const counts = {};
-  for (const n of S.cat.nms) if (!S.onlyOn || n.on) counts[n.kind] = (counts[n.kind] || 0) + 1;
+  for (const n of S.cat.nms) if (S.exps.has(n.exp)) counts[n.kind] = (counts[n.kind] || 0) + 1;
   $('#nm-kinds').innerHTML = S.cat.kinds.map((k) =>
     `<button data-kind="${k}" class="${S.kinds.has(k) ? 'on' : ''}" title="${esc(KIND_HELP[k])}">${esc(KIND_LABEL[k])} <span class="muted">${fmt(counts[k] || 0)}</span></button>`).join('');
 }
 
+// ------------------------------------------------------------------ expansions: the game's own Japanese logos
+const expOf = (id) => S.cat.expansions.find((e) => e.id === id);
+const expLogo = (e, cls) => (e.logo
+  ? `<img class="${cls}" src="/api/logo?exp=${e.id}" alt="${esc(e.ja)}" title="${esc(e.ja)} (${esc(e.en)})">`
+  : `<span class="${cls} exp-text" title="${esc(e.en)}">${esc(e.ja)}</span>`);
+
+function drawExps() {
+  const counts = {};
+  for (const n of S.cat.nms) if (S.kinds.has(n.kind)) counts[n.exp] = (counts[n.exp] || 0) + 1;
+  $('#nm-exps').innerHTML = S.cat.expansions.map((e) =>
+    `<button data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(e.ja)} / ${esc(e.en)}${e.on ? '' : ' (not on your server)'}">`
+    + `${expLogo(e, 'exp-logo')}<span class="exp-name">${esc(e.en)}</span>`
+    + `<span class="exp-count">${fmt(counts[e.id] || 0)} NMs${e.on ? '' : ' <b class="exp-off">off on your server</b>'}</span></button>`).join('');
+}
+
 // ------------------------------------------------------------------ the world: a bubble per region
+// Where each region sits on the game's world map (512 x 512, "menumap conquest"). Placed by hand from the map's
+// landmarks: the three nations are its compass stars (San d'Oria top left, Bastok lower left, Windurst lower right),
+// Qufim is the crescent north of the strait where Jeuno stands, Elshimo the island in the south-east. Aht Urhgan lies
+// far to the west, off the map: its regions sit in a framed box in the open southern sea.
+export const WORLD_POS = {
+  "San d'Oria": [176, 158], Ronfaure: [146, 190], Norvallen: [226, 146], Zulkheim: [158, 242], Fauregandi: [232, 104],
+  Valdeaunia: [284, 88], 'Qufim Island': [314, 162], Jeuno: [284, 204], "Li'Telor": [432, 196], "Tu'Lia": [335, 124],
+  Derfland: [252, 238], Movalpolos: [196, 274], Gustaberg: [252, 290], Bastok: [221, 316], Kuzotz: [108, 352],
+  Vollbow: [146, 402], Aragoneu: [334, 228], Kolshushu: [398, 296], Sarutabaruta: [336, 290], Windurst: [349, 332],
+  'Elshimo Lowlands': [392, 402], 'Elshimo Uplands': [468, 350], 'Tavnazian Archipelago': [40, 292], Tavnazia: [30, 262],
+  'West Aht Urhgan': [214, 458], 'Mamool Ja Savagelands': [264, 478], Halvung: [314, 458], Arrapago: [364, 478],
+  Alzadaal: [414, 458], Promyvion: [386, 112], Dynamis: [482, 296], 'Sea routes': [262, 398], Other: [470, 40],
+};
+const SHORT = { 'West Aht Urhgan': 'W. Aht Urhgan', 'Mamool Ja Savagelands': 'Mamool Ja', 'Tavnazian Archipelago': 'Tavnazian Arch.' };
+
 function drawWorld(list) {
   const byRegion = {};
   for (const n of list) {
@@ -184,34 +214,40 @@ function drawWorld(list) {
     t.nms += 1;
     if (stateOf(n.i)?.s === 'up') t.up += 1;
   }
+  const real = S.cat.world_file != null;
+  const size = real ? 512 : 360;
   const most = Math.max(1, ...Object.values(byRegion).map((t) => t.nms));
   const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 360 244');
-  svg.setAttribute('class', 'mapsvg nm-worldsvg');
+  svg.setAttribute('viewBox', real ? '0 0 512 512' : '0 0 360 244');
+  svg.setAttribute('class', `mapsvg nm-worldsvg${real ? ' real' : ''}`);
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', "NMs by region of Vana'diel");
-  let html = '<rect x="0" y="0" width="360" height="244" class="w-sea"/>';
-  const places = Object.entries(POS);
-  for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
+  let html = real
+    ? `<image href="/api/map?file=${S.cat.world_file}" x="0" y="0" width="512" height="512"/>`
+      + '<rect x="190" y="430" width="250" height="74" rx="6" class="w-inset"/><text x="196" y="441" class="w-note">Aht Urhgan (far to the west, off this map)</text>'
+    : '<rect x="0" y="0" width="360" height="244" class="w-sea"/>';
+  const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
+  const places = real ? Object.entries(WORLD_POS).filter(([r]) => !EXTRA_POS[r] || byRegion[r]) : Object.entries(POS);
+  if (!real) for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
   for (const [region, [x, y]] of places) {
     const t = byRegion[region] || { nms: 0, up: 0 };
-    const r = t.nms ? 4 + 10 * Math.sqrt(t.nms / most) : 2.5;
+    const r = (t.nms ? 4 + 10 * Math.sqrt(t.nms / most) : 2.5) * k;
     const sel = region === S.region ? ' sel' : '';
     html += `<g class="w-region${sel}${t.nms ? '' : ' empty'}" data-region="${esc(region)}" tabindex="0" role="button" aria-label="${esc(region)}: ${t.nms} NMs, ${t.up} up">`
       + `<title>${esc(region)}: ${t.nms} NMs${t.up ? `, ${t.up} up now` : ''}</title>`
       + `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="w-bubble"/>`;
     if (t.up) {
       const a = Math.min(0.999, t.up / t.nms) * 2 * Math.PI;
-      const rr = r + 2.2;
+      const rr = r + 2.2 * k;
       const x2 = x + rr * Math.sin(a);
       const y2 = y - rr * Math.cos(a);
       html += `<path d="M ${x} ${y - rr} A ${rr} ${rr} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" class="w-up"/>`;
     }
-    if (t.nms) html += `<text x="${x}" y="${(y + 3).toFixed(1)}" class="w-count">${t.nms}</text>`;
+    if (t.nms) html += `<text x="${x}" y="${(y + 3 * k).toFixed(1)}" class="w-count">${t.nms}</text>`;
     // (names near the edges are anchored inwards, so they are never cut off)
-    const anchor = x < 50 ? 'start' : x > 310 ? 'end' : 'middle';
-    const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(358, x + r) : x;
-    html += `<text x="${tx.toFixed(1)}" y="${(y + r + 8).toFixed(1)}" class="w-name" text-anchor="${anchor}">${esc(region)}</text></g>`;
+    const anchor = x < size * 0.14 ? 'start' : x > size * 0.86 ? 'end' : 'middle';
+    const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(size - 2, x + r) : x;
+    html += `<text x="${tx.toFixed(1)}" y="${(y + r + 8 * k).toFixed(1)}" class="w-name" text-anchor="${anchor}">${esc(real ? SHORT[region] || region : region)}</text></g>`;
   }
   svg.innerHTML = html;
   $('#nm-worldmap').replaceChildren(svg);
@@ -351,6 +387,7 @@ function drawDetail(spawnsOf = {}) {
   el.innerHTML = `<h3 class="nm-dname">${esc(n.name)} <span class="kind-badge k-${n.kind}">${esc(KIND_LABEL[n.kind])}</span></h3>
     <dl class="nm-dl">
       ${row('Now', s.text ? `<span class="${s.cls}">${esc(s.text)}</span>${st?.src === 'saved' ? ' <span class="muted">(saved timer)</span>' : ''}` : '')}
+      ${row('Expansion', expOf(n.exp) ? `${expLogo(expOf(n.exp), 'exp-logo small')} <span class="muted">${esc(expOf(n.exp).en)}</span>` : '')}
       ${row('Level', esc(levelText(n.lvl)))}
       ${row('Family', esc((n.species || '').replace(/_/g, ' ')))}
       ${row('Job', esc((n.jobs || []).map((j) => j.toUpperCase()).filter((j, k, a) => a.indexOf(j) === k).join(' / ')))}
@@ -361,7 +398,7 @@ function drawDetail(spawnsOf = {}) {
       ${row('Restart', n.kept ? 'its timer or cooldown is kept when the server restarts' : '')}
       ${row('Mob id', esc((n.ids || []).join(', ')))}
     </dl>
-    ${n.on ? '' : '<p class="hint">This area is not on your server (its expansion is off).</p>'}`;
+    ${n.on ? '' : '<p class="hint">This area is not on your server (its expansion is off in RULES, or the area is closed).</p>'}`;
 }
 
 // ------------------------------------------------------------------ drawing and asking
@@ -370,6 +407,7 @@ async function drawAll() {
   const list = shown();
   drawTiles(list);
   drawLive();
+  drawExps();
   drawKinds();
   drawWorld(list);
   await drawRegion(list);
@@ -385,7 +423,7 @@ export async function refreshNms() {
       if (!S.kinds.size) S.cat.open_world.forEach((k) => S.kinds.add(k));
       if (S.zone != null) S.region = regionOf(S.zone);
       if (S.linkedNm) S.sel = S.cat.nms.find((n) => n.zone === S.zone && n.name === S.linkedNm)?.i ?? null;
-      $('#nm-on').checked = S.onlyOn;
+      if (!S.exps.size) S.cat.expansions.filter((e) => e.on).forEach((e) => S.exps.add(e.id));
       S.loading = false;
     }
     if (!S.cat) return;
@@ -413,7 +451,15 @@ function pickZone(z, i = null) {
 
 export function setupNms() {
   $('#nm-q').addEventListener('input', (e) => { S.q = e.target.value; drawAll(); });
-  $('#nm-on').addEventListener('change', (e) => { S.onlyOn = e.target.checked; store(); drawAll(); });
+  $('#nm-exps').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-exp]');
+    if (!b) return;
+    if (e.shiftKey || e.ctrlKey) { S.exps.clear(); S.exps.add(b.dataset.exp); } // only this expansion
+    else if (S.exps.has(b.dataset.exp)) S.exps.delete(b.dataset.exp);
+    else S.exps.add(b.dataset.exp);
+    store();
+    drawAll();
+  });
   $('#nm-up').addEventListener('change', (e) => { S.upOnly = e.target.checked; drawAll(); });
   $('#nm-kinds').addEventListener('click', (e) => {
     const b = e.target.closest('[data-kind]');
