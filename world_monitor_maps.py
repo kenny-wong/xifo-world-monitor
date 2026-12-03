@@ -30,7 +30,8 @@ WORLD_FILE = 0x14C0      # "menumap conquest": the map of Vana'diel the Region I
 LOGO_FILE = os.path.join("ROM", "0", "2.DAT")
 LOGOS = {"orig": ("xilogo", 0, 168, 256, 88), "rotz": ("ex1jp", 0, 0, 240, 48), "cop": ("ex1jp", 0, 48, 240, 48),
          "toau": ("ex1jp", 0, 96, 240, 48), "wotg": ("ex1jp", 0, 144, 240, 48), "abyssea": ("ex2jp", 0, 96, 240, 48),
-         "soa": ("ex5jp", 0, 0, 240, 48)}
+         "soa": ("ex5jp", 0, 0, 240, 48), "acp": ("ex1jp", 0, 192, 240, 48), "amk": ("ex2jp", 0, 0, 240, 48),
+         "asa": ("ex2jp", 0, 48, 240, 48)}
 OTHER_BASE = 0x1592
 HEADER_AT = 0x41
 

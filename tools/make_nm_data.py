@@ -376,6 +376,8 @@ for folder, zid in enum.items():
         rec = {"zone": zid, "name": name.replace("_", " "), "ids": [sid for sid, _ in entries], "types": types,
                "cond": cond, "species": tm.get("species") or "", "jobs": ((tm.get("attributes") or {}).get("jobs") or [])[:2],
                "lvl": level_range(entries), "spawn": [p for p in (spawn_place(sid, s, regions) for sid, s in entries) if p]}
+        if tm.get("content") and tm.get("content") != "none":
+            rec["content"] = tm["content"]  # the content it came with (rotz, wotg, abyssea, rov...), over its area's
         if not notorious:
             rec["big"] = True  # not marked notorious: an hour or more between spawns
         if name in KINGS and folder in ("dragons_aery", "valley_of_sorrows", "behemoths_dominion"):
