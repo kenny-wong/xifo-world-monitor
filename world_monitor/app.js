@@ -64,39 +64,33 @@ function saveView() {
 
 // ------------------------------------------------------------------ header and tiles
 function drawLive(w) {
+  // (2026-12-03) the top bar's pill says what the server is doing, on every tab; the bots' state is the Bots tab's
+  // own notice below
   const el = $('#live');
+  el.title = '';
   if (!w) {
     el.className = 'live off';
     el.textContent = 'World monitor program not running';
     return;
   }
-  if (w.server && !w.server.up) {
-    // (2026-12-01) the server's programs are not running: say so, whatever the last live file it wrote says
-    const down = Object.entries(w.server.programs).filter(([, on]) => !on).map(([n]) => n);
+  const s = w.server;
+  if (!s) {
+    el.className = 'live off';
+    el.textContent = 'Server state unknown';
+    el.title = 'The process list could not be read.';
+  } else if (s.all) {
+    el.className = 'live on';
+    el.textContent = 'Server running';
+  } else if (s.up) {
+    const down = Object.entries(s.programs).filter(([, on]) => !on).map(([n]) => n);
+    el.className = 'live warn';
+    el.textContent = 'Server partly running';
+    el.title = `Not running: ${down.join(', ')}`;
+  } else {
     el.className = 'live off';
     el.textContent = 'Server stopped';
-    el.title = `Not running: ${down.join(', ')}`;
-  } else if (w.live.asleep) {
-    // (2026-12-03) the server runs, but the bots only play while you are logged in: the old status file is not now
-    el.className = 'live warn';
-    el.textContent = 'Server running: bots wait for you to log in';
-    el.title = 'Bots log in when you log in to the game, and log out a minute after you leave. Until then there is no live bot status.';
-  } else if (!w.live.ok) {
-    el.className = 'live warn';
-    el.textContent = `${w.server ? 'Server running: no' : 'No'} bot status yet`;
-    el.title = w.live.reason || '';
-  } else if (w.live.stale) {
-    // (2026-12-03) the bot status file is written only while you are logged in: an old one is not a stopped server
-    el.className = 'live warn';
-    el.textContent = `${w.server ? 'Server running: bot' : 'Bot'} status ${clock(w.live.age)} old`;
-    el.title = 'The server writes the bot status every 5 s, but only while you are logged in to the game (bots only run while you play). Log in to see it live.';
-  } else {
-    el.className = 'live on';
-    el.textContent = `${w.server ? 'Server running: bots' : 'Bots'} live (${clock(w.live.age)} ago)`;
-    el.title = 'The bot status file is fresh: it is written every 5 s while you are logged in.';
   }
   const dot = $('#tab-server-dot');
-  const s = w.server;
   dot.hidden = !s || s.all;
   dot.className = `tdot ${s && s.up ? 'warn' : 'off'}`;
   dot.title = s && !s.all ? (s.up ? 'Server partly running' : 'Server stopped') : '';
@@ -296,7 +290,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '1.20.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '1.20.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {
