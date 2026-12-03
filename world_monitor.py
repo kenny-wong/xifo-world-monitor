@@ -152,7 +152,9 @@ import world_monitor_perf as perf
 #         --kit, XIFO_KIT); works with a plain XIFO server as well as the XIFO custom server: the World, NMs and Party
 #         chat views say which live feed this server does not write and where it comes from
 #         (world_monitor_features.py), and server-addon/ adds the live NM state and NM log to any server
-VERSION = "2.0.0"
+#   2.1.0 a desktop icon (tools/make_desktop_shortcut.py, world_monitor/icon.ico): start_world_monitor.pyw opens the
+#         page when the monitor runs, else starts it without a console window and opens the page once it answers
+VERSION = "2.1.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
