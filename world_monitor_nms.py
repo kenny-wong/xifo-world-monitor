@@ -51,16 +51,70 @@ EXPANSIONS = [
     ("rov", "Rhapsodies of Vana'diel", "ヴァナ・ディールの星唄", "ENABLE_ROV", "May 2015"),
     ("tvr", "The Voracious Resurgence", "蝕世のエンブリオ", "ENABLE_TVR", "2020"),
 ]
-# NMs that a version update added after their area came out, checked one by one (2026-12-03): "<zone>:<name>" (as
-# nm_key) -> (date, the update's name, where it was checked). The Added line shows these over the expansion's date.
-# The NM still counts under its area's expansion for the filters, because that is what a player needs to own.
-# Vrtra is in an Original area, so the area's date said 2002 although the wyrm came in 2004.
-HISTORY_2004 = "https://www.bg-wiki.com/ffxi/The_History_of_Final_Fantasy_XI/2004"
-NM_ADDED = {
-    "5:Jormungand": ("7 Oct 2004", "First Promathia Update", HISTORY_2004),
-    "7:Tiamat": ("7 Oct 2004", "First Promathia Update", HISTORY_2004),
-    "190:Vrtra": ("7 Oct 2004", "First Promathia Update", HISTORY_2004),
+# NMs and areas that a version update added after their expansion came out (2026-12-03), each checked in BG-Wiki's
+# "The History of Final Fantasy XI" page for that year: (date, what the update added, that page). The Added line shows
+# these over the expansion's date: an NM's own entry first, else its area's (not for an NM tagged with later content,
+# which keeps that content's date). The NM still counts under its expansion for the filters, because that is what a
+# player needs to own. Vrtra, say, is in an Original area, so the area's date said 2002 although the wyrm came in 2004.
+# Not dated here because the page says nothing clear: Fafnir, Adamantoise, Aspidochelone, Nidhogg (Jul and Dec 2003
+# both claimed), Taisaijin ("later on in 2005"), Serket in Ghoyu's Reverie.
+_HISTORY = "https://www.bg-wiki.com/ffxi/The_History_of_Final_Fantasy_XI/%s"
+UPDATES = {key: (date, what, _HISTORY % date[-4:]) for key, date, what in [
+    ("hnm", "12 Sep 2002", "high-level NMs such as Behemoth"),
+    ("serket", "19 Dec 2002", "Serket"),
+    ("lv70", "17 Jul 2003", "new HNMs such as King Behemoth"),
+    ("lv75", "16 Dec 2003", "the four gods of the sky and Kirin"),
+    ("dynamis", "26 Feb 2004", "Dynamis in San d'Oria, Bastok, Windurst and Jeuno"),
+    ("dynamis2", "22 Apr 2004", "Dynamis - Beaucedine and Dynamis - Xarcabard"),
+    ("wyrms", "7 Oct 2004", "the three wyrms Jormungand, Tiamat and Vrtra"),
+    ("altaieu", "24 Feb 2005", "Al'Taieu"),
+    ("lumoria", "21 Apr 2005", "the Grand Palace of Hu'Xzoi and the Aegis relic quest"),
+    ("limbus", "11 Oct 2005", "Limbus: Temenos and Apollyon"),
+    ("dreamland", "13 Dec 2005", "Dreamland Dynamis and the battle The Wyrmking Descends"),
+    ("tavnazia", "20 Feb 2006", "Dynamis - Tavnazia"),
+    ("alzadaal", "25 Jul 2006", "the Ruins of Alzadaal and new Besieged leaders"),
+    ("salvage", "19 Dec 2006", "Salvage"),
+    ("nyzul", "8 Mar 2007", "Nyzul Isle Investigation"),
+    ("einherjar", "6 Jun 2007", "Einherjar"),
+    ("znm", "10 Jun 2008", "Zeni NMs and Dark Ixion"),
+    ("northlands", "21 Jul 2009", "the amphiptere family"),
+]}
+AREA_ADDED = {
+    185: "dynamis", 186: "dynamis", 187: "dynamis", 188: "dynamis",
+    134: "dynamis2", 135: "dynamis2",
+    33: "altaieu", 34: "lumoria", 37: "limbus", 38: "limbus",
+    39: "dreamland", 40: "dreamland", 41: "dreamland", 42: "tavnazia",
+    73: "salvage", 74: "salvage", 75: "salvage", 76: "salvage", 77: "nyzul", 78: "einherjar",
 }
+NM_ADDED = {key: update for update, keys in [
+    ("hnm", ["127:Behemoth"]),
+    ("serket", ["200:Serket"]),
+    ("lv70", ["127:King Behemoth"]),
+    ("lv75", ["130:Byakko", "130:Genbu", "130:Seiryu", "130:Suzaku", "178:Kirin"]),
+    ("wyrms", ["5:Jormungand", "7:Tiamat", "190:Vrtra", "190:Pey", "190:Iruci", "190:Airi"]),
+    ("lumoria", ["24:Amaltheia"]),
+    ("dreamland", ["29:Jormungand bv2", "29:Ouryu bv2", "29:Tiamat bv2", "29:Vrtra bv2", "29:Iruci", "29:Airi"]),
+    ("alzadaal", ["62:Gurfurlur the Menacing", "54:Medusa"]),
+    ("znm", ["51:Vulpangue", "65:Chamrosh", "72:Cheese Hoarder Gigiroon", "51:Iriz Ima", "52:Lividroot Amooshah",
+             "65:Iriri Samariri", "72:Armed Gears", "51:Gotoh Zha the Redolent", "52:Dea", "51:Tinnin",
+             "61:Brass Borer", "61:Claret", "72:Ob", "61:Anantaboga", "62:Reacton", "62:Dextrose", "68:Nosferatu",
+             "61:Khromasoul Bhurborlor", "62:Achamoth", "61:Sarameya", "54:Velionis", "54:Lil Apkallu", "68:Chigre",
+             "72:Wulgaru", "54:Zareehkl the Jubilant", "79:Verdelet", "79:Mahjlaef the Paintorn",
+             "79:Experimental Lamia", "54:Nuhn", "79:Tyger", "68:Pandemonium Warden",
+             "81:Dark Ixion", "82:Dark Ixion", "84:Dark Ixion", "89:Dark Ixion", "91:Dark Ixion", "95:Dark Ixion",
+             "96:Dark Ixion"]),
+    ("northlands", ["136:Amphiptere"]),
+] for key in keys}
+
+
+def added_by_update(nm, key, own_content):
+    """The version update that added an NM after its expansion came out, as {date, update, source}, or None: its own
+    entry, else its area's when it has no content tag of its own."""
+    update = NM_ADDED.get(key) or (None if own_content else AREA_ADDED.get(nm["zone"]))
+    if not update:
+        return None
+    date, what, source = UPDATES[update]
+    return {"date": date, "update": what, "source": source}
 EXPANSION_ID = {en: key for key, en, _, _, _ in EXPANSIONS}
 EXPANSION_SETTING = {en: setting for _, en, _, setting, _ in EXPANSIONS if setting}
 CONTENT_TAGS = {key for key, _, _, _, _ in EXPANSIONS}
@@ -553,9 +607,9 @@ class Nms:
             row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
             row["area_exp"] = EXPANSION_ID.get(zones.get(str(nm["zone"]), {}).get("exp"), "orig")
             row["exp"] = nm["content"] if nm.get("content") in CONTENT_TAGS else row["area_exp"]
-            if row["key"] in NM_ADDED:
-                date, update, source = NM_ADDED[row["key"]]
-                row["added"] = {"date": date, "update": update, "source": source}
+            added = added_by_update(nm, row["key"], nm.get("content") in CONTENT_TAGS)
+            if added:
+                row["added"] = added
             row["placed"] = bool(nm.get("spawn"))
             row.update(describe(nm, settings))
             if not content_on(nm.get("content"), settings):
