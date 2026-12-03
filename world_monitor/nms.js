@@ -97,7 +97,11 @@ export function eventView(ev) {
     const by = ev.by ? `by ${ev.by}` : 'killer unknown';
     return { cls: 'ev-death', label: 'Killed', text: ev.who && ev.who !== 'you' ? `${by} (${WHO[ev.who] || ev.who})` : by };
   }
-  if (ev.e === 'despawn') return { cls: 'ev-despawn', label: 'Despawned', text: 'gone without a kill' };
+  if (ev.e === 'despawn') {
+    // (why 'dawn': a night-only NM its own script sent away when the night ended, 2026-12-03)
+    const text = ev.why === 'dawn' ? 'left at dawn (night-only NM)' : 'gone without a kill';
+    return { cls: 'ev-despawn', label: 'Despawned', text };
+  }
   const ph = ev.ph || 'its placeholder';
   const roll = {
     pop: [`${ph} killed: ${ev.name} will spawn`, 'ev-pop'],
