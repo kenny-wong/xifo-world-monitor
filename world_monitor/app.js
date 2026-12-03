@@ -76,6 +76,11 @@ function drawLive(w) {
     el.className = 'live off';
     el.textContent = 'Server stopped';
     el.title = `Not running: ${down.join(', ')}`;
+  } else if (w.live.asleep) {
+    // (2026-12-03) the server runs, but the bots only play while you are logged in: the old status file is not now
+    el.className = 'live warn';
+    el.textContent = 'Server running: bots wait for you to log in';
+    el.title = 'Bots log in when you log in to the game, and log out a minute after you leave. Until then there is no live bot status.';
   } else if (!w.live.ok) {
     el.className = 'live warn';
     el.textContent = `${w.server ? 'Server running: no' : 'No'} bot status yet`;
@@ -99,7 +104,9 @@ function drawLive(w) {
   const stopped = w.server && !w.server.up;
   const text = stopped
     ? `The server is stopped${w.live.time ? ` (its last live update was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. ${w.db_error ? `The game database is not answering either, so there is nothing to show.` : 'Showing the database only: levels, jobs, gil and last areas.'}`
-    : w.db_error || (!w.live.ok ? `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).` : '');
+    : w.db_error || (w.live.asleep
+      ? `The bots are not playing: they log in when you log in to the game, and log out a minute after you leave${w.live.time ? ` (their last live status was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. Showing the database: who is logged in, levels, jobs and last areas.`
+      : '') || (!w.live.ok ? `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).` : '');
   notice.hidden = !text;
   notice.textContent = text;
 }
@@ -269,7 +276,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '1.19.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '1.19.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {
@@ -393,7 +400,7 @@ function showTab(tab) {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const names = { world: 'World', nms: 'NMs', chat: 'Party chat', ai: 'Local AI', server: 'Server' };
+  const names = { world: 'Bots', nms: 'NMs', chat: 'Party chat', ai: 'Local AI', server: 'Server' };
   document.title = `${names[tab]} - World monitor - XI: Forever Offline`;
   drawDetail();
 }

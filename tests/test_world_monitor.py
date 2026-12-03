@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import urllib.request
 from http.server import ThreadingHTTPServer
 
@@ -146,6 +147,8 @@ def get(path):
         return e.code, e.headers, e.read()
 
 
+with open(live_path, "w", encoding="utf-8") as f:   # (a fresh file for the routes: an old one is the last session)
+    json.dump(dict(live, time=int(time.time())), f)
 code, headers, body = get("/api/world")
 w = json.loads(body)
 check(re.fullmatch(r"1\.\d+\.\d+", w.get("version", "")) is not None and w["version"] == wm.VERSION,
@@ -161,6 +164,15 @@ check(w["server"]["up"] is False and w["live"]["ok"] is False and w["live"].get(
 check(w["totals"]["online"] == 0 and w["totals"]["players"] == 0 and w["totals"]["roster"] == 3,
       "a stopped server: nobody online, no players, the roster still from the database")
 mon.status.up = True
+with open(live_path, "w", encoding="utf-8") as f:   # the server runs, but its bot status is from an hour ago
+    json.dump(dict(live, time=int(time.time()) - 3600), f)
+w = json.loads(get("/api/world")[2])
+check(w["live"]["ok"] is False and w["live"].get("asleep") is True and abs(w["live"]["time"] - (int(time.time()) - 3600)) <= 2,
+      "(2026-12-03) the server runs with an old bot status: the bots are asleep until you log in")
+check(w["totals"]["online"] == 0 and w["totals"]["players"] == 0 and len(w["bots"]) == 3,
+      "an old bot status is the last session: its 2 bots and 1 player are not counted as online now")
+with open(live_path, "w", encoding="utf-8") as f:
+    json.dump(dict(live, time=int(time.time())), f)
 code, body = get("/api/ai")[0], get("/api/ai")[2]
 check(code == 200 and json.loads(body)["models"][0]["name"] == "gemma4:12b", "/api/ai: the local AI")
 code, _, body = get("/api/bot?id=16000001")
