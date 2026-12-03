@@ -753,7 +753,7 @@ class Monitor:
         if self.addon_cache is not None and time.time() - self.addon_at < 30:
             return self.addon_cache
         server = self.paths.get("server") or ""
-        pending = None
+        pending, started, changed = None, None, None
         try:
             dest = addon_info.target(server)[0]
             changed = max((os.path.getmtime(os.path.join(dest, n)) for n in os.listdir(dest) if n.endswith(".lua")),
@@ -765,7 +765,8 @@ class Monitor:
                 pending = changed > started + 1
         except (OSError, ValueError):
             pass
-        self.addon_cache = {"install": self.addon_result, "pending": pending, "server_dir": server}
+        self.addon_cache = {"install": self.addon_result, "pending": pending, "server_dir": server,
+                            "map_started": int(started) if started else None, "changed": int(changed) if changed else None}
         self.addon_at = time.time()
         return self.addon_cache
 

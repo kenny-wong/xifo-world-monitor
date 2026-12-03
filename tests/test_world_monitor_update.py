@@ -205,10 +205,10 @@ try:
     avail = {"available": True, "current": "2.6.0", "can_update": True, "why_not": None, "busy": None,
              "latest": {"version": "9.9.0", "notes": "- the NM log says more\n- smaller fixes", "url": RELEASE["html_url"]}}
     cases = [avail, dict(avail, can_update=False, why_not="this copy is a git checkout: update it with git pull"),
-             {"available": False}, {"install": {"ok": False, "message": "not found"}}, {"pending": True}, {"pending": False}]
+             {"available": False}, {"install": {"ok": False, "message": "not found"}}, {"pending": True}, {"pending": False}, {"pending": True, "map_started": 1796300000, "changed": 1796310000}]
     script = ("import(%s).then((m) => { const c = %s; console.log(JSON.stringify([m.updateNotice(c[0], null), "
               "m.updateNotice(c[1], null), m.updateNotice(c[0], '9.9.0'), m.updateNotice(c[2], null), m.addonNotice(c[3]), "
-              "m.addonNotice(c[4]), m.addonNotice(c[5]), m.addonNotice(null)])); })" % (json.dumps(page), json.dumps(cases)))
+              "m.addonNotice(c[4]), m.addonNotice(c[5]), m.addonNotice(null), m.addonNotice(c[6])])); })" % (json.dumps(page), json.dumps(cases)))
     try:
         res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
         n = json.loads(res.stdout.strip() or "null")
@@ -218,6 +218,7 @@ try:
         check(n and n[2] is None and n[3] is None, "Later for that version, or nothing newer: no notice")
         check(n and n[4] == {"kind": "failed", "text": "not found"}, "the add-on not installed: the program's words")
         check(n and "Restart the map server" in n[5]["text"] and n[6] is None and n[7] is None, "the add-on waiting for a map server restart")
+        check(n and "map server running since" in n[8]["text"] and "add-on changed" in n[8]["text"], "  with when the map server started and when the add-on changed")
     except FileNotFoundError:
         print("  (no Node: skipped)")
 
