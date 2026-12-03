@@ -237,6 +237,83 @@ finally:
     ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill, ctl.port_open = orig
     launcher_setup.start_portable = orig_portable
 
+print("== Restart server (the whole server)")
+check(ctl.state(dict(NONE, xi_map=True), True, None, False, 0)["can_restart"], "the launcher's programs: can restart")
+check(ctl.state(ALL, True, world, True, 0)["can_restart"], "a running world: can restart")
+st = ctl.state(NONE, True, dict(world, state="starting"), True, 0)
+check(not st["can_restart"] and "starting" in st["why_restart"], "a world still starting: not yet")
+st = ctl.state(NONE, False, None, False, 0)
+check(not st["can_restart"] and "start it instead" in st["why_restart"], "nothing running: start it instead")
+
+orig = (ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill, ctl.port_open, ctl.SERVER_GAP_S)
+spawned, killed = [], []
+lock = {"held": True}
+alive = {"world": False}
+ctl.launcher_lock_held = lambda: lock["held"]
+ctl.pid_alive = lambda pid: pid == 42 and alive["world"]
+ctl.spawn_detached = lambda cmd, cwd, out=None: spawned.append((cmd, cwd, out)) or 1000 + len(spawned)
+ctl.core.kill = lambda name: killed.append(name)
+ctl.port_open = lambda port, host="127.0.0.1": True
+ctl.SERVER_GAP_S = 0
+
+
+def wait_idle(c, seconds=10):
+    deadline = time.time() + seconds
+    while c.busy and time.time() < deadline:
+        time.sleep(0.05)
+
+
+try:
+    for f in (ctl.STATUS_FILE, ctl.STOP_REQUEST):
+        if os.path.exists(os.path.join(kit, "logs", f)):
+            os.remove(os.path.join(kit, "logs", f))
+    for n in ctl.core.SERVERS:
+        open(os.path.join(server_dir, ctl.core.exe_name(n)), "w").close()
+    c = ctl.Control(kit, players=lambda: 0, cfg={"server_dir": server_dir, "db_port": 3307})
+    c.list_procs = lambda: []
+    # the launcher window holds a kept map server: stopped, then the five started one by one
+    r = c.restart({"programs": dict(NONE, xi_map=True)})
+    wait_idle(c)
+    check(r == {"ok": True, "how": "launcher"} and killed == ["xi_map"]
+          and [os.path.basename(x[0][0]) for x in spawned] == [ctl.core.exe_name(n) for n in ctl.core.SERVERS]
+          and "restarted" in c.message, "launcher window: its programs stopped, the five game servers started again in order")
+    # programs nobody holds: stopped, then a world (which applies the rules)
+    lock["held"] = False
+    spawned.clear()
+    killed.clear()
+    r = c.restart({"programs": dict(NONE, xi_map=True, xi_connect=True)})
+    wait_idle(c)
+    check(r["how"] == "none" and killed == ["xi_map", "xi_connect"] and len(spawned) == 1
+          and spawned[0][0][-2:] == [os.path.join(kit, "launcher_world.py"), "run"], "no launcher: the programs stopped, a world started")
+    # a running world: asked to stop, waited for, started again
+    spawned.clear()
+    alive["world"] = True
+    lock["held"] = True
+    with open(os.path.join(kit, "logs", ctl.STATUS_FILE), "w") as f:
+        json.dump(dict(world, updated=int(time.time())), f)
+
+    def world_stops():
+        time.sleep(0.6)
+        alive["world"] = False
+        lock["held"] = False
+
+    threading.Thread(target=world_stops, daemon=True).start()
+    r = c.restart({"programs": ALL})
+    wait_idle(c)
+    request_seen = os.path.exists(os.path.join(kit, "logs", ctl.STOP_REQUEST))   # (the stand-in world does not take it away)
+    check(r["how"] == "world" and request_seen and len(spawned) == 1 and spawned[0][0][-1] == "run"
+          and "starting again" in c.message, "a world: its stop request, waited for it to stop, a new world started")
+    # a player logged in: asked first
+    c.players = lambda: 1
+    lock["held"] = True
+    alive["world"] = False
+    os.remove(os.path.join(kit, "logs", ctl.STATUS_FILE))
+    r = c.restart({"programs": dict(NONE, xi_map=True)})
+    check(not r["ok"] and r.get("confirm") and "restarting logs them out" in r["error"], "a player logged in: asked first")
+    check(not c.restart({"programs": NONE}, confirmed=True)["ok"], "nothing running: refused")
+finally:
+    ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill, ctl.port_open, ctl.SERVER_GAP_S = orig
+
 print("== launcher_world.py stop")
 kit2 = os.path.join(tmp, "kit2")
 os.makedirs(os.path.join(kit2, "logs"))
@@ -305,6 +382,9 @@ check(code == 200 and calls[-1] == ("start_one", "xi_search"), "one server start
 code, body = post("/api/server/program", {"name": "xi_map", "action": "stop", "confirm": True})
 check(code == 200 and calls[-1] == ("stop_one", "xi_map", True), "one server stopped from the page, confirmed")
 mon.control.restart_one = lambda name, server, confirmed=False: calls.append(("restart_one", name, confirmed)) or {"ok": True}
+mon.control.restart = lambda server, confirmed=False: calls.append(("restart", confirmed)) or {"ok": True, "how": "launcher"}
+code, body = post("/api/server/restart", {"confirm": True})
+check(code == 200 and calls[-1] == ("restart", True), "the whole server restarted from the page, confirmed")
 code, body = post("/api/server/program", {"name": "xi_world", "action": "restart"})
 check(code == 200 and calls[-1] == ("restart_one", "xi_world", False), "one server restarted from the page")
 code, body = post("/api/server/program", {"name": "xi_map", "action": "boom"})
@@ -328,7 +408,9 @@ console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, 
   page.ownerText({ owner: 'launcher', running: ['xi_map'] }), page.ownerText({ owner: 'launcher', running: [] }),
   page.ownerText({ owner: 'world', running: [], world: { state: 'starting' } }), page.ownerText({ owner: 'none', running: ['xi_map'] }),
   page.programState({ key: 'xi_search', running: false }), page.programState({ key: 'xi_map', running: true, db: true }),
-  page.programState({ key: 'xi_map', running: false, db: false })]));
+  page.programState({ key: 'xi_map', running: false, db: false }),
+  page.restartText({ owner: 'world' }).includes('world stops'), page.restartText({ owner: 'launcher' }).includes('the five start again'),
+  page.restartText({ owner: 'none' }).includes("launcher's way")]));
 """)
     url = "file:///" + os.path.join(KIT, "world_monitor", "server-control.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -338,7 +420,7 @@ console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, 
         o = json.loads(res.stdout)
         check(o == ["", "Stopped", "The launcher window holds the server", "The launcher window is open",
                     "Started without the launcher window (launcher_world.py): starting", "Running without the launcher (xi_map)",
-                    "stopped", "map running, database answers", "map stopped, database stopped"],
+                    "stopped", "map running, database answers", "map stopped, database stopped", True, True, True],
               "ownerText and programState: who holds the server and each card's state, in words: %s" % o)
 
 shutil.rmtree(tmp, ignore_errors=True)

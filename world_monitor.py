@@ -140,7 +140,10 @@ import world_monitor_perf as perf
 #          the kit's MariaDB first when it does not answer); each started on its own, its output in the kit's logs
 #   1.23.0 Server tab: a Restart button for each running game server (stopped, its end waited for, started again;
 #          Map leaves a database that answers as it is)
-VERSION = "1.23.0"
+#   1.24.0 Server tab: Restart server (the whole server): a world is stopped and started again; programs the launcher
+#          window holds are stopped and the five started again (the database first); programs nobody holds are
+#          stopped and a world started
+VERSION = "1.24.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -846,7 +849,7 @@ def make_handler(monitor):
                 except OSError as e:
                     print("[world monitor] checklist: %s" % e, file=sys.stderr)
                     return self.send(500, {"error": "the checklist could not be saved: %s" % e})
-            if url.path in ("/api/server/start", "/api/server/stop", "/api/server/program"):
+            if url.path in ("/api/server/start", "/api/server/stop", "/api/server/restart", "/api/server/program"):
                 # (2026-12-03) the Server tab's Start / Stop buttons (world_monitor_control.py)
                 if not page_allowed(self.headers, self.server.server_address[1], "server"):
                     return self.send(403, {"error": "only the World monitor page on this PC can start or stop the server"})
@@ -868,6 +871,8 @@ def make_handler(monitor):
                             return self.send(400, {"error": "action must be start, stop or restart"})
                     elif url.path == "/api/server/start":
                         result = monitor.control.start(server)
+                    elif url.path == "/api/server/restart":
+                        result = monitor.control.restart(server, confirmed=bool(body.get("confirm")))
                     else:
                         result = monitor.control.stop(server, confirmed=bool(body.get("confirm")))
                 except Exception as e:
