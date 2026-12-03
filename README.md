@@ -32,9 +32,10 @@ them), despawns and placeholder rolls. Keep your own checklist of beaten NMs and
 
 ![Server tab: the five server programs with Start, Stop and Restart, and the map server's CPU against bots online](docs/screenshots/server.png)
 
-The five server programs and the database, each with Start / Stop / Restart, and buttons for the whole server. The
-map server's CPU and memory over time against the number of bots online, with an estimate of how many bots your PC
-can run.
+The five server programs and the database, each with Start / Stop / Restart, and buttons for the whole server. When
+the launcher window holds the server (it runs it with administrator rights), the buttons ask the launcher to do it.
+The map server's CPU and memory over time against the number of bots online, with an estimate of how many bots your
+PC can run.
 
 ### Local AI and Commands
 

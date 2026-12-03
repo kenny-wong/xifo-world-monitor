@@ -180,7 +180,11 @@ import world_monitor_update as update_info
 #         the page is titled XIFO World Monitor
 #   2.6.1 a new icon (art/icon-source.png): the browser tab, a logo beside the title, the desktop shortcut and the
 #         README (tools/make_icon.py makes every size); the page serves .png and .ico files
-VERSION = "2.6.1"
+#   2.7.0 the Server tab asks the launcher window to start, stop or restart the map server it holds, when the launcher
+#         takes requests (logs/launcher-alive.json): it runs the servers with administrator rights, which the page may
+#         not stop; the add-on notice says since when the map server runs; the desktop shortcut's icon is a copy named
+#         after its contents, so Explorer shows a new icon at once
+VERSION = "2.7.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
