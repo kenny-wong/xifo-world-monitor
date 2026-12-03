@@ -8,7 +8,6 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 const state = {
   hours: Number(localStorage.getItem('xifo:wm:aiHours:v1') || 2),
-  hidden: localStorage.getItem('xifo:wm:aiHidden:v1') === '1',
   data: null,
 };
 
@@ -149,11 +148,8 @@ function drawTable(d) {
 
 // ------------------------------------------------------------------ refresh and controls
 function drawAll() {
-  $('#act-body').hidden = state.hidden;
-  $('#act-toggle').textContent = state.hidden ? 'Show' : 'Hide';
-  $('#activity').classList.toggle('collapsed', state.hidden);
   document.querySelectorAll('#act-range button').forEach((b) => b.classList.toggle('on', Number(b.dataset.hours) === state.hours));
-  if (state.hidden || !state.data) return;
+  if (!state.data || !$('#activity').offsetParent) return; // (another tab is open: drawn when it is shown)
   drawTiles(state.data.summary);
   drawChart(state.data);
   drawSources(state.data.summary);
@@ -162,7 +158,6 @@ function drawAll() {
 }
 
 export async function refreshActivity() {
-  if (state.hidden) { drawAll(); return; }
   try {
     const res = await fetch(`/api/ai/activity?hours=${state.hours}`);
     if (!res.ok) throw new Error();
@@ -179,11 +174,6 @@ export function setupActivity() {
     if (!b) return;
     state.hours = Number(b.dataset.hours);
     store('xifo:wm:aiHours:v1', String(state.hours));
-    refreshActivity();
-  });
-  $('#act-toggle').addEventListener('click', () => {
-    state.hidden = !state.hidden;
-    store('xifo:wm:aiHidden:v1', state.hidden ? '1' : '0');
     refreshActivity();
   });
   let timer = null;
