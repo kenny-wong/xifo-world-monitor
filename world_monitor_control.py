@@ -38,6 +38,9 @@ LAUNCHER_MUTEX = "XIForeverOfflineLauncher"     # launcher_gui.pyw and launcher_
 STATUS_FILE = "world-status.json"               # launcher_world.py's, in logs
 LOG_FILE = "world.log"
 STOP_REQUEST = "world-stop.request"
+NOT_STOPPED = ("%s did not stop. It was most likely started by the launcher window with administrator rights, which this "
+               "page cannot stop: restart it from the launcher (PLAY restarts the map server when its files changed), "
+               "or close the launcher.")
 NO_STOP_REQUEST = ("This kit's launcher_world.py does not take stop requests (that came with the XIFO custom kit, "
                    "github.com/kenny-wong/xifo-kit, on 2026-12-03): stop the world where it runs (Ctrl+C, or its service).")
 WORLD_FRESH_S = 90                              # a running world writes its state every half minute
@@ -432,13 +435,24 @@ class Control:
             self.message = "%s did not stop: %s" % (name, e)
             self.busy = None
             return
+        if name in match_running(self.list_procs()):
+            # (2026-12-03) a new copy would only fail on the ports the old one still holds, and the page said
+            # "restarted" while the old one carried on: say so instead
+            self.message = NOT_STOPPED % name
+            self.busy = None
+            return
         self._start_one(name, verb="restarted")
 
     def _stop_programs(self, names):
         try:
             for name in reversed([n for n in core.SERVERS if n in names]):     # (the map server first, as it saves)
                 core.kill(name)
-            self.message = "%s stopped." % names[0] if len(names) == 1 else "The game servers were stopped."
+            time.sleep(1)
+            left = [n for n in names if n in match_running(self.list_procs())]
+            if left:
+                self.message = NOT_STOPPED % ", ".join(left)
+            else:
+                self.message = "%s stopped." % names[0] if len(names) == 1 else "The game servers were stopped."
         except Exception as e:
             self.message = "Stopping failed: %s" % e
             print("[world monitor] stop: %s" % e, file=sys.stderr)
