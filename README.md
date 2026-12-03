@@ -58,7 +58,7 @@ lists what a server writes.
 
 ## Run it
 
-You need Python 3.10+ and the `mariadb` package (`pip install mariadb`), as for the kit's other database tools.
+**Prerequisite:** XI: Forever Offline installed, server and client.
 
 **From the desktop:** make the icon once, then double-click it:
 
