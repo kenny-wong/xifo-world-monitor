@@ -197,7 +197,11 @@ import world_monitor_update as update_info
 #   2.9.0 Commands is a tab of the page like the others, so switching to it or back no longer reloads the page (no
 #         flash, no jumping); its filters stay in the address (#tab=commands&q=...) and when you switch tabs;
 #         commands.html sends an old link or bookmark to the tab
-VERSION = "2.9.0"
+#   2.10.0 EN / JA: a Lang button in the top bar puts game names in English or Japanese first, with the other one
+#         beside it (items, areas from the client's area-name files, /api/areas); the expansion logos are English by
+#         default and Japanese in JA (the client's ex*us / ex*jp textures, /api/logo?lang=); the page's own words
+#         stay English, and so do NM names (the client keeps those in its own language only)
+VERSION = "2.10.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -915,9 +919,12 @@ def make_handler(monitor):
                     if data is None:
                         return self.send(404, b"no icon", "text/plain; charset=utf-8")
                     return self.send(200, data, "image/png", "max-age=86400")
+                if url.path == "/api/areas":        # (2.10.0) {zone id: {"en", "ja"}} from the game client
+                    return self.send(200, {str(k): v for k, v in monitor.maps.area_names().items()})
                 if url.path == "/api/logo":
-                    key = (parse_qs(url.query).get("exp") or [""])[0]
-                    data = monitor.maps.logo(key)
+                    q = parse_qs(url.query)
+                    key = (q.get("exp") or [""])[0]
+                    data = monitor.maps.logo(key, (q.get("lang") or ["ja"])[0])
                     if data is None:
                         return self.send(404, b"no such logo", "text/plain; charset=utf-8")
                     return self.send(200, data, "image/png", "max-age=86400")

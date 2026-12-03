@@ -4,6 +4,7 @@
 // The main page (app.js) draws them from its own /api/world answer through drawHeader(); another page (commands.js)
 // calls startHeader(), which asks /api/world every 5 s for the header alone. Plain DOM, no libraries.
 import { drawServer } from './ai.js';
+import { loadAreas, setupLangButton } from './lang.js';
 import { addonNotice, monitorNotice, updateNotice, versionBadge } from './monitor-state.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -156,6 +157,8 @@ export function drawHeader(w) {
 // version: the page's own version for a program too old to say (null when the page has none).
 export function setupHeader(version = null) {
   fallbackVersion = version;
+  setupLangButton($('#lang-btn'));     // (2.10.0) EN / JA for game names
+  loadAreas();
   $('#mon-act').addEventListener('click', (e) => {
     if (e.currentTarget.dataset.action === 'reload') location.reload();
     else restartMonitor();

@@ -839,3 +839,9 @@ td.added { white-space: nowrap; }
 .mon-banner.upd button { background: var(--good, #3fb978); color: #08160e; }
 .mon-banner button.ghost { background: transparent; color: inherit; border: 1px solid var(--line, #2a3142); font-weight: 500; }
 .mon-banner a { flex: none; color: inherit; }
+
+/* (2.10.0) EN / JA: the Lang button, and the second name of an item or area (the other language) */
+.lang-btn { flex: none; font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .04em; padding: 3px 10px;
+            border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--fg, #e6e8ee); cursor: pointer; }
+.lang-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.alt { color: var(--muted); font-size: .88em; font-weight: 400; }

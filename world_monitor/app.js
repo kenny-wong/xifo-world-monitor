@@ -10,6 +10,7 @@ import { featureMissing } from './monitor-state.js';
 import { drawHeader, setupHeader } from './header.js';
 import { refreshControl, setupControl } from './server-control.js';
 import { setupCommands, showCommands } from './commands.js';
+import { areaJa, dual, dualText } from './lang.js';
 
 const REFRESH_MS = 5000;
 const TABS = ['world', 'nms', 'ai', 'server', 'commands'];
@@ -149,7 +150,7 @@ function filtered(bots) {
     if (view.job && b.job !== view.job) return false;
     if (view.zone != null && b.zone !== view.zone) return false;
     if (view.place && !inPlace(b.zone, view.place)) return false;
-    if (q && !`${b.name} ${b.area} ${b.doing || ''} ${b.job} ${b.ls || ''}`.toLowerCase().includes(q)) return false;
+    if (q && !`${b.name} ${b.area} ${areaJa(b.zone)} ${b.doing || ''} ${b.job} ${b.ls || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
 }
@@ -176,7 +177,7 @@ function drawBots(bots) {
       <td><span class="dot ${b.online ? (b.fight ? 'fight' : 'on') : ''}"></span>${esc(b.name)}</td>
       <td class="num">${b.lvl || ''}</td>
       <td>${esc(b.job)}${b.sub ? `<span class="muted">/${esc(b.sub)}${b.slvl || ''}</span>` : ''}</td>
-      <td>${esc(b.area)}</td>
+      <td>${dual(b.area, areaJa(b.zone))}</td>
       <td><span class="tag ${k.cls}">${esc(b.online ? k.label : '-')}</span> <span class="doing">${esc(doing)}</span></td>
       <td class="num">${hp}</td>
       <td class="num">${b.gil != null ? fmt(b.gil) : ''}</td>
@@ -257,7 +258,7 @@ async function drawDetail() {
   const facts = [
     ['Status', b.online ? (b.fight ? 'Online, fighting' : 'Online') : (b.retired ? 'Retired (stopped playing)' : 'Offline')],
     ['Doing', b.online ? (b.doing || 'logged in') : '-'],
-    ['Area', `${b.area}${b.online && b.x != null ? `  (x ${b.x}, z ${b.z})` : ''}`],
+    ['Area', `${dualText(b.area, areaJa(b.zone))}${b.online && b.x != null ? `  (x ${b.x}, z ${b.z})` : ''}`],
     ['HP / MP', b.online && b.hpp != null ? `${b.hpp}% / ${b.mpp}%` : '-'],
     ['Party leader', b.leader || '-'],
     ['Linkshell', b.ls || '-'],
@@ -277,7 +278,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.9.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.10.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -384,6 +385,9 @@ $('#close').addEventListener('click', () => { view.selected = null; saveView(); 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && view.selected) { view.selected = null; saveView(); drawAll(); drawDetail(); }
 });
+
+// (2.10.0) EN / JA, or the area names arriving: the Bots tab draws again
+window.addEventListener('wm-lang', () => drawAll());
 
 // a typed address or a link with another #tab= switches tabs too
 window.addEventListener('hashchange', () => {
