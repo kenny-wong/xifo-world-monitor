@@ -202,14 +202,17 @@ function drawLive() {
   const l = S.live;
   if (!l) { el.textContent = 'Reading...'; el.className = 'nm-live off'; return; }
   if (l.live?.ok && !l.live.stale) {
-    el.textContent = `Live from the server (${l.live.age} s ago)`;
+    el.textContent = `NM timers: live from the game (${clock(l.live.age)} ago)`;
+    el.title = 'The map server writes the state of every NM every 10 s while this tab is open, from its memory.';
     el.className = 'nm-live on';
   } else if (l.server_up === false) {
     const mode = l.mode === 2 ? 'real time: they keep running' : l.mode === 1 ? 'paused until the next start' : 'off: fresh timers at every start';
-    el.textContent = l.db_error ? 'Server stopped, database not reachable: no timers to show' : `Server stopped: saved timers (${mode})`;
+    el.textContent = l.db_error ? 'NM timers: none (server stopped, game database not answering)' : `NM timers: saved (server stopped; ${mode})`;
+    el.title = l.db_error || '';
     el.className = 'nm-live off';
   } else {
-    el.textContent = l.live?.ok ? `Live file is ${l.live.age} s old: waiting for the server` : 'Waiting for the server to write the NM state (up to 10 s)';
+    el.textContent = l.live?.ok ? `NM timers: ${clock(l.live.age)} old, waiting for the map server` : 'NM timers: waiting for the map server (up to 10 s)';
+    el.title = '';
     el.className = 'nm-live warn';
   }
 }

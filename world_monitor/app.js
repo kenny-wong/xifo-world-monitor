@@ -4,7 +4,7 @@ import { refreshPerf, setupPerf } from './perf.js';
 import { drawServer, refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
-import { refreshNms, setupNms } from './nms.js';
+import { clock, refreshNms, setupNms } from './nms.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel } from './areas.js';
 
 const REFRESH_MS = 5000;
@@ -76,17 +76,18 @@ function drawLive(w) {
     el.textContent = 'Server stopped';
     el.title = `Not running: ${down.join(', ')}`;
   } else if (!w.live.ok) {
-    el.className = 'live off';
-    el.textContent = 'Server not live';
+    el.className = 'live warn';
+    el.textContent = `${w.server ? 'Server running: no' : 'No'} bot status yet`;
     el.title = w.live.reason || '';
   } else if (w.live.stale) {
+    // (2026-12-03) the bot status file is written only while you are logged in: an old one is not a stopped server
     el.className = 'live warn';
-    el.textContent = `Last update ${w.live.age}s ago`;
-    el.title = 'The server writes every 5 s while you are logged in. Logged out, or the server stopped?';
+    el.textContent = `${w.server ? 'Server running: bot' : 'Bot'} status ${clock(w.live.age)} old`;
+    el.title = 'The server writes the bot status every 5 s, but only while you are logged in to the game (bots only run while you play). Log in to see it live.';
   } else {
     el.className = 'live on';
-    el.textContent = `Live, updated ${w.live.age}s ago`;
-    el.title = '';
+    el.textContent = `${w.server ? 'Server running: bots' : 'Bots'} live (${clock(w.live.age)} ago)`;
+    el.title = 'The bot status file is fresh: it is written every 5 s while you are logged in.';
   }
   const dot = $('#tab-server-dot');
   const s = w.server;
@@ -96,7 +97,7 @@ function drawLive(w) {
   const notice = $('#notice');
   const stopped = w.server && !w.server.up;
   const text = stopped
-    ? `The server is stopped${w.live.time ? ` (its last live update was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. ${w.db_error ? `The database is not reachable either, so there is nothing to show.` : 'Showing the database only: levels, jobs, gil and last areas.'}`
+    ? `The server is stopped${w.live.time ? ` (its last live update was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. ${w.db_error ? `The game database is not answering either, so there is nothing to show.` : 'Showing the database only: levels, jobs, gil and last areas.'}`
     : w.db_error || (!w.live.ok ? `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).` : '');
   notice.hidden = !text;
   notice.textContent = text;
