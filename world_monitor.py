@@ -31,8 +31,10 @@ Where the data comes from:
     steal from nm_data.json, and its photo (/api/nms/photo) is FFXIclopedia's page picture: the wiki's API is asked
     which picture it is (only the NM's name is sent) when its card is first opened, the answer is kept in
     <kit>/logs/world_monitor_photos.json, and the browser loads the picture from the wiki's picture server.
+  * your NM checklist (/api/nms/checklist): the NMs you marked beaten and the drops you ticked, kept in
+    <kit>/nm_checklist.json (the only file the page writes; only this page may change it).
 
-It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
+It only reads the game. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
 """
 import argparse
@@ -90,7 +92,9 @@ import world_monitor_perf as perf
 #   1.14.1 NMs tab: the world map no longer marks each NM up with a diamond; a region's bubble says how many of its
 #          NMs are up ("4/45"); on an area map an up NM standing on its spawn dot rings that dot instead of
 #          covering it with a diamond
-VERSION = "1.14.1"
+#   1.15.0 NMs tab: an NM checklist: mark an NM beaten (with how many times) and tick the drops you got, on its card
+#          or in the list; a To do / Beaten filter, totals per region and area; kept in <kit>/nm_checklist.json
+VERSION = "1.15.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -357,16 +361,21 @@ def files_state(started=None, folder=None):
     return {"version": version, "changed": changed}
 
 
-def restart_allowed(headers, port):
-    """Only this page on this PC may restart the program: the Host a browser sends for 127.0.0.1 (no other site's name
-    pointed here), its Origin when there is one, and a header that a plain form or link from another page cannot send."""
+def page_allowed(headers, port, what):
+    """Only this page on this PC may change something (restart the program, save the NM checklist): the Host a browser
+    sends for 127.0.0.1 (no other site's name pointed here), its Origin when there is one, and a header that a plain
+    form or link from another page cannot send (X-World-Monitor: what)."""
     hosts = {"127.0.0.1:%d" % port, "localhost:%d" % port}
     if headers.get("Host") not in hosts:
         return False
     origin = headers.get("Origin")
     if origin is not None and origin not in {"http://%s" % h for h in hosts}:
         return False
-    return headers.get("X-World-Monitor") == "restart"
+    return headers.get("X-World-Monitor") == what
+
+
+def restart_allowed(headers, port):
+    return page_allowed(headers, port, "restart")
 
 
 def child_cmd(port):
@@ -652,6 +661,8 @@ def make_handler(monitor):
                     return self.send(200, monitor.nms.catalogue())
                 if url.path == "/api/nms/live":
                     return self.send(200, monitor.nms_live())
+                if url.path == "/api/nms/checklist":
+                    return self.send(200, monitor.nms.checklist())
                 if url.path in ("/api/nms/area", "/api/map"):
                     q = parse_qs(url.query)
                     try:
@@ -704,8 +715,17 @@ def make_handler(monitor):
         def do_POST(self):
             url = urlparse(self.path)
             length = int(self.headers.get("Content-Length") or 0)
-            if 0 < length <= 4096:
-                self.rfile.read(length)
+            raw = self.rfile.read(length) if 0 < length <= 16384 else b""
+            if url.path == "/api/nms/checklist":
+                if not page_allowed(self.headers, self.server.server_address[1], "checklist"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can change the checklist"})
+                try:
+                    return self.send(200, monitor.nms.mark(json.loads(raw.decode("utf-8") or "null")))
+                except ValueError as e:      # (also bad JSON)
+                    return self.send(400, {"error": str(e)})
+                except OSError as e:
+                    print("[world monitor] checklist: %s" % e, file=sys.stderr)
+                    return self.send(500, {"error": "the checklist could not be saved: %s" % e})
             if url.path != "/api/restart":
                 return self.send(404, {"error": "not found"})
             if not restart_allowed(self.headers, self.server.server_address[1]):

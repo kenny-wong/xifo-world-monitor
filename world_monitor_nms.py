@@ -12,14 +12,22 @@ Where the data comes from:
   * the database's server variables kept by modules/custom/late/nm_timers.lua: "[NMT]<id>" (> 0 when it is due,
     -1 waiting its turn, -2 up), "[NML]<id>" and "[NMC]<id>" (lottery cooldown ends), "[NMT]beat" (last save). They
     say when an NM comes while the server is off.
+
+The NM checklist (2026-12-03) is the player's own: which NMs they have beaten, how many times, and which of each
+NM's drops they got. It is kept in <kit>/nm_checklist.json (not tracked by git, so a kit update never replaces it),
+keyed "<zone>:<name>" so it survives a new nm_data.json. The game and its database are never changed.
 """
+import datetime
 import json
 import os
 import re
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(HERE, "world_monitor", "nm_data.json")
+CHECKLIST_FILE = os.path.join(HERE, "nm_checklist.json")
+KILLS_MOST = 99999
 LIVE_STALE_S = 30           # the server writes every 10 s while asked
 
 # the kinds, in the order the page lists them, and which are out in the open world
@@ -415,12 +423,79 @@ def photo_source(name, cache_file, opener=None, now=None):
     return {"src": src, "page": page} if src else None
 
 
+# ---------------------------------------------------------------- the NM checklist (tested)
+def nm_key(nm):
+    """An NM's checklist key: "<zone>:<name>" (unique in nm_data.json, and kept when the file is made again)."""
+    return "%d:%s" % (nm["zone"], nm["name"])
+
+
+def drop_slugs(nm):
+    """Every item an NM can drop, alone or as one of a group, in the order of its drop list."""
+    out = []
+    for dr in nm.get("drops") or []:
+        for slug in ([dr[0]] if dr[0] else [k for k, _ in dr[2]]):
+            if slug not in out:
+                out.append(slug)
+    return out
+
+
+def clean_entry(body, nm, old=None, today=None):
+    """A checklist entry from what the page sent ({"kills": n, "drops": [slug, ...]}) for this NM, or None when there
+    is nothing left to keep (no kills, no drops). Drops must be this NM's own; a drop got means the NM was beaten at
+    least once. "first" is the day of the first kill, "last" the day the kills last went up. Raises ValueError for a
+    body that is not one."""
+    if not isinstance(body, dict):
+        raise ValueError("not an entry")
+    kills = body.get("kills", 0)
+    if isinstance(kills, bool) or not isinstance(kills, int) or not 0 <= kills <= KILLS_MOST:
+        raise ValueError("kills must be a whole number from 0 to %d" % KILLS_MOST)
+    drops = body.get("drops", [])
+    if not isinstance(drops, list) or not all(isinstance(s, str) for s in drops):
+        raise ValueError("drops must be a list of item names")
+    own = drop_slugs(nm)
+    bad = [s for s in drops if s not in own]
+    if bad:
+        raise ValueError("%s does not drop %s" % (nm["name"], ", ".join(bad)))
+    drops = [s for s in own if s in drops]
+    if drops and kills == 0:
+        kills = 1
+    if kills == 0:
+        return None
+    old = old or {}
+    today = today or datetime.date.today().isoformat()
+    entry = {"kills": kills, "drops": drops, "first": old.get("first") or today, "last": old.get("last") or today}
+    if kills > (old.get("kills") or 0):
+        entry["last"] = today
+    return entry
+
+
+def load_checklist(path):
+    """{key: entry} from the checklist file; an empty list when it is missing or unreadable."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    nms = d.get("nms") if isinstance(d, dict) else None
+    return {k: v for k, v in nms.items() if isinstance(v, dict)} if isinstance(nms, dict) else {}
+
+
+def save_checklist(path, entries):
+    """Writes the whole checklist (a temporary file, then a rename: a crash never leaves half a file)."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "nms": dict(sorted(entries.items()))}, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
 class Nms:
-    def __init__(self, server, db=None, maps=None, data_path=DATA_FILE):
+    def __init__(self, server, db=None, maps=None, data_path=DATA_FILE, checklist_path=CHECKLIST_FILE):
         self.server = server
         self.db = db
         self.maps = maps
         self.data_path = data_path
+        self.checklist_path = checklist_path
+        self.checklist_lock = threading.Lock()
         self.data, self.data_at = None, 0
         self.places = {}     # zone -> placements (cached: they need the map pictures)
         self.db_retry_at = 0  # after a failed database read, the next try waits (a refused connect takes seconds)
@@ -449,6 +524,7 @@ class Nms:
         for i, nm in enumerate(d.get("nms") or []):
             row = {k: nm.get(k) for k in ("zone", "name", "kind", "lvl", "species", "jobs", "ids", "cond", "big")}
             row["i"] = i
+            row["key"] = nm_key(nm)
             row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
             row["area_exp"] = EXPANSION_ID.get(zones.get(str(nm["zone"]), {}).get("exp"), "orig")
             row["exp"] = nm["content"] if nm.get("content") in CONTENT_TAGS else row["area_exp"]
@@ -527,6 +603,29 @@ class Nms:
                 out["drops"].append({"group": True, "rate": dr[1] / 10.0, "items": group})
         out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
         return out
+
+    def checklist(self):
+        """{"nms": {key: {"kills", "drops", "first", "last"}}}: the NMs you marked beaten."""
+        with self.checklist_lock:
+            return {"nms": load_checklist(self.checklist_path)}
+
+    def mark(self, body):
+        """Saves one NM's checklist entry from the page: {"key", "kills", "drops"}. Returns {"key", "entry"} (entry
+        None when the NM is no longer marked). Raises ValueError for an unknown NM or a bad entry."""
+        if not isinstance(body, dict) or not isinstance(body.get("key"), str):
+            raise ValueError("no NM key")
+        nm = next((n for n in self._data().get("nms") or [] if nm_key(n) == body["key"]), None)
+        if nm is None:
+            raise ValueError("no such NM: %s" % body["key"])
+        with self.checklist_lock:
+            entries = load_checklist(self.checklist_path)
+            entry = clean_entry(body, nm, entries.get(body["key"]))
+            if entry is None:
+                entries.pop(body["key"], None)
+            else:
+                entries[body["key"]] = entry
+            save_checklist(self.checklist_path, entries)
+        return {"key": body["key"], "entry": entry}
 
     def photo(self, i):
         """{"src", "page"} of the NM's photo on FFXIclopedia (see photo_source), or None."""
