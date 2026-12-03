@@ -150,6 +150,17 @@ try:
         return subprocess.CompletedProcess(cmd, 0, "C:\\Desktop\\World monitor.lnk\n", "")
 
     check(shortcut.run_powershell(shortcut.PS_MAKE, f, run=run) == "C:\\Desktop\\World monitor.lnk", "the path made")
+    icons = os.path.join(tmp, "icons")
+    src = os.path.join(tmp, "a.ico")
+    with open(src, "wb") as fh:
+        fh.write(b"first icon")
+    first = shortcut.icon_copy(src, icons)
+    check(shortcut.icon_copy(src, icons) == first and os.path.basename(first).startswith("icon-"), "the same icon: the same copy")
+    with open(src, "wb") as fh:
+        fh.write(b"a new icon")
+    second = shortcut.icon_copy(src, icons)
+    check(second != first and os.listdir(icons) == [os.path.basename(second)],
+          "a changed icon: a new file name (Explorer reads it afresh), the old copy removed")
     check(ran[0][1]["env"]["WM_ARGS"] == f["WM_ARGS"] and "$env:WM_TARGET" in ran[0][0][-1], "paths go in as variables")
 
     print("== a real start on a spare port")

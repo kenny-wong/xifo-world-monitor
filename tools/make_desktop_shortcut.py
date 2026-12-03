@@ -7,8 +7,11 @@ in this folder, with world_monitor/icon.ico. Running this again replaces it, for
 or Python moved. The desktop is Windows' own (OneDrive's Desktop when that is where yours is).
 """
 import argparse
+import glob
+import hashlib
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 
@@ -18,6 +21,7 @@ NAME = "World monitor"
 ICON = os.path.join(ROOT_DIR, "world_monitor", "icon.ico")
 SCRIPT = os.path.join(ROOT_DIR, "start_world_monitor.pyw")
 DESCRIPTION = "XI: Forever Offline World monitor: start it and open its page"
+ICON_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "XIFO World Monitor")
 
 PS_MAKE = r"""
 $desktop = [Environment]::GetFolderPath('Desktop')
@@ -54,6 +58,34 @@ def shortcut_fields(name=NAME, kit=None, exe=None):
             "WM_DESC": DESCRIPTION}
 
 
+def icon_copy(icon=ICON, folder=ICON_DIR):
+    """The shortcut's icon file: a copy of icon.ico named after its contents (icon-<fingerprint>.ico). Explorer keeps
+    the picture it once showed for a file name, so a changed icon under the same name stays old on the desktop; a new
+    name is read afresh. Older copies are removed."""
+    with open(icon, "rb") as f:
+        data = f.read()
+    path = os.path.join(folder, "icon-%s.ico" % hashlib.sha256(data).hexdigest()[:12])
+    os.makedirs(folder, exist_ok=True)
+    for old in glob.glob(os.path.join(folder, "icon-*.ico")):
+        if os.path.normcase(old) != os.path.normcase(path):
+            try:
+                os.remove(old)
+            except OSError:
+                pass
+    if not os.path.isfile(path):
+        shutil.copyfile(icon, path)
+    return path
+
+
+def refresh_icons():
+    """Asks Explorer to read the desktop's icons again (SHChangeNotify, SHCNE_ASSOCCHANGED)."""
+    try:
+        import ctypes
+        ctypes.windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+    except Exception:
+        pass
+
+
 def run_powershell(script, fields, run=subprocess.run):
     """Runs the script with the fields as environment variables (no quoting of paths inside the script)."""
     res = run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True,
@@ -80,8 +112,10 @@ def main(argv=None):
         print("world_monitor/icon.ico is missing: python tools/make_icon.py")
         return 1
     fields = shortcut_fields(args.name, os.path.abspath(args.kit) if args.kit else None)
+    fields["WM_ICON"] = icon_copy()
     path = run_powershell(PS_MAKE, fields)
-    print("made %s\n  runs: %s %s" % (path, fields["WM_TARGET"], fields["WM_ARGS"]))
+    refresh_icons()
+    print("made %s\n  runs: %s %s\n  icon: %s" % (path, fields["WM_TARGET"], fields["WM_ARGS"], fields["WM_ICON"]))
     return 0
 
 
