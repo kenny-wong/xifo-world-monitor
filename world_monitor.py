@@ -203,7 +203,9 @@ import world_monitor_update as update_info
 #         stay English, and so do NM names (the client keeps those in its own language only)
 #   2.10.1 the maps' region names in Japanese in JA (the client's conquest region names, short forms on the maps;
 #         /api/regions), and region headings in both languages
-VERSION = "2.10.1"
+#   2.10.2 the kit is found in any folder beside this one that holds the launcher (no folder name needed); the README
+#         links XI: Forever Offline to its original project
+VERSION = "2.10.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

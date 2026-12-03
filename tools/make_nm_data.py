@@ -26,7 +26,7 @@ import yaml
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # this project
 sys.path.insert(0, ROOT_DIR)
 import world_monitor_paths as paths  # noqa: E402  (the kit's config.json server_dir)
-# (2026-12-03) build_mobdb_data.py stayed in xifo-kit when the monitor moved out: found through the kit folder
+# (2026-12-03) build_mobdb_data.py stayed in the kit when the monitor moved out: found through the kit folder
 if paths.KIT:
     sys.path.insert(1, paths.KIT)
 import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)

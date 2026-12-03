@@ -180,13 +180,14 @@ try:
     check(wmp.find_kit([], env={}, here=packed, defaults=()) == os.path.abspath(kit), "packaged: the folder above")
     check(wmp.find_kit([], env={}, here=kit, defaults=()) == os.path.abspath(kit), "copied into a kit: its own folder")
     side = os.path.join(tmp, "side")
-    write(os.path.join(side, "xifo-kit", "launcher_core.py"), "")
+    write(os.path.join(side, "the-kit", "launcher_core.py"), "")
+    os.makedirs(os.path.join(side, "another-folder"))
     os.makedirs(os.path.join(side, "xifo-world-monitor"))
     check(wmp.find_kit([], env={}, here=os.path.join(side, "xifo-world-monitor"), defaults=())
-          == os.path.abspath(os.path.join(side, "xifo-kit")), "side by side: ../xifo-kit")
-    check(wmp.find_kit([], env={}, here=os.path.join(tmp, "lonely"), defaults=(kit,)) == os.path.abspath(kit),
+          == os.path.abspath(os.path.join(side, "the-kit")), "side by side: the kit folder beside it, whatever its name")
+    check(wmp.find_kit([], env={}, here=os.path.join(tmp, "alone", "lonely"), defaults=(kit,)) == os.path.abspath(kit),
           "else the usual places")
-    check(wmp.find_kit([], env={}, here=os.path.join(tmp, "lonely"), defaults=()) is None, "none: None")
+    check(wmp.find_kit([], env={}, here=os.path.join(tmp, "alone", "lonely"), defaults=()) is None, "none: None")
 
     print("== Stop / Restart with a kit whose launcher_world.py takes no stop requests")
     if wmp.modules_kit():

@@ -10,7 +10,7 @@ The kit is the first of these that holds launcher_core.py:
   2. the XIFO_KIT environment variable
   3. the folder above this one (the kit's release carries the monitor in <kit>/world-monitor/)
   4. this folder itself (the monitor's files copied straight into a kit, as before it was split out)
-  5. a xifo-kit folder beside this one (both repos checked out side by side)
+  5. a kit folder beside this one (both checked out side by side)
   6. C:\\FFXISOLO (the kit's usual place on Windows)
 When none does, KIT is None: the pages that need only the game server still work once a config.json is found, and
 the Start / Stop buttons say that no kit was found.
@@ -45,7 +45,12 @@ def find_kit(argv=None, env=None, here=HERE, defaults=DEFAULT_KITS):
     given = kit_from_argv(sys.argv if argv is None else argv) or env.get("XIFO_KIT")
     if given:
         return os.path.abspath(given)
-    for folder in (os.path.dirname(here), here, os.path.join(os.path.dirname(here), "xifo-kit")) + tuple(defaults):
+    parent = os.path.dirname(here)
+    try:
+        beside = sorted(os.path.join(parent, n) for n in os.listdir(parent))
+    except OSError:
+        beside = []
+    for folder in [parent, here] + [b for b in beside if os.path.normcase(b) != os.path.normcase(here)] + list(defaults):
         if is_kit(folder):
             return os.path.abspath(folder)
     return None
