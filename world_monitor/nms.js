@@ -87,6 +87,18 @@ export function bubbleText(up, nms, r, base) {
   return { text, font: Math.min(base, Math.max(5, Math.round(fit * 10) / 10)) };
 }
 
+// The spawn dot an NM's live position is on (within 12 map pixels, the nearest one), or null. dots: [[x, y]] in map
+// pixels; returns the same array object, so the caller can tell which dot it is. DOM-free (tested).
+export function onSpawnDot(px, py, dots, near = 12) {
+  let best = null;
+  let bestD = near;
+  for (const c of dots) {
+    const d = Math.hypot(c[0] - px, c[1] - py);
+    if (d <= bestD) { best = c; bestD = d; }
+  }
+  return best;
+}
+
 // Labels of the area map's NM marks. A name sits right of its dot unless it would cover another name or dot, or run
 // off the map; then it moves to the nearest free spot around the dot (rings of 12 directions, further out each time)
 // and a line points from the name back to its dot. marks: [{x, y, text, big}] in map pixels. Returns, in the same
@@ -417,6 +429,16 @@ async function drawArea(list) {
     // (the selected NM's name is placed first, so it keeps the best spot)
     shown.sort((p, q) => (q.i === S.sel) - (p.i === S.sel));
     const labels = placeLabels(shown.map((sp) => ({ x: sp.c[0], y: sp.c[1], text: S.cat.nms[sp.i].name, big: sp.i === S.sel })));
+    // where each up NM stands now (the live position, on the map its spawn area is on), and the spawn dot it stands
+    // on, if any: that dot gets a ring instead of a diamond on top of it
+    const now = {};
+    for (const n of here) {
+      const st = stateOf(n.i);
+      if (st?.s !== 'up' || st.x == null || !(spawnsOf[n.i] || []).some((sp) => sp.map === m.map)) continue;
+      const px = (st.x * m.scale) / 5 - m.offX;
+      const py = (-st.z * m.scale) / 5 - m.offY;
+      now[n.i] = { px, py, hpp: st.hpp, on: onSpawnDot(px, py, shown.filter((sp) => sp.i === n.i).map((sp) => sp.c)) };
+    }
     shown.forEach((sp, k) => {
       const n = S.cat.nms[sp.i];
       const st = stateText(stateOf(sp.i), n.kind);
@@ -425,17 +447,16 @@ async function drawArea(list) {
       if (sp.poly) shapes += `<polygon points="${sp.poly.map((p) => p.join(',')).join(' ')}" class="area ${st.cls}${sel}" data-i="${sp.i}"/>`;
       marks += `<g class="mark ${st.cls}${sel}" data-i="${sp.i}">`
         + (lb.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
+        + (now[sp.i]?.on === sp.c ? `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 10.5 : 8.5}" class="here"/><title>${esc(n.name)} is here now (${now[sp.i].hpp}% HP)</title>` : '')
         + `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 7 : 5}" class="dot"/>`
         + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(n.name)}</text></g>`;
     });
-    // where an up NM stands now (the live position, on the map its spawn area is on)
+    // an up NM away from its spawn dots: a diamond where it stands
     for (const n of here) {
-      const st = stateOf(n.i);
-      if (st?.s !== 'up' || st.x == null || !(spawnsOf[n.i] || []).some((sp) => sp.map === m.map)) continue;
-      const px = (st.x * m.scale) / 5 - m.offX;
-      const py = (-st.z * m.scale) / 5 - m.offY;
-      marks += `<g class="now" data-i="${n.i}"><path d="M ${px} ${py - 9} L ${px + 7} ${py} L ${px} ${py + 9} L ${px - 7} ${py} Z" class="diamond"/>`
-        + `<title>${esc(n.name)} is here now (${st.hpp}% HP)</title></g>`;
+      const w = now[n.i];
+      if (!w || w.on) continue;
+      marks += `<g class="now" data-i="${n.i}"><path d="M ${w.px} ${w.py - 9} L ${w.px + 7} ${w.py} L ${w.px} ${w.py + 9} L ${w.px - 7} ${w.py} Z" class="diamond"/>`
+        + `<title>${esc(n.name)} is here now (${w.hpp}% HP)</title></g>`;
     }
     const img = $('#nm-map img');
     if (img && img.dataset.file === String(m.file)) {

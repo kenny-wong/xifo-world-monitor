@@ -400,6 +400,7 @@ const out = {
   rates: [page.rateText(24), page.rateText(1.5), page.rateText(0.1), page.rateText(0.25)],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
   avoid: page.placeLabels([{ x: 100, y: 100, text: 'Argus' }], 512, 6.6, 13, [{ x: 105, y: 90, w: 80, h: 20 }]),
+  onDot: [page.onSpawnDot(103, 104, [[50, 50], [100, 100]]), page.onSpawnDot(140, 100, [[100, 100]]), page.onSpawnDot(100, 100, [])],
   bubble: [page.bubbleText(4, 45, 18, 9.5), page.bubbleText(0, 45, 18, 9.5), page.bubbleText(1, 61, 8, 9.5)],
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
@@ -430,6 +431,7 @@ console.log(JSON.stringify(out));
         check(lb[2]["line"] is None, "a lone mark keeps its place")
         check(lb[3]["line"] is not None and lb[3]["anchor"] != "start", "a name that would run off the map moves inwards")
         check(o["avoid"][0]["line"] is not None, "a name keeps clear of the boxes it is told to avoid (region names)")
+        check(o["onDot"] == [[100, 100], None, None], "area map: an up NM on its spawn dot rings it, away from it gets a diamond: %s" % o["onDot"])
         bt = o["bubble"]
         check([b["text"] for b in bt] == ["4/45", "45", "1/61"], "world map bubble: up / all, or all when none is up: %s" % bt)
         check(bt[0]["font"] == 9.5 and bt[2]["font"] < 9.5, "world map bubble: the text shrinks only to fit a small bubble: %s" % bt)
