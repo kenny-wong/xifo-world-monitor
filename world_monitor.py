@@ -186,7 +186,11 @@ import world_monitor_update as update_info
 #         after its contents, so Explorer shows a new icon at once
 #   2.7.1 the Bots tab says again that the bots wait for you when no bot and no player is online (the add-on keeps
 #         its file fresh, so it no longer goes stale then)
-VERSION = "2.7.1"
+#   2.8.0 the NMs tab in three columns as tall as the window, each scrolling inside itself: the world map with the
+#         region's mini maps under it | the area map with its NM list | the picked NM with the NM log; both maps are
+#         sized from the room the window leaves, the filters and tiles take two short rows; the Commands page's tabs
+#         are named as on the main page (Bots, NMs, Local AI, Server, Commands)
+VERSION = "2.8.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

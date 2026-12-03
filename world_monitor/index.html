@@ -122,25 +122,49 @@
     <span id="nm-check-msg" class="nm-check-msg" role="alert" hidden></span>
     <span id="nm-live" class="nm-live off" role="status">Reading...</span>
   </div>
-  <div class="nm-exps-row"><span class="hint">Added with (release dates in Japan; your server's are on at first). Click to show or hide, Ctrl+click for one only, Shift+click for the world as of that release:</span>
+  <!-- (2026-12-03, kenny-wong: "the big map can be reduced and show more mini map, and better not much scroll"; layout
+       B3 picked from drawn options) the filters in two short rows, their help on hover -->
+  <div class="nm-exps-row"><span class="hint nm-flabel" title="Release dates in Japan; your server's are on at first. Click to show or hide, Ctrl+click for one only, Shift+click for the world as of that release.">Added with</span>
     <div id="nm-exps" class="exp-chips" role="group" aria-label="Expansions"></div></div>
-  <div class="nm-kinds-row"><span class="hint">How they spawn (click to show or hide, Ctrl+click for one kind only):</span>
+  <div class="nm-kinds-row"><span class="hint nm-flabel" title="Click to show or hide, Ctrl+click for one kind only.">How they spawn</span>
     <div id="nm-kinds" class="seg wrap" role="group" aria-label="How they spawn"></div></div>
-  <main class="nm-top">
-    <section class="panel nm-world">
-      <div class="panel-head"><h2>Vana'diel</h2><span id="nm-next" class="nm-next off" role="timer" aria-live="off"></span></div>
-      <p class="hint nm-world-hint">The game's world map: bubble = NMs of a region (up now / all when some are up), green arc = up now. A bubble pulses with +1 / &minus;1 when NMs there come up or go down.</p>
-      <div id="nm-worldmap" class="nm-worldmap"></div>
-      <div class="legend nm-legend">
-        <span><i class="swatch s-up"></i>up</span><span><i class="swatch s-soon"></i>respawn within an hour</span>
-        <span><i class="swatch s-ready"></i>lottery: can pop</span><span><i class="swatch s-wait"></i>respawn later or cooldown</span>
-        <span><i class="swatch s-none"></i>no timer known</span>
-      </div>
-    </section>
-    <div class="nm-side">
+  <!-- three columns that scroll inside themselves: the world and its region's maps | the area and its NMs | the picked
+       NM and the NM log -->
+  <main class="nm-board">
+    <div class="nm-col nm-col-world">
+      <section class="panel nm-world">
+        <div class="panel-head"><h2 title="The game's world map: bubble = NMs of a region (up now / all when some are up), green arc = up now. A bubble pulses with +1 / -1 when NMs there come up or go down.">Vana'diel</h2>
+          <div class="legend nm-legend" aria-label="Colours">
+            <span><i class="swatch s-up"></i>up</span><span><i class="swatch s-soon"></i>&lt; 1 h</span>
+            <span title="lottery NM: its placeholder can pop it"><i class="swatch s-ready"></i>can pop</span><span title="respawn later, or a cooldown runs"><i class="swatch s-wait"></i>later</span>
+            <span><i class="swatch s-none"></i>no timer</span>
+          </div>
+          <span id="nm-next" class="nm-next off" role="timer" aria-live="off"></span></div>
+        <div id="nm-worldmap" class="nm-worldmap"></div>
+      </section>
       <section class="panel nm-region">
-        <div class="panel-head"><h2 id="nm-region-title">Region</h2><span class="hint">the game's own maps, from your FFXI client</span></div>
+        <div class="panel-head"><h2 id="nm-region-title">Region</h2><span class="hint">the game's own maps</span></div>
         <div id="nm-areas" class="nm-cards scroll"></div>
+      </section>
+    </div>
+    <div class="nm-col nm-col-area">
+      <section class="panel nm-area">
+        <div class="panel-head"><h2 id="nm-area-title">Pick an area</h2><div id="nm-floors" class="seg" role="group" aria-label="Maps of this area"></div></div>
+        <div id="nm-map" class="nm-map"></div>
+      </section>
+      <section class="panel nm-list">
+        <div class="panel-head"><h2>NMs here <span class="muted" id="nm-count"></span></h2><span class="hint">times under your RULES</span></div>
+        <div class="scroll nm-table-scroll">
+          <table id="nm-table" class="grid">
+            <thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>How</th><th title="The release it came with (Japan)">Added</th><th>Now</th><th title="Grid square on the map">Where</th><th title="How it spawns on retail (the era)">Retail</th><th title="How it spawns with your RULES (Timed NM wait, lottery chance and cooldown)">Yours</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <div class="nm-col nm-col-nm">
+      <section class="panel nm-pick">
+        <div id="nm-detail" class="nm-detail scroll"></div>
       </section>
       <section class="panel nm-log-panel">
         <div class="panel-head"><h2>NM log <span class="muted" id="nm-log-count"></span></h2><div id="nm-log-kinds" class="seg" role="group" aria-label="NM log: show"></div></div>
@@ -148,24 +172,7 @@
       </section>
     </div>
   </main>
-  <main class="nm-bottom">
-    <section class="panel nm-area">
-      <div class="panel-head"><h2 id="nm-area-title">Pick an area</h2><div id="nm-floors" class="seg" role="group" aria-label="Maps of this area"></div></div>
-      <div id="nm-map" class="nm-map"></div>
-    </section>
-    <section class="panel nm-list">
-      <div class="panel-head"><h2>NMs here <span class="muted" id="nm-count"></span></h2><span class="hint">times under your RULES</span></div>
-      <div class="scroll nm-table-scroll">
-        <table id="nm-table" class="grid">
-          <thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>How</th><th title="The release it came with (Japan)">Added</th><th>Now</th><th title="Grid square on the map">Where</th><th title="How it spawns on retail (the era)">Retail</th><th title="How it spawns with your RULES (Timed NM wait, lottery chance and cooldown)">Yours</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <div id="nm-detail" class="nm-detail"></div>
-    </section>
-  </main>
 </div>
-
 <div class="view view-ai" data-view="ai" hidden>
   <section class="sys panel" aria-label="Local AI">
     <div class="panel-head"><h2>Local AI</h2><span class="hint">Ollama: squad chat, town and bot chatter</span></div>
