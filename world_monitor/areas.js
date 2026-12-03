@@ -2,7 +2,7 @@
 // on the game's own world map when the FFXI client has it)
 // and the areas table grouped by nation (city + starting region) and then by region.
 import { REGION_OF, NATION_OF_REGION } from './regions.js';
-import { areaJa, dual, dualText } from './lang.js';
+import { areaJa, dual, dualText, regionJa, regionLabel } from './lang.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -161,7 +161,7 @@ function drawMap(zones, place, onPick, worldFile) {
         // (names near the edges are anchored inwards, so they are never cut off)
         const anchor = x < 72 ? 'start' : x > 440 ? 'end' : 'middle';
         const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(510, x + r) : x;
-        el('text', { x: tx, y: y + r + 9 * k, class: 'm-label', 'text-anchor': anchor }, g).textContent = SHORT[name] || name;
+        el('text', { x: tx, y: y + r + 9 * k, class: 'm-label', 'text-anchor': anchor }, g).textContent = regionLabel(name, SHORT[name]);
       } else {
         const ly = LABEL_ABOVE.has(name) ? y - r - 4 : y + r + 9;
         el('text', { x, y: ly, class: 'm-label', 'text-anchor': 'middle' }, g).textContent = name;
@@ -204,7 +204,7 @@ export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null
     const open = view.place === `g:${g.name}`;
     const cls = g.nation ? NATION_CLASS[g.name] : 'n-other';
     rows.push(`<tr class="grp ${open ? 'sel' : ''}" data-place="g:${esc(g.name)}">
-      <td><span class="swatch ${cls}"></span>${esc(g.name)}${g.players ? ' <span class="you" title="You are here">you</span>' : ''}</td>
+      <td><span class="swatch ${cls}"></span>${dual(g.name, regionJa(g.name))}${g.players ? ' <span class="you" title="You are here">you</span>' : ''}</td>
       <td class="num">${g.bots || ''}</td><td class="num">${g.hunting || ''}</td>
       <td class="num">${g.bots ? (g.lvlSum / g.bots).toFixed(1) : ''}</td><td class="num">${g.crowd || ''}</td><td class="num">${g.field || ''}</td></tr>`);
     for (const z of g.areas.sort((a, b) => b.bots - a.bots || a.area.localeCompare(b.area))) {

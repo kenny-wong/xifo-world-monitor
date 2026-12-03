@@ -7,7 +7,7 @@
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
 import { POS, WORLD_POS, SHORT, regionOf as gameRegionOf } from './areas.js';
 import { featureMissing } from './monitor-state.js';
-import { areaJa, dual, dualText, lang, order } from './lang.js';
+import { areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -520,7 +520,7 @@ function drawWorld(list) {
     const r = (t.nms ? 4 + 10 * Math.sqrt(t.nms / most) : 2.5) * k;
     const sel = region === S.region ? ' sel' : '';
     html += `<g class="w-region${sel}${t.nms ? '' : ' empty'}" data-region="${esc(region)}" tabindex="0" role="button" aria-label="${esc(region)}: ${t.nms} NMs, ${t.up} up">`
-      + `<title>${esc(region)}: ${t.nms} NMs${t.up ? `, ${t.up} up now` : ''}</title>`
+      + `<title>${esc(dualText(region, regionJa(region)))}: ${t.nms} NMs${t.up ? `, ${t.up} up now` : ''}</title>`
       + `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="w-bubble"/>`;
     if (t.up) {
       const rr = r + 2.2 * k;
@@ -548,7 +548,7 @@ function drawWorld(list) {
     // (names near the edges are anchored inwards, so they are never cut off)
     const anchor = x < size * 0.14 ? 'start' : x > size * 0.86 ? 'end' : 'middle';
     const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(size - 2, x + r) : x;
-    const label = real ? SHORT[region] || region : region;
+    const label = real ? regionLabel(region, SHORT[region]) : region;
     html += `<text x="${tx.toFixed(1)}" y="${(y + r + 8 * k).toFixed(1)}" class="w-name" text-anchor="${anchor}">${esc(label)}</text>`;
     html += '</g>';
   }
@@ -663,7 +663,7 @@ async function drawRegion(list) {
     }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
     return;
   }
-  $('#nm-region-title').textContent = S.region;
+  $('#nm-region-title').innerHTML = dual(S.region, regionJa(S.region));
   el.className = 'nm-cards scroll';
   const zones = {};
   for (const n of list) if (regionOf(n.zone) === S.region) (zones[n.zone] = zones[n.zone] || []).push(n);
