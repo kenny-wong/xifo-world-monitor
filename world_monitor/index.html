@@ -20,7 +20,7 @@
     <a href="./#tab=nms" data-tab="nms">NMs</a>
     <a href="./#tab=ai" data-tab="ai">Local AI</a>
     <a href="./#tab=server" data-tab="server">Server <i id="tab-server-dot" class="tdot" hidden></i></a>
-    <a href="commands.html">Commands</a>
+    <a href="./#tab=commands" data-tab="commands">Commands</a>
   </nav>
   <div id="top-chips" class="schips top-chips" role="group" aria-label="Server programs and the database"></div>
   <div id="live" class="live off" role="status">Connecting...</div>
@@ -266,6 +266,46 @@
   <button id="close" class="close" aria-label="Close">&times;</button>
   <div id="detail-body"></div>
 </aside>
+
+<!-- (2026-12-03, kenny-wong: "why when I switch between commands tab and it will flash and jump") Commands is a tab
+     like the others, no longer a page of its own that reloads -->
+<div class="view view-commands" data-view="commands" hidden>
+  <p id="cmd-notice" class="notice" hidden></p>
+  <section class="levels" aria-label="GM levels">
+    <div class="levels-head">
+      <h2>GM levels</h2>
+      <!-- (2026-12-03, kenny-wong: "can move the Show for below, can be near GM levels") -->
+      <label class="who">
+        <span class="muted">Show for</span>
+        <select id="char" aria-label="Character"><option value="">every GM level</option></select>
+      </label>
+      <span class="hint">Each level can use its own commands and every level below it. Click a level to list only its commands.</span>
+      <details class="howto">
+        <summary>How to change a character's GM level</summary>
+        <ul id="set-level"></ul>
+      </details>
+    </div>
+    <div id="level-cards" class="level-cards"></div>
+    <div id="level-detail" class="level-detail" hidden></div>
+  </section>
+
+  <main class="cmd-layout">
+    <section class="panel cmd-list">
+      <div class="panel-head toolbar">
+        <h2>Commands <span id="cmd-count" class="muted"></span></h2>
+        <input id="cmd-q" type="search" placeholder="Search: name, what it does..." aria-label="Search commands">
+        <select id="group" aria-label="Group"><option value="">Every group</option></select>
+        <label class="check"><input id="mine" type="checkbox"> <span id="mine-label">only what I can use</span></label>
+      </div>
+      <div id="origins" class="origin-bar" role="group" aria-label="Where the commands come from"></div>
+      <div id="list" class="scroll" role="list"></div>
+    </section>
+
+    <aside id="cmd" class="panel cmd-detail" aria-label="Command details" aria-live="polite">
+      <div class="empty">Pick a command to see how to use it and what it does.</div>
+    </aside>
+  </main>
+</div>
 
 <script type="module" src="app.js"></script>
 </body>

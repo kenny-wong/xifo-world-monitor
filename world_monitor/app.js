@@ -9,9 +9,10 @@ import { drawAreas as drawAreaPanel, inPlace, placeLabel, trendOf } from './area
 import { featureMissing } from './monitor-state.js';
 import { drawHeader, setupHeader } from './header.js';
 import { refreshControl, setupControl } from './server-control.js';
+import { setupCommands, showCommands } from './commands.js';
 
 const REFRESH_MS = 5000;
-const TABS = ['world', 'nms', 'ai', 'server'];
+const TABS = ['world', 'nms', 'ai', 'server', 'commands'];
 const tabOf = (t) => (t === 'chat' ? 'ai' : t); // (2026-12-03) Party chat is now at the bottom of Local AI
 
 const KINDS = {
@@ -38,7 +39,9 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmt = (n) => Number(n || 0).toLocaleString();
 
 // filters live in the address (#show=online&kind=hunt...), so a reload or a bookmark keeps them
-const params = new URLSearchParams(location.hash.slice(1));
+const hashParams = new URLSearchParams(location.hash.slice(1));
+// (the Commands tab's address holds its own filters: commands.js reads those)
+const params = hashParams.get('tab') === 'commands' ? new URLSearchParams('tab=commands') : hashParams;
 const view = {
   tab: TABS.includes(tabOf(params.get('tab'))) ? tabOf(params.get('tab')) : 'world',
   q: params.get('q') || '',
@@ -54,6 +57,7 @@ const view = {
 let world = null;
 
 function saveView() {
+  if (view.tab === 'commands') return; // (commands.js keeps that tab's address)
   const p = new URLSearchParams();
   if (view.tab !== 'world') p.set('tab', view.tab);
   if (view.q) p.set('q', view.q);
@@ -273,7 +277,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.8.3';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.9.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -306,6 +310,8 @@ function refreshTab() {
   } else if (view.tab === 'server') {
     refreshControl();
     refreshPerf();
+  } else if (view.tab === 'commands') {
+    showCommands();
   }
 }
 
@@ -328,7 +334,7 @@ function showTab(tab) {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const names = { world: 'Bots', nms: 'NMs', ai: 'Local AI', server: 'Server' };
+  const names = { world: 'Bots', nms: 'NMs', ai: 'Local AI', server: 'Server', commands: 'Commands' };
   document.title = `${names[tab]} - World monitor - XI: Forever Offline`;
   drawDetail();
 }
@@ -393,6 +399,7 @@ setupControl();
 setupActivity();
 setupParty();
 setupNms();
+setupCommands();
 refresh();
 setInterval(refresh, REFRESH_MS);
 setupHeader(PAGE_VERSION);

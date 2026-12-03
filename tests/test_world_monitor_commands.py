@@ -263,18 +263,22 @@ check(len(api["levels"]) == 6 and api["set_level"] and api["group_order"], "leve
 for page in ("/commands.html", "/commands.js", "/commands-view.js"):
     with urllib.request.urlopen(base + page, timeout=5) as res:
         check(res.status == 200, "the page file %s is served" % page)
+# (2026-12-03) Commands is a tab of the main page (no page of its own that reloads); commands.html sends old links there
 with urllib.request.urlopen(base + "/", timeout=5) as res:
-    check(b'href="commands.html"' in res.read(), "the World page links to the Commands page")
-# (2026-12-03) the Commands page has the same top bar as the other tabs, drawn by header.js
-with urllib.request.urlopen(base + "/commands.html", timeout=5) as res:
     html = res.read()
-for part in (b'id="version"', b'id="top-chips"', b'id="live"', b'id="tab-server-dot"', b'id="mon-banner"', b'id="upd-banner"',
-             b'id="addon-banner"', b'>Bots<', b'>NMs<'):
-    check(part in html, "the Commands page's top bar has %s" % part.decode())
+check(b'href="./#tab=commands" data-tab="commands"' in html, "the main page has a Commands tab")
+for part in (b'data-view="commands"', b'id="cmd-notice"', b'id="cmd-count"', b'id="cmd-q"', b'id="char"', b'id="level-cards"',
+             b'id="list"', b'id="cmd"'):
+    check(part in html, "the Commands tab has %s" % part.decode())
+with urllib.request.urlopen(base + "/commands.html", timeout=5) as res:
+    check(b'url=./#tab=commands' in res.read(), "commands.html sends an old link to the Commands tab")
+with urllib.request.urlopen(base + "/app.js", timeout=5) as res:
+    app = res.read()
+check(b"setupCommands()" in app and b"showCommands()" in app and b"'commands'" in app, "app.js opens the Commands tab")
 with urllib.request.urlopen(base + "/commands.js", timeout=5) as res:
-    check(b"startHeader()" in res.read(), "the Commands page starts the shared header")
-with urllib.request.urlopen(base + "/header.js", timeout=5) as res:
-    check(res.status == 200, "header.js is served")
+    js = res.read()
+check(b"export function setupCommands" in js and b"export function showCommands" in js and b"startHeader" not in js,
+      "commands.js is a tab module (the main page draws the header)")
 
 
 class DeadDb:

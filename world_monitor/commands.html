@@ -2,80 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- (2026-12-03) Commands is a tab of the main page now: an old link or bookmark goes there -->
+<meta http-equiv="refresh" content="0; url=./#tab=commands">
 <title>Commands - XIFO World Monitor</title>
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="icon-16.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css">
 </head>
-<body class="cmd-page">
-<header class="top">
-  <div class="brand">
-    <h1><img class="logo" src="icon-128.png" width="46" height="46" alt="">XIFO World Monitor</h1>
-    <span id="version" class="version" title="World monitor version"></span>
-  </div>
-  <nav class="tabs" aria-label="Pages">
-    <a href="./">Bots</a>
-    <a href="./#tab=nms">NMs</a>
-    <a href="./#tab=ai">Local AI</a>
-    <a href="./#tab=server">Server <i id="tab-server-dot" class="tdot" hidden></i></a>
-    <a href="commands.html" aria-current="page">Commands</a>
-  </nav>
-  <!-- (2026-12-03) the same top bar and banners as the other tabs, drawn by header.js -->
-  <div id="top-chips" class="schips top-chips" role="group" aria-label="Server programs and the database"></div>
-  <div id="live" class="live off" role="status">Connecting...</div>
-</header>
-
-<div id="mon-banner" class="mon-banner" role="status" hidden>
-  <span id="mon-text"></span>
-  <button id="mon-act" type="button"></button>
-</div>
-<div id="upd-banner" class="mon-banner upd" role="status" hidden>
-  <span><b id="upd-text"></b> <span id="upd-notes" class="muted"></span> <span id="upd-why" class="muted"></span></span>
-  <a id="upd-link" href="#" target="_blank" rel="noopener">What's new</a>
-  <button id="upd-act" type="button">Update now</button>
-  <button id="upd-later" type="button" class="ghost">Later</button>
-</div>
-<div id="addon-banner" class="mon-banner" role="status" hidden><span id="addon-text"></span></div>
-
-<p id="notice" class="notice" hidden></p>
-
-<section class="levels" aria-label="GM levels">
-  <div class="levels-head">
-    <h2>GM levels</h2>
-    <!-- (2026-12-03, kenny-wong: "can move the Show for below, can be near GM levels") -->
-    <label class="who">
-      <span class="muted">Show for</span>
-      <select id="char" aria-label="Character"><option value="">every GM level</option></select>
-    </label>
-    <span class="hint">Each level can use its own commands and every level below it. Click a level to list only its commands.</span>
-    <details class="howto">
-      <summary>How to change a character's GM level</summary>
-      <ul id="set-level"></ul>
-    </details>
-  </div>
-  <div id="level-cards" class="level-cards"></div>
-  <div id="level-detail" class="level-detail" hidden></div>
-</section>
-
-<main class="cmd-layout">
-  <section class="panel cmd-list">
-    <div class="panel-head toolbar">
-      <h2>Commands <span id="count" class="muted"></span></h2>
-      <input id="q" type="search" placeholder="Search: name, what it does..." aria-label="Search commands">
-      <select id="group" aria-label="Group"><option value="">Every group</option></select>
-      <label class="check"><input id="mine" type="checkbox"> <span id="mine-label">only what I can use</span></label>
-    </div>
-    <div id="origins" class="origin-bar" role="group" aria-label="Where the commands come from"></div>
-    <div id="list" class="scroll" role="list"></div>
-  </section>
-
-  <aside id="cmd" class="panel cmd-detail" aria-label="Command details" aria-live="polite">
-    <div class="empty">Pick a command to see how to use it and what it does.</div>
-  </aside>
-</main>
-
-<script type="module" src="commands.js"></script>
+<body>
+<p><a href="./#tab=commands">The Commands tab</a></p>
 </body>
 </html>
