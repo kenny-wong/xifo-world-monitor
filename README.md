@@ -1,22 +1,44 @@
 # XI: Forever Offline World monitor
 
-A local web page that shows what is happening in your [XI: Forever Offline](https://github.com/kenny-wong/xifo-kit)
-world while you play: the bot players and what they are doing, notorious monsters and their timers, the server's
-programs and performance, the local AI, and every in-game command.
+**See your whole offline world at a glance.** A local web page for [XI: Forever Offline](https://github.com/kenny-wong/xifo-kit)
+that shows what is happening while you play: hundreds of bot adventurers and what each one is doing, every notorious
+monster and its timers, your server's programs and performance, the local AI, and every in-game command.
 
-It runs on your own PC at `http://127.0.0.1:8870/`. Nothing outside this PC can open it.
+![Bots tab: 390 bot players online, where they are on the map, and what each is doing](docs/screenshots/bots.png)
 
-## Tabs
+It runs on your own PC at `http://127.0.0.1:8870/` and refreshes itself every few seconds. Nothing outside this PC can
+open it.
 
-- **World:** bots online, areas by nation and region, a mini map of where the bots are, each bot's level, jobs, gil
-  and what it is doing, and the world's news (levels, ranks, linkshells, deaths).
-- **NMs:** every notorious monster on Vana'diel's map and on each area's own map (the game client's pictures), with
-  how it spawns, its level and drops. Live: whether it is up, its HP, its respawn timer and its lottery cooldown. Also
-  the NM log (spawns, kills, despawns, placeholder rolls) and your own checklist of beaten NMs and drops.
-- **Local AI:** Ollama, its models and their memory use, every AI answer while you played, and your squad's party chat.
-- **Server:** the five server programs and the database, with Start / Stop / Restart buttons, and the map server's
-  CPU and memory against the number of bots online.
-- **Commands** (`commands.html`): every `!` command of the server by GM level, where it comes from and how to use it.
+## What you can see
+
+### Bots
+
+Who is online, by nation, region and area, on a map of Vana'diel. Each bot shows its level, jobs, HP, gil and what it
+is doing: hunting, in a bot party, on a quest, crafting, fishing, at the auction house, or in your party. A news feed
+follows their lives: levels, ranks, linkshells and deaths.
+
+### NMs
+
+![NMs tab: every notorious monster on the world map and on each area's own map, with the live NM log](docs/screenshots/nms.png)
+
+Every notorious monster on Vana'diel's map and on each area's own map (your game client's pictures), filtered by
+expansion and by how it spawns. For each NM: its level, family, drops and steal, how it spawns, and live from the game
+whether it is up, its HP, its respawn timer and its lottery cooldown. The NM log lists spawns, kills (and who killed
+them), despawns and placeholder rolls. Keep your own checklist of beaten NMs and drops.
+
+### Server
+
+![Server tab: the five server programs with Start, Stop and Restart, and the map server's CPU against bots online](docs/screenshots/server.png)
+
+The five server programs and the database, each with Start / Stop / Restart, and buttons for the whole server. The
+map server's CPU and memory over time against the number of bots online, with an estimate of how many bots your PC
+can run.
+
+### Local AI and Commands
+
+- **Local AI:** Ollama, its models and their memory use on your graphics card, every AI answer while you played (who
+  asked, how long it took, reading and writing speed), and your squad's party chat.
+- **Commands:** every `!` command of the server by GM level, where it comes from (LSB, Phoenix, XIFO) and how to use it.
 
 ## Plain XIFO server or the XIFO custom server
 
@@ -64,6 +86,9 @@ python world_monitor.py                       # opens the page in your browser
 python world_monitor.py --no-browser --port 8870 --kit C:\FFXISOLO
 ```
 
+At every start the monitor also installs or updates its [server add-on](server-addon/README.md) in the game server
+(`--no-addon` skips it). Restart the game server once afterwards so it loads.
+
 The monitor reads the kit's `config.json` (`server_dir`, `db_port`, `ffxi_client_dir`) and keeps its log, caches and
 your NM checklist in the kit's folder. It finds the kit by itself in this order:
 
@@ -84,6 +109,7 @@ your NM checklist in the kit's folder. It finds the kit by itself in this order:
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
 | `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the desktop icon (`make_icon.py`, `make_desktop_shortcut.py`), the test runner |
 | `tests/` | one script per part |
+| `docs/screenshots/` | the pictures in this README |
 
 ## Tests
 
@@ -98,4 +124,5 @@ The tests need no running server. Some also check the real server folder when it
 ## License
 
 GNU GPL v3 (see `LICENSE`). Final Fantasy XI and its pictures belong to Square Enix. The monitor reads the map
-pictures from your own game client and ships none.
+pictures from your own game client and ships none of them. The screenshots above show those pictures as the page
+draws them.
