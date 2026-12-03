@@ -267,23 +267,60 @@ def process_started(pid):
         return None
 
 
-def match_programs(procs):
-    """[(name, pid)] of this PC -> {program key: pid} for the server's programs that run (the first one found)."""
+def match_programs(procs, db_pid=None):
+    """[(name, pid)] of this PC -> {program key: pid} for the server's programs that run. A program's names are tried
+    in order (mariadbd before mysqld). The database is the process listening on the server's database port when that
+    is known (db_pid): a PC may run another MariaDB as well (2026-12-03: a MariaDB 10.11 service on 3306 beside the
+    game's own mariadbd on 3307, and the first one found was the wrong one)."""
     out = {}
+    pids = {pid for _, pid in procs or []}
     for key, _, names, _ in PROGRAMS:
-        for name, pid in procs or []:
-            if name in names:
+        if key == "db" and db_pid in pids:
+            out[key] = db_pid
+            continue
+        for wanted in names:
+            pid = next((pid for name, pid in procs or [] if name == wanted), None)
+            if pid is not None:
                 out[key] = pid
                 break
     return out
 
 
+def parse_netstat_listening(text, port):
+    """`netstat -ano -p TCP` output -> the pid listening on 127.0.0.1 / 0.0.0.0 :port (the loopback one first), or
+    None."""
+    found = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[0].upper() == "TCP" and parts[3].upper() == "LISTENING" and parts[4].isdigit():
+            host, _, p = parts[1].rpartition(":")
+            if p == str(port):
+                found.setdefault(host, int(parts[4]))
+    return found.get("127.0.0.1") or found.get("0.0.0.0") or next(iter(found.values()), None)
+
+
+def listening_pid(port):
+    """The pid listening on a TCP port of this PC (Windows; None elsewhere or when it cannot be read)."""
+    if not IS_WINDOWS or not port:
+        return None
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, errors="replace",
+                             timeout=10, creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_netstat_listening(out.stdout or "", port)
+
+
 # ---------------------------------------------------------------- the sampler
 class PerfSampler:
-    def __init__(self, csv_path, server_log, count_bots, list_procs=None):
+    def __init__(self, csv_path, server_log, count_bots, list_procs=None, db_port=None, find_listener=None):
         """count_bots(): bots online now (or None when unknown). list_procs(): [(name, pid)] of this PC (the tests
-        stand one in; list_processes by default)."""
+        stand one in; list_processes by default). db_port: the server's database port (config.json db_port), so the
+        database row is the game's own MariaDB; find_listener(port) -> pid (listening_pid by default)."""
         self.list_procs = list_procs or list_processes
+        self.db_port = db_port
+        self.find_listener = find_listener or listening_pid
+        self._db_pid = None
         self.programs = {}      # program key -> {"pid", "last": (t, cpu s), "started", "cpu", "mem", "spark": deque}
         self.csv_path = csv_path
         self.server_log = server_log
@@ -326,7 +363,11 @@ class PerfSampler:
         """Reads every server program and the database once: CPU (share of one core since the last reading), memory,
         start time and a short CPU history. A program that stopped is dropped."""
         now = time.time() if now is None else now
-        pids = match_programs(self.list_procs())
+        procs = self.list_procs()
+        # (the database port's listener, looked up again only when the one found before is gone)
+        if self.db_port and self._db_pid not in {pid for _, pid in procs or []}:
+            self._db_pid = self.find_listener(self.db_port)
+        pids = match_programs(procs, self._db_pid)
         with self.lock:
             for key in list(self.programs):
                 if key not in pids:

@@ -128,7 +128,10 @@ import world_monitor_perf as perf
 #          program's CPU, memory, running time and 10-minute CPU, not only xi_map's; the Online tile shows
 #          "current / setting" (bots_config.lua) and a green / red arrow for the last minute; the Bots tab's
 #          Areas map is the game's own world map (as on the NMs tab) when the FFXI client has it
-VERSION = "1.20.0"
+#   1.20.1 the Server tab reads the game's own database (the process on config.json db_port: another MariaDB on 3306
+#          was read before, and refused); the top bar's pill says only what the server does (running, partly
+#          running, stopped); the bots' notice shows on the Bots tab only
+VERSION = "1.20.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -581,8 +584,14 @@ class Monitor:
         self.maps = maps_info.Maps(cfg.get("ffxi_client_dir") or "")
         self.nms = nms_info.Nms(self.paths["server"], self.db, self.maps)
         self.nms.items = items_info.Items(cfg.get("ffxi_client_dir") or "")
+        # (2026-12-03) the database row of the Server tab is the process on the database port the game uses (this PC
+        # also ran a MariaDB service on 3306 that was read instead, and Windows refused its numbers)
+        try:
+            db_port = int(cfg.get("db_port", 3306))
+        except (TypeError, ValueError):
+            db_port = 3306
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
-                                     self.paths["map_log"], self.bots_online)
+                                     self.paths["map_log"], self.bots_online, db_port=db_port)
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 

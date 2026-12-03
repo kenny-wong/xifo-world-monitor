@@ -112,13 +112,31 @@ print("== every server program and the database (2026-12-03)")
 check(perf.match_programs([("explorer.exe", 1), ("xi_map.exe", 50), ("mariadbd.exe", 60), ("xi_connect.exe", 70)])
       == {"xi_map": 50, "db": 60, "xi_connect": 70}, "the programs found in this PC's process list")
 check(perf.match_programs(None) == {}, "no process list: nothing")
+two_dbs = [("mysqld.exe", 8488), ("xi_map.exe", 50), ("mariadbd.exe", 1004)]
+check(perf.match_programs(two_dbs)["db"] == 1004, "two databases, no port known: mariadbd before mysqld")
+check(perf.match_programs(two_dbs, db_pid=8488)["db"] == 8488 and perf.match_programs(two_dbs, db_pid=999)["db"] == 1004,
+      "the process on the game's database port wins; a gone one is ignored")
+netstat = """
+Active Connections
+
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:3306           0.0.0.0:0              LISTENING       8148
+  TCP    0.0.0.0:3306           0.0.0.0:0              LISTENING       8488
+  TCP    127.0.0.1:3307         0.0.0.0:0              LISTENING       1004
+  TCP    127.0.0.1:3307         127.0.0.1:50000        ESTABLISHED     1004
+  TCP    127.0.0.1:50000        127.0.0.1:3307         ESTABLISHED     12868
+"""
+check(perf.parse_netstat_listening(netstat, 3307) == 1004 and perf.parse_netstat_listening(netstat, 3306) == 8148
+      and perf.parse_netstat_listening(netstat, 5432) is None, "netstat: the process listening on a port (not a connection to it)")
 procs = [("xi_map.exe", 50), ("xi_world.exe", 51), ("mariadbd.exe", 60)]
 cpu_of = {50: 100.0, 51: 10.0}
 orig_times, orig_started = perf.process_times, perf.process_started
 perf.process_times = lambda pid: (cpu_of[pid], 2000.0 if pid == 50 else 120.0) if pid in cpu_of else None
 perf.process_started = lambda pid: 9000.0
 try:
-    ps = perf.PerfSampler(os.path.join(tmp, "p.csv"), os.path.join(tmp, "none.log"), lambda: 0, list_procs=lambda: procs)
+    asked = []
+    ps = perf.PerfSampler(os.path.join(tmp, "p.csv"), os.path.join(tmp, "none.log"), lambda: 0, list_procs=lambda: procs,
+                          db_port=3307, find_listener=lambda port: asked.append(port) or 60)
     ps.sample_programs(now=10000.0)
     cpu_of[50] += 2.5                          # 2.5 s of CPU in 5 s = 50% of one core
     cpu_of[51] += 0.1
@@ -131,6 +149,7 @@ try:
     check(rows["xi_world"]["cpu"] == 2.0 and rows["xi_map"]["spark"] == [50.0], "each program's own CPU, and its short history")
     check(not rows["xi_connect"]["running"] and rows["xi_connect"]["cpu"] is None, "a program that is not running")
     check(rows["db"]["running"] and not rows["db"]["readable"], "a program Windows will not give the numbers of (a service)")
+    check(asked == [3307], "the database port's listener is looked up once, and again only when it is gone")
     procs.remove(("xi_world.exe", 51))
     ps.sample_programs(now=10010.0)
     check(not {r["key"]: r for r in ps.programs_report()}["xi_world"]["running"], "a program that stopped is dropped")
