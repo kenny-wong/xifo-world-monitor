@@ -6,7 +6,7 @@ import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
 import { clock, refreshNms, setupNms } from './nms.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel, trendOf } from './areas.js';
-import { monitorNotice, versionBadge } from './monitor-state.js';
+import { featureMissing, monitorNotice, versionBadge } from './monitor-state.js';
 import { refreshControl, setupControl } from './server-control.js';
 
 const REFRESH_MS = 5000;
@@ -102,7 +102,9 @@ function drawLive(w) {
     ? `The server is stopped${w.live.time ? ` (its last live update was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. ${w.db_error ? `The game database is not answering either, so there is nothing to show.` : 'Showing the database only: levels, jobs, gil and last areas.'}`
     : w.db_error || (w.live.asleep
       ? `The bots are not playing: they log in when you log in to the game, and log out a minute after you leave${w.live.time ? ` (their last live status was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. Showing the database: who is logged in, levels, jobs and last areas.`
-      : '') || (!w.live.ok ? `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).` : '');
+      : '') || (!w.live.ok ? (featureMissing(w.features?.world_status)
+      ? `${featureMissing(w.features.world_status)} Showing the database only: who is online, levels, jobs and last areas.`
+      : `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).`) : '');
   notice.hidden = !text;
   notice.textContent = text;
 }
@@ -292,7 +294,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '1.24.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.0.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {

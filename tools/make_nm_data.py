@@ -1,7 +1,7 @@
 """Makes world_monitor/nm_data.json: every notorious monster of the server with how it spawns, its level, family, jobs,
 mob ids and where it spawns, for the World monitor's NMs tab. Needs PyYAML (pip install pyyaml), dev only:
 
-    python dev/world-monitor/make_nm_data.py <server folder>
+    python tools/make_nm_data.py <server folder>
 
 Read from the server's zone data (data/zones/*/mobs.yaml for the NMs, their spawns, levels and spawn slots,
 regions.yaml for the spawn areas) and scripts (each NM's script for its timer, placeholders' xi.mob.phOnDespawn calls
@@ -23,11 +23,11 @@ import sys
 
 import yaml
 
-KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.path.insert(0, KIT)
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # this project
+sys.path.insert(0, ROOT_DIR)
 import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
-ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(KIT), "xifo-server")
-OUT = os.path.join(KIT, "world_monitor", "nm_data.json")
+ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(ROOT_DIR), "xifo-server")
+OUT = os.path.join(ROOT_DIR, "world_monitor", "nm_data.json")
 # (2026-12-03) how each script-spawned NM comes out, written by hand from its scripts: copied into the records
 HOW = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nm_how.json"),
                                        encoding="utf-8")).items() if not k.startswith("_")}
@@ -602,7 +602,7 @@ for m in re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+
     lvl, jobs, slot = equip.get(slug, (0, 0, 0))
     items[slug] = [int(m.group(1)), m.group(3), kind, int("FLAG_RARE" in flags), int("FLAG_EX" in flags), lvl, jobs, slot]
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-    f.write('{"note": "Made by dev/world-monitor/make_nm_data.py from the server zone data and scripts. Do not edit.",\n')
+    f.write('{"note": "Made by tools/make_nm_data.py from the server zone data and scripts. Do not edit.",\n')
     f.write(' "zones": {\n')
     f.write(",\n".join('  "%d": %s' % (z, json.dumps(zones[z], ensure_ascii=True)) for z in sorted(used)))
     f.write('\n },\n "items": {\n')

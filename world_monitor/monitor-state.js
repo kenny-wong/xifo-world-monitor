@@ -1,5 +1,5 @@
 // The World monitor program itself against its files: what the page offers (Restart monitor, Reload page).
-// DOM-free, tested with Node by dev/launcher-tests/test_world_monitor_restart.py.
+// DOM-free, tested with Node by tests/test_world_monitor_restart.py and tests/test_world_monitor_features.py.
 
 // pageVersion: the files' version when this page was loaded (the page's own code is that version).
 // Returns null when all is in step, else { kind: 'restart' | 'reload' | 'failed', text, action, button }.
@@ -45,4 +45,12 @@ export function versionBadge(w, pageVersion) {
   if (files && files !== p.version) return { text: `v${p.version} running, v${files} on disk`, title, stale: true };
   if (pageVersion && pageVersion !== p.version) return { text: `page v${pageVersion}, monitor v${p.version}`, title, stale: true };
   return { text: `v${p.version}`, title, stale: false };
+}
+
+// (2.0.0) a live feed this game server cannot write (world_monitor_features.py): a plain XIFO server has no live bot
+// file or party feed, and the NM feeds come only with the server add-on. Returns the sentence the page shows, or ''
+// while the feed is there (or the program did not say: an older program, or the server's modules unreadable).
+export function featureMissing(f) {
+  if (!f || f.on !== false) return '';
+  return `This server does not write ${f.what} (${f.file} comes with ${f.from}).`;
 }

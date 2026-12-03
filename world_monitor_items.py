@@ -15,6 +15,7 @@ import struct
 import threading
 
 import world_monitor_maps as maps
+import world_monitor_paths as paths
 
 RECORD = 0x1400
 OLD_RECORD = 0xC00
@@ -88,7 +89,7 @@ def icon(record):
 class Items:
     def __init__(self, game_dir, cache_dir=None):
         self.game = game_dir or ""
-        self.cache_dir = cache_dir or os.path.join(maps.HERE, "logs", "world_monitor_items")
+        self.cache_dir = cache_dir or paths.kit_file("logs", "world_monitor_items")
         self.lock = threading.Lock()
         self.files = None          # [(first id, count, record size, path)]
         self.texts = {}            # item id -> {"name", "desc"} or None

@@ -6,6 +6,7 @@
 // log: spawns, kills, despawns, placeholder rolls, from the server's log/nm_events.jsonl), /api/nms/area (spawn
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
 import { POS, WORLD_POS, SHORT, regionOf as gameRegionOf } from './areas.js';
+import { featureMissing } from './monitor-state.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -370,6 +371,10 @@ function drawLive() {
     const mode = l.mode === 2 ? 'real time: they keep running' : l.mode === 1 ? 'paused until the next start' : 'off: fresh timers at every start';
     el.textContent = l.db_error ? 'NM timers: none (server stopped, game database not answering)' : `NM timers: saved (server stopped; ${mode})`;
     el.title = l.db_error || '';
+    el.className = 'nm-live off';
+  } else if (featureMissing(l.features?.nm_status)) {
+    el.textContent = 'NM timers: saved only (no live NM state from this server)';
+    el.title = featureMissing(l.features.nm_status);
     el.className = 'nm-live off';
   } else {
     el.textContent = l.live?.ok ? `NM timers: ${clock(l.live.age)} old, waiting for the map server` : 'NM timers: waiting for the map server (up to 10 s)';
@@ -942,7 +947,7 @@ export async function refreshNms() {
       const log = await (await fetch(`/api/nms/events?since=${since}`)).json();
       const added = mergeEvents(S.events, log.events);
       if (since) added.forEach((k) => S.newEvents.add(k)); // (the first load does not flash)
-      S.eventsReason = log.reason || null;
+      S.eventsReason = featureMissing(S.live.features?.nm_events) || log.reason || null;
     } catch { /* the log is extra: the rest still draws */ }
     // (1.17.0) the list is asked once: when the RULES behind its times change (a server started with a new Timed NM
     // wait), ask for it again, so Retail / Yours never show the old times

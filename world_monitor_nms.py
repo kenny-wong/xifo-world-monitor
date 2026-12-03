@@ -2,7 +2,7 @@
 with its state now when the server runs.
 
 Where the data comes from:
-  * world_monitor/nm_data.json (made by dev/world-monitor/make_nm_data.py from the server's zone data and scripts):
+  * world_monitor/nm_data.json (made by tools/make_nm_data.py from the server's zone data and scripts):
     each NM's kind (how it spawns), level, family, jobs, mob ids, spawn areas, retail times and placeholders.
   * <server>/settings/main.lua (the launcher's RULES), else settings/default/main.lua: Timed NM wait, lottery chance
     and cooldown, Land Kings on a timer, NM timers between sessions, which expansions are on.
@@ -26,9 +26,11 @@ import re
 import threading
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+import world_monitor_paths as paths
+
+HERE = paths.HERE
 DATA_FILE = os.path.join(HERE, "world_monitor", "nm_data.json")
-CHECKLIST_FILE = os.path.join(HERE, "nm_checklist.json")
+CHECKLIST_NAME = "nm_checklist.json"   # in the kit folder: your own marks, kept when the monitor is updated
 KILLS_MOST = 99999
 LIVE_STALE_S = 30           # the server writes every 10 s while asked
 
@@ -359,7 +361,7 @@ def describe(nm, settings):
         retail = yours = {"battlefield": "inside a battlefield", "instance": "inside instanced content",
                           "quest": "during a quest or mission", "other": "scripted: what calls it was not traced",
                           "unused": "never spawns"}.get(k, "")
-    # (2026-12-03) how it really comes out, read from its scripts by hand (dev/world-monitor/nm_how.json); a
+    # (2026-12-03) how it really comes out, read from its scripts by hand (tools/nm_how.json); a
     # {wait:lo-hi} in it is a setRespawnTime wait, which Timed NM wait scales
     if nm.get("how"):
         def waits(scale):
@@ -677,12 +679,12 @@ def save_checklist(path, entries):
 
 
 class Nms:
-    def __init__(self, server, db=None, maps=None, data_path=DATA_FILE, checklist_path=CHECKLIST_FILE):
+    def __init__(self, server, db=None, maps=None, data_path=DATA_FILE, checklist_path=None):
         self.server = server
         self.db = db
         self.maps = maps
         self.data_path = data_path
-        self.checklist_path = checklist_path
+        self.checklist_path = checklist_path or paths.kit_file(CHECKLIST_NAME)
         self.checklist_lock = threading.Lock()
         self.data, self.data_at = None, 0
         self.places = {}     # zone -> placements (cached: they need the map pictures)
@@ -864,7 +866,7 @@ class Nms:
         nms = self._data().get("nms") or []
         if not (0 <= i < len(nms)):
             return None
-        return photo_source(nms[i]["name"], os.path.join(HERE, "logs", "world_monitor_photos.json"))
+        return photo_source(nms[i]["name"], paths.kit_file("logs", "world_monitor_photos.json"))
 
     def area(self, zone):
         """One area's maps and where each of its NMs spawns on them (pixels on the 512 x 512 picture)."""

@@ -1,4 +1,4 @@
-{"note": "Made by dev/world-monitor/make_map_table.py from the FFXI client's map table. Do not edit.",
+{"note": "Made by tools/make_map_table.py from the FFXI client's map table. Do not edit.",
  "columns": ["zone", "map", "order", "category", "scale", "picture", "offX", "offY"],
  "maps": [
 [100, 0, 1, 0, 1, 1, -312, -248],

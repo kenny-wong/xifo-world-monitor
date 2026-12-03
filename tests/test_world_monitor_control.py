@@ -3,7 +3,7 @@ tab may offer, the world's status and log, start and stop with stand-ins: nothin
 routes in world_monitor.py (only this page may use them), launcher_world.py's stop request (ask_to_stop) and the
 page's helper in world_monitor/server-control.js (run in Node when it is installed).
 
-    python dev/launcher-tests/test_world_monitor_control.py
+    python tests/test_world_monitor_control.py
 """
 import json
 import os
@@ -18,8 +18,9 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, KIT)
+ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
+sys.path.insert(0, ROOT)
+import world_monitor_paths as wmp  # noqa: E402  (finds the kit: launcher_core, launcher_world, config.json)
 import launcher_world  # noqa: E402
 import world_monitor as wm  # noqa: E402
 import world_monitor_control as ctl  # noqa: E402
@@ -412,7 +413,7 @@ console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, 
   page.restartText({ owner: 'world' }).includes('world stops'), page.restartText({ owner: 'launcher' }).includes('the five start again'),
   page.restartText({ owner: 'none' }).includes("launcher's way")]));
 """)
-    url = "file:///" + os.path.join(KIT, "world_monitor", "server-control.js").replace(os.sep, "/").lstrip("/")
+    url = "file:///" + os.path.join(ROOT, "world_monitor", "server-control.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
     if res.returncode != 0:
         check(False, "server-control.js loads in Node: %s" % res.stderr.strip()[-300:])

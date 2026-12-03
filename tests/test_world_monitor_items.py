@@ -4,7 +4,7 @@ NM_STAT_MULTIPLIER applied by world_monitor_nms.py), /api/item/icon, and the pag
 and the stats grid (world_monitor/nms.js, run in Node when it is installed). No server, database, game or screen
 needed: the item DAT is made in a temporary folder.
 
-    python dev/launcher-tests/test_world_monitor_items.py
+    python tests/test_world_monitor_items.py
 """
 import json
 import os
@@ -19,8 +19,9 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, KIT)
+ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
+sys.path.insert(0, ROOT)
+import world_monitor_paths as wmp  # noqa: E402  (finds the kit: launcher_core, launcher_world, config.json)
 import world_monitor as wm  # noqa: E402
 import world_monitor_items as items  # noqa: E402
 import world_monitor_nms as nms  # noqa: E402
@@ -174,7 +175,7 @@ console.log(JSON.stringify({ tip, plain, stats }));
     js = os.path.join(tmp, "check.mjs")
     with open(js, "w") as f:
         f.write(script)
-    url = "file:///" + os.path.join(KIT, "world_monitor", "nms.js").replace(os.sep, "/").lstrip("/")
+    url = "file:///" + os.path.join(ROOT, "world_monitor", "nms.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
     if res.returncode != 0:
         check(False, "nms.js loads in Node: %s" % res.stderr.strip()[-300:])

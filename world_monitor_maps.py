@@ -3,7 +3,7 @@
 The pictures are never copied into the kit: each one is read from the client's DAT files the first time the page asks
 for it, turned into a PNG and kept in <kit>/logs/world_monitor_maps/ (and in memory).
 
-What is shipped is world_monitor/map_table.json, made by dev/world-monitor/make_map_table.py from the client's own map
+What is shipped is world_monitor/map_table.json, made by tools/make_map_table.py from the client's own map
 table (FFXiMain.dll): for each area its maps (floors), each with its picture, scale and offset. A game position (x, z,
 the horizontal coordinates the server uses) lands on the 512 x 512 picture at
     px = x * scale / 5 - offX,   py = -z * scale / 5 - offY
@@ -19,7 +19,9 @@ import struct
 import threading
 import zlib
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+import world_monitor_paths as paths
+
+HERE = paths.HERE
 TABLE_FILE = os.path.join(HERE, "world_monitor", "map_table.json")
 PICTURE_BASE = {0: 0x14C0, 1: 0xD02F, 2: 0xD417}    # by category; any other category: 0x1592
 WORLD_FILE = 0x14C0      # "menumap conquest": the map of Vana'diel the Region Info menu shows (no names on it)
@@ -241,7 +243,7 @@ class Maps:
 
     def __init__(self, game_dir, cache_dir=None, table=None):
         self.game = game_dir or ""
-        self.cache_dir = cache_dir or os.path.join(HERE, "logs", "world_monitor_maps")
+        self.cache_dir = cache_dir or paths.kit_file("logs", "world_monitor_maps")
         self.table = load_table() if table is None else table
         self.lock = threading.Lock()
         self.decoded = {}    # file id -> (w, h, rgba) or None
