@@ -1,6 +1,6 @@
 """Runs every test in tests/ one file at a time and sums them up.
 
-    python tools/run_tests.py [<XIFO custom server folder>]     (also XIFO_SERVER; default ../xifo-server)
+    python tools/run_tests.py [<game server folder>]     (also XIFO_SERVER)
 """
 import glob
 import os

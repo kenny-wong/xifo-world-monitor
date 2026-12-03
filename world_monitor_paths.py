@@ -63,6 +63,18 @@ def kit_file(*parts):
     return os.path.join(kit_dir(), *parts)
 
 
+def server_dir():
+    """The game server folder: XIFO_SERVER, else the kit's config.json server_dir, else None (tests and tools)."""
+    if os.environ.get("XIFO_SERVER"):
+        return os.environ["XIFO_SERVER"]
+    try:
+        import json
+        with open(kit_file("config.json"), "r", encoding="utf-8-sig") as f:
+            return json.load(f).get("server_dir") or None
+    except (OSError, ValueError):
+        return None
+
+
 def set_kit(folder):
     """Points the monitor at another kit (main()'s --kit; tests)."""
     global KIT

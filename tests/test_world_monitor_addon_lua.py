@@ -1,9 +1,9 @@
 """The server add-on's Lua tests (tests/lua/test_*.lua: nm_status.lua, nm_events.lua) in LuaJIT through lupa, as the map
 server runs them. Each test is given the game server folder (for modules/module_utils.lua) and server-addon/.
 
-    python tests/test_world_monitor_addon_lua.py [<xifo-server folder>]
+    python tests/test_world_monitor_addon_lua.py [<game server folder>]
 
-Needs `pip install lupa` and a server folder (argv[1], XIFO_SERVER or ../xifo-server); skipped without either.
+Needs `pip install lupa` and a game server folder (argv[1] or XIFO_SERVER); skipped without either.
 """
 import glob
 import os
@@ -13,6 +13,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
 ADDON = os.path.join(ROOT, "server-addon")
+sys.path.insert(0, ROOT)
+from world_monitor_paths import server_dir  # noqa: E402
 
 
 def run_one(path, server):
@@ -37,7 +39,7 @@ def main(argv):
     except ImportError:
         print("lupa is not installed (pip install lupa): skipped\n\n0 passed, 0 failed")
         return 0
-    server = os.environ.get("XIFO_SERVER") or (argv[1] if len(argv) > 1 else os.path.join(ROOT, "..", "xifo-server"))
+    server = (argv[1] if len(argv) > 1 else server_dir()) or ""
     if not os.path.isfile(os.path.join(server, "modules", "module_utils.lua")):
         print("no game server folder at %s (modules/module_utils.lua): skipped\n\n0 passed, 0 failed" % server)
         return 0

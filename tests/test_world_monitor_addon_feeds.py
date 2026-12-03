@@ -3,9 +3,9 @@ world_status.lua: what each bot is doing as the game shows it (basic) and by the
 (xi.bots.plans: full, with linkshells and crowds), the real players, the file it writes and how often, that it stands
 aside for an older server's own bots_status.lua or a server without bots, and that the World monitor reads its file
 (world_monitor.read_live / merge). party_feed.lua: the squad's lines through squadChatLog. Also the server's Lua style
-check on every add-on file, when xifo-server is found.
+check on every add-on file, when a game server folder is found.
 
-    python tests/test_world_monitor_addon_feeds.py [<xifo-server folder>]
+    python tests/test_world_monitor_addon_feeds.py [<game server folder>]
 
 Needs `pip install lupa` (LuaJIT 2.1, as the map server).
 """
@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
 sys.path.insert(0, ROOT)
 import world_monitor as wm  # noqa: E402
+import world_monitor_paths as wmp  # noqa: E402
 
 try:
     from lupa import luajit21 as lupa_lua
@@ -240,7 +241,7 @@ lua.execute("squadChatLog('line', 'Ayame', 'past the size')")
 check(os.path.exists(feed + ".1") and open(feed, encoding="utf-8").read().count("past the size") == 1, "past its size: the old file becomes .1")
 
 print("== the server's Lua style check")
-server = os.environ.get("XIFO_SERVER") or (sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "..", "xifo-server"))
+server = (sys.argv[1] if len(sys.argv) > 1 else wmp.server_dir()) or ""
 style = os.path.join(server, "tools", "ci", "sanity_checks", "lua_stylecheck.py")
 if os.path.isfile(style):
     for name in sorted(os.listdir(os.path.join(ROOT, "server-addon"))):
@@ -248,7 +249,7 @@ if os.path.isfile(style):
             res = subprocess.run([sys.executable, style, os.path.join(ROOT, "server-addon", name)], capture_output=True, text=True, cwd=server)
             check(res.returncode == 0 and "####" not in res.stdout, "%s: clean%s" % (name, "" if "####" not in res.stdout else "\n" + res.stdout))
 else:
-    print("  (no xifo-server: skipped)")
+    print("  (no game server folder: skipped)")
 
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

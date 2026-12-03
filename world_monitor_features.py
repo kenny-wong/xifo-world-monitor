@@ -6,15 +6,15 @@ by the World monitor's server add-on (server-addon/, installed by world_monitor_
 <server>/modules/custom/late/world_monitor/):
 
   world_status   log/world_status.json: each online bot's area, position, HP/MP and what it is doing (world_status.lua).
-                 Full on a server whose bots.lua publishes its plans (xi.bots.plans: the XIFO custom server); basic
-                 elsewhere: what a bot does is seen from the game, and crowds only where the server publishes them.
+                 Basic: what a bot does is seen from the game; full where the server shares the bots' plans
+                 (xi.bots.plans); crowds where it shares them (xi.crowds.status).
   party_feed     log/squad_chat_feed.log: the squad's party chat and linkshell lines (party_feed.lua). Needs a server
-                 whose squad code reports each line (calls squadChatLog: the XIFO custom server).
+                 whose squad code reports each line (calls squadChatLog).
   nm_status      log/nm_status.json: each NM up or not, HP, place, respawn and lottery cooldown (nm_status.lua)
   nm_events      log/nm_events.jsonl: the NM log: spawns, kills, despawns, placeholder rolls (nm_events.lua)
 
-An older XIFO custom server wrote these with its own modules (bots_status.lua, squad.lua's writer, custom/late's
-nm_status.lua and nm_events.lua); those count as the server's own ("via": "server").
+A server that writes these with its own modules (bots_status.lua, a squad.lua with its own writer, nm_status.lua and
+nm_events.lua outside the add-on's folder) counts as the server's own ("via": "server").
 
 What a server loads is read from modules/init.txt (world_monitor_commands.loaded_module_files, which walks listed
 folders and follows the files those require).
@@ -23,7 +23,6 @@ import os
 
 import world_monitor_commands as commands_info
 
-CUSTOM_SERVER = "the XIFO custom server (github.com/kenny-wong/xifo-server)"
 ADDON = "the World monitor's server add-on"
 ADDON_DIRS = (os.path.join("modules", "custom", "late", "world_monitor"),   # where it is installed
               os.path.join("modules", "world_monitor"))                    # (2.0.0-2.2.0: its own init.txt line)
@@ -75,8 +74,7 @@ def server_features(server, loaded=None):
         if own:
             on, via = True, "server"
         elif add and key == "party_feed" and not hooked:
-            why = ("This server's squad code does not report its lines, so there is no party chat feed to show (it "
-                   "comes with %s)." % CUSTOM_SERVER)
+            why = "This server's squad code does not report its lines, so there is no party chat feed to show."
         elif add:
             on, via = True, "addon"
         else:

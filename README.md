@@ -40,25 +40,21 @@ can run.
   asked, how long it took, reading and writing speed), and your squad's party chat.
 - **Commands:** every `!` command of the server by GM level, where it comes from (LSB, Phoenix, XIFO) and how to use it.
 
-## Plain XIFO server or the XIFO custom server
+## A plain XIFO server and the add-on
 
-The monitor works with both. Its live data comes from its own [server add-on](server-addon/README.md), which the
-monitor installs into the game server when it starts:
+The monitor works with a plain XI: Forever Offline server. Its live data comes from its own
+[server add-on](server-addon/README.md), which the monitor installs into the game server when it starts:
 
-| | Plain XIFO | XIFO custom server |
+| | Plain XIFO | Plain XIFO + add-on |
 |---|:-:|:-:|
 | Bots from the database (online, levels, jobs, gil, last area), news | yes | yes |
 | NM list, maps, drops, saved NM timers, your checklist | yes | yes |
 | Commands, server programs and performance, local AI | yes | yes |
-| Live NM state (up, HP, place, respawn, cooldown) and the NM log | yes | yes |
-| Live bots: positions on the map, HP/MP, level, party | yes | yes |
-| What each bot is doing | basic: seen from the game (fighting, resting, in town, in the field, in your party) | full: its plans (quests, battlefields, crafting, fishing, bot party hunts) |
-| Town crowds and field parties | no | yes |
-| Squad party chat feed | no | yes |
+| Live NM state (up, HP, place, respawn, cooldown) and the NM log | no | yes |
+| Live bots: positions on the map, HP/MP, level, party, what each is doing | no | yes |
 
-The XIFO custom server is [kenny-wong/xifo-server](https://github.com/kenny-wong/xifo-server). It keeps only three small
-hooks for the monitor (`xi.bots.plans`, `xi.crowds.status`, `squadChatLog`). When a feed is missing, the tab that needs
-it says why. `python tools/install_server_addon.py <server> --status` lists what a server writes.
+When a feed is missing, the tab that needs it says why. `python tools/install_server_addon.py <server> --status`
+lists what a server writes.
 
 ## Run it
 
@@ -114,12 +110,12 @@ your NM checklist in the kit's folder. It finds the kit by itself in this order:
 ## Tests
 
 ```sh
-python tools/run_tests.py [<XIFO custom server folder>]
+python tools/run_tests.py [<game server folder>]
 python tests/test_world_monitor_nms.py        # one file
 ```
 
-The tests need no running server. Some also check the real server folder when it is given (or found at
-`../xifo-server`), and a few use Node to test the page's DOM-free modules.
+The tests need no running server. Some also check a real game server folder when it is given (or `XIFO_SERVER`), and a
+few use Node to test the page's DOM-free modules.
 
 ## License
 

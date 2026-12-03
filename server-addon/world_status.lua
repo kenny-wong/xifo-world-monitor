@@ -6,13 +6,13 @@
 --   * the real players who are logged in
 --   * the town crowds and field parties of each area, when the server publishes them (xi.crowds.status)
 --
--- What a bot is doing comes from its plans when the server's bots.lua publishes them (xi.bots.plans: the XIFO custom
--- server): a quest, a battlefield, crafting, fishing, a bot party hunt, in its own words. A server that keeps them to
--- itself (plain XIFO) gets what the game shows instead: knocked out, in your party, fighting, resting, in town or out
--- in the field; the file then says "basic": true.
+-- What a bot is doing is what the game shows (knocked out, in your party, fighting, resting, in town or out in the
+-- field), and the file says "basic": true. When the server shares each bot's plans as xi.bots.plans (state,
+-- describe(st), realLeader(bot), linkshellOf(bot)), it is the plan in the bot's own words instead: a quest, a
+-- battlefield, crafting, fishing, a bot party hunt.
 --
--- The bots come from BotList() (bots.cpp). A server without bot players writes nothing. An older XIFO custom server
--- that still loads its own bots_status.lua keeps that one, and this file writes nothing.
+-- The bots come from BotList() (bots.cpp). A server without bot players writes nothing. A server that loads its own
+-- bots_status.lua keeps that one, and this file writes nothing.
 -- The file is written to a .tmp file first and then renamed, so the page never reads half a file.
 -----------------------------------
 require('modules/module_utils')
