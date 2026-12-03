@@ -20,22 +20,23 @@ It runs on your own PC at `http://127.0.0.1:8870/`. Nothing outside this PC can 
 
 ## Plain XIFO server or the XIFO custom server
 
-The monitor works with both. What it shows depends on what the server writes:
+The monitor works with both. Its live data comes from its own [server add-on](server-addon/README.md), which the
+monitor installs into the game server when it starts:
 
-| | Plain XIFO | Plain XIFO + [server add-on](server-addon/README.md) | XIFO custom server |
-|---|:-:|:-:|:-:|
-| Bots from the database (online, levels, jobs, gil, last area), news | yes | yes | yes |
-| NM list, maps, drops, saved NM timers, your checklist | yes | yes | yes |
-| Commands, server programs and performance, local AI | yes | yes | yes |
-| Live NM state (up, HP, place, respawn, cooldown) and the NM log | no | yes | yes |
-| Live bots: positions on the map, HP/MP, level, party | no | yes | yes |
-| What each bot is doing | no | basic: seen from the game (fighting, resting, in town, in the field, in your party) | full: its plans (crafting, quests, battlefields, auction house) |
-| Town crowds and field parties | no | no | yes |
-| Squad party chat feed | no | no | yes |
+| | Plain XIFO | XIFO custom server |
+|---|:-:|:-:|
+| Bots from the database (online, levels, jobs, gil, last area), news | yes | yes |
+| NM list, maps, drops, saved NM timers, your checklist | yes | yes |
+| Commands, server programs and performance, local AI | yes | yes |
+| Live NM state (up, HP, place, respawn, cooldown) and the NM log | yes | yes |
+| Live bots: positions on the map, HP/MP, level, party | yes | yes |
+| What each bot is doing | basic: seen from the game (fighting, resting, in town, in the field, in your party) | full: its plans (quests, battlefields, crafting, fishing, bot party hunts) |
+| Town crowds and field parties | no | yes |
+| Squad party chat feed | no | yes |
 
-The XIFO custom server is [kenny-wong/xifo-server](https://github.com/kenny-wong/xifo-server). When a feed is missing,
-the tab that needs it says so and where it comes from. `python tools/install_server_addon.py <server> --status` lists
-what a server writes.
+The XIFO custom server is [kenny-wong/xifo-server](https://github.com/kenny-wong/xifo-server). It keeps only three small
+hooks for the monitor (`xi.bots.plans`, `xi.crowds.status`, `squadChatLog`). When a feed is missing, the tab that needs
+it says why. `python tools/install_server_addon.py <server> --status` lists what a server writes.
 
 ## Run it
 
@@ -77,9 +78,9 @@ your NM checklist in the kit's folder. It finds the kit by itself in this order:
 | Path | What |
 |---|---|
 | `world_monitor.py` | the web server and the World tab's data |
-| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `paths` (where the kit is) |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `paths` (where the kit is) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
-| `server-addon/` | `nm_status.lua` and `nm_events.lua` for a plain XIFO server |
+| `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
 | `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the desktop icon (`make_icon.py`, `make_desktop_shortcut.py`), the test runner |
 | `tests/` | one script per part |

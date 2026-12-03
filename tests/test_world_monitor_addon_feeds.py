@@ -1,9 +1,11 @@
-"""World monitor 2.2.0: the server add-on's basic live status (server-addon/bots_status_basic.lua) in LuaJIT (lupa),
-against stand-in bots, areas and players: what each bot is doing, the real players, the file it writes and how
-often, that it stands aside for a server's own bots_status.lua or a server without bots, and that the World monitor
-reads its file (world_monitor.read_live / merge). Also the server's Lua style check on it, when xifo-server is found.
+"""World monitor 2.3.0: the server add-on's writers in LuaJIT (lupa), against stand-in bots, areas and players.
+world_status.lua: what each bot is doing as the game shows it (basic) and by the plans a server publishes
+(xi.bots.plans: full, with linkshells and crowds), the real players, the file it writes and how often, that it stands
+aside for an older server's own bots_status.lua or a server without bots, and that the World monitor reads its file
+(world_monitor.read_live / merge). party_feed.lua: the squad's lines through squadChatLog. Also the server's Lua style
+check on every add-on file, when xifo-server is found.
 
-    python tests/test_world_monitor_basic_status.py [<xifo-server folder>]
+    python tests/test_world_monitor_addon_feeds.py [<xifo-server folder>]
 
 Needs `pip install lupa` (LuaJIT 2.1, as the map server).
 """
@@ -39,7 +41,7 @@ def check(cond, label):
         print("FAIL:", label)
 
 
-ADDON = os.path.join(ROOT, "server-addon", "bots_status_basic.lua")
+ADDON = os.path.join(ROOT, "server-addon", "world_status.lua")
 
 STANDS_IN = r"""
 xi = { animation = { NONE = 0, HEALING = 33 }, server = {}, bots = {} }
@@ -115,16 +117,16 @@ print("== in LuaJIT: %s" % lua.eval("jit and jit.version or _VERSION"))
 lua.execute(STANDS_IN)
 with open(ADDON, "r", encoding="utf-8") as f:
     module = lua.execute(f.read())
-check(module is not None and module["name"] == "bots_status_basic", "loads as the module bots_status_basic")
+check(module is not None and module["name"] == "world_monitor_world_status", "loads as the module world_monitor_world_status")
 check(lua.eval("overrides['xi.server.onTimeServerTick'] ~= nil"), "hooks the server's tick")
 
 tmp = tempfile.mkdtemp(prefix="xifo-wm-basic-")
 out = os.path.join(tmp, "world_status.json")
-lua.globals().xi.botsStatusBasic.file = out
-lua.globals().xi.botsStatusBasic.lastZone = 300
+lua.globals().xi.worldStatus.file = out
+lua.globals().xi.worldStatus.lastZone = 300
 
 print("== one write")
-check(lua.eval("xi.botsStatusBasic.tick(1000)") is True, "writes at the first tick")
+check(lua.eval("xi.worldStatus.tick(1000)") is True, "writes at the first tick")
 with open(out, "r", encoding="utf-8") as f:
     d = json.load(f)
 check(not os.path.exists(out + ".tmp"), "no .tmp left behind")
@@ -155,25 +157,25 @@ check(d["players"] == [{"name": "Kenny", "lvl": 30, "job": "PLD", "zone": 102, "
       "the real players, not the bots (%s)" % d["players"])
 
 print("== how often")
-check(lua.eval("xi.botsStatusBasic.tick(1003)") is False, "not again within 5 s")
-check(lua.eval("xi.botsStatusBasic.tick(1005)") is True, "again after 5 s")
+check(lua.eval("xi.worldStatus.tick(1003)") is False, "not again within 5 s")
+check(lua.eval("xi.worldStatus.tick(1005)") is True, "again after 5 s")
 check(lua.eval("overrides['xi.server.onTimeServerTick']()") == "super", "the tick override returns the stock tick's result")
 
 print("== it stands aside")
 lua.execute("package.loaded['modules/custom/lua/bots_status'] = {}")
-lua.execute("xi.botsStatusBasic.reset()")
+lua.execute("xi.worldStatus.reset()")
 os.remove(out)
-check(lua.eval("xi.botsStatusBasic.tick(2000)") is False and not os.path.exists(out), "the server's own bots_status.lua is loaded: nothing")
+check(lua.eval("xi.worldStatus.tick(2000)") is False and not os.path.exists(out), "the server's own bots_status.lua is loaded: nothing")
 lua.execute("package.loaded['modules/custom/lua/bots_status'] = nil; saved = BotList; BotList = nil")
-check(lua.eval("xi.botsStatusBasic.tick(2000)") is False and not os.path.exists(out), "no bot players on this server: nothing")
+check(lua.eval("xi.worldStatus.tick(2000)") is False and not os.path.exists(out), "no bot players on this server: nothing")
 lua.execute("BotList = saved; xi.animation = nil")
-check(lua.eval("xi.botsStatusBasic.tick(2000)") is True, "without xi.animation it still writes")
+check(lua.eval("xi.worldStatus.tick(2000)") is True, "without xi.animation it still writes")
 with open(out, "r", encoding="utf-8") as f:
     d2 = json.load(f)
 check({b["name"]: b["doing"] for b in d2["bots"]}["Rester"] == "in town", "  resting is then not told apart")
 lua.execute("bots[16000002].getPos = function() error('gone') end")
-lua.execute("xi.botsStatusBasic.reset()")
-check(lua.eval("xi.botsStatusBasic.tick(3000)") is True, "a bot that fails to read")
+lua.execute("xi.worldStatus.reset()")
+check(lua.eval("xi.worldStatus.tick(3000)") is True, "a bot that fails to read")
 with open(out, "r", encoding="utf-8") as f:
     d3 = json.load(f)
 check("Solo" not in {b["name"] for b in d3["bots"]} and len(d3["bots"]) == 7, "  is left out, the others written")
@@ -189,12 +191,62 @@ check(not rows["Away"]["online"], "merge: an offline bot stays offline")
 totals, zones = wm.summarize(list(rows.values()), live, {})
 check(totals.get("online", 0) >= 6, "summarize counts them online (%s)" % totals.get("online"))
 
+print("== full: the server publishes its plans (xi.bots.plans), linkshells and crowds")
+lua.execute("""
+xi.animation = { NONE = 0, HEALING = 33 }
+bots[16000002].getPos = function(self) return { x = self.x, y = 0.4, z = self.z } end
+xi.bots.plans = {
+    state = { [16000002] = { task = { kind = 'fish' } }, [16000003] = { quest = {} }, [16000006] = { bf = {} },
+              [16000008] = { hunt = { leaderOf = true } }, [16000005] = {} },
+    describe = function(st) return st.task and 'fishing (2 caught)' or nil end,
+    realLeader = function(bot) return bot.id == 16000001 and you or nil end,
+    linkshellOf = function(bot) return bot.id == 16000002 and 'Tarutaru Tea' or nil end,
+}
+xi.crowds = { status = function() return { ['235'] = { crowd = 12 }, ['102'] = { field = { { lvl = 15, jobs = 'WAR/WHM' } } } } end }
+xi.worldStatus.reset()
+""")
+check(lua.eval("xi.worldStatus.tick(4000)") is True, "writes")
+with open(out, "r", encoding="utf-8") as f:
+    d4 = json.load(f)
+full = {b["name"]: b for b in d4["bots"]}
+check(d4["basic"] is False, "not basic")
+check((full["Solo"]["kind"], full["Solo"]["doing"], full["Solo"].get("ls")) == ("fish", "fishing (2 caught)", "Tarutaru Tea"),
+      "a plan in the bot's own words, its linkshell from the plans (%s)" % full["Solo"])
+check((full["Ally"]["kind"], full["Ally"]["doing"]) == ("your party", "in a party with Kenny"), "your party, from the plans")
+check(full["Rester"]["kind"] == "quest" and full["Shopper"]["kind"] == "battlefield", "a quest, a battlefield")
+check((full["Lead"]["kind"], full["Lead"]["doing"]) == ("party hunt", "hunting in a bot party"), "leading a bot party hunt")
+check((full["Walker"]["kind"], full["Walker"]["doing"]) == ("hunt", "out in the field"), "no plan right now: seen from the game")
+check("ls" not in full["Ally"], "no linkshell: none written (the plans' answer wins over xi.bots.lsName)")
+check(d4["crowds"] == {"235": {"crowd": 12}, "102": {"field": [{"lvl": 15, "jobs": "WAR/WHM"}]}}, "crowds and field parties")
+
+print("== party_feed.lua")
+feed = os.path.join(tmp, "squad_chat_feed.log")
+lua.execute("xi.msg = { channel = { PARTY = 4, LINKSHELL = 5 } }; squadChatLog = function() end")
+with open(os.path.join(ROOT, "server-addon", "party_feed.lua"), "r", encoding="utf-8") as f:
+    lua.execute(f.read())
+lua.globals().xi.partyFeed.file = feed
+lua.execute("squadChatLog('ai', 'Ayame', 'Ready\\twhen you are\\nKenny', 5)")
+lua.execute("squadChatLog('you', 'Kenny', 'pull')")
+lua.execute("squadChatLog('line', 'Ayame', '')")
+lua.execute("__SQUAD_TEST = true; squadChatLog('line', 'Ayame', 'from a test'); __SQUAD_TEST = nil")
+with open(feed, "r", encoding="utf-8") as f:
+    lines = f.read().splitlines()
+check(lines == ["1000\tai\t5\tAyame\tReady when you are Kenny", "1000\tyou\t4\tKenny\tpull"],
+      "one line each: time, kind, channel (party by default), name, text without tabs or new lines (%s)" % lines)
+rows = wm.parse_feed(chr(10).join(lines))
+check([r["kind"] for r in rows] == ["ai", "you"] and rows[0]["name"] == "Ayame", "the World monitor reads them (%s)" % rows)
+lua.globals().xi.partyFeed.maxSize = 10
+lua.execute("squadChatLog('line', 'Ayame', 'past the size')")
+check(os.path.exists(feed + ".1") and open(feed, encoding="utf-8").read().count("past the size") == 1, "past its size: the old file becomes .1")
+
 print("== the server's Lua style check")
 server = os.environ.get("XIFO_SERVER") or (sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "..", "xifo-server"))
 style = os.path.join(server, "tools", "ci", "sanity_checks", "lua_stylecheck.py")
 if os.path.isfile(style):
-    res = subprocess.run([sys.executable, style, ADDON], capture_output=True, text=True, cwd=server)
-    check(res.returncode == 0 and "####" not in res.stdout, "lua_stylecheck.py: clean%s" % ("" if "####" not in res.stdout else "\n" + res.stdout))
+    for name in sorted(os.listdir(os.path.join(ROOT, "server-addon"))):
+        if name.endswith(".lua"):
+            res = subprocess.run([sys.executable, style, os.path.join(ROOT, "server-addon", name)], capture_output=True, text=True, cwd=server)
+            check(res.returncode == 0 and "####" not in res.stdout, "%s: clean%s" % (name, "" if "####" not in res.stdout else "\n" + res.stdout))
 else:
     print("  (no xifo-server: skipped)")
 

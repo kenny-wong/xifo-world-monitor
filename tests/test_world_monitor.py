@@ -20,6 +20,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..")))
 import world_monitor as wm  # noqa: E402
 
+os.environ["XIFO_WM_NO_ADDON"] = "1"   # real starts of the monitor leave the game server's add-on alone
 passed = failed = 0
 
 

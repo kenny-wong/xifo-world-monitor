@@ -47,10 +47,10 @@ export function versionBadge(w, pageVersion) {
   return { text: `v${p.version}`, title, stale: false };
 }
 
-// (2.0.0) a live feed this game server cannot write (world_monitor_features.py): a plain XIFO server has no live bot
-// file or party feed, and the NM feeds come only with the server add-on. Returns the sentence the page shows, or ''
-// while the feed is there (or the program did not say: an older program, or the server's modules unreadable).
+// (2.0.0) a live feed this game server does not write (world_monitor_features.py: the server add-on is not installed,
+// or the server's squad code reports no lines). Returns the sentence the page shows (the program's "why"), or '' while
+// the feed is there (or the program did not say: an older program, or the server's modules unreadable).
 export function featureMissing(f) {
   if (!f || f.on !== false) return '';
-  return `This server does not write ${f.what} (${f.file} comes with ${f.from}).`;
+  return f.why || `This server does not write ${f.what}.`;
 }

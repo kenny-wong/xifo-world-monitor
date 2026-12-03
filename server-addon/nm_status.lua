@@ -1,6 +1,6 @@
 -----------------------------------
 -- XI: Forever Offline (2026-12-03, kenny-wong: "show their live data in server if it is started. Like are they
--- spawned, when to spawn, cooldown"): live NM state for the World monitor's NMs tab (xifo-kit world_monitor.py).
+-- spawned, when to spawn, cooldown"): live NM state for the World monitor's NMs tab (xifo-world-monitor server add-on).
 --
 -- While the NMs tab is open the World monitor writes the time (unix seconds) into log/nm_status.want. While that is less
 -- than a minute old, this writes log/nm_status.json every 10 s:

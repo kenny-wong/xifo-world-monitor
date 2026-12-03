@@ -30,6 +30,7 @@ spec = importlib.util.spec_from_file_location("start_world_monitor", os.path.joi
 sw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sw)
 
+os.environ["XIFO_WM_NO_ADDON"] = "1"   # real starts of the monitor leave the game server's add-on alone
 passed = failed = 0
 
 

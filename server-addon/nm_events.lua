@@ -1,6 +1,6 @@
 -----------------------------------
 -- XI: Forever Offline (2026-12-03, kenny-wong: "show the log in world monitor what the NM spawn, killed, placeholder
--- killed, etc"): a log of what happens to NMs, for the World monitor's NMs tab (xifo-kit world_monitor_nms.py).
+-- killed, etc"): a log of what happens to NMs, for the World monitor's NMs tab (xifo-world-monitor server add-on).
 --
 -- Each event is one JSON line appended to log/nm_events.jsonl, written at once, whether the World monitor is open or
 -- not:
