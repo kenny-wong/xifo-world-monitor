@@ -2,7 +2,7 @@
 
 # XIFO World Monitor
 
-**See your whole offline world at a glance.** A local web page for [XI: Forever Offline](https://github.com/kenny-wong/xifo-kit)
+**See your whole offline world at a glance.** A local web page for [XI: Forever Offline](https://github.com/Hurami89/xi-forever-offline)
 that shows what is happening while you play: hundreds of bot adventurers and what each one is doing, every notorious
 monster and its timers, your server's programs and performance, the local AI, and every in-game command.
 
@@ -79,10 +79,8 @@ The icon opens the page if the monitor is already running. Otherwise it starts t
 console window) and opens the page when it answers. The monitor keeps running after you close the page. Its log is
 the kit's `logs/world_monitor.log`, and a problem shows in a message box.
 
-**From the launcher:** World page → **Open World monitor**. The launcher finds this folder in either of these places:
-
-- `world-monitor/` inside the kit. The kit's release carries it there.
-- `world_monitor_dir` in the kit's `config.json`.
+**From the launcher:** if your launcher has an **Open World monitor** button (World page), it starts the monitor from
+a `world-monitor/` folder inside the kit, or from the folder named by `world_monitor_dir` in the kit's `config.json`.
 
 **By hand:**
 
@@ -101,7 +99,7 @@ and your NM checklist there, and finds it by itself in this order:
 1. `--kit`
 2. `XIFO_KIT`
 3. the folder above this one
-4. a `xifo-kit` folder beside this one
+4. a kit folder beside this one
 5. `C:\FFXISOLO`
 
 **The game server**: `server_dir` in the kit's `config.json`, the folder the launcher starts the server from (the
