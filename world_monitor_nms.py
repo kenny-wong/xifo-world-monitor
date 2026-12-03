@@ -51,6 +51,16 @@ EXPANSIONS = [
     ("rov", "Rhapsodies of Vana'diel", "ヴァナ・ディールの星唄", "ENABLE_ROV", "May 2015"),
     ("tvr", "The Voracious Resurgence", "蝕世のエンブリオ", "ENABLE_TVR", "2020"),
 ]
+# NMs that a version update added after their area came out, checked one by one (2026-12-03): "<zone>:<name>" (as
+# nm_key) -> (date, the update's name, where it was checked). The Added line shows these over the expansion's date.
+# The NM still counts under its area's expansion for the filters, because that is what a player needs to own.
+# Vrtra is in an Original area, so the area's date said 2002 although the wyrm came in 2004.
+HISTORY_2004 = "https://www.bg-wiki.com/ffxi/The_History_of_Final_Fantasy_XI/2004"
+NM_ADDED = {
+    "5:Jormungand": ("7 Oct 2004", "First Promathia Update", HISTORY_2004),
+    "7:Tiamat": ("7 Oct 2004", "First Promathia Update", HISTORY_2004),
+    "190:Vrtra": ("7 Oct 2004", "First Promathia Update", HISTORY_2004),
+}
 EXPANSION_ID = {en: key for key, en, _, _, _ in EXPANSIONS}
 EXPANSION_SETTING = {en: setting for _, en, _, setting, _ in EXPANSIONS if setting}
 CONTENT_TAGS = {key for key, _, _, _, _ in EXPANSIONS}
@@ -528,6 +538,9 @@ class Nms:
             row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
             row["area_exp"] = EXPANSION_ID.get(zones.get(str(nm["zone"]), {}).get("exp"), "orig")
             row["exp"] = nm["content"] if nm.get("content") in CONTENT_TAGS else row["area_exp"]
+            if row["key"] in NM_ADDED:
+                date, update, source = NM_ADDED[row["key"]]
+                row["added"] = {"date": date, "update": update, "source": source}
             row["placed"] = bool(nm.get("spawn"))
             row.update(describe(nm, settings))
             if not content_on(nm.get("content"), settings):

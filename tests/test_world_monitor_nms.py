@@ -364,9 +364,13 @@ def get(path):
         return res.status, res.headers.get("Content-Type"), res.read()
 
 
+nms.NM_ADDED["2:Orctrap"] = ("7 Oct 2004", "First Promathia Update", "https://example.org/history")
 _, _, body = get("/api/nms")
 cat = json.loads(body)
 check(len(cat["nms"]) == 3 and cat["maps_ok"], "/api/nms: every NM, maps available")
+check(cat["nms"][2].get("added") == {"date": "7 Oct 2004", "update": "First Promathia Update", "source": "https://example.org/history"}
+      and cat["nms"][2]["exp"] == "cop" and "added" not in cat["nms"][0],
+      "/api/nms: an NM's own date from a version update, its expansion unchanged for the filters")
 check(cat["nms"][0]["exp"] == "orig" and cat["nms"][2]["exp"] == "cop", "/api/nms: each NM's expansion id")
 check(cat["nms"][1]["exp"] == "wotg" and cat["nms"][1]["area_exp"] == "orig",
       "/api/nms: a monster tagged with later content counts as added then, in its older area")
@@ -483,6 +487,8 @@ const out = {
   doneText: [page.doneText(null), page.doneText({ kills: 1, first: '2026-12-01', last: '2026-12-01' }), page.doneText({ kills: 4, first: '2026-12-01', last: '2026-12-03' })],
   doneKeep: ['all', 'todo', 'beaten'].map((done) => [{ key: 'a', exp: 'orig', kind: 'timed', name: 'A', i: 0 }, { key: 'b', exp: 'orig', kind: 'timed', name: 'B', i: 1 }]
     .filter((n) => page.keepNm(n, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', done }, {}, { a: { kills: 1 } })).map((n) => n.key).join('')),
+  addedWhen: [page.addedWhen({ added: { date: '7 Oct 2004', update: 'First Promathia Update', source: 's' } }, { date: '16 May 2002' }),
+    page.addedWhen({}, { date: '16 May 2002' }), page.addedWhen({}, undefined)],
   beaten: page.beatenCount([{ key: 'a' }, { key: 'b' }, { key: 'c' }], { a: { kills: 2 }, c: { kills: 0 } }),
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
@@ -525,6 +531,16 @@ console.log(JSON.stringify(out));
         check(o["doneText"] == ["Not beaten yet", "Beaten once, on 2026-12-01", "Beaten 4 times, first 2026-12-01, last 2026-12-03"], "checklist words: %s" % o["doneText"])
         check(o["doneKeep"] == ["ab", "b", "a"], "checklist filter: all, to do, beaten: %s" % o["doneKeep"])
         check(o["beaten"] == 1, "checklist: beaten count")
+        aw = o["addedWhen"]
+        check(aw[0] == {"date": "7 Oct 2004", "update": "First Promathia Update", "source": "s"}
+              and aw[1] == {"date": "16 May 2002", "update": None, "source": None} and aw[2] is None,
+              "addedWhen: the NM's own update over its expansion's date: %s" % aw)
+
+print("== NM dates checked one by one")
+real = {nms.nm_key(n) for n in nms.load_data()["nms"]}
+missing = [k for k in nms.NM_ADDED if k != "2:Orctrap" and k not in real]
+check(not missing, "every NM_ADDED key is an NM in world_monitor/nm_data.json: %s" % missing)
+check(nms.NM_ADDED.get("190:Vrtra", ("",))[0] == "7 Oct 2004", "Vrtra came in the First Promathia Update (7 Oct 2004)")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
