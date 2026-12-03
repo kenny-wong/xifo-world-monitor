@@ -39,6 +39,16 @@ what a server writes.
 
 You need Python 3.10+ and the `mariadb` package (`pip install mariadb`), as for the kit's other database tools.
 
+**From the desktop:** make the icon once, then double-click it:
+
+```sh
+python tools/make_desktop_shortcut.py          # a "World monitor" icon on your desktop (--remove takes it away)
+```
+
+The icon opens the page if the monitor is already running. Otherwise it starts the monitor in the background (no
+console window) and opens the page when it answers. The monitor keeps running after you close the page. Its log is
+the kit's `logs/world_monitor.log`, and a problem shows in a message box.
+
 **From the launcher:** World page → **Open World monitor**. The launcher finds this folder in either of these places:
 
 - `world-monitor/` inside the kit. The kit's release carries it there.
@@ -68,7 +78,8 @@ your NM checklist in the kit's folder. It finds the kit by itself in this order:
 | `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `paths` (where the kit is) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `server-addon/` | `nm_status.lua` and `nm_events.lua` for a plain XIFO server |
-| `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the test runner |
+| `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
+| `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the desktop icon (`make_icon.py`, `make_desktop_shortcut.py`), the test runner |
 | `tests/` | one script per part |
 
 ## Tests
