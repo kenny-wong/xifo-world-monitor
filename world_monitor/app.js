@@ -108,7 +108,7 @@ function drawLive(w) {
   const text = stopped
     ? `The server is stopped${w.live.time ? ` (its last live update was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. ${w.db_error ? `The game database is not answering either, so there is nothing to show.` : 'Showing the database only: levels, jobs, gil and last areas.'}`
     : w.db_error || (w.live.asleep
-      ? `The bots are not playing: they log in when you log in to the game, and log out a minute after you leave${w.live.time ? ` (their last live status was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. Showing the database: who is logged in, levels, jobs and last areas.`
+      ? `The bots are not playing: they log in when you log in to the game, and log out a minute after you leave${w.live.time && w.live.stale ? ` (their last live status was ${new Date(w.live.time * 1000).toLocaleString()})` : ''}. Showing the database: who is logged in, levels, jobs and last areas.`
       : '') || (!w.live.ok ? (featureMissing(w.features?.world_status)
       ? `${featureMissing(w.features.world_status)} Showing the database only: who is online, levels, jobs and last areas.`
       : `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).`) : '');
@@ -301,7 +301,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '2.7.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.7.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {
