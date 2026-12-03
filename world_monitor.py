@@ -107,7 +107,9 @@ import world_monitor_perf as perf
 #   1.16.1 NMs tab: Added dates from the version updates that brought NMs and areas after their expansion (BG-Wiki's
 #          history checked): Dynamis, Limbus, Al'Taieu, Salvage, Nyzul Isle, Einherjar, Zeni NMs, the sky gods,
 #          Behemoth, King Behemoth, Serket and more; the card names what the update added
-VERSION = "1.16.1"
+#   1.16.2 NMs tab: Nidhogg, King Behemoth and Aspidochelone dated 16 Dec 2003 (the Japanese history and their
+#          Abjuration drops; King Behemoth said 17 Jul 2003)
+VERSION = "1.16.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
