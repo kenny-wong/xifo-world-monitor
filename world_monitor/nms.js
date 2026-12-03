@@ -387,11 +387,16 @@ function drawWorld(list) {
       + `<title>${esc(region)}: ${t.nms} NMs${t.up ? `, ${t.up} up now` : ''}</title>`
       + `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="w-bubble"/>`;
     if (t.up) {
-      const a = Math.min(0.999, t.up / t.nms) * 2 * Math.PI;
       const rr = r + 2.2 * k;
-      const x2 = x + rr * Math.sin(a);
-      const y2 = y - rr * Math.cos(a);
-      html += `<path d="M ${x} ${y - rr} A ${rr} ${rr} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" class="w-up"/>`;
+      // (all or nearly all up: a whole ring. An arc whose two ends almost meet has no settled centre, and the
+      // browser drew it off to one side, as with "up now only" where every NM shown is up)
+      if (t.up / t.nms > 0.98) html += `<circle cx="${x}" cy="${y}" r="${rr.toFixed(1)}" class="w-up"/>`;
+      else {
+        const a = (t.up / t.nms) * 2 * Math.PI;
+        const x2 = x + rr * Math.sin(a);
+        const y2 = y - rr * Math.cos(a);
+        html += `<path d="M ${x} ${(y - rr).toFixed(1)} A ${rr.toFixed(1)} ${rr.toFixed(1)} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" class="w-up"/>`;
+      }
     }
     if (t.nms) {
       const bt = bubbleText(t.up, t.nms, r, real ? 9.5 : 7);

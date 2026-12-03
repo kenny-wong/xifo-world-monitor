@@ -94,7 +94,11 @@ import world_monitor_perf as perf
 #          covering it with a diamond
 #   1.15.0 NMs tab: an NM checklist: mark an NM beaten (with how many times) and tick the drops you got, on its card
 #          or in the list; a To do / Beaten filter, totals per region and area; kept in <kit>/nm_checklist.json
-VERSION = "1.15.0"
+#   1.15.1 NMs tab: an area's NMs go on the right floor of its maps: the pictures' frame no longer counts as drawn,
+#          and a spawn far above or below the usual height of the floor the pictures picked goes on one that matches
+#          (Gusgen Mines' NMs sat on Map 1's edge and title); the world map's green ring is a whole circle when all
+#          shown are up (it was drawn off centre with "up now only")
+VERSION = "1.15.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))

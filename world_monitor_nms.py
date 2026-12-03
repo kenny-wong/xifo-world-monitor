@@ -641,20 +641,22 @@ class Nms:
         maps = self.maps.maps_of(zone) if self.maps else []
         if zone not in self.places:
             out = []
-            for i, nm in enumerate(self._data().get("nms") or []):
-                if nm["zone"] != zone:
+            # (the floor of each spawn area from the pictures, then put right by the heights: wm.by_height)
+            spawns = [(i, sp) for i, nm in enumerate(self._data().get("nms") or []) if nm["zone"] == zone
+                      for sp in nm.get("spawn") or []]
+            ranked = [{"y": sp.get("y"), "scores": self.maps.scores(zone, [tuple(p) for p in sp.get("area") or [sp["at"]]])
+                       if self.maps else []} for i, sp in spawns]
+            floors = wm.by_height(ranked)
+            for (i, sp), idx in zip(spawns, floors):
+                pts = sp.get("area") or [sp["at"]]
+                m = next((mm for mm in maps if mm["map"] == idx), None)
+                if m is None:
+                    out.append({"i": i, "id": sp["id"], "map": None})
                     continue
-                for sp in nm.get("spawn") or []:
-                    pts = sp.get("area") or [sp["at"]]
-                    idx = self.maps.place(zone, [tuple(p) for p in pts]) if self.maps else None
-                    m = next((mm for mm in maps if mm["map"] == idx), None)
-                    if m is None:
-                        out.append({"i": i, "id": sp["id"], "map": None})
-                        continue
-                    px = [wm.to_pixel(m, p[0], p[1]) for p in pts]
-                    cx, cy = sum(p[0] for p in px) / len(px), sum(p[1] for p in px) / len(px)
-                    out.append({"i": i, "id": sp["id"], "map": idx, "c": [round(cx, 1), round(cy, 1)],
-                                "grid": wm.grid(cx, cy),
-                                "poly": [[round(a, 1), round(b, 1)] for a, b in px] if sp.get("area") else None})
+                px = [wm.to_pixel(m, p[0], p[1]) for p in pts]
+                cx, cy = sum(p[0] for p in px) / len(px), sum(p[1] for p in px) / len(px)
+                out.append({"i": i, "id": sp["id"], "map": idx, "c": [round(cx, 1), round(cy, 1)],
+                            "grid": wm.grid(cx, cy),
+                            "poly": [[round(a, 1), round(b, 1)] for a, b in px] if sp.get("area") else None})
             self.places[zone] = out
         return {"zone": zone, "maps": maps, "spawns": self.places[zone]}
