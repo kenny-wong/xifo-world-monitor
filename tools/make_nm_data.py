@@ -6,7 +6,7 @@ mob ids and where it spawns, for the World monitor's NMs tab. Needs PyYAML (pip 
 Read from the server's zone data (data/zones/*/mobs.yaml for the NMs, their spawns, levels and spawn slots,
 regions.yaml for the spawn areas) and scripts (each NM's script for its timer, placeholders' xi.mob.phOnDespawn calls
 for script lotteries, ??? NPCs for force pops, quests, battlefields, Garrison, Besieged). Kinds:
-    king (Land Kings), lottery (a placeholder rolls it), timed (its own respawn timer), condition (a timer plus time of
+    king (Land Kings), voidwalker (sensed with an Abyssite and /heal), lottery (a placeholder rolls it), timed (its own respawn timer), condition (a timer plus time of
     day, weather or moon), forcepop (called at a ??? or NPC), linked (another monster or the area's script spawns it),
     system (Garrison, Besieged, Mimics), battlefield, instance, quest, other (scripted, not traced), unused.
 Times are written as the zone data and scripts give them (retail). world_monitor_nms.py applies the player's RULES
@@ -381,6 +381,11 @@ for folder, zid in enum.items():
         if name in KINGS and folder in ("dragons_aery", "valley_of_sorrows", "behemoths_dominion"):
             kind = "king"
             rec["time"] = {"window": [75600, 86400]}
+        elif "xi.voidwalker." in src:
+            # (2026-12-03) Voidwalker NMs: sensed with an Abyssite (Assai Nybaem, Ru'Lude Gardens) and /heal, placed
+            # by voidwalker.lua (their spawns are at [1, 1, 1]); main.ENABLE_VOIDWALKER switches it
+            kind = "voidwalker"
+            rec["time"] = {}
         elif "dynamis" in ztype or "instanced" in ztype or re.search(r"dynamis|limbus|temenos|apollyon|nyzul|salvage|einherjar|hazhalm|walk_of_echoes|remnants", folder):
             kind = "instance"
             rec["time"] = {}

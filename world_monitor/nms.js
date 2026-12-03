@@ -14,7 +14,7 @@ const STORE = 'xifo:wm:nms:v1';
 
 export const KIND_LABEL = {
   king: 'Land King', timed: 'Timed', condition: 'Timed, with a condition', lottery: 'Lottery', forcepop: 'Force pop',
-  linked: 'Linked', quest: 'Quest', system: 'System', other: 'Scripted', battlefield: 'Battlefield',
+  linked: 'Linked', quest: 'Quest', system: 'System', other: 'Scripted', voidwalker: 'Voidwalker', battlefield: 'Battlefield',
   instance: 'Instance', unused: 'Never spawns',
 };
 const KIND_HELP = {
@@ -27,6 +27,7 @@ const KIND_HELP = {
   quest: 'Appears during a quest or mission',
   system: 'Conquest Garrison, Besieged or a treasure Mimic',
   other: 'Spawned by a script that was not traced',
+  voidwalker: "Sensed with an Abyssite from Assai Nybaem (Ru'Lude Gardens): /heal in its area, then follow it",
   battlefield: 'Inside a battlefield (BCNM / KSNM / ENM)',
   instance: 'Inside instanced content (Dynamis, Limbus, Assault, Nyzul...)',
   unused: 'Placed in the zone data but nothing spawns it',
@@ -76,6 +77,50 @@ export function stateText(st, kind) {
     case 'down': return { text: 'Not up', cls: 's-none' };
     default: return { text: '', cls: 's-none' };
   }
+}
+
+// Labels of the area map's NM marks. A name sits right of its dot unless it would cover another name or dot, or run
+// off the map; then it moves to the nearest free spot around the dot (rings of 12 directions, further out each time)
+// and a line points from the name back to its dot. marks: [{x, y, text, big}] in map pixels. Returns, in the same
+// order, {tx, ty, anchor, line: [x1, y1, x2, y2] or null}. DOM-free (tested).
+export function placeLabels(marks, size = 512, charW = 6.6, lineH = 13) {
+  const placed = [];
+  const dots = marks.map((m) => ({ x: m.x - 6, y: m.y - 6, w: 12, h: 12 }));
+  const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const free = (box, own) => box.x >= 2 && box.y >= 2 && box.x + box.w <= size - 2 && box.y + box.h <= size - 2
+    && !placed.some((b) => overlaps(box, b)) && !dots.some((d, k) => k !== own && overlaps(box, d));
+  return marks.map((m, own) => {
+    const w = m.text.length * charW * (m.big ? 1.2 : 1) + 4;
+    const h = lineH * (m.big ? 1.2 : 1);
+    const at = (left, top) => ({ x: left, y: top, w, h });
+    let box = at(m.x + 8, m.y - h / 2 - 1);
+    let anchor = 'start';
+    let moved = false;
+    if (!free(box, own)) {
+      search: for (const r of [24, 40, 58, 80, 104]) {
+        for (let k = 0; k < 12; k += 1) {
+          const a = (k * Math.PI) / 6;
+          const cx = m.x + r * Math.cos(a);
+          const cy = m.y + r * Math.sin(a);
+          const side = Math.cos(a) > 0.3 ? 'start' : Math.cos(a) < -0.3 ? 'end' : 'middle';
+          const left = side === 'start' ? cx : side === 'end' ? cx - w : cx - w / 2;
+          const b = at(left, cy - h / 2);
+          if (free(b, own)) { box = b; anchor = side; moved = true; break search; }
+        }
+      }
+    }
+    placed.push(box);
+    const tx = anchor === 'start' ? box.x + 2 : anchor === 'end' ? box.x + box.w - 2 : box.x + box.w / 2;
+    const ty = box.y + h - 3;
+    let line = null;
+    if (moved) { // from the dot's edge to the nearest point of the name's box
+      const nx = Math.max(box.x, Math.min(m.x, box.x + box.w));
+      const ny = Math.max(box.y, Math.min(m.y, box.y + box.h));
+      const d = Math.hypot(nx - m.x, ny - m.y) || 1;
+      line = [m.x + ((nx - m.x) * 6) / d, m.y + ((ny - m.y) * 6) / d, nx, ny].map((v) => Math.round(v * 10) / 10);
+    }
+    return { tx: Math.round(tx * 10) / 10, ty: Math.round(ty * 10) / 10, anchor, line };
+  });
 }
 
 // does an NM pass the filters
@@ -347,15 +392,21 @@ async function drawArea(list) {
     const keep = new Set(here.map((n) => n.i));
     let shapes = '';
     let marks = '';
-    for (const sp of a.spawns) {
-      if (sp.map !== m.map || !keep.has(sp.i)) continue;
+    const shown = a.spawns.filter((sp) => sp.map === m.map && keep.has(sp.i));
+    // (the selected NM's name is placed first, so it keeps the best spot)
+    shown.sort((p, q) => (q.i === S.sel) - (p.i === S.sel));
+    const labels = placeLabels(shown.map((sp) => ({ x: sp.c[0], y: sp.c[1], text: S.cat.nms[sp.i].name, big: sp.i === S.sel })));
+    shown.forEach((sp, k) => {
       const n = S.cat.nms[sp.i];
       const st = stateText(stateOf(sp.i), n.kind);
       const sel = sp.i === S.sel ? ' sel' : '';
+      const lb = labels[k];
       if (sp.poly) shapes += `<polygon points="${sp.poly.map((p) => p.join(',')).join(' ')}" class="area ${st.cls}${sel}" data-i="${sp.i}"/>`;
-      marks += `<g class="mark ${st.cls}${sel}" data-i="${sp.i}"><circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 7 : 5}" class="dot"/>`
-        + `<text x="${sp.c[0] + 8}" y="${sp.c[1] + 4}" class="label">${esc(n.name)}</text></g>`;
-    }
+      marks += `<g class="mark ${st.cls}${sel}" data-i="${sp.i}">`
+        + (lb.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
+        + `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 7 : 5}" class="dot"/>`
+        + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(n.name)}</text></g>`;
+    });
     // where an up NM stands now (the live position, on the map its spawn area is on)
     for (const n of here) {
       const st = stateOf(n.i);

@@ -166,6 +166,11 @@ check(d["retail"] == "18 h to 21 h" and d["yours"] == "54 min to 1 h 3 min", "ti
 check("2 spawn points" in d["notes"], "several spawn points noted")
 check(nms.describe({"kind": "timed", "name": "x", "ids": [1], "time": {"timer": [600, 600]}}, st)["yours"] == "1 min",
       "a scaled wait is never under a minute")
+void = {"kind": "voidwalker", "name": "Yilbegan", "ids": [1], "time": {}}
+check("Abyssite" in nms.describe(void, st)["yours"], "Voidwalker NM: called with an Abyssite and /heal")
+check(nms.describe(void, dict(st, ENABLE_VOIDWALKER=0))["yours"].startswith("never spawns"),
+      "Voidwalker NM with Voidwalker off: never spawns")
+check("voidwalker" in nms.KINDS and "voidwalker" not in nms.OPEN_WORLD, "Voidwalker is its own kind, hidden at first")
 king = nms.describe({"kind": "king", "name": "Fafnir", "ids": [1], "time": {}}, st)
 check("???" in king["yours"] and not king["kept"], "Land Kings with the timer switch off: called at the ???")
 
@@ -300,6 +305,7 @@ const out = {
     page.keepNm({ exp: 'orig', kind: 'quest', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }, {}),
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
   ],
+  labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
 console.log(JSON.stringify(out));
@@ -320,6 +326,13 @@ console.log(JSON.stringify(out));
         check(o["paused"]["text"] == "Cooldown 2 h (paused)", "state: a paused saved cooldown")
         check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
         check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
+        lb = o["labels"]
+        check(lb[0]["line"] is None and lb[0]["anchor"] == "start" and lb[0]["tx"] == 210, "a free name sits right of its dot")
+        check(lb[1]["line"] is not None, "a name that would cover another moves and points to its dot")
+        x1, y1, x2, y2 = lb[1]["line"]
+        check(abs(((x1 - 202) ** 2 + (y1 - 201) ** 2) ** 0.5 - 6) < 0.2, "the pointer starts at the dot's edge")
+        check(lb[2]["line"] is None, "a lone mark keeps its place")
+        check(lb[3]["line"] is not None and lb[3]["anchor"] != "start", "a name that would run off the map moves inwards")
         check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
 
 shutil.rmtree(tmp, ignore_errors=True)
