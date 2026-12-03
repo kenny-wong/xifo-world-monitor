@@ -150,8 +150,8 @@ import world_monitor_perf as perf
 #          window holds are stopped and the five started again (the database first); programs nobody holds are
 #          stopped and a world started
 #   2.0.0 its own project (xifo-world-monitor), apart from the kit: finds the kit by itself (world_monitor_paths.py,
-#         --kit, XIFO_KIT); works with a plain XIFO server as well as the XIFO custom server: the World, NMs and Party
-#         chat views say which live feed this server does not write and where it comes from
+#         --kit, XIFO_KIT); works with a plain XIFO server: the World, NMs and Party chat views say which live feed
+#         this server does not write and where it comes from
 #         (world_monitor_features.py), and server-addon/ adds the live NM state and NM log to any server
 #   2.1.0 a desktop icon (tools/make_desktop_shortcut.py, world_monitor/icon.ico): start_world_monitor.pyw opens the
 #         page when the monitor runs, else starts it without a console window and opens the page once it answers
@@ -161,12 +161,14 @@ import world_monitor_perf as perf
 #   2.3.0 the live feeds all come from the server add-on, installed into the game server's
 #         modules/custom/late/world_monitor/ at every start (world_monitor_addon.py, --no-addon): world_status.lua
 #         (full where bots.lua publishes xi.bots.plans, else basic), party_feed.lua (squadChatLog), nm_status.lua and
-#         nm_events.lua; the XIFO custom server keeps only those hooks
+#         nm_events.lua
 #   2.4.0 the NM log says why an NM left without a kill when the server can tell (nobody fought it for its idle despawn
 #         time, its weather ended, the night ended) and how long it was up (server-addon/nm_events.lua "why", "up");
 #         the Server tab's Restart and Stop say so when the old map server survives (one the launcher window started
 #         with administrator rights) instead of claiming it restarted
-VERSION = "2.4.0"
+#   2.4.1 docs and messages describe a plain XIFO server and the server add-on; tests and tools take the game server
+#         folder from XIFO_SERVER or the kit's config.json (world_monitor_paths.server_dir)
+VERSION = "2.4.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

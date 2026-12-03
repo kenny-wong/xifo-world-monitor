@@ -30,7 +30,7 @@ const KINDS = {
 const kindOf = (k) => KINDS[k] || { label: k || 'Offline', cls: 'k-idle' };
 const basicLiveNote = 'This server does not share what its bots plan, so the server add-on (world_status.lua) shows the basic live status: '
   + 'what each bot does is seen from the game: fighting, resting, knocked out, in your party, in town or out in the field. '
-  + 'The XIFO custom server also tells its plans (crafting, quests, battlefields, the auction house) and the town crowds.';
+  + 'A server that shares what its bots plan (xi.bots.plans) shows that instead: crafting, quests, battlefields, the auction house.';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -301,7 +301,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '2.4.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.4.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {

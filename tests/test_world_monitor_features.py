@@ -3,11 +3,11 @@
 tools/install_server_addon.py), the page's sentence when a feed is off (monitor-state.js featureMissing, Node), how the
 monitor finds the kit (world_monitor_paths.py) and Stop / Restart with an older kit.
 
-    python tests/test_world_monitor_features.py [<XIFO custom server folder>]
+    python tests/test_world_monitor_features.py [<game server folder>]
 
-Needs nothing else. With the custom server's git checkout (argv[1], XIFO_SERVER or ../xifo-server) it also checks the
-real server (in a copy of its modules folder), and, when that checkout has the upstream remote, a real plain XIFO
-server: upstream/dev's modules folder taken out with git archive.
+Needs nothing else. With a game server's git checkout (argv[1] or XIFO_SERVER) it also checks that server (in a copy
+of its modules folder), and, when that checkout has an upstream remote, a real plain XIFO server: upstream/dev's
+modules folder taken out with git archive.
 """
 import io
 import json
@@ -95,7 +95,7 @@ try:
     check(code == 0 and not os.path.exists(dest) and read(os.path.join(base, "modules", "init.txt")) == INIT, "removed")
     check(addon.ensure(os.path.join(tmp, "nowhere"))[0] == 2, "not a server folder: 2")
 
-    print("== the XIFO custom server from 2026-12-03 on: hooks only, every feed from the add-on, full")
+    print("== a server that shares its bots' plans and squad lines: every feed from the add-on, full")
     hooks = os.path.join(tmp, "hooks")
     write(os.path.join(hooks, "modules", "init.txt"), INIT)
     write(os.path.join(hooks, "modules", "custom", "lua", "squad.lua"),
@@ -107,7 +107,7 @@ try:
     check(all(v["on"] and v["via"] == "addon" and not v["twice"] for v in f.values()), "after: all four, from the add-on (%s)" % on(hooks))
     check(not f["world_status"]["basic"], "live bots full (bots.lua publishes its plans)")
 
-    print("== an older XIFO custom server: its own modules, the add-on stands aside")
+    print("== a server with its own modules for the feeds: the add-on stands aside")
     old = os.path.join(tmp, "old")
     write(os.path.join(old, "modules", "init.txt"), INIT)
     write(os.path.join(old, "modules", "custom", "lua", "squad.lua"), "local path = 'log/squad_chat_feed.log'\n")
@@ -202,13 +202,13 @@ try:
                 sys.modules.pop("launcher_world", None)
             else:
                 sys.modules["launcher_world"] = real
-        check("xifo-kit" in ctl.NO_STOP_REQUEST, "  and the page is told where it comes from")
+        check("newer kit" in ctl.NO_STOP_REQUEST, "  and the page is told a newer kit takes them")
     else:
         print("  (no kit found: skipped)")
 
-    server = os.environ.get("XIFO_SERVER") or (sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "..", "xifo-server"))
+    server = (sys.argv[1] if len(sys.argv) > 1 else wmp.server_dir()) or ""
     if os.path.isfile(os.path.join(server, "modules", "init.txt")):
-        print("== the real XIFO custom server (a copy of its modules folder)")
+        print("== the real game server given (a copy of its modules folder)")
         real_copy = os.path.join(tmp, "real")
         shutil.copytree(os.path.join(server, "modules"), os.path.join(real_copy, "modules"),
                         ignore=shutil.ignore_patterns("world_monitor", "tests", "*.cpp", "*.sql"))
@@ -238,7 +238,7 @@ try:
         else:
             print("  (no upstream remote: the plain server check skipped)")
     else:
-        print("  (no XIFO custom server at %s: skipped)" % server)
+        print("  (no game server at %s: skipped)" % server)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

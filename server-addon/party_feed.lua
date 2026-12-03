@@ -1,17 +1,16 @@
 -----------------------------------
 -- World monitor server add-on (xifo-world-monitor): the Party chat feed (bottom of the World monitor's Local AI tab).
 --
--- The XIFO custom server's squad code calls squadChatLog(kind, name, text, channel) for every line a squad mate says
--- in party chat or on the linkshell, and for what you say to them (squad.lua, squad_juice.lua, squad_meds.lua,
--- squad_pack.lua, squad_requests.lua, squad_shell.lua). squad.lua defines it as doing nothing; this file makes it
--- write each line to log/squad_chat_feed.log:
+-- A server's squad code may call the global squadChatLog(kind, name, text, channel) for every line a squad mate says
+-- in party chat or on the linkshell, and for what you say to them. This file defines it to write each line to
+-- log/squad_chat_feed.log:
 --   time<TAB>kind<TAB>channel<TAB>name<TAB>text
 -- kind: ai (written by the chat helper's AI), line (a built-in line), call (a pull or skillchain call), you (your own
 -- line to them). Kept to about 1 MB plus one older file (.1).
 --
 -- A server whose squad code never calls squadChatLog (plain XIFO) has no lines to give: the feed stays empty.
--- Not a module of overrides: it sets the global squadChatLog when the map server loads it (after squad.lua, as it is
--- in modules/custom/late).
+-- Not a module of overrides: it sets the global squadChatLog when the map server loads it (in modules/custom/late,
+-- after the squad code).
 -----------------------------------
 xi = xi or {}
 xi.partyFeed = xi.partyFeed or {}

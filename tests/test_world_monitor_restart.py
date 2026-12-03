@@ -119,7 +119,7 @@ why = wm.hand_over(free_port(), wait=1, popen=no_popen, log_path=log)
 check(why and "could not be started" in why, "it could not be started (%s)" % why)
 
 print("== /api/program and POST /api/restart")
-server = os.environ.get("XIFO_SERVER") or (sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "..", "xifo-server"))
+server = (sys.argv[1] if len(sys.argv) > 1 else wmp.server_dir()) or ""
 mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tempfile.mkdtemp(), "perf.csv"))
 httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()

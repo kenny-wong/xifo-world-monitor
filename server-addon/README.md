@@ -32,32 +32,26 @@ python tools/install_server_addon.py <server folder> --remove   # take it out ag
 python world_monitor.py --no-addon                              # start the monitor without touching the server
 ```
 
-## What it writes on each server
+## On a plain XIFO server
 
-The add-on writes every feed, on any server. What it can put in some of them depends on what the server lets it read:
-
-| Feed (written by) | Add-on on a plain XIFO server | Add-on on the XIFO custom server ([kenny-wong/xifo-server](https://github.com/kenny-wong/xifo-server)) |
-|---|---|---|
-| NM state and the NM log (`nm_status.lua`, `nm_events.lua`) | full | full |
-| Live bots (`world_status.lua`) | **basic**: what a bot does is seen from the game (fighting, resting, knocked out, in your party, in town, in the field) | **full**: it also reads each bot's plans, so the page shows quests, battlefields, crafting, fishing and bot party hunts in the bot's own words |
-| Crowds and field parties (`world_status.lua`) | none: the server keeps them to itself | yes |
-| Party chat feed (`party_feed.lua`) | none: the server's squad code never reports its lines | yes: every line your squad says, and yours |
-
-### The server's part
-
-The add-on can't reach a bot's plans, the crowds or the squad's lines on its own: they live in private variables of
-the server's own Lua. The XIFO custom server opens three small read-only hooks for it, and writes nothing itself:
-
-| Hook in the XIFO custom server | What the add-on gets from it |
+| Feed (written by) | Plain XIFO server with the add-on |
 |---|---|
-| `xi.bots.plans` (`bots.lua`) | each bot's plan and the sentence it would use, its linkshell |
-| `xi.crowds.status` (`crowds.lua`) | crowd size and field parties of each area |
-| `squadChatLog(kind, name, text, channel)` (an empty function in `squad.lua`, called by the squad code for every line) | `party_feed.lua` replaces the empty function, so it receives each line and writes it to the feed |
+| NM state and the NM log (`nm_status.lua`, `nm_events.lua`) | full |
+| Live bots (`world_status.lua`) | positions, HP/MP, level, jobs, gil, party, linkshell, and what each bot is doing as the game shows it (fighting, resting, knocked out, in your party, in town, in the field) |
+| Party chat feed (`party_feed.lua`) | empty: the server reports no squad lines |
 
-A plain XIFO server has none of these hooks, which is why those rows say "basic" or "none" there.
+### Optional inputs
 
-An older XIFO custom server that still has its own `bots_status.lua`, `nm_status.lua` and `nm_events.lua` keeps them.
-The installer then leaves those feeds out, and `world_status.lua` stands aside for the server's own `bots_status.lua`.
+The add-on reads more when a server shares it, and works without it:
+
+| Input | What the add-on does with it |
+|---|---|
+| `xi.bots.plans` (`state`, `describe(st)`, `realLeader(bot)`, `linkshellOf(bot)`) | `world_status.lua` shows each bot's plan in its own words (a quest, a battlefield, crafting, fishing, a bot party hunt) |
+| `xi.crowds.status()` | `world_status.lua` adds crowd sizes and field parties per area |
+| calls to the global `squadChatLog(kind, name, text, channel)` | `party_feed.lua` defines it and writes each line to the party chat feed |
+
+A server that writes these feeds with its own modules (`bots_status.lua`, `nm_status.lua`, `nm_events.lua`) keeps
+them: the installer leaves those feeds out, and `world_status.lua` stands aside for a loaded `bots_status.lua`.
 
 ## Tests
 
@@ -65,4 +59,4 @@ The installer then leaves those feeds out, and `world_status.lua` stands aside f
   the server's Lua style check on every file here.
 - `tests/test_world_monitor_addon_lua.py`: runs `tests/lua/test_nm_status.lua` and `test_nm_events.lua`.
 - `tests/test_world_monitor_features.py`: installing, updating, moving and the feed detection, also against real copies
-  of the custom server's and upstream XIFO's `modules/`.
+  of real game servers' `modules/`.
