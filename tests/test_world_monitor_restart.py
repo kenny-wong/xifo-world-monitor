@@ -1,0 +1,283 @@
+"""World monitor restart (world_monitor.py 1.13.0): the running program against its files, who may ask for a restart,
+POST /api/restart, a real restart on a spare port (a fresh copy takes the port and the old one ends), the launcher
+stopping the copy that took over (launcher_core.stop_world_monitor), and the page's offers (monitor-state.js, Node).
+
+Needs the kit's config.json for the real restart (skipped without it) and Node for the page part (skipped without it).
+No game server or database needed.
+
+    python dev/launcher-tests/test_world_monitor_restart.py
+"""
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, KIT)
+import world_monitor as wm  # noqa: E402
+import launcher_core as core  # noqa: E402
+
+passed = failed = 0
+
+
+def check(cond, label):
+    global passed, failed
+    if cond:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL:", label)
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+print("== files_state: the version on disk and program files saved after the start")
+tmp = tempfile.mkdtemp()
+with open(os.path.join(tmp, "world_monitor.py"), "w", encoding="utf-8") as f:
+    f.write('# x\nVERSION = "9.9.9"\n')
+with open(os.path.join(tmp, "world_monitor_nms.py"), "w", encoding="utf-8") as f:
+    f.write("# nms\n")
+with open(os.path.join(tmp, "other.py"), "w", encoding="utf-8") as f:
+    f.write("# not the monitor\n")
+now = time.time()
+st = wm.files_state(started=now + 60, folder=tmp)
+check(st == {"version": "9.9.9", "changed": []}, "files older than the start: the version, nothing changed (%s)" % st)
+st = wm.files_state(started=now - 60, folder=tmp)
+check(st["changed"] == ["world_monitor.py", "world_monitor_nms.py"], "files saved after the start are listed, others not (%s)" % st)
+check(wm.files_state(folder=os.path.join(tmp, "missing")) == {"version": None, "changed": []}, "no folder: nothing")
+check(wm.files_state()["version"] == wm.VERSION, "the real files' version is the running one")
+shutil.rmtree(tmp, ignore_errors=True)
+
+print("== restart_allowed: only this page on this PC")
+ok = {"Host": "127.0.0.1:8870", "X-World-Monitor": "restart"}
+check(wm.restart_allowed(ok, 8870), "the page's own request")
+check(wm.restart_allowed(dict(ok, Origin="http://127.0.0.1:8870"), 8870), "with its Origin")
+check(wm.restart_allowed(dict(ok, Host="localhost:8870", Origin="http://localhost:8870"), 8870), "opened as localhost")
+check(not wm.restart_allowed(dict(ok, Origin="https://example.com"), 8870), "another site's page")
+check(not wm.restart_allowed(dict(ok, Host="evil.example:8870"), 8870), "another name pointed at this PC")
+check(not wm.restart_allowed(dict(ok, Host="127.0.0.1:8871"), 8870), "another port")
+check(not wm.restart_allowed({"Host": "127.0.0.1:8870"}, 8870), "without the page's header")
+
+print("== child_cmd: started the way this copy was")
+cmd = wm.child_cmd(8871)
+check(cmd[0] == sys.executable and cmd[1].endswith("world_monitor.py") and cmd[-3:] == ["--no-browser", "--port", "8871"],
+      "python world_monitor.py --no-browser --port N (%s)" % cmd)
+sys.frozen = True
+try:
+    cmd = wm.child_cmd(8871)
+finally:
+    del sys.frozen
+check(cmd[1] == "--run" and cmd[2].endswith("world_monitor.py"), "packaged: the launcher exe's --run mode (%s)" % cmd)
+
+print("== hand_over: a fresh copy that does not come up")
+
+
+class DeadProc:
+    pid = 1
+
+    def poll(self):
+        return 1
+
+    def kill(self):
+        pass
+
+
+log = os.path.join(tempfile.mkdtemp(), "logs", "world_monitor.log")
+
+
+def dead_popen(cmd, **kw):
+    kw["stdout"].write(b"Traceback: SyntaxError in world_monitor.py\n")
+    kw["stdout"].flush()
+    return DeadProc()
+
+
+why = wm.hand_over(free_port(), wait=3, popen=dead_popen, log_path=log)
+check(why and "it stopped" in why and "SyntaxError" in why, "it says it stopped, with the end of its output (%s)" % why)
+
+
+def no_popen(cmd, **kw):
+    raise OSError("no python")
+
+
+why = wm.hand_over(free_port(), wait=1, popen=no_popen, log_path=log)
+check(why and "could not be started" in why, "it could not be started (%s)" % why)
+
+print("== /api/program and POST /api/restart")
+server = os.environ.get("XIFO_SERVER") or (sys.argv[1] if len(sys.argv) > 1 else os.path.join(KIT, "..", "xifo-server"))
+mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tempfile.mkdtemp(), "perf.csv"))
+httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+base = "http://127.0.0.1:%d" % httpd.server_address[1]
+with urllib.request.urlopen(base + "/api/program", timeout=5) as res:
+    prog = json.loads(res.read())
+check(prog["version"] == wm.VERSION and prog["pid"] == os.getpid() and prog["files"]["version"] == wm.VERSION
+      and prog["restart_error"] is None, "the running copy and its files (%s)" % prog)
+
+
+def post(headers):
+    req = urllib.request.Request(base + "/api/restart", data=b"", method="POST", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as res:
+            return res.status, json.loads(res.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+code, _ = post({})
+check(code == 403 and not mon.restart_wanted.is_set(), "without the page's header: refused (%s)" % code)
+code, _ = post({"X-World-Monitor": "restart", "Origin": "https://example.com"})
+check(code == 403 and not mon.restart_wanted.is_set(), "from another site: refused (%s)" % code)
+mon.restart_error = "old failure"
+code, body = post({"X-World-Monitor": "restart"})
+check(code == 202 and body["restarting"] and mon.restart_wanted.is_set() and mon.restart_error is None,
+      "the page's request: accepted, the old failure forgotten (%s)" % code)
+httpd.shutdown()
+
+print("== a real restart on a spare port")
+if not os.path.exists(os.path.join(KIT, "config.json")):
+    print("  (no config.json in the kit: skipped)")
+else:
+    port = free_port()
+    first = subprocess.Popen([sys.executable, os.path.join(KIT, "world_monitor.py"), "--no-browser", "--port", str(port)],
+                             cwd=KIT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    url = "http://127.0.0.1:%d" % port
+
+    def program():
+        with urllib.request.urlopen(url + "/api/program", timeout=3) as res:
+            return json.loads(res.read())
+
+    end, before = time.time() + 15, None
+    while time.time() < end and before is None:
+        try:
+            before = program()
+        except OSError:
+            time.sleep(0.3)
+    check(before and before["pid"] == first.pid, "the first copy answers (%s)" % before)
+    req = urllib.request.Request(url + "/api/restart", data=b"", method="POST", headers={"X-World-Monitor": "restart"})
+    with urllib.request.urlopen(req, timeout=5) as res:
+        check(res.status == 202, "restart asked")
+    end, after = time.time() + 30, None
+    while time.time() < end:
+        try:
+            p = program()
+            if p["pid"] != first.pid:
+                after = p
+                break
+        except OSError:
+            pass
+        time.sleep(0.5)
+    check(after is not None and after["version"] == wm.VERSION, "a fresh copy answers on the same port (%s)" % after)
+    try:
+        first.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        first.kill()
+    check(first.returncode == 0, "the old copy ended by itself (%s)" % first.returncode)
+
+    print("== launcher_core.stop_world_monitor stops the copy that took over")
+    core.stop_world_monitor(first, port=port)
+    end = time.time() + 10
+    while time.time() < end and wm.port_answers(port):
+        time.sleep(0.3)
+    check(not wm.port_answers(port), "nothing answers on the port after the launcher's stop")
+
+print("== the page's own version (for a program too old to say)")
+with open(os.path.join(KIT, "world_monitor", "app.js"), "r", encoding="utf-8") as f:
+    found = re.search(r"const PAGE_VERSION = '([^']+)'", f.read())
+check(found and found.group(1) == wm.VERSION, "app.js PAGE_VERSION equals world_monitor.py VERSION (%s)" % (found and found.group(1)))
+
+print("== stop_world_monitor (stand-ins)")
+
+
+class Proc:
+    pid = 100
+
+    def __init__(self):
+        self.killed = False
+
+    def kill(self):
+        self.killed = True
+
+    def wait(self, timeout=None):
+        return 0
+
+
+killed = []
+p = Proc()
+core.stop_world_monitor(p, read=lambda: {"pid": 200}, kill=killed.append)
+check(p.killed and killed == [200], "the started process and the copy on the port (%s)" % killed)
+killed = []
+core.stop_world_monitor(Proc(), read=lambda: {"pid": 100}, kill=killed.append)
+check(killed == [], "the port's copy is the started one: stopped once")
+killed = []
+core.stop_world_monitor(None, read=lambda: {"pid": 200}, kill=killed.append)
+check(killed == [], "not started by the launcher: left alone")
+
+
+def down():
+    raise OSError("refused")
+
+
+killed = []
+core.stop_world_monitor(Proc(), read=down, kill=killed.append)
+check(killed == [], "nothing on the port: nothing more to stop")
+
+print("== monitor-state.js (Node)")
+node = shutil.which("node")
+if not node:
+    print("  (Node is not installed: skipped)")
+else:
+    js = os.path.join(tempfile.mkdtemp(), "run.mjs")
+    page = "file:///" + os.path.join(KIT, "world_monitor", "monitor-state.js").replace("\\", "/")
+    with open(js, "w", encoding="utf-8") as f:
+        f.write("""
+const m = await import(process.argv[2]);
+const prog = (o) => ({ version: '1.13.0', program: { version: '1.13.0', pid: 5, started: 0, files: { version: '1.13.0', changed: [] }, restart_error: null, ...o } });
+const out = {
+  same: m.monitorNotice(prog({}), '1.13.0'),
+  noProgram: m.monitorNotice({ version: '1.8.0' }, null),
+  oldProgram: m.monitorNotice({ version: '1.12.1' }, '1.13.0'),
+  oldBadge: m.versionBadge({ version: '1.12.1' }, '1.13.0'),
+  newer: m.monitorNotice(prog({ files: { version: '1.14.0', changed: ['world_monitor.py'] } }), '1.14.0'),
+  changed: m.monitorNotice(prog({ files: { version: '1.13.0', changed: ['world_monitor_nms.py'] } }), '1.13.0'),
+  reload: m.monitorNotice(prog({}), '1.12.1'),
+  failed: m.monitorNotice(prog({ restart_error: 'it stopped' }), '1.13.0'),
+  badge: m.versionBadge(prog({}), '1.13.0'),
+  badgeOld: m.versionBadge(prog({ version: '1.8.0', files: { version: '1.13.0', changed: [] } }), '1.13.0'),
+};
+console.log(JSON.stringify(out));
+""")
+    res = subprocess.run([node, js, page], capture_output=True, text=True, timeout=30)
+    if res.returncode:
+        check(False, "monitor-state.js runs: %s" % res.stderr[-400:])
+    else:
+        r = json.loads(res.stdout)
+        check(r["same"] is None and r["noProgram"] is None, "in step (or an old program without the field): no offer")
+        check(r["oldProgram"]["action"] is None and "cannot restart itself" in r["oldProgram"]["text"]
+              and "launcher" in r["oldProgram"]["text"], "a program from before 1.13.0: start it again by hand (%s)" % r["oldProgram"])
+        check(r["oldBadge"]["text"] == "v1.12.1 running, page v1.13.0" and r["oldBadge"]["stale"], "badge for it (%s)" % r["oldBadge"])
+        check(r["newer"]["action"] == "restart" and "1.14.0" in r["newer"]["text"] and r["newer"]["button"] == "Restart monitor",
+              "files newer than the program: Restart monitor (%s)" % r["newer"])
+        check(r["changed"]["action"] == "restart" and "world_monitor_nms.py" in r["changed"]["text"],
+              "program files changed, same version: Restart monitor (%s)" % r["changed"])
+        check(r["reload"]["action"] == "reload" and "1.12.1" in r["reload"]["text"], "older page: Reload page (%s)" % r["reload"])
+        check(r["failed"]["kind"] == "failed" and "it stopped" in r["failed"]["text"], "a failed restart says why (%s)" % r["failed"])
+        check(r["badge"]["text"] == "v1.13.0" and not r["badge"]["stale"], "badge: one version when in step")
+        check(r["badgeOld"]["text"] == "v1.8.0 running, v1.13.0 on disk" and r["badgeOld"]["stale"], "badge: both when not (%s)" % r["badgeOld"])
+
+print()
+print("%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)
