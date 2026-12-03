@@ -1,0 +1,191 @@
+// The top bar and banners every page of the World monitor shares (2026-12-03, kenny-wong: "why the commands tab ... does
+// not show the version v2.8.0 running, v2.8.1 on disk"): the version badge, the server programs as chips, the server
+// pill and the Server tab's dot, and the add-on, program-files (Restart monitor) and GitHub update banners.
+// The main page (app.js) draws them from its own /api/world answer through drawHeader(); another page (commands.js)
+// calls startHeader(), which asks /api/world every 5 s for the header alone. Plain DOM, no libraries.
+import { drawServer } from './ai.js';
+import { addonNotice, monitorNotice, updateNotice, versionBadge } from './monitor-state.js';
+
+const $ = (sel) => document.querySelector(sel);
+
+let pageVersion = null;   // the files' version when this page was loaded: the page's own code is that version
+let fallbackVersion = null; // the page's own version, for a program too old to say (app.js PAGE_VERSION)
+let restarting = null;    // the restart under way: { pid, text }
+let world = null;         // the last /api/world answer
+let update = null;        // the last /api/update answer
+const LATER_KEY = 'xifo:wm:updateLater:v1';
+
+// ------------------------------------------------------------------ the server pill and the Server tab's dot
+function drawPill(w) {
+  const el = $('#live');
+  if (!el) return;
+  el.title = '';
+  if (!w) {
+    el.className = 'live off';
+    el.textContent = 'World monitor program not running';
+  } else if (!w.server) {
+    el.className = 'live off';
+    el.textContent = 'Server state unknown';
+    el.title = 'The process list could not be read.';
+  } else if (w.server.all) {
+    el.className = 'live on';
+    el.textContent = 'Server running';
+  } else if (w.server.up) {
+    const down = Object.entries(w.server.programs).filter(([, on]) => !on).map(([n]) => n);
+    el.className = 'live warn';
+    el.textContent = 'Server partly running';
+    el.title = `Not running: ${down.join(', ')}`;
+  } else {
+    el.className = 'live off';
+    el.textContent = 'Server stopped';
+  }
+  const dot = $('#tab-server-dot');
+  if (!dot) return;
+  const s = w && w.server;
+  dot.hidden = !s || s.all;
+  dot.className = `tdot ${s && s.up ? 'warn' : 'off'}`;
+  dot.title = s && !s.all ? (s.up ? 'Server partly running' : 'Server stopped') : '';
+}
+
+// ------------------------------------------------------------------ the monitor program against its files
+function drawMonitor(w) {
+  if (w && !pageVersion) pageVersion = w.program ? (w.program.files || {}).version || w.program.version : fallbackVersion;
+  const badge = versionBadge(w, pageVersion);
+  const el = $('#version');
+  el.textContent = badge.text;
+  el.title = badge.title;
+  el.classList.toggle('stale', badge.stale);
+  const addon = addonNotice(w && w.addon);
+  $('#addon-banner').hidden = !addon;
+  if (addon) {
+    $('#addon-banner').className = `mon-banner ${addon.kind}`;
+    $('#addon-text').textContent = addon.text;
+  }
+  const banner = $('#mon-banner');
+  const btn = $('#mon-act');
+  if (restarting) {
+    banner.hidden = false;
+    banner.className = 'mon-banner';
+    $('#mon-text').textContent = restarting.text;
+    btn.textContent = 'Restarting...';
+    btn.disabled = true;
+    return;
+  }
+  const n = monitorNotice(w, pageVersion);
+  banner.hidden = !n;
+  if (!n) return;
+  banner.className = `mon-banner ${n.kind}`;
+  $('#mon-text').textContent = n.text;
+  btn.hidden = !n.action;
+  btn.textContent = n.button || '';
+  btn.disabled = false;
+  btn.dataset.action = n.action;
+}
+
+// (2.6.0) request: what asks for the restart (Restart monitor, or Update now, which restarts once the files are in)
+async function restartMonitor(request = null, text = 'Restarting the World monitor: a fresh copy starts on this port, then this page reloads...') {
+  const pid = world && world.program ? world.program.pid : null;
+  restarting = { pid, text };
+  drawMonitor(world);
+  drawUpdate();
+  try {
+    const res = request ? await request() : await fetch('/api/restart', { method: 'POST', headers: { 'X-World-Monitor': 'restart' } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+  } catch (e) {
+    restarting = null;
+    world = { ...world, program: { ...(world && world.program), restart_error: `the monitor did not take the request (${e.message})` } };
+    drawMonitor(world);
+    return;
+  }
+  const until = Date.now() + 30000;
+  while (Date.now() < until) {
+    await new Promise((r) => { setTimeout(r, 1000); });
+    try {
+      const p = await (await fetch('/api/program', { cache: 'no-store' })).json();
+      if (p.pid !== pid) { location.reload(); return; }
+      if (p.restart_error) {
+        restarting = null;
+        world = { ...world, program: p };
+        drawMonitor(world);
+        return;
+      }
+    } catch { /* between the two copies nothing answers for a moment */ }
+  }
+  restarting = null;
+  world = { ...world, program: { ...(world && world.program), restart_error: 'it did not come back within 30 s. Start it from the launcher (World page) and see logs/world_monitor.log in the kit folder' } };
+  drawMonitor(world);
+}
+
+// ------------------------------------------------------------------ (2.6.0) a newer version on GitHub
+function laterVersion() {
+  try { return localStorage.getItem(LATER_KEY); } catch { return null; }
+}
+
+function drawUpdate() {
+  const n = updateNotice(update, laterVersion());
+  $('#upd-banner').hidden = !n || Boolean(restarting);
+  if (!n) return;
+  $('#upd-text').textContent = n.text;
+  $('#upd-notes').textContent = n.notes;
+  $('#upd-why').textContent = n.why;
+  $('#upd-link').hidden = !n.url;
+  $('#upd-link').href = n.url || '#';
+  $('#upd-act').hidden = !n.button;
+  $('#upd-act').textContent = n.button || '';
+}
+
+async function refreshUpdate() {
+  try {
+    update = await (await fetch('/api/update', { cache: 'no-store' })).json();
+  } catch {
+    return;
+  }
+  drawUpdate();
+}
+
+// ------------------------------------------------------------------ what the pages call
+// The header from an /api/world answer (null: the program did not answer).
+export function drawHeader(w) {
+  if (w) world = w;
+  drawPill(w);
+  drawServer(w);
+  if (w || restarting) drawMonitor(world);
+}
+
+// Once per page: the banners' buttons, and the update check (the monitor itself asks GitHub at most once a day).
+// version: the page's own version for a program too old to say (null when the page has none).
+export function setupHeader(version = null) {
+  fallbackVersion = version;
+  $('#mon-act').addEventListener('click', (e) => {
+    if (e.currentTarget.dataset.action === 'reload') location.reload();
+    else restartMonitor();
+  });
+  $('#upd-later').addEventListener('click', () => {
+    try { localStorage.setItem(LATER_KEY, update && update.latest ? update.latest.version : ''); } catch { /* storage blocked */ }
+    drawUpdate();
+  });
+  $('#upd-act').addEventListener('click', () => {
+    const version = update && update.latest ? update.latest.version : '';
+    $('#upd-banner').hidden = true;
+    restartMonitor(
+      () => fetch('/api/update', { method: 'POST', headers: { 'X-World-Monitor': 'update', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'apply' }) }),
+      `Updating the World monitor to ${version}: downloading it from GitHub, then a fresh copy starts and this page reloads...`);
+  });
+  refreshUpdate();
+  setInterval(refreshUpdate, 30 * 60 * 1000);
+}
+
+// For a page without its own /api/world polling: the header alone, every 5 s.
+export function startHeader(version = null) {
+  setupHeader(version);
+  const tick = async () => {
+    try {
+      drawHeader(await (await fetch('/api/world', { cache: 'no-store' })).json());
+    } catch {
+      drawHeader(null);
+    }
+  };
+  tick();
+  setInterval(tick, 5000);
+}

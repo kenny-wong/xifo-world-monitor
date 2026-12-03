@@ -1,6 +1,7 @@
 // Commands page: every in-game "!" command of the server (GET /api/commands, read from the server folder by
 // world_monitor_commands.py), by GM level, with how to use it and what it does.
 import { filterCommands, groupCommands, howLines, levelCounts, originCounts } from './commands-view.js';
+import { startHeader } from './header.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -187,7 +188,6 @@ function drawDetail() {
 
 // ------------------------------------------------------------------ toolbar
 function drawToolbar() {
-  $('#version').textContent = data.version ? `v${data.version}` : '';
   const groups = groupCommands(data.commands, data.group_order || []).map(([g]) => g);
   $('#group').innerHTML = '<option value="">Every group</option>' + groups.map((g) => `<option${g === view.group ? ' selected' : ''}>${esc(g)}</option>`).join('');
   $('#char').innerHTML = '<option value="">every GM level</option>' + (data.players || []).map((p) =>
@@ -243,3 +243,5 @@ document.addEventListener('keydown', (e) => {
 // a GM level changed in the database shows up when you come back to the page
 document.addEventListener('visibilitychange', () => { if (!document.hidden && data) load(); });
 load();
+// (2026-12-03) the same top bar as the other tabs: version (running against on disk), server chips and pill, banners
+startHeader();
