@@ -10,9 +10,15 @@ logs/world-stop.request): it stops as for Ctrl+C, the database too when it is th
 launcher window or nobody holds are stopped one by one (as the launcher does). While a real player is logged in to
 the game, Stop needs to be confirmed.
 
-The state (who holds the server, what can be done) is worked out by state() from what the caller read, so it is
-tested without starting anything.
+Each game server can also be started and stopped on its own (2026-12-03): Map comes with the database (the map server
+needs it, so a Map start starts the kit's MariaDB first when it does not answer; a Map stop leaves the database, which
+the other servers use too). A world started as a whole stops when one of its servers goes, so its servers are not
+started or stopped one by one.
+
+The state (who holds the server, what can be done) is worked out by state() and program_actions() from what the
+caller read, so it is tested without starting anything.
 """
+import socket
 import json
 import os
 import subprocess
@@ -100,6 +106,38 @@ def state(programs, lock_held, world, world_up, players, busy=None):
     return out
 
 
+LABELS = {"xi_connect": "Login", "xi_world": "World", "xi_search": "Search", "xi_profile": "Profile",
+          "xi_map": "Map + Database"}
+NEEDS_CONFIRM = ("xi_map", "xi_world")         # stopping these logs a player out
+
+
+def program_actions(programs, owner, db_up, busy=None):
+    """One card per game server for the Server tab: [{key, label, running, can_start, can_stop, why}]; the Map card
+    also says whether the database answers (db)."""
+    out = []
+    for key in core.SERVERS:
+        running = bool(programs.get(key))
+        row = {"key": key, "label": LABELS[key], "running": running, "can_start": False, "can_stop": False, "why": ""}
+        if key == "xi_map":
+            row["db"] = bool(db_up)
+        if busy:
+            row["why"] = busy
+        elif owner == "world":
+            row["why"] = "The server was started as a whole (Start server): stop it as a whole."
+        else:
+            row["can_start"], row["can_stop"] = not running, running
+        out.append(row)
+    return out
+
+
+def port_open(port, host="127.0.0.1"):
+    try:
+        with socket.create_connection((host, int(port)), timeout=0.3):
+            return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 # ---------------------------------------------------------------- doing it
 def launcher_lock_held():
     """True when the launcher's lock is taken (its window, or a world). Windows: the named mutex, looked at without
@@ -121,26 +159,42 @@ def pid_alive(pid):
     return perf.process_started(pid) is not None
 
 
-def spawn_detached(cmd, cwd):
+def spawn_detached(cmd, cwd, out=None):
     """Starts a program that outlives this one and is not in its process tree (the launcher stops the World monitor
-    with its tree). Windows: through PowerShell's Start-Process, hidden. Returns its pid, or None."""
+    with its tree). Windows: through PowerShell's Start-Process, hidden (a console of its own keeps a game server's
+    input open, as the launcher's pipe does). out: a file for what it prints (its errors go to out + ".err").
+    Returns its pid, or None."""
     if os.name != "nt":
-        proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True)
+        log = open(out, "ab") if out else subprocess.DEVNULL
+        proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+                                start_new_session=True)
         return proc.pid
     quote = lambda s: "'%s'" % str(s).replace("'", "''")  # noqa: E731
-    script = "(Start-Process -FilePath %s -ArgumentList @(%s) -WorkingDirectory %s -WindowStyle Hidden -PassThru).Id" % (
-        quote(cmd[0]), ", ".join(quote('"%s"' % a if " " in a else a) for a in cmd[1:]), quote(cwd))
+    args = " -ArgumentList @(%s)" % ", ".join(quote('"%s"' % a if " " in a else a) for a in cmd[1:]) if len(cmd) > 1 else ""
+    redirect = " -RedirectStandardOutput %s -RedirectStandardError %s" % (quote(out), quote(out + ".err")) if out else ""
+    script = "(Start-Process -FilePath %s%s -WorkingDirectory %s -WindowStyle Hidden%s -PassThru).Id" % (
+        quote(cmd[0]), args, quote(cwd), redirect)
     out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
                          text=True, timeout=30, creationflags=core.NO_WINDOW)
     text = (out.stdout or "").strip().splitlines()
     return int(text[-1]) if text and text[-1].strip().isdigit() else None
 
 
+class Detached:
+    """What launcher_setup.start_mariadb expects of the process it starts (poll), for one started on its own."""
+    def __init__(self, pid):
+        self.pid = pid
+
+    def poll(self):
+        return None if self.pid and pid_alive(self.pid) else 1
+
+
 class Control:
-    def __init__(self, kit=HERE, players=None):
-        """players(): real players logged in, or None when unknown."""
+    def __init__(self, kit=HERE, players=None, cfg=None):
+        """players(): real players logged in, or None when unknown. cfg: the kit's config.json (server_dir, the
+        database: mariadb_dir or mariadb_service, db_port)."""
         self.kit = kit
+        self.cfg = cfg if cfg is not None else {}
         self.players = players or (lambda: None)
         self.busy = None
         self.message = ""
@@ -155,6 +209,7 @@ class Control:
         except Exception:
             players = None
         out = state(programs, launcher_lock_held(), world, up, players, self.busy)
+        out["programs"] = program_actions(programs, out["owner"], port_open(self.cfg.get("db_port", 3306)), self.busy)
         out["log"] = log_tail(self.kit) if world else []
         out["message"] = self.message
         return out
@@ -188,11 +243,70 @@ class Control:
             threading.Thread(target=self._stop_programs, args=(st["running"],), daemon=True).start()
             return {"ok": True, "how": "programs"}
 
+    # ----- one game server at a time (2026-12-03) -----
+    def start_one(self, name, server):
+        with self.lock:
+            st = self.report(server)
+            row = next((r for r in st["programs"] if r["key"] == name), None)
+            if row is None:
+                return {"ok": False, "error": "no such game server"}
+            if not row["can_start"]:
+                return {"ok": False, "error": row["why"] or "%s is running." % row["label"]}
+            self.busy = "Starting %s..." % ("the database and the map server" if name == "xi_map" and not row["db"] else name)
+            threading.Thread(target=self._start_one, args=(name,), daemon=True).start()
+            return {"ok": True}
+
+    def _start_one(self, name):
+        try:
+            if name == "xi_map":
+                self.start_database()
+            server_dir = self.cfg.get("server_dir") or ""
+            exe = os.path.join(server_dir, core.exe_name(name))
+            if not os.path.exists(exe):
+                raise RuntimeError("%s is missing: did the build finish?" % exe)
+            os.makedirs(os.path.join(self.kit, "logs"), exist_ok=True)
+            pid = spawn_detached([exe], server_dir, out=os.path.join(self.kit, "logs", name + ".log"))
+            if pid is None:
+                raise RuntimeError("it could not be started")
+            self.message = "%s started (pid %d)%s." % (name, pid, ": loading the world takes a minute or two" if name == "xi_map" else "")
+        except Exception as e:
+            self.message = "%s did not start: %s" % (name, e)
+            print("[world monitor] start %s: %s" % (name, e), file=sys.stderr)
+        finally:
+            self.busy = None
+
+    def start_database(self):
+        """The database answers before the map server starts: the kit's own MariaDB is started (on its own, like
+        the servers), or the Windows service named in config.json."""
+        port = self.cfg.get("db_port", 3306)
+        if port_open(port):
+            return
+        if self.cfg.get("mariadb_dir"):
+            import launcher_setup
+            launcher_setup.start_portable(self.cfg, popen=lambda cmd, cwd=None, **_kw: Detached(spawn_detached(cmd, cwd)))
+        elif not core.ensure_service(self.cfg.get("mariadb_service") or "MariaDB"):
+            raise RuntimeError("the database service would not start")
+
+    def stop_one(self, name, server, confirmed=False):
+        with self.lock:
+            st = self.report(server)
+            row = next((r for r in st["programs"] if r["key"] == name), None)
+            if row is None:
+                return {"ok": False, "error": "no such game server"}
+            if not row["can_stop"]:
+                return {"ok": False, "error": row["why"] or "%s is not running." % row["label"]}
+            if name in NEEDS_CONFIRM and st["players"] and not confirmed:
+                who = "A player is" if st["players"] == 1 else "%d players are" % st["players"]
+                return {"ok": False, "confirm": True, "error": "%s logged in to the game: stopping %s logs them out. Stop anyway?" % (who, name)}
+            self.busy = "Stopping %s..." % name
+            threading.Thread(target=self._stop_programs, args=([name],), daemon=True).start()
+            return {"ok": True}
+
     def _stop_programs(self, names):
         try:
             for name in reversed([n for n in core.SERVERS if n in names]):     # (the map server first, as it saves)
                 core.kill(name)
-            self.message = "The game servers were stopped."
+            self.message = "%s stopped." % names[0] if len(names) == 1 else "The game servers were stopped."
         except Exception as e:
             self.message = "Stopping failed: %s" % e
             print("[world monitor] stop: %s" % e, file=sys.stderr)

@@ -7,6 +7,26 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const ctl = { data: null, ask: null, sending: false, note: '' };
 
+// A game server's card: its state in words (the Map card also says the database's). DOM-free (tested).
+export function programState(p) {
+  const own = p.running ? 'running' : 'stopped';
+  if (p.key !== 'xi_map') return own;
+  return `map ${own}, database ${p.db ? 'answers' : 'stopped'}`;
+}
+
+function drawPrograms(d) {
+  const box = $('#srv-programs');
+  if (!box) return;
+  box.innerHTML = (d?.programs || []).map((p) => {
+    const act = p.running ? 'stop' : 'start';
+    const can = p.running ? p.can_stop : p.can_start;
+    const title = can ? (p.running ? `Stop ${p.key}` : (p.key === 'xi_map' ? 'Start the map server (and the database first when it does not answer)' : `Start ${p.key}`)) : p.why;
+    return `<div class="srv-prog ${p.running ? 'on' : 'off'}"><span class="pg-dot"></span><span class="srv-prog-name"><b>${esc(p.label)}</b>`
+      + `<span class="muted">${esc(programState(p))}</span></span>`
+      + `<button type="button" class="btn small ${act === 'stop' ? 'danger' : 'go'}" data-prog="${esc(p.key)}" data-act="${act}"${can && !ctl.sending ? '' : ' disabled'} title="${esc(title)}">${act === 'stop' ? 'Stop' : 'Start'}</button></div>`;
+  }).join('');
+}
+
 // What the owner line says. DOM-free (tested).
 export function ownerText(d) {
   if (!d) return '';
@@ -28,6 +48,7 @@ function draw() {
     box.innerHTML = '<p class="muted">Reading...</p>';
     return;
   }
+  drawPrograms(d);
   start.disabled = !d.can_start || ctl.sending;
   stop.disabled = !d.can_stop || ctl.sending;
   start.title = d.can_start ? 'Start the server the way the launcher does (database, rules, the five game servers)' : d.why_start;
@@ -75,6 +96,16 @@ async function doStop(confirm) {
   refreshControl();
 }
 
+async function program(name, action, confirm = false) {
+  const r = await send('/api/server/program', { name, action, confirm });
+  if (!r.ok && r.confirm) ctl.ask = { text: r.error, yes: 'Stop anyway', act: () => program(name, action, true) };
+  else ctl.note = r.ok ? '' : `${action === 'start' ? 'Not started' : 'Not stopped'}: ${r.error}`;
+  refreshControl();
+  // (a start or stop takes a few seconds: look again soon, not only at the next 5 s refresh)
+  setTimeout(refreshControl, 1500);
+  setTimeout(refreshControl, 4000);
+}
+
 export async function refreshControl() {
   try {
     const res = await fetch('/api/server/control');
@@ -97,6 +128,13 @@ export function setupControl() {
     ctl.ask = { text: `Stop ${what}?`, yes: 'Yes, stop', act: () => doStop(false) };
     ctl.note = '';
     draw();
+  });
+  $('#srv-programs')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-prog]');
+    if (!b || b.disabled) return;
+    ctl.ask = null;
+    ctl.note = '';
+    program(b.dataset.prog, b.dataset.act);
   });
   $('#srv-body')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-srv]');

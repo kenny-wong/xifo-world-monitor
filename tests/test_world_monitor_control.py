@@ -123,6 +123,83 @@ try:
 finally:
     ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill = orig
 
+print("== one game server at a time (Map comes with the database)")
+rows = {r["key"]: r for r in ctl.program_actions(dict(NONE, xi_map=True), "launcher", True)}
+check([r["key"] for r in ctl.program_actions(NONE, None, False)] == ctl.core.SERVERS, "a card for each game server, in order")
+check(rows["xi_map"]["label"] == "Map + Database" and rows["xi_map"]["db"] is True and rows["xi_map"]["can_stop"]
+      and not rows["xi_map"]["can_start"], "the Map card: running, with the database, can be stopped")
+check(rows["xi_search"]["can_start"] and not rows["xi_search"]["can_stop"], "a stopped server can be started, even with the launcher open")
+w = {r["key"]: r for r in ctl.program_actions(ALL, "world", True)}
+check(not w["xi_map"]["can_stop"] and not w["xi_search"]["can_start"] and "as a whole" in w["xi_map"]["why"],
+      "a world started as a whole: no single starts or stops (it would stop when one goes)")
+check(all(not r["can_start"] and r["why"] == "busy" for r in ctl.program_actions(NONE, None, False, busy="busy")), "while busy: none")
+
+orig = (ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill, ctl.port_open)
+spawned, killed, db = [], [], {"up": False}
+ctl.launcher_lock_held = lambda: True
+ctl.pid_alive = lambda pid: False
+ctl.spawn_detached = lambda cmd, cwd, out=None: spawned.append((cmd, cwd, out)) or 900 + len(spawned)
+ctl.core.kill = lambda name: killed.append(name)
+ctl.port_open = lambda port, host="127.0.0.1": db["up"]
+import launcher_setup  # noqa: E402
+orig_portable = launcher_setup.start_portable
+started_db = []
+
+
+def fake_portable(cfg, popen=None):
+    proc = popen(["mariadbd.exe", "--port=3307"], cwd=cfg["mariadb_dir"])
+    started_db.append((cfg["mariadb_dir"], proc.pid))
+    db["up"] = True
+
+
+launcher_setup.start_portable = fake_portable
+server_dir = os.path.join(tmp, "server")
+os.makedirs(server_dir)
+for n in ctl.core.SERVERS:
+    open(os.path.join(server_dir, ctl.core.exe_name(n)), "w").close()
+
+
+def settle(c):
+    deadline = time.time() + 5
+    while c.busy and time.time() < deadline:
+        time.sleep(0.05)
+
+
+try:
+    os.remove(os.path.join(kit, "logs", ctl.STATUS_FILE))
+    c = ctl.Control(kit, players=lambda: 0, cfg={"server_dir": server_dir, "mariadb_dir": os.path.join(tmp, "mariadb"), "db_port": 3307})
+    r = c.start_one("xi_map", {"programs": NONE})
+    settle(c)
+    check(r == {"ok": True} and started_db and started_db[0][0] == os.path.join(tmp, "mariadb"),
+          "Map start with the database down: the kit's MariaDB is started first (on its own)")
+    check(spawned[-1][0] == [os.path.join(server_dir, ctl.core.exe_name("xi_map"))] and spawned[-1][1] == server_dir
+          and spawned[-1][2] == os.path.join(kit, "logs", "xi_map.log") and "xi_map started" in c.message,
+          "then the map server, in the server folder, its output in the kit's logs")
+    n = len(started_db)
+    c.start_one("xi_map", {"programs": NONE})
+    settle(c)
+    check(len(started_db) == n, "the database answering: it is not started again")
+    r = c.start_one("xi_search", {"programs": dict(NONE, xi_search=True)})
+    check(not r["ok"] and "running" in r["error"], "a server that runs is not started again")
+    check(not c.start_one("xi_nope", {"programs": NONE})["ok"], "an unknown name is refused")
+    r = c.stop_one("xi_search", {"programs": dict(NONE, xi_search=True)})
+    settle(c)
+    check(r == {"ok": True} and killed == ["xi_search"] and c.message == "xi_search stopped.", "one server stopped")
+    c.players = lambda: 1
+    killed.clear()
+    r = c.stop_one("xi_map", {"programs": dict(NONE, xi_map=True)})
+    check(not r["ok"] and r.get("confirm") and killed == [], "Map with a player logged in: asked first")
+    r = c.stop_one("xi_search", {"programs": dict(NONE, xi_search=True)})
+    settle(c)
+    check(r == {"ok": True} and killed == ["xi_search"], "Search with a player logged in: no need to ask")
+    os.remove(os.path.join(server_dir, ctl.core.exe_name("xi_world")))
+    c.start_one("xi_world", {"programs": NONE})
+    settle(c)
+    check("did not start" in c.message and "missing" in c.message, "a server that was not built: says so")
+finally:
+    ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill, ctl.port_open = orig
+    launcher_setup.start_portable = orig_portable
+
 print("== launcher_world.py stop")
 kit2 = os.path.join(tmp, "kit2")
 os.makedirs(os.path.join(kit2, "logs"))
@@ -162,6 +239,8 @@ mon.control = ctl.Control(kit, players=lambda: 0)
 calls = []
 mon.control.stop = lambda server, confirmed=False: calls.append(("stop", confirmed)) or {"ok": True, "how": "programs"}
 mon.control.start = lambda server: calls.append(("start",)) or {"ok": False, "error": "The launcher window is open"}
+mon.control.start_one = lambda name, server: calls.append(("start_one", name)) or {"ok": True}
+mon.control.stop_one = lambda name, server, confirmed=False: calls.append(("stop_one", name, confirmed)) or {"ok": True}
 httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 port = httpd.server_address[1]
@@ -184,9 +263,17 @@ code, body = post("/api/server/stop", {"confirm": True})
 check(code == 200 and calls == [("stop", True)], "Stop from the page, confirmed")
 code, body = post("/api/server/start", {})
 check(code == 409 and "launcher window" in body["error"], "a refused Start answers 409 with why")
+code, body = post("/api/server/program", {"name": "xi_search", "action": "start"})
+check(code == 200 and calls[-1] == ("start_one", "xi_search"), "one server started from the page")
+code, body = post("/api/server/program", {"name": "xi_map", "action": "stop", "confirm": True})
+check(code == 200 and calls[-1] == ("stop_one", "xi_map", True), "one server stopped from the page, confirmed")
+code, body = post("/api/server/program", {"name": "xi_map", "action": "boom"})
+check(code == 400, "an unknown action is refused")
+code, body = post("/api/server/program", {"name": "xi_map", "action": "stop"}, header=False)
+check(code == 403 and calls[-1] == ("stop_one", "xi_map", True), "without the page's header: refused")
 with urllib.request.urlopen(base + "/api/server/control", timeout=5) as res:
     rep = json.loads(res.read())
-check("can_start" in rep and "owner" in rep, "/api/server/control: what the Server tab may offer")
+check("can_start" in rep and "owner" in rep and len(rep["programs"]) == 5, "/api/server/control: what the Server tab may offer, a card per server")
 httpd.shutdown()
 
 print("== server-control.js (Node)")
@@ -199,7 +286,9 @@ else:
         f.write("""const page = await import(process.argv[2]);
 console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, running: [] }),
   page.ownerText({ owner: 'launcher', running: ['xi_map'] }), page.ownerText({ owner: 'launcher', running: [] }),
-  page.ownerText({ owner: 'world', running: [], world: { state: 'starting' } }), page.ownerText({ owner: 'none', running: ['xi_map'] })]));
+  page.ownerText({ owner: 'world', running: [], world: { state: 'starting' } }), page.ownerText({ owner: 'none', running: ['xi_map'] }),
+  page.programState({ key: 'xi_search', running: false }), page.programState({ key: 'xi_map', running: true, db: true }),
+  page.programState({ key: 'xi_map', running: false, db: false })]));
 """)
     url = "file:///" + os.path.join(KIT, "world_monitor", "server-control.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -208,8 +297,9 @@ console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, 
     else:
         o = json.loads(res.stdout)
         check(o == ["", "Stopped", "The launcher window holds the server", "The launcher window is open",
-                    "Started without the launcher window (launcher_world.py): starting", "Running without the launcher (xi_map)"],
-              "ownerText: who holds the server, in words: %s" % o)
+                    "Started without the launcher window (launcher_world.py): starting", "Running without the launcher (xi_map)",
+                    "stopped", "map running, database answers", "map stopped, database stopped"],
+              "ownerText and programState: who holds the server and each card's state, in words: %s" % o)
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
