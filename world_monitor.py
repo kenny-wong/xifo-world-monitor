@@ -36,6 +36,8 @@ import argparse
 import json
 import os
 import re
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -76,7 +78,11 @@ import world_monitor_perf as perf
 #   1.12.1 clearer status: the header chip says the server is running and how old the bot status is (in s, min or
 #          h), the NMs chip says it is about NM timers, the database notice names MariaDB, its host and port;
 #          status chips no longer squeeze or wrap
-VERSION = "1.12.1"
+#   1.13.0 the page compares the running program with its files (version, and program files changed since it
+#          started) and offers Restart monitor, which starts a fresh copy on the same port from the page; a page
+#          older than the program offers Reload page
+VERSION = "1.13.0"
+STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -85,6 +91,7 @@ BOT_ID_BASE = 16000000      # bot characters have ids from here (bots.cpp)
 ROSTER_CACHE_S = 10         # the database is read at most this often
 COMMANDS_CACHE_S = 30       # the server's command files are read again at most this often
 LIVE_STALE_S = 20           # the live file is "stale" when older than this (the server writes every 5 s)
+HAND_OVER_WAIT_S = 20       # a restart waits this long for the new copy to answer before taking the port back
 
 JOBS = ["", "WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN",
         "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"]
@@ -313,6 +320,100 @@ def summarize(rows, live, zone_names=None):
     return totals, out
 
 
+# ---------------------------------------------------------------- the program itself
+def files_state(started=None, folder=None):
+    """What is on disk now: the VERSION written in world_monitor.py and the world_monitor*.py files saved after this
+    copy started (the running program does not have them yet). The page's files are read fresh on every request, so
+    only the program files need a restart."""
+    started = STARTED if started is None else started
+    folder = folder or HERE
+    version, changed = None, []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        names = []
+    for name in names:
+        if not (name.startswith("world_monitor") and name.endswith(".py")):
+            continue
+        path = os.path.join(folder, name)
+        try:
+            if os.path.getmtime(path) > started + 1:
+                changed.append(name)
+            if name == "world_monitor.py":
+                with open(path, "r", encoding="utf-8") as f:
+                    found = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M)
+                version = found.group(1) if found else None
+        except OSError:
+            pass
+    return {"version": version, "changed": changed}
+
+
+def restart_allowed(headers, port):
+    """Only this page on this PC may restart the program: the Host a browser sends for 127.0.0.1 (no other site's name
+    pointed here), its Origin when there is one, and a header that a plain form or link from another page cannot send."""
+    hosts = {"127.0.0.1:%d" % port, "localhost:%d" % port}
+    if headers.get("Host") not in hosts:
+        return False
+    origin = headers.get("Origin")
+    if origin is not None and origin not in {"http://%s" % h for h in hosts}:
+        return False
+    return headers.get("X-World-Monitor") == "restart"
+
+
+def child_cmd(port):
+    """The command for a fresh copy of this program on `port`, started the way this one was: python world_monitor.py,
+    or the packaged launcher exe's --run mode (launcher_core.py_cmd)."""
+    script = os.path.abspath(__file__)
+    head = [sys.executable, "--run", script] if getattr(sys, "frozen", False) else [sys.executable, script]
+    return head + ["--no-browser", "--port", str(port)]
+
+
+def port_answers(port, timeout=0.3):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def hand_over(port, wait=HAND_OVER_WAIT_S, popen=subprocess.Popen, log_path=None):
+    """Starts a fresh copy on `port` (this copy has let go of it) and waits until it answers. Returns None when it
+    does, else why not with the end of its output (logs/world_monitor.log), and this copy takes the port back."""
+    log_path = log_path or os.path.join(HERE, "logs", "world_monitor.log")
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    start_at = os.path.getsize(log_path) if os.path.exists(log_path) else 0
+    flags = 0x08000000 | 0x00000200 if os.name == "nt" else 0   # no console window, own process group
+    with open(log_path, "ab") as log:
+        opts = {"cwd": HERE, "stdin": subprocess.DEVNULL, "stdout": log, "stderr": subprocess.STDOUT}
+        try:        # leave a job object that would end the new copy with this one (when the job allows it)
+            proc = popen(child_cmd(port), creationflags=flags | (0x01000000 if os.name == "nt" else 0), **opts)
+        except OSError:
+            try:
+                proc = popen(child_cmd(port), creationflags=flags, **opts)
+            except OSError as e:
+                return "the new copy could not be started: %s" % e
+    end = time.time() + wait
+    while time.time() < end:
+        if port_answers(port):
+            return None
+        if proc.poll() is not None:
+            break
+        time.sleep(0.2)
+    else:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+    try:
+        with open(log_path, "rb") as f:
+            f.seek(start_at)
+            tail = f.read().decode("utf-8", "replace").strip()[-600:]
+    except OSError:
+        tail = ""
+    why = "it stopped" if proc.poll() is not None else "it did not answer within %d s" % wait
+    return "the new copy did not start (%s)%s" % (why, ": %s" % tail if tail else "")
+
+
 # ---------------------------------------------------------------- database
 def db_problem(cfg, error):
     """What the page says when the database does not answer: which one, where, and the driver's error."""
@@ -413,6 +514,13 @@ class Monitor:
         self.nms = nms_info.Nms(self.paths["server"], self.db, self.maps)
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online)
+        self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
+        self.restart_error = None                   # why the last restart failed (this copy took the port back)
+
+    def program(self):
+        """This running copy against the files on disk, for the page's Restart monitor offer."""
+        return {"version": VERSION, "pid": os.getpid(), "started": int(STARTED), "files": files_state(),
+                "restart_error": self.restart_error}
 
     def bots_online(self):
         """Bots online now: the live file when it is fresh, else the database's logged-in sessions."""
@@ -437,7 +545,7 @@ class Monitor:
         rows = merge(roster, live, read_retired(self.paths["retired"]), server_up)
         totals, zones = summarize(rows, live, zone_names)
         live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped")}
-        return {"version": VERSION, "live": live_info, "server": server, "db_ok": db_error is None,
+        return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time())}
 
@@ -509,6 +617,8 @@ def make_handler(monitor):
             try:
                 if url.path == "/api/world":
                     return self.send(200, monitor.world())
+                if url.path == "/api/program":
+                    return self.send(200, monitor.program())
                 if url.path == "/api/perf":
                     q = parse_qs(url.query)
                     try:
@@ -573,7 +683,26 @@ def make_handler(monitor):
             with open(path, "rb") as f:
                 return self.send(200, f.read(), STATIC_TYPES.get(os.path.splitext(path)[1], "application/octet-stream"))
 
+        def do_POST(self):
+            url = urlparse(self.path)
+            length = int(self.headers.get("Content-Length") or 0)
+            if 0 < length <= 4096:
+                self.rfile.read(length)
+            if url.path != "/api/restart":
+                return self.send(404, {"error": "not found"})
+            if not restart_allowed(self.headers, self.server.server_address[1]):
+                return self.send(403, {"error": "only the World monitor page on this PC can restart it"})
+            monitor.restart_error = None
+            monitor.restart_wanted.set()
+            return self.send(202, {"restarting": True, "pid": os.getpid()})
+
     return Handler
+
+
+def _stop_on_restart(monitor, httpd):
+    monitor.restart_wanted.wait()
+    time.sleep(0.3)             # the page gets its answer first
+    httpd.shutdown()
 
 
 def main(argv=None):
@@ -586,16 +715,29 @@ def main(argv=None):
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)
     monitor.perf.start()
     monitor.status.start()
-    httpd = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(monitor))
     url = "http://127.0.0.1:%d/" % args.port
-    print("World monitor: %s  (Ctrl+C to stop)" % url)
+    print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
     if not args.no_browser:
         webbrowser.open(url)
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    return 0
+    while True:
+        # (2026-12-03) Restart monitor on the page: this copy lets go of the port, a fresh copy takes it, and this
+        # one ends; if the fresh copy does not come up, this one takes the port back and the page says why
+        httpd = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(monitor))
+        threading.Thread(target=_stop_on_restart, args=(monitor, httpd), daemon=True).start()
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            return 0
+        httpd.server_close()
+        if not monitor.restart_wanted.is_set():
+            return 0
+        monitor.restart_wanted.clear()
+        print("World monitor: restarting on port %d" % args.port, flush=True)
+        error = hand_over(args.port)
+        if error is None:
+            os._exit(0)         # the fresh copy answers; end at once (sampler threads, open requests)
+        monitor.restart_error = error
+        print("World monitor: restart failed, carrying on: %s" % error, file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":

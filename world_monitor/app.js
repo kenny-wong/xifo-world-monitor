@@ -6,6 +6,7 @@ import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
 import { clock, refreshNms, setupNms } from './nms.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel } from './areas.js';
+import { monitorNotice, versionBadge } from './monitor-state.js';
 
 const REFRESH_MS = 5000;
 const TABS = ['world', 'nms', 'chat', 'ai', 'server'];
@@ -265,10 +266,81 @@ async function drawDetail() {
     <ol class="feed">${(b.story || []).map((s) => `<li><time>${esc(new Date(s.t * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</time> ${esc(s.text)}</li>`).join('') || '<li class="empty">Nothing worth remembering yet</li>'}</ol>`;
 }
 
+// ------------------------------------------------------------------ the monitor program against its files
+// (2026-12-03) the files' version when this page was loaded: the page's own code is that version
+let pageVersion = null;
+const PAGE_VERSION = '1.13.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+let restarting = null;          // the restart under way: { pid, until, text }
+
+function drawMonitor(w) {
+  if (w && !pageVersion) pageVersion = w.program ? (w.program.files || {}).version || w.program.version : PAGE_VERSION;
+  const badge = versionBadge(w, pageVersion);
+  const el = $('#version');
+  el.textContent = badge.text;
+  el.title = badge.title;
+  el.classList.toggle('stale', badge.stale);
+  const banner = $('#mon-banner');
+  const btn = $('#mon-act');
+  if (restarting) {
+    banner.hidden = false;
+    banner.className = 'mon-banner';
+    $('#mon-text').textContent = restarting.text;
+    btn.textContent = 'Restarting...';
+    btn.disabled = true;
+    return;
+  }
+  const n = monitorNotice(w, pageVersion);
+  banner.hidden = !n;
+  if (!n) return;
+  banner.className = `mon-banner ${n.kind}`;
+  $('#mon-text').textContent = n.text;
+  btn.hidden = !n.action;
+  btn.textContent = n.button || '';
+  btn.disabled = false;
+  btn.dataset.action = n.action;
+}
+
+async function restartMonitor() {
+  const pid = world && world.program ? world.program.pid : null;
+  restarting = { pid, text: 'Restarting the World monitor: a fresh copy starts on this port, then this page reloads...' };
+  drawMonitor(world);
+  try {
+    const res = await fetch('/api/restart', { method: 'POST', headers: { 'X-World-Monitor': 'restart' } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+  } catch (e) {
+    restarting = null;
+    world = { ...world, program: { ...world.program, restart_error: `the monitor did not take the request (${e.message})` } };
+    drawMonitor(world);
+    return;
+  }
+  const until = Date.now() + 30000;
+  while (Date.now() < until) {
+    await new Promise((r) => { setTimeout(r, 1000); });
+    try {
+      const p = await (await fetch('/api/program', { cache: 'no-store' })).json();
+      if (p.pid !== pid) { location.reload(); return; }
+      if (p.restart_error) {
+        restarting = null;
+        world = { ...world, program: p };
+        drawMonitor(world);
+        return;
+      }
+    } catch { /* between the two copies nothing answers for a moment */ }
+  }
+  restarting = null;
+  world = { ...world, program: { ...world.program, restart_error: 'it did not come back within 30 s. Start it from the launcher (World page) and see logs/world_monitor.log in the kit folder' } };
+  drawMonitor(world);
+}
+
+$('#mon-act').addEventListener('click', (e) => {
+  if (e.currentTarget.dataset.action === 'reload') location.reload();
+  else restartMonitor();
+});
+
 // ------------------------------------------------------------------ refresh
 function drawAll() {
   if (!world) return;
-  $('#version').textContent = world.version ? `v${world.version}` : '';
+  drawMonitor(world);
   drawLive(world);
   drawServer(world);
   drawTiles(world.totals);
@@ -308,6 +380,7 @@ async function refresh() {
   } catch {
     drawLive(null);
     drawServer(null);
+    if (restarting) drawMonitor(world);
   }
   refreshTab();
 }
