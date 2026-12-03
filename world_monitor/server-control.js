@@ -32,6 +32,7 @@ function drawPrograms(d) {
 // What Restart server will do, for its confirm and title. DOM-free (tested).
 export function restartText(d) {
   if (d?.owner === 'world') return 'Restart the server: the world stops (its database too) and starts again, with your rules.';
+  if (d?.owner === 'launcher' && d.via === 'launcher') return 'Restart the map server: the launcher window stops it and starts it again (it holds the server).';
   if (d?.owner === 'launcher') return 'Restart the server: the game servers stop and the five start again (the database first), with the settings in place.';
   return "Restart the server: the game servers stop and the server starts again the launcher's way, with your rules.";
 }
@@ -41,6 +42,7 @@ export function ownerText(d) {
   if (!d) return '';
   const w = d.world || {};
   if (d.owner === 'world') return `Started without the launcher window (launcher_world.py): ${w.state || '?'}`;
+  if (d.owner === 'launcher' && d.via === 'launcher') return d.running.length ? 'The launcher window holds the server: the buttons ask it' : 'The launcher window is open: Start asks it to start the map';
   if (d.owner === 'launcher') return d.running.length ? 'The launcher window holds the server' : 'The launcher window is open';
   if (d.owner === 'none') return `Running without the launcher (${d.running.join(', ')})`;
   return 'Stopped';

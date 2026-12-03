@@ -82,10 +82,60 @@ def world_alive(status, now, alive):
     return bool(status.get("pid")) and alive(int(status["pid"]))
 
 
-def state(programs, lock_held, world, world_up, players, busy=None):
+LAUNCHER_ALIVE = "launcher-alive.json"         # a launcher that takes requests says so here (in logs), every few s
+LAUNCHER_REQUEST = "launcher-request.json"
+LAUNCHER_RESPONSE = "launcher-response.json"
+LAUNCHER_FRESH_S = 20
+LAUNCHER_WAIT_S = 90                            # a restart stops the map server (up to 20 s) and starts it again
+
+
+def launcher_link(kit, now=None):
+    """The launcher window's own report when it takes requests from this page ({"pid", "state": "running" (a game
+    session) | "kept" (only the map server) | "idle", ...}), or None (an older launcher, or none running). The launcher
+    runs the game servers with administrator rights, which this program may not stop; it carries the request out."""
+    now = time.time() if now is None else now
+    try:
+        with open(os.path.join(kit, "logs", LAUNCHER_ALIVE), "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not d.get("requests") or now - float(d.get("at") or 0) > LAUNCHER_FRESH_S:
+        return None
+    return d
+
+
+def ask_launcher(kit, action, wait=LAUNCHER_WAIT_S, sleep=time.sleep, now=time.time):
+    """Leaves a request ("start" | "stop" | "restart") for the launcher window and waits for its answer. Returns
+    {"ok", "message"}."""
+    import uuid
+    rid = uuid.uuid4().hex
+    logs = os.path.join(kit, "logs")
+    try:
+        os.remove(os.path.join(logs, LAUNCHER_RESPONSE))
+    except OSError:
+        pass
+    tmp = os.path.join(logs, LAUNCHER_REQUEST + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"id": rid, "action": action, "at": now(), "from": "world monitor"}, f)
+    os.replace(tmp, os.path.join(logs, LAUNCHER_REQUEST))
+    end = now() + wait
+    while now() < end:
+        try:
+            with open(os.path.join(logs, LAUNCHER_RESPONSE), "r", encoding="utf-8") as f:
+                r = json.load(f)
+            if r.get("id") == rid:
+                return {"ok": bool(r.get("ok")), "message": r.get("message") or ""}
+        except (OSError, ValueError):
+            pass
+        sleep(0.5)
+    return {"ok": False, "message": "The launcher did not answer within %d s." % wait}
+
+
+def state(programs, lock_held, world, world_up, players, busy=None, launcher=None):
     """What the Server tab may offer. programs: {name: running} of the five game servers; lock_held: the launcher's
     lock is taken (by its window or by a world); world / world_up: the world's status and whether it runs now;
-    players: real players logged in (None when unknown); busy: a start or stop this program is doing."""
+    players: real players logged in (None when unknown); busy: a start or stop this program is doing; launcher: the
+    launcher window's report when it takes requests (launcher_link), so its servers are asked of it."""
     running = [n for n in core.SERVERS if programs.get(n)]
     if world_up:
         owner = "world"
@@ -100,6 +150,12 @@ def state(programs, lock_held, world, world_up, players, busy=None):
     if busy:
         out["can_start"] = out["can_stop"] = False
         out["why_start"] = out["why_stop"] = busy
+    elif owner == "launcher" and launcher:
+        out["via"] = "launcher"
+        out["can_start"] = launcher.get("state") == "idle" and not running
+        out["why_start"] = "" if out["can_start"] else "The server is running."
+        out["can_stop"] = bool(running)
+        out["why_stop"] = "" if running else "Nothing is running."
     elif owner == "launcher":
         out["can_start"] = False
         out["why_start"] = "The launcher window is open: start the server from it (PLAY), or close it first."
@@ -130,7 +186,7 @@ LABELS = {"xi_connect": "Login", "xi_world": "World", "xi_search": "Search", "xi
 NEEDS_CONFIRM = ("xi_map", "xi_world")         # stopping these logs a player out
 
 
-def program_actions(programs, owner, db_up, busy=None):
+def program_actions(programs, owner, db_up, busy=None, launcher=None):
     """One card per game server for the Server tab: [{key, label, running, can_start, can_stop, why}]; the Map card
     also says whether the database answers (db)."""
     out = []
@@ -143,6 +199,10 @@ def program_actions(programs, owner, db_up, busy=None):
             row["why"] = busy
         elif owner == "world":
             row["why"] = "The server was started as a whole (Start server): stop it as a whole."
+        elif owner == "launcher" and launcher and key != "xi_map":
+            row["why"] = "The launcher runs it with the game: use the launcher (PLAY / STOP)."
+        elif owner == "launcher" and launcher:
+            row["can_start"], row["can_stop"] = not running and launcher.get("state") == "idle", running
         else:
             row["can_start"], row["can_stop"] = not running, running
         out.append(row)
@@ -249,17 +309,38 @@ class Control:
             players = self.players()
         except Exception:
             players = None
-        out = state(programs, launcher_lock_held(), world, up, players, self.busy)
-        out["programs"] = program_actions(programs, out["owner"], port_open(self.cfg.get("db_port", 3306)), self.busy)
+        link = launcher_link(self.kit)
+        out = state(programs, launcher_lock_held(), world, up, players, self.busy, launcher=link)
+        out["programs"] = program_actions(programs, out["owner"], port_open(self.cfg.get("db_port", 3306)), self.busy,
+                                          launcher=link)
         out["log"] = log_tail(self.kit) if world else []
         out["message"] = self.message
         return out
+
+    def via_launcher(self, action, busy):
+        """Hands an action to the launcher window (ask_launcher) in the background; its answer becomes the message."""
+        self.busy = busy
+        self.message = ""
+
+        def work():
+            try:
+                answer = ask_launcher(self.kit, action)
+                self.message = answer["message"] or ("Done." if answer["ok"] else "The launcher could not do it.")
+            except Exception as e:
+                self.message = "The request to the launcher failed: %s" % e
+            finally:
+                self.busy = None
+
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True, "how": "launcher"}
 
     def start(self, server):
         with self.lock:
             st = self.report(server)
             if not st["can_start"]:
                 return {"ok": False, "error": st["why_start"]}
+            if st.get("via") == "launcher":
+                return self.via_launcher("start", "Asking the launcher to start the map server...")
             pid = spawn_detached(core.py_cmd(os.path.join(self.kit, "launcher_world.py"), "run"), self.kit)
             if pid is None:
                 return {"ok": False, "error": "the world could not be started"}
@@ -280,6 +361,8 @@ class Control:
                         "error": "%s logged in to the game: restarting logs them out. Restart anyway?" % who}
             if st["owner"] == "world" and not world_takes_stop_requests():
                 return {"ok": False, "error": NO_STOP_REQUEST}
+            if st.get("via") == "launcher":
+                return self.via_launcher("restart", "Asking the launcher to restart the map server...")
             self.busy = "Restarting the server..."
             self.message = ""
             threading.Thread(target=self._restart, args=(st["owner"], st["running"]), daemon=True).start()
@@ -333,6 +416,8 @@ class Control:
                 who = "A player is" if st["players"] == 1 else "%d players are" % st["players"]
                 return {"ok": False, "confirm": True,
                         "error": "%s logged in to the game: stopping logs them out. Stop anyway?" % who}
+            if st.get("via") == "launcher":
+                return self.via_launcher("stop", "Asking the launcher to stop the server...")
             if st["owner"] == "world":
                 if not world_takes_stop_requests():
                     return {"ok": False, "error": NO_STOP_REQUEST}
@@ -353,6 +438,8 @@ class Control:
                 return {"ok": False, "error": "no such game server"}
             if not row["can_start"]:
                 return {"ok": False, "error": row["why"] or "%s is running." % row["label"]}
+            if st.get("via") == "launcher":
+                return self.via_launcher("start", "Asking the launcher to start the map server...")
             self.busy = "Starting %s..." % ("the database and the map server" if name == "xi_map" and not row["db"] else name)
             threading.Thread(target=self._start_one, args=(name,), daemon=True).start()
             return {"ok": True}
@@ -404,6 +491,8 @@ class Control:
             if name in NEEDS_CONFIRM and st["players"] and not confirmed:
                 who = "A player is" if st["players"] == 1 else "%d players are" % st["players"]
                 return {"ok": False, "confirm": True, "error": "%s logged in to the game: stopping %s logs them out. Stop anyway?" % (who, name)}
+            if st.get("via") == "launcher":
+                return self.via_launcher("stop", "Asking the launcher to stop the map server...")
             self.busy = "Stopping %s..." % name
             threading.Thread(target=self._stop_programs, args=([name],), daemon=True).start()
             return {"ok": True}
@@ -420,6 +509,8 @@ class Control:
             if name in NEEDS_CONFIRM and st["players"] and not confirmed:
                 who = "A player is" if st["players"] == 1 else "%d players are" % st["players"]
                 return {"ok": False, "confirm": True, "error": "%s logged in to the game: restarting %s logs them out. Restart anyway?" % (who, name)}
+            if st.get("via") == "launcher":
+                return self.via_launcher("restart", "Asking the launcher to restart the map server...")
             self.busy = "Restarting %s..." % name
             threading.Thread(target=self._restart_one, args=(name,), daemon=True).start()
             return {"ok": True}
