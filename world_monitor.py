@@ -178,7 +178,9 @@ import world_monitor_update as update_info
 #         load it); tools/make_release.py publishes a version; the NM log's spawn lines use an NM's hand-written How
 #         words first (King Vinegarroon has them), and tools/make_nm_data.py finds build_mobdb_data in the kit again;
 #         the page is titled XIFO World Monitor
-VERSION = "2.6.0"
+#   2.6.1 a new icon (art/icon-source.png): the browser tab, a logo beside the title, the desktop shortcut and the
+#         README (tools/make_icon.py makes every size); the page serves .png and .ico files
+VERSION = "2.6.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -197,7 +199,8 @@ JOB_COLUMNS = ["war", "mnk", "whm", "blm", "rdm", "thf", "pld", "drk", "bst", "b
 RACES = {1: "Hume", 2: "Hume", 3: "Elvaan", 4: "Elvaan", 5: "Tarutaru", 6: "Tarutaru", 7: "Mithra", 8: "Galka"}
 NATIONS = {0: "San d'Oria", 1: "Bastok", 2: "Windurst"}
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8"}
+                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8",
+                ".png": "image/png", ".ico": "image/x-icon"}
 
 
 # ---------------------------------------------------------------- settings
