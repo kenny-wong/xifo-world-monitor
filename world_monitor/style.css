@@ -580,6 +580,32 @@ svg .mark .dot, svg .dot { fill: var(--c); }
 .nm-dl dt { color: var(--muted); }
 .nm-dl dd { margin: 0; }
 
+/* expansions: the client's Japanese logos */
+.nm-exps-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 18px 0; }
+.exp-chips { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.exp-chip { display: grid; grid-template-columns: auto; justify-items: start; gap: 2px; padding: 5px 8px 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font: inherit; cursor: pointer; opacity: .55; filter: grayscale(.7); }
+.exp-chip:hover { opacity: .85; }
+.exp-chip.on { opacity: 1; filter: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--text); }
+.exp-logo { display: block; height: 30px; width: auto; }
+.exp-logo.small { display: inline-block; height: 22px; vertical-align: middle; }
+.exp-text { height: auto; font-size: 14px; font-weight: 700; color: var(--accent); }
+.exp-name { font-size: 11px; font-weight: 600; }
+.exp-count { font-size: 11px; color: var(--muted); }
+.exp-off { color: var(--warn); font-weight: 600; }
+
+/* the world map on parchment: dark marks */
+.nm-worldsvg.real .w-bubble { fill: rgba(40, 30, 14, .72); stroke: #f6ead0; stroke-width: 1.2; }
+.nm-worldsvg.real .w-region.empty .w-bubble { fill: rgba(40, 30, 14, .3); }
+.nm-worldsvg.real .w-region.sel .w-bubble { fill: var(--accent); stroke: #2a1d08; stroke-width: 2; }
+.nm-worldsvg.real .w-count { font-size: 9.5px; fill: #fff7e4; }
+.nm-worldsvg.real .w-region.sel .w-count { fill: #1b1608; }
+.nm-worldsvg.real .w-name { font-size: 9.5px; font-weight: 700; fill: #2a1d08; paint-order: stroke; stroke: rgba(250, 238, 205, .85); stroke-width: 2.5px; }
+.nm-worldsvg.real .w-region.sel .w-name { fill: #000; }
+.nm-worldsvg.real .w-up { stroke: #1f9d5c; stroke-width: 3; }
+.nm-worldsvg .w-note { font-size: 9px; font-style: italic; fill: #6b5530; }
+.nm-worldsvg .w-inset { fill: rgba(250, 238, 205, .35); stroke: #8a6d3b; stroke-width: 1; stroke-dasharray: 4 3; }
+.nm-worldsvg.real .w-region:hover .w-bubble, .nm-worldsvg.real .w-region:focus .w-bubble { stroke: #000; }
+
 @media (max-width: 1150px) {
   .nm-top, .nm-bottom { grid-template-columns: 1fr; }
 }

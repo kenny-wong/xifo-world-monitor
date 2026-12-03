@@ -201,7 +201,17 @@ def expansion(zid, name):
         return "Treasures of Aht Urhgan"
     if 1 <= zid <= 44 and zid != 15:
         return "Chains of Promathia"
-    return "Original / Zilart"
+    if zid in ZILART:
+        return "Rise of the Zilart"
+    return "Original"
+
+
+# Areas Rise of the Zilart added (the server data has no expansion tag per area): Kuzotz and Vollbow (Altepa, Rabao,
+# Cape Teriggan, Valley of Sorrows, Quicksand Caves, Kuftal and Gustav Tunnels), Li'Telor and Tu'Lia (Zi'Tah,
+# Ro'Maeve, Hall of the Gods, Ru'Aun Gardens and the Zilart palaces), Norg, the Temple of Uggalepih, Den of Rancor,
+# Ifrit's Cauldron, the Boyahda Tree, Dragon's Aery, the avatar cloisters, the Labyrinth of Onzozo and the mission arenas.
+ZILART = {113, 114, 121, 122, 125, 128, 130, 153, 154, 159, 160, 163, 168, 174, 177, 178, 179, 180, 181, 201, 202,
+          203, 205, 207, 208, 209, 211, 212, 213, 247, 251, 252}
 
 
 

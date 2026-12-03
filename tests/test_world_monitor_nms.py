@@ -1,5 +1,5 @@
 """World monitor's NMs tab (2026-12-03): world_monitor_maps.py (the game's area maps from the client's DAT files, the
-position formula, which floor a spawn area is on) and world_monitor_nms.py (settings, how an NM spawns in words, the
+position formula, which floor a spawn area is on, the expansions' logos) and world_monitor_nms.py (settings, how an NM spawns in words, the
 live file from nm_status.lua, the timers nm_timers.lua saves, each NM's state), the /api/nms routes, and the page's
 helpers in world_monitor/nms.js (run in Node when it is installed). No server, database, game or screen needed: the
 game folder is a small one made in a temporary folder.
@@ -85,6 +85,10 @@ def map_a1():
 w, h, rgba = maps.decode_map(map_a1())
 check((w, h) == (16, 16) and rgba[:4] == bytes([255, 0, 0, 255]) and rgba[-4:] == bytes([255, 0, 0, 255]),
       "DXT3 map: colour and alpha of every block")
+half = bytes(0x30) + bytes([0xA1]) + b"menumap m_230_00" + bmp_header(16, 16) + b"3TXD" + bytes(8) + (
+    bytes([0x48] * 8) + struct.pack("<HHI", 0xF800, 0, 0)) * 16
+_, _, rgba = maps.decode_map(half)
+check(rgba[3] == 255 and rgba[7] == 136, "DXT3 alpha: 8 is solid (as the palette maps' 128), 4 is about half")
 try:
     maps.decode_map(bytes(0x30) + b"\xC3" + bytes(80))
     check(False, "an unknown format is refused")
@@ -111,6 +115,14 @@ with open(os.path.join(game, "ROM", "3", "1.DAT"), "wb") as f:
     f.write(map_b1(64, 64, lambda x, y: 1 if x < 24 else 0))
 with open(os.path.join(game, "ROM", "3", "2.DAT"), "wb") as f:
     f.write(map_b1(64, 64, lambda x, y: 1 if x >= 40 else 0))
+logo_block = bytes([0x88] * 8) + struct.pack("<HHI", 0x07E0, 0, 0)    # green, solid
+os.makedirs(os.path.join(game, "ROM", "0"))
+with open(os.path.join(game, "ROM", "0", "2.DAT"), "wb") as f:
+    f.write(bytes(48) + bytes([0xA1]) + b"menu    ex1jp   " + bmp_header(256, 256) + b"3TXD" + bytes(8) + logo_block * 4096)
+tex = maps.find_texture(open(os.path.join(game, "ROM", "0", "2.DAT"), "rb").read(), "ex1jp")
+check(tex is not None and tex[:2] == (256, 256) and tex[2][:4] == bytes([0, 255, 0, 255]), "a named texture found in a DAT")
+check(maps.find_texture(b"nothing here", "ex1jp") is None, "a missing texture")
+check(maps.crop(4, bytes(range(64)), 1, 2, 2, 1) == bytes(range(36, 44)), "cropping a picture")
 check(maps.dat_path(game, 0x14C0 + 377).endswith(os.path.join("ROM", "3", "1.DAT")), "file id to DAT path")
 check(maps.dat_path(game, 0x14C0 + 10) is None, "a file the client does not have")
 
@@ -133,8 +145,13 @@ st = nms.parse_settings([local, default])
 check(st["NM_TIMED_RESPAWN"] == 0.05 and st["NM_LOTTERY_COOLDOWN"] == 0.25, "local setting first, then the default")
 check(st["ENABLE_WOTG"] == 0 and st["ENABLE_COP"] == 1, "expansion switches (missing = on)")
 check(nms.zone_on({"exp": "Wings of the Goddess", "open": True}, st) is False, "an area of a switched-off expansion is off")
-check(nms.zone_on({"exp": "Original / Zilart", "open": True}, st) is True, "an open original area is on")
-check(nms.zone_on({"exp": "Original / Zilart", "open": False}, st) is False, "a closed area is off")
+check(nms.zone_on({"exp": "Original", "open": True}, st) is True, "an open original area is on")
+check(nms.zone_on({"exp": "Original", "open": False}, st) is False, "a closed area is off")
+check(nms.zone_on({"exp": "Rise of the Zilart", "open": True}, dict(st, ENABLE_ROTZ=0)) is False,
+      "Rise of the Zilart has its own switch (ENABLE_ROTZ)")
+check([e[0] for e in nms.EXPANSIONS] == ["orig", "rotz", "cop", "toau", "wotg", "abyssea", "soa"],
+      "expansions in release order, the original game and Rise of the Zilart apart")
+check(nms.EXPANSIONS[1][2] == "\u30b8\u30e9\u30fc\u30c8\u306e\u5e7b\u5f71", "Japanese name of Rise of the Zilart")
 
 st["NM_LOTTERY_CHANCE"] = 50.0
 lotto = {"kind": "lottery", "name": "Jaggedy-Eared Jack", "ids": [17187111], "cond": [],
@@ -203,7 +220,7 @@ with open(os.path.join(server, "settings", "default", "main.lua"), "w") as f:
 data_file = os.path.join(tmp, "nm_data.json")
 with open(data_file, "w") as f:
     json.dump({"zones": {"2": {"name": "Carpenters' Landing", "exp": "Chains of Promathia", "open": True},
-                         "100": {"name": "West Ronfaure", "exp": "Original / Zilart", "open": True}},
+                         "100": {"name": "West Ronfaure", "exp": "Original", "open": True}},
                "nms": [dict(lotto, zone=100, lvl=[9, 10], species="rabbit", jobs=["thf", "thf"],
                             spawn=[{"id": 17187111, "area": [[-461, -277], [-455, -291], [-407, -223]], "y": -20}]),
                        {"zone": 2, "name": "Orctrap", "kind": "timed", "ids": [17], "lvl": [50, 52],
@@ -227,6 +244,11 @@ def get(path):
 _, _, body = get("/api/nms")
 cat = json.loads(body)
 check(len(cat["nms"]) == 2 and cat["maps_ok"], "/api/nms: every NM, maps available")
+check(cat["nms"][0]["exp"] == "orig" and cat["nms"][1]["exp"] == "cop", "/api/nms: each NM's expansion id")
+exps = {e["id"]: e for e in cat["expansions"]}
+check(exps["rotz"]["logo"] and not exps["orig"]["logo"], "/api/nms: which logos the client has")
+check(exps["wotg"]["on"] is True and exps["orig"]["on"], "/api/nms: expansions on the server (defaults: all on)")
+check(cat["world_file"] is None, "/api/nms: no world map picture in this game folder")
 check(cat["nms"][0]["yours"].startswith("1") and "spawn" not in cat["nms"][0], "/api/nms: words, no spawn areas")
 _, _, body = get("/api/nms/live")
 lv = json.loads(body)
@@ -244,6 +266,14 @@ except urllib.error.HTTPError as e:
     check(e.code == 404, "/api/map: a file that is not a map is refused")
 _, _, body = get("/")
 check(b'data-view="nms"' in body and b'id="nm-map"' in body, "the page has the NMs tab")
+status, ctype, body = get("/api/logo?exp=rotz")
+check(status == 200 and ctype == "image/png" and struct.unpack(">II", body[16:24]) == (240, 48),
+      "/api/logo: Rise of the Zilart's strip of the Japanese logo texture, 240 x 48")
+try:
+    get("/api/logo?exp=nope")
+    check(False, "/api/logo: an unknown expansion is refused")
+except urllib.error.HTTPError as e:
+    check(e.code == 404, "/api/logo: an unknown expansion is refused")
 status, _, _ = get("/nms.js")
 check(status == 200, "the page's nms.js is served")
 httpd.shutdown()
@@ -265,10 +295,10 @@ const out = {
   paused: page.stateText({ s: 'cooldown', left: 7200, paused: true }, 'lottery'),
   none: page.stateText(null, 'lottery'),
   keep: [
-    page.keepNm({ on: true, kind: 'timed', name: 'Argus', species: 'bat', i: 0 }, { onlyOn: true, kinds: new Set(['timed']), q: 'arg' }, {}),
-    page.keepNm({ on: false, kind: 'timed', name: 'Argus', i: 0 }, { onlyOn: true, kinds: new Set(['timed']), q: '' }, {}),
-    page.keepNm({ on: true, kind: 'quest', name: 'Argus', i: 0 }, { onlyOn: true, kinds: new Set(['timed']), q: '' }, {}),
-    page.keepNm({ on: true, kind: 'timed', name: 'Argus', i: 0 }, { onlyOn: true, kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
+    page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', species: 'bat', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: 'arg' }, {}),
+    page.keepNm({ exp: 'wotg', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }, {}),
+    page.keepNm({ exp: 'orig', kind: 'quest', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }, {}),
+    page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
   ],
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
@@ -289,7 +319,7 @@ console.log(JSON.stringify(out));
         check(o["soon"]["cls"] == "s-soon" and o["soon"]["text"] == "In 2 min", "state: respawn within an hour")
         check(o["paused"]["text"] == "Cooldown 2 h (paused)", "state: a paused saved cooldown")
         check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
-        check(o["keep"] == [True, False, False, False], "filters: search, your server, kind, up only")
+        check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
         check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
 
 shutil.rmtree(tmp, ignore_errors=True)

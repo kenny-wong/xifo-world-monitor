@@ -26,7 +26,8 @@ Where the data comes from:
   * the NMs tab (world_monitor_nms.py, /api/nms, /api/nms/live, /api/nms/area): every notorious monster from
     world_monitor/nm_data.json, its state now from <server>/log/nm_status.json (nm_status.lua, written only while the
     tab asks) and the NM timers saved in the database; the area maps are the game's own pictures, read from the FFXI
-    client folder (config.json ffxi_client_dir) by world_monitor_maps.py (/api/map).
+    client folder (config.json ffxi_client_dir) by world_monitor_maps.py (/api/map), and so are Vana'diel's world map
+    and the expansions' Japanese logos (/api/logo).
 
 It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
@@ -63,7 +64,9 @@ import world_monitor_perf as perf
 #   1.9.0 NMs tab: every NM on a map of Vana'diel and on each area's own map (the game client's pictures), with its
 #         level, family, how it spawns and its times under your RULES, and live: up (HP, where), respawn countdown,
 #         lottery cooldown; the saved NM timers while the server is off
-VERSION = "1.9.0"
+#   1.10.0 NMs tab: filter by expansion (the original game and Rise of the Zilart apart), each with its Japanese logo
+#          from the game client; Vana'diel is the game's own world map (the Region Info map)
+VERSION = "1.10.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")
@@ -518,10 +521,16 @@ def make_handler(monitor):
                         return self.send(400, {"error": "bad number"})
                     if url.path == "/api/nms/area":
                         return self.send(200, monitor.nms.area(key))
-                    known = {m["file"] for maps in monitor.maps.table.values() for m in maps}
+                    known = {m["file"] for maps in monitor.maps.table.values() for m in maps} | {maps_info.WORLD_FILE}
                     data = monitor.maps.png(key) if key in known else None
                     if data is None:
                         return self.send(404, b"no such map", "text/plain; charset=utf-8")
+                    return self.send(200, data, "image/png", "max-age=86400")
+                if url.path == "/api/logo":
+                    key = (parse_qs(url.query).get("exp") or [""])[0]
+                    data = monitor.maps.logo(key)
+                    if data is None:
+                        return self.send(404, b"no such logo", "text/plain; charset=utf-8")
                     return self.send(200, data, "image/png", "max-age=86400")
                 if url.path == "/api/news":
                     return self.send(200, monitor.news())
