@@ -7,6 +7,7 @@ import { refreshParty, setupParty } from './party.js';
 import { clock, refreshNms, setupNms } from './nms.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel, trendOf } from './areas.js';
 import { monitorNotice, versionBadge } from './monitor-state.js';
+import { refreshControl, setupControl } from './server-control.js';
 
 const REFRESH_MS = 5000;
 const TABS = ['world', 'nms', 'chat', 'ai', 'server'];
@@ -290,7 +291,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '1.20.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '1.21.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {
@@ -389,6 +390,7 @@ function refreshTab() {
     refreshAi();
     refreshActivity();
   } else if (view.tab === 'server') {
+    refreshControl();
     refreshPerf();
   }
 }
@@ -475,6 +477,7 @@ window.addEventListener('hashchange', () => {
 
 showTab(view.tab);
 setupPerf();
+setupControl();
 setupActivity();
 setupParty();
 setupNms();

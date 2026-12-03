@@ -56,6 +56,7 @@ from urllib.parse import parse_qs, urlparse
 
 import world_monitor_ai as ai_info
 import world_monitor_commands as commands_info
+import world_monitor_control as control_info
 import world_monitor_items as items_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
@@ -131,7 +132,11 @@ import world_monitor_perf as perf
 #   1.20.1 the Server tab reads the game's own database (the process on config.json db_port: another MariaDB on 3306
 #          was read before, and refused); the top bar's pill says only what the server does (running, partly
 #          running, stopped); the bots' notice shows on the Bots tab only
-VERSION = "1.20.1"
+#   1.21.0 Server tab: Start and Stop buttons (world_monitor_control.py). Start runs launcher_world.py run (the
+#          launcher's own start without its window), on its own; Stop asks that world to stop (its new stop request
+#          file) or stops the game servers the launcher window or nobody holds; confirmed on the page, and again
+#          while a player is logged in
+VERSION = "1.21.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -560,6 +565,10 @@ class Database:
     def bots_online(self):
         return int(self.query("SELECT COUNT(*) FROM accounts_sessions WHERE charid >= ?", (BOT_ID_BASE,))[0][0])
 
+    def players_online(self):
+        """Real players logged in to the game now (sessions of characters that are not bots)."""
+        return int(self.query("SELECT COUNT(*) FROM accounts_sessions WHERE charid < ?", (BOT_ID_BASE,))[0][0])
+
     def players(self):
         """Your own characters (not bots) with their GM level, for the Commands page."""
         rows = self.query("SELECT charid, charname, gmlevel FROM chars WHERE charid < ? ORDER BY charid", (BOT_ID_BASE,))
@@ -592,6 +601,7 @@ class Monitor:
             db_port = 3306
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online, db_port=db_port)
+        self.control = control_info.Control(HERE, players=self.players_online)   # the Server tab's Start / Stop
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -599,6 +609,16 @@ class Monitor:
         """This running copy against the files on disk, for the page's Restart monitor offer."""
         return {"version": VERSION, "pid": os.getpid(), "started": int(STARTED), "files": files_state(),
                 "restart_error": self.restart_error}
+
+    def players_online(self):
+        """Real players logged in now: the live file when it is fresh, else the database's sessions; None unknown."""
+        live = read_live(self.paths["live"])
+        if live.get("ok") and not live.get("stale"):
+            return len(live.get("players") or [])
+        try:
+            return self.db.players_online()
+        except Exception:
+            return None
 
     def bots_online(self):
         """Bots online now: the live file when it is fresh, else the database's logged-in sessions."""
@@ -740,6 +760,8 @@ def make_handler(monitor):
                     return self.send(200, monitor.nms.catalogue())
                 if url.path == "/api/nms/live":
                     return self.send(200, monitor.nms_live())
+                if url.path == "/api/server/control":
+                    return self.send(200, monitor.control.report(monitor.status.server()))
                 if url.path == "/api/nms/checklist":
                     return self.send(200, monitor.nms.checklist())
                 if url.path == "/api/nms/events":
@@ -820,6 +842,24 @@ def make_handler(monitor):
                 except OSError as e:
                     print("[world monitor] checklist: %s" % e, file=sys.stderr)
                     return self.send(500, {"error": "the checklist could not be saved: %s" % e})
+            if url.path in ("/api/server/start", "/api/server/stop"):
+                # (2026-12-03) the Server tab's Start / Stop buttons (world_monitor_control.py)
+                if not page_allowed(self.headers, self.server.server_address[1], "server"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can start or stop the server"})
+                try:
+                    body = json.loads(raw.decode("utf-8") or "{}") or {}
+                except ValueError:
+                    return self.send(400, {"error": "bad request"})
+                server = monitor.status.server()
+                try:
+                    if url.path == "/api/server/start":
+                        result = monitor.control.start(server)
+                    else:
+                        result = monitor.control.stop(server, confirmed=bool(body.get("confirm")))
+                except Exception as e:
+                    print("[world monitor] %s: %s" % (url.path, e), file=sys.stderr)
+                    return self.send(500, {"error": str(e)})
+                return self.send(200 if result.get("ok") else 409, result)
             if url.path != "/api/restart":
                 return self.send(404, {"error": "not found"})
             if not restart_allowed(self.headers, self.server.server_address[1]):
