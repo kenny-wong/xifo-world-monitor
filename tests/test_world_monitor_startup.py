@@ -154,7 +154,7 @@ try:
         try:
             check(url and why is None, "started (%s)" % why)
             with urllib.request.urlopen(url, timeout=5) as res:
-                check(b"World monitor" in res.read(), "its page comes up")
+                check(b"XIFO World Monitor" in res.read(), "its page comes up")
             url2, why2 = sw.start(port)
             check(url2 == url and why2 is None, "the icon again: the same monitor, nothing new")
         finally:

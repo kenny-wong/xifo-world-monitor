@@ -195,7 +195,7 @@ check(get("/api/bot?id=42")[0] == 404 and get("/api/bot?id=x")[0] == 400, "unkno
 code, _, body = get("/api/news")
 check(code == 200 and json.loads(body)[0]["text"] == "became a THF", "/api/news: newest first")
 code, headers, body = get("/")
-check(code == 200 and b"World monitor" in body and "text/html" in headers.get("Content-Type", ""), "the page itself")
+check(code == 200 and b"<title>XIFO World Monitor</title>" in body and "text/html" in headers.get("Content-Type", ""), "the page itself")
 check(get("/app.js")[0] == 200 and get("/style.css")[0] == 200, "its script and style sheet")
 check(b'id="version"' in get("/")[2], "the page has a place for the version")
 regions = get("/regions.js")[2].decode("utf-8")
@@ -262,7 +262,7 @@ proc, url = core.start_world_monitor(port=free, wait=15)
 try:
     check(proc is not None and core.port_open(free), "not running: world_monitor.py is started and answers")
     with urllib.request.urlopen(url, timeout=5) as res:
-        check(b"World monitor" in res.read(), "its page comes up")
+        check(b"XIFO World Monitor" in res.read(), "its page comes up")
 finally:
     if proc is not None:
         proc.kill()
