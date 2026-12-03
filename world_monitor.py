@@ -27,7 +27,10 @@ Where the data comes from:
     world_monitor/nm_data.json, its state now from <server>/log/nm_status.json (nm_status.lua, written only while the
     tab asks) and the NM timers saved in the database; the area maps are the game's own pictures, read from the FFXI
     client folder (config.json ffxi_client_dir) by world_monitor_maps.py (/api/map), and so are Vana'diel's world map
-    and the expansions' Japanese logos (/api/logo).
+    and the expansions' Japanese logos (/api/logo). An NM's card (/api/nms/detail) has its HP, behaviour, drops and
+    steal from nm_data.json, and its photo (/api/nms/photo) is FFXIclopedia's page picture: the wiki's API is asked
+    which picture it is (only the NM's name is sent) when its card is first opened, the answer is kept in
+    <kit>/logs/world_monitor_photos.json, and the browser loads the picture from the wiki's picture server.
 
 It only reads. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
@@ -608,7 +611,7 @@ def make_handler(monitor):
             self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
-                                                        "img-src 'self' data:; frame-ancestors 'none'")
+                                                        "img-src 'self' data: https://static.wikia.nocookie.net; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(data)
 
@@ -656,6 +659,15 @@ def make_handler(monitor):
                     if data is None:
                         return self.send(404, b"no such map", "text/plain; charset=utf-8")
                     return self.send(200, data, "image/png", "max-age=86400")
+                if url.path in ("/api/nms/detail", "/api/nms/photo"):
+                    try:
+                        idx = int((parse_qs(url.query).get("i") or [""])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "bad number"})
+                    if url.path == "/api/nms/detail":
+                        row = monitor.nms.detail(idx)
+                        return self.send(200, row) if row else self.send(404, {"error": "no such NM"})
+                    return self.send(200, monitor.nms.photo(idx) or {"src": None})
                 if url.path == "/api/logo":
                     key = (parse_qs(url.query).get("exp") or [""])[0]
                     data = monitor.maps.logo(key)

@@ -180,10 +180,70 @@ check("voidwalker" in nms.KINDS and "voidwalker" not in nms.OPEN_WORLD, "Voidwal
 king = nms.describe({"kind": "king", "name": "Fafnir", "ids": [1], "time": {}}, st)
 check("???" in king["yours"] and not king["kept"], "Land Kings with the timer switch off: called at the ???")
 
+# ----------------------------------------------------------------- an NM's details
+print("== details")
+items = {"bounding_boots": [15351, "JA", "equip", 1, 1, 7, 2473969, 256], "lizard_tail": [926, "JA2", "item", 0, 0, 0, 0, 0],
+         "ice_shield": [12345, "", "equip", 0, 0, 40, 0x3FFFF, 2]}
+it = nms.item_info("bounding_boots", items)
+check(it["name"] == "Bounding Boots" and it["key"] and it["rare"] and it["ex"] and it["slot"] == "feet",
+      "item line: name, Rare / Ex, slot, and a key drop (Rare equipment)")
+check(it["jobs"].startswith("WAR / RDM / THF"), "item line: the jobs that can wear it")
+check(nms.item_info("ice_shield", items)["jobs"] == "All jobs", "every job of the era: All jobs")
+check(not nms.item_info("lizard_tail", items)["key"], "a crafting material is not a key drop")
+check(nms.item_info("mystery_thing", items)["name"] == "Mystery Thing", "an item missing from the tables still has a name")
+
+calls = []
+
+
+class Res:
+    def __init__(self, body):
+        self.body = body
+
+    def read(self):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def opener(answer):
+    def open_url(url):
+        calls.append(url)
+        return Res(json.dumps(answer).encode())
+    return open_url
+
+
+now = 1800000000
+cache = os.path.join(tmp, "photos.json")
+good = {"query": {"pages": {"1": {"thumbnail": {"source": "https://static.wikia.nocookie.net/ffxi/images/a/LL.jpg"}}}}}
+got = nms.photo_source("Leaping Lizzy", cache, opener(good), now=now)
+check(got and got["src"].endswith("LL.jpg") and got["page"].endswith("/wiki/Leaping_Lizzy"), "photo: the wiki's page picture")
+check(len(calls) == 1 and "Leaping_Lizzy" in calls[0] and "ffxiclopedia.fandom.com/api.php" in calls[0],
+      "photo: only the wiki's API is asked, with the NM's name")
+nms.photo_source("Leaping Lizzy", cache, opener(good), now=now)
+check(len(calls) == 1, "photo: the answer is kept, not asked again")
+check(nms.photo_source("Nobody", cache, opener({"query": {"pages": {"-1": {}}}}), now=now) is None, "photo: none on the wiki")
+calls.clear()
+nms.photo_source("Nobody", cache, opener(good), now=now + 3600)
+check(not calls, "photo: a missing one is not asked again within a week")
+bad = {"query": {"pages": {"1": {"thumbnail": {"source": "https://elsewhere.example/x.jpg"}}}}}
+check(nms.photo_source("Elsewhere", cache, opener(bad), now=now) is None, "photo: only from the wiki's own picture server")
+
+
+def offline(url):
+    raise OSError("no internet")
+
+
+check(nms.photo_source("Offline One", cache, offline, now=now) is None, "photo: offline, nothing (and asked again later)")
+check("Offline One" not in json.load(open(cache)), "photo: an offline miss is not kept")
+
 # ----------------------------------------------------------------- live and saved states
 print("== states")
 now = 1800000000
-live = nms.parse_live(json.dumps({"time": now - 4, "every": 10, "nms": [[1, 1, 64, -300, 150, 0, 0, 52],
+live = nms.parse_live(json.dumps({"time": now - 4, "every": 10, "nms": [[1, 1, 64, -300, 150, 0, 0, 52, 4200],
                                                                        [2, 0, 0, 0, 0, 900, 0, 0],
                                                                        [3, 0, 0, 0, 0, 0, 600, 0],
                                                                        [4, 0, 0, 0, 0, 0, 0, 0]]}), now)
@@ -196,6 +256,9 @@ check(saved["cooldown"] == {3: now + 300, 7: now + 1200}, "saved lottery cooldow
 
 s = nms.id_state(1, live, saved, now, 2, True)
 check(s["s"] == "up" and s["hpp"] == 64 and s["x"] == -300 and s["src"] == "live", "live: up, with HP and position")
+check(s["maxhp"] == 4200, "live: its max HP (nm_status.lua 2026-12-03)")
+old = nms.parse_live(json.dumps({"time": now, "nms": [[1, 1, 50, 0, 0, 0, 0, 30]]}), now)
+check(nms.id_state(1, old, saved, now, 2, True)["maxhp"] == 0, "live: a file from before max HP still reads")
 check(nms.id_state(2, live, saved, now, 2, True) == {"s": "respawn", "left": 900, "src": "live"}, "live: respawn time")
 check(nms.id_state(3, live, saved, now, 2, True)["s"] == "cooldown", "live: lottery cooldown")
 check(nms.id_state(4, live, saved, now, 2, True)["s"] == "down", "live: nothing running")
@@ -232,7 +295,10 @@ data_file = os.path.join(tmp, "nm_data.json")
 with open(data_file, "w") as f:
     json.dump({"zones": {"2": {"name": "Carpenters' Landing", "exp": "Chains of Promathia", "open": True},
                          "100": {"name": "West Ronfaure", "exp": "Original", "open": True}},
-               "nms": [dict(lotto, zone=100, lvl=[9, 10], species="rabbit", jobs=["thf", "thf"],
+               "items": items,
+               "nms": [dict(lotto, zone=100, lvl=[9, 10], species="rabbit", jobs=["thf", "thf"], hp=230, behave=["links"],
+                            drops=[["lizard_tail", 240], ["bounding_boots", 150], [None, 100, [["lizard_tail", 3], ["ice_shield", 1]]]],
+                            steal=["lizard_tail"],
                             spawn=[{"id": 17187111, "area": [[-461, -277], [-455, -291], [-407, -223]], "y": -20}]),
                        {"zone": 100, "name": "Amanita", "kind": "timed", "ids": [99], "lvl": [5, 6], "content": "wotg",
                         "time": {"timer": None, "data": 3600}, "spawn": []},
@@ -292,6 +358,19 @@ try:
     check(False, "/api/logo: an unknown expansion is refused")
 except urllib.error.HTTPError as e:
     check(e.code == 404, "/api/logo: an unknown expansion is refused")
+_, _, body = get("/api/nms/detail?i=0")
+dt = json.loads(body)
+check(dt["hp"] == 230 and dt["behave"] == ["links"] and dt["steal"][0]["name"] == "Lizard Tail", "/api/nms/detail: HP, behaviour, steal")
+check(dt["drops"][0]["slug"] == "bounding_boots" and dt["drops"][0]["rate"] == 15.0, "/api/nms/detail: key drops first, rate in %")
+grp = [x for x in dt["drops"] if x.get("group")][0]
+check(abs(grp["items"][0]["rate"] - 7.5) < 0.01 and abs(grp["items"][1]["rate"] - 2.5) < 0.01,
+      "/api/nms/detail: a 'one of' group shares its chance by weight")
+check("bg-wiki.com" in dt["links"]["bgwiki"], "/api/nms/detail: wiki links")
+mon.nms.photo = lambda i: {"src": "https://static.wikia.nocookie.net/x.jpg", "page": "p"} if i == 0 else None
+_, _, body = get("/api/nms/photo?i=0")
+check(json.loads(body)["src"].endswith("x.jpg"), "/api/nms/photo: where the photo is")
+_, _, body = get("/api/nms/photo?i=1")
+check(json.loads(body)["src"] is None, "/api/nms/photo: no photo")
 status, _, _ = get("/nms.js")
 check(status == 200, "the page's nms.js is served")
 httpd.shutdown()
@@ -318,6 +397,7 @@ const out = {
     page.keepNm({ exp: 'orig', kind: 'quest', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }, {}),
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
   ],
+  rates: [page.rateText(24), page.rateText(1.5), page.rateText(0.1), page.rateText(0.25)],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
   avoid: page.placeLabels([{ x: 100, y: 100, text: 'Argus' }], 512, 6.6, 13, [{ x: 105, y: 90, w: 80, h: 20 }]),
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
@@ -340,6 +420,7 @@ console.log(JSON.stringify(out));
         check(o["paused"]["text"] == "Cooldown 2 h (paused)", "state: a paused saved cooldown")
         check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
         check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
+        check(o["rates"] == ["24%", "1.5%", "0.1%", "0.25%"], "drop rates: %s" % o["rates"])
         lb = o["labels"]
         check(lb[0]["line"] is None and lb[0]["anchor"] == "start" and lb[0]["tx"] == 210, "a free name sits right of its dot")
         check(lb[1]["line"] is not None, "a name that would cover another moves and points to its dot")

@@ -231,7 +231,7 @@ def parse_live(text, now):
     by_id = {}
     for r in d.get("nms") or []:
         if isinstance(r, list) and len(r) >= 8:
-            by_id[int(r[0])] = r[1:8]
+            by_id[int(r[0])] = (list(r[1:9]) + [0])[:8]   # (max HP: from nm_status.lua 2026-12-03 on)
     age = max(0, int(now - (d.get("time") or 0)))
     return {"ok": True, "time": d.get("time"), "age": age, "stale": age > LIVE_STALE_S, "by_id": by_id}
 
@@ -281,9 +281,9 @@ def id_state(mid, live, saved, now, mode, server_up):
     unknown (nothing is known)."""
     row = live.get("by_id", {}).get(mid) if live.get("ok") and not live.get("stale") and server_up is not False else None
     if row is not None:
-        up, hpp, x, z, respawn, cooldown, lvl = row
+        up, hpp, x, z, respawn, cooldown, lvl, maxhp = row
         if up:
-            return {"s": "up", "hpp": hpp, "x": x, "z": z, "lvl": lvl, "src": "live"}
+            return {"s": "up", "hpp": hpp, "x": x, "z": z, "lvl": lvl, "maxhp": maxhp, "src": "live"}
         if respawn > 0:
             return {"s": "respawn", "left": respawn, "src": "live"}
         if cooldown > 0:
@@ -330,6 +330,89 @@ def nm_state(nm, states):
     if best["s"] == "up":
         best["count"] = sum(1 for s in states if s["s"] == "up")
     return best
+
+
+# ---------------------------------------------------------------- an NM's details (tested)
+JOB_NAMES = ["WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN",
+             "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"]
+SLOTS = [(1, "main"), (2, "sub"), (4, "ranged"), (8, "ammo"), (16, "head"), (32, "body"), (64, "hands"), (128, "legs"),
+         (256, "feet"), (512, "neck"), (1024, "waist"), (6144, "earring"), (24576, "ring"), (32768, "back")]
+
+
+def job_text(mask):
+    if not mask:
+        return ""
+    if mask & 0x3FFFF == 0x3FFFF:      # every job of the era (WAR to PUP)
+        return "All jobs"
+    return " / ".join(j for k, j in enumerate(JOB_NAMES) if mask & (1 << k))
+
+
+def slot_text(mask):
+    return next((name for bit, name in SLOTS if mask & bit), "")
+
+
+def item_name(slug):
+    """bounding_boots -> Bounding Boots (the item tables only have the lower-case name)"""
+    return " ".join(w[:1].upper() + w[1:] for w in slug.replace("_", " ").split(" "))
+
+
+def item_info(slug, items):
+    """An item's card line: name, Japanese name, kind, Rare / Ex, level, jobs, slot, and whether it is a key drop
+    (equipment, a weapon or a Rare item: what players hunt the NM for)."""
+    row = items.get(slug)
+    if row is None:
+        return {"slug": slug, "name": item_name(slug), "kind": "item", "key": False}
+    iid, ja, kind, rare, ex, lvl, jobs, slot = row
+    return {"slug": slug, "id": iid, "name": item_name(slug), "ja": ja, "kind": kind, "rare": bool(rare),
+            "ex": bool(ex), "lvl": lvl, "jobs": job_text(jobs), "slot": slot_text(slot),
+            "key": kind in ("equip", "weapon") or bool(rare)}
+
+
+def wiki_links(name):
+    page = name.replace(" ", "_")
+    return {"bgwiki": "https://www.bg-wiki.com/ffxi/%s" % page, "ffxiclopedia": "https://ffxiclopedia.fandom.com/wiki/%s" % page}
+
+
+PHOTO_API = "https://ffxiclopedia.fandom.com/api.php?action=query&prop=pageimages&pithumbsize=360&format=json&titles=%s"
+PHOTO_HOST = "https://static.wikia.nocookie.net/"
+PHOTO_KEEP_MISSING_S = 7 * 86400   # a page with no photo is asked again after a week
+
+
+def photo_source(name, cache_file, opener=None, now=None):
+    """Where the NM's photo is: FFXIclopedia's page picture (pictures there are CC BY-SA). The World monitor only asks
+    the wiki's API which picture it is (sending the NM's name); the page's browser loads the picture itself, as on the
+    wiki. Answers are kept in cache_file. Returns {"src", "page"} or None (no picture, or the internet is away)."""
+    import urllib.parse
+    import urllib.request
+    now = time.time() if now is None else now
+    try:
+        with open(cache_file, "r", encoding="utf-8") as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        cache = {}
+    hit = cache.get(name)
+    if hit is not None and (hit.get("src") or now - hit.get("at", 0) < PHOTO_KEEP_MISSING_S):
+        return {"src": hit["src"], "page": hit["page"]} if hit.get("src") else None
+    open_url = opener or (lambda url: urllib.request.urlopen(
+        urllib.request.Request(url, headers={"User-Agent": "XIFO-World-Monitor/1.0"}), timeout=8))
+    try:
+        with open_url(PHOTO_API % urllib.parse.quote(name.replace(" ", "_"))) as res:
+            pages = (json.loads(res.read()).get("query") or {}).get("pages") or {}
+    except Exception:
+        return None          # (offline: ask again next time)
+    src = next((p.get("thumbnail", {}).get("source") for p in pages.values() if p.get("thumbnail")), None)
+    if src and not src.startswith(PHOTO_HOST):
+        src = None           # (only pictures from the wiki's own picture server are shown)
+    page = "https://ffxiclopedia.fandom.com/wiki/%s" % urllib.parse.quote(name.replace(" ", "_"))
+    cache[name] = {"src": src, "page": page, "at": int(now)}
+    try:
+        os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+        with open(cache_file + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(cache, f)
+        os.replace(cache_file + ".tmp", cache_file)
+    except OSError:
+        pass
+    return {"src": src, "page": page} if src else None
 
 
 class Nms:
@@ -421,6 +504,36 @@ class Nms:
             info["reason"] = "the server is stopped"
         return {"states": states, "counts": counts, "live": info, "server_up": server_up, "db_error": db_error,
                 "mode": mode, "beat": saved.get("beat"), "now": int(now)}
+
+    def detail(self, i):
+        """One NM's details for its card: HP / MP, behaviour, drops (with each item's name, rate and whether it is a
+        key drop) and what can be stolen. None for an unknown index."""
+        nms = self._data().get("nms") or []
+        if not (0 <= i < len(nms)):
+            return None
+        nm = nms[i]
+        items = self._data().get("items") or {}
+        out = {"i": i, "hp": nm.get("hp"), "mp": nm.get("mp"), "behave": nm.get("behave") or [],
+               "detects": nm.get("detects") or [], "steal": [item_info(k, items) for k in nm.get("steal") or []],
+               "drops": [], "links": wiki_links(nm["name"])}
+        for dr in nm.get("drops") or []:
+            if dr[0]:
+                row = item_info(dr[0], items)
+                row["rate"] = dr[1] / 10.0
+                out["drops"].append(row)
+            else:
+                total = sum(w for _, w in dr[2]) or 1
+                group = [dict(item_info(k, items), rate=round(dr[1] / 10.0 * w / total, 2)) for k, w in dr[2]]
+                out["drops"].append({"group": True, "rate": dr[1] / 10.0, "items": group})
+        out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
+        return out
+
+    def photo(self, i):
+        """{"src", "page"} of the NM's photo on FFXIclopedia (see photo_source), or None."""
+        nms = self._data().get("nms") or []
+        if not (0 <= i < len(nms)):
+            return None
+        return photo_source(nms[i]["name"], os.path.join(HERE, "logs", "world_monitor_photos.json"))
 
     def area(self, zone):
         """One area's maps and where each of its NMs spawns on them (pixels on the 512 x 512 picture)."""

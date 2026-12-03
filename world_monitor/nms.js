@@ -483,29 +483,113 @@ async function drawArea(list) {
   drawDetail(spawnsOf);
 }
 
+// an NM's card: photo, HP, behaviour, drops (key drops marked) and steal, besides how and when it spawns. The details
+// and the photo are asked for once per NM (/api/nms/detail, /api/nms/photo) and kept.
+const DETAILS = {};
+const PHOTOS = {};
+let lastSpawnsOf = {};
+
+export function rateText(r) {
+  if (r >= 10) return `${Math.round(r)}%`;
+  if (r >= 1) return `${Math.round(r * 10) / 10}%`;
+  return `${Math.round(r * 100) / 100}%`;
+}
+
+const KIND_ITEM = { weapon: 'Weapon', equip: 'Armour', item: 'Item' };
+
+function itemRow(it, sub) {
+  const badges = `<span class="ib ib-${it.kind}">${KIND_ITEM[it.kind] || 'Item'}</span>`
+    + (it.rare ? '<span class="ib ib-rare">Rare</span>' : '') + (it.ex ? '<span class="ib ib-ex">Ex</span>' : '');
+  const gear = it.lvl ? `Lv ${it.lvl}${it.slot ? ` ${esc(it.slot)}` : ''}${it.jobs ? `: ${esc(it.jobs)}` : ''}` : '';
+  return `<tr class="${it.key ? 'key' : ''}${sub ? ' sub' : ''}" title="${esc(it.ja || '')}">`
+    + `<td class="star">${it.key ? '&#9733;' : ''}</td>`
+    + `<td><span class="iname">${esc(it.name)}</span>${it.ja ? ` <span class="ija">${esc(it.ja)}</span>` : ''}${gear ? `<div class="igear">${gear}</div>` : ''}</td>`
+    + `<td>${badges}</td><td class="num">${it.rate != null ? rateText(it.rate) : ''}</td></tr>`;
+}
+
+function dropsHtml(d) {
+  if (!d.drops.length) return '<p class="hint">No drops in the zone data.</p>';
+  let rows = '';
+  for (const dr of d.drops) {
+    if (!dr.group) { rows += itemRow(dr, false); continue; }
+    rows += `<tr class="grp${dr.items.some((x) => x.key) ? ' key' : ''}"><td class="star">${dr.items.some((x) => x.key) ? '&#9733;' : ''}</td>`
+      + `<td colspan="2">One of these</td><td class="num">${rateText(dr.rate)}</td></tr>`;
+    rows += dr.items.slice().sort((a, b) => (b.key - a.key) || b.rate - a.rate).map((x) => itemRow(x, true)).join('');
+  }
+  return `<table class="grid drops"><thead><tr><th></th><th>Drop</th><th></th><th class="num" title="Chance a kill (one item of a group shares the group's chance)">Chance</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+async function loadDetail(i) {
+  if (DETAILS[i] === undefined) {
+    DETAILS[i] = null;
+    try {
+      DETAILS[i] = await (await fetch(`/api/nms/detail?i=${i}`)).json();
+      PHOTOS[i] = await (await fetch(`/api/nms/photo?i=${i}`)).json();
+    } catch {
+      delete DETAILS[i];
+      return;
+    }
+    if (S.sel === i) drawDetail(lastSpawnsOf);
+  }
+}
+
 function drawDetail(spawnsOf = {}) {
+  lastSpawnsOf = spawnsOf;
   const el = $('#nm-detail');
   const n = S.sel != null ? S.cat?.nms[S.sel] : null;
   if (!n || n.zone !== S.zone) { el.innerHTML = '<p class="hint">Click an NM on the map or in the list for its details.</p>'; return; }
+  const d = DETAILS[n.i];
+  if (!d) loadDetail(n.i);
+  const photo = PHOTOS[n.i];
   const st = stateOf(n.i);
   const s = stateText(st, n.kind);
   const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
-  el.innerHTML = `<h3 class="nm-dname">${esc(n.name)} <span class="kind-badge k-${n.kind}">${esc(KIND_LABEL[n.kind])}</span></h3>
+  const hp = (() => {
+    if (st?.s === 'up' && st.maxhp) return `${fmt(st.maxhp)} <span class="muted">(live, ${st.hpp}% now)</span>`;
+    if (d?.hp) return `${fmt(d.hp)} <span class="muted">(zone data)</span>`;
+    return d ? '<span class="muted">worked out by the game from its level and family</span>' : '';
+  })();
+  const behave = d ? [...d.behave.map((b) => ({ aggressive: 'Aggressive', links: 'Links', true_detection: 'True sight and sound' }[b] || b)),
+    ...d.detects.map((x) => `detects ${x}`)] : [];
+  const added = expOf(n.exp) ? `${expLogo(expOf(n.exp), 'exp-logo small')} ${esc(expOf(n.exp).en)}, ${esc(expOf(n.exp).date)} <span class="muted">(Japan)</span>${n.exp !== n.area_exp && expOf(n.area_exp) ? ` <span class="muted">in an area from ${esc(expOf(n.area_exp).en)}</span>` : ''}` : '';
+  const figure = photo?.src
+    ? `<figure class="nm-photo" data-key="${esc(photo.src)}"><a href="${esc(photo.page)}" target="_blank" rel="noopener noreferrer"><img src="${esc(photo.src)}" referrerpolicy="no-referrer" alt="${esc(n.name)}"></a>`
+      + `<figcaption>Photo: <a href="${esc(photo.page)}" target="_blank" rel="noopener noreferrer">FFXIclopedia</a> (CC BY-SA)</figcaption></figure>`
+    : `<figure class="nm-photo none" data-key="${photo === undefined ? 'wait' : 'none'}"><span>${photo === undefined ? 'Looking for a photo...' : 'No photo'}</span></figure>`;
+  // (the photo is kept as it is while it does not change, so the refresh every few seconds never makes it flicker)
+  const oldFigure = el.querySelector('.nm-photo');
+  const keepFigure = oldFigure && el.dataset.nm === String(n.i)
+    && oldFigure.dataset.key === (photo?.src || (photo === undefined ? 'wait' : 'none')) ? oldFigure : null;
+  el.dataset.nm = String(n.i);
+  el.innerHTML = `<div class="nm-card-top">${keepFigure ? '<i class="ph-slot"></i>' : figure}<div class="nm-card-info">
+    <h3 class="nm-dname">${esc(n.name)} <span class="kind-badge k-${n.kind}">${esc(KIND_LABEL[n.kind])}</span></h3>
     <dl class="nm-dl">
       ${row('Now', s.text ? `<span class="${s.cls}">${esc(s.text)}</span>${st?.src === 'saved' ? ' <span class="muted">(saved timer)</span>' : ''}` : '')}
-      ${row('Added', expOf(n.exp) ? `${expLogo(expOf(n.exp), 'exp-logo small')} ${esc(expOf(n.exp).en)}, ${esc(expOf(n.exp).date)} <span class="muted">(Japan)</span>${n.exp !== n.area_exp && expOf(n.area_exp) ? ` <span class="muted">in an area from ${esc(expOf(n.area_exp).en)}</span>` : ''}` : '')}
       ${row('Level', esc(levelText(n.lvl)))}
+      ${row('HP', hp)}
+      ${row('MP', d?.mp ? fmt(d.mp) : '')}
       ${row('Family', esc((n.species || '').replace(/_/g, ' ')))}
       ${row('Job', esc((n.jobs || []).map((j) => j.toUpperCase()).filter((j, k, a) => a.indexOf(j) === k).join(' / ')))}
+      ${row('Behaviour', esc(behave.join(', ')))}
+      ${row('Added', added)}
       ${row('Where', esc(where.join(', ')) || (n.placed ? '' : '<span class="muted">placed by a script</span>'))}
       ${row('How (yours)', esc(n.yours))}
       ${row('Retail', n.retail !== n.yours ? esc(n.retail) : '')}
       ${row('Notes', esc((n.notes || []).join('; ')))}
       ${row('Restart', n.kept ? 'its timer or cooldown is kept when the server restarts' : '')}
       ${row('Mob id', esc((n.ids || []).join(', ')))}
-    </dl>
-    ${n.on ? '' : '<p class="hint">This area is not on your server (its expansion is off in RULES, or the area is closed).</p>'}`;
+    </dl></div></div>
+    ${n.on ? '' : '<p class="hint">Not on your server (its expansion or content is off in RULES, or the area is closed).</p>'}
+    <h4 class="nm-h4">Drops <span class="hint">&#9733; = key drop: equipment, a weapon or a Rare item</span></h4>
+    ${d ? dropsHtml(d) : '<p class="hint">Reading...</p>'}
+    ${d?.steal?.length ? `<p class="nm-steal"><span class="muted">Steal:</span> ${d.steal.map((x) => `<span title="${esc(x.ja || '')}">${esc(x.name)}</span>`).join(', ')}</p>` : ''}
+    ${d ? `<p class="nm-links">More: <a href="${esc(d.links.bgwiki)}" target="_blank" rel="noopener noreferrer">BG-Wiki</a> &middot; <a href="${esc(d.links.ffxiclopedia)}" target="_blank" rel="noopener noreferrer">FFXIclopedia</a></p>` : ''}`;
+  if (keepFigure) { el.querySelector('.ph-slot').replaceWith(keepFigure); return; }
+  el.querySelector('.nm-photo img')?.addEventListener('error', (e) => {
+    e.target.closest('.nm-photo').classList.add('none');
+    e.target.closest('.nm-photo').innerHTML = '<span>No photo</span>';
+  });
 }
 
 // ------------------------------------------------------------------ drawing and asking

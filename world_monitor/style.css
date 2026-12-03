@@ -629,6 +629,29 @@ td.added { white-space: nowrap; }
 .nm-worldsvg .w-inset { fill: rgba(250, 238, 205, .35); stroke: #8a6d3b; stroke-width: 1; stroke-dasharray: 4 3; }
 .nm-worldsvg.real .w-region:hover .w-bubble, .nm-worldsvg.real .w-region:focus .w-bubble { stroke: #000; }
 
+/* an NM's card: photo, facts, drops */
+.nm-card-top { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: start; }
+.nm-photo { margin: 0; }
+.nm-photo img { display: block; width: 180px; height: auto; max-height: 220px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.nm-photo figcaption { font-size: 10px; color: var(--muted); margin-top: 4px; }
+.nm-photo figcaption a, .nm-links a { color: var(--accent); }
+.nm-photo.none { width: 180px; height: 140px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; }
+.nm-h4 { margin: 14px 0 6px; font-size: 13px; display: flex; gap: 10px; align-items: baseline; }
+.drops td { white-space: normal; vertical-align: top; }
+.drops td.star { width: 18px; color: var(--accent); font-size: 14px; padding-right: 0; }
+.drops tr.key { background: rgba(217, 180, 90, .13); }
+.drops tr.key .iname { color: var(--accent); font-weight: 700; }
+.drops tr.sub td:nth-child(2) { padding-left: 22px; }
+.drops tr.grp td { color: var(--muted); font-style: italic; }
+.drops tbody tr { cursor: default; }
+.ija { color: var(--muted); font-size: 11px; margin-left: 4px; }
+.igear { color: var(--muted); font-size: 11px; }
+.ib { display: inline-block; font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: 999px; margin-right: 4px; border: 1px solid var(--line); color: var(--muted); }
+.ib-weapon, .ib-equip { color: var(--accent); border-color: rgba(217, 180, 90, .5); }
+.ib-rare { color: var(--market); border-color: rgba(169, 139, 220, .5); }
+.ib-ex { color: var(--town); border-color: rgba(111, 143, 214, .5); }
+.nm-steal, .nm-links { margin: 8px 0 0; font-size: 12px; }
+
 @media (max-width: 1150px) {
   .nm-top, .nm-bottom { grid-template-columns: 1fr; }
 }
