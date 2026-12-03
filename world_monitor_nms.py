@@ -791,7 +791,7 @@ class Nms:
             fallback = ev.get("nmname") if ev["e"] == "ph" else ev.get("name")
             row = {"t": int(ev["t"]), "e": ev["e"], "i": i, "zone": ev.get("zone"),
                    "name": nms[i]["name"] if i is not None else str(fallback or "?").replace("_", " ")}
-            for key in ("by", "who", "roll", "lvl", "why"):
+            for key in ("by", "who", "roll", "lvl", "why", "up", "idle"):
                 if ev.get(key) not in (None, ""):
                     row[key] = ev[key]
             if ev["e"] == "ph":

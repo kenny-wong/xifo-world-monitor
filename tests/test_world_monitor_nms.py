@@ -557,6 +557,8 @@ const out = {
     page.eventView({ e: 'despawn', why: 'dawn' }),
     page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'pop' }), page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'miss' }),
     page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'cooldown' }), page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'up' })],
+  evWhy: [page.eventView({ e: 'despawn', why: 'idle', idle: 180, up: 180 }), page.eventView({ e: 'despawn', why: 'weather', up: 60 }),
+    page.eventView({ e: 'despawn', up: 600 })],
   merge: (() => {
     const list = [{ t: 5, e: 'spawn', i: 1, zone: 2, name: 'A' }];
     const added = page.mergeEvents(list, [{ t: 5, e: 'spawn', i: 1, zone: 2, name: 'A' }, { t: 4, e: 'death', i: 1, zone: 2, name: 'A' }, { t: 9, e: 'ph', i: 1, zone: 2, name: 'A', ph: 'P', roll: 'miss' }], 2);
@@ -606,6 +608,9 @@ console.log(JSON.stringify(out));
               and ev[3]["text"] == "killer unknown", "eventView: spawn, killed by you / a bot / nobody known: %s" % ev[:4])
         check(ev[4]["text"] == "gone without a kill" and ev[5]["text"] == "left at dawn (night-only NM)",
               "eventView: a despawn, and a night-only NM gone at dawn: %s" % ev[4:6])
+        why = [v["text"] for v in o["evWhy"]]
+        check(why == ["left after 3 min with nobody fighting it", "left when its weather ended", "gone without a kill after 10 min up"],
+              "eventView: why a despawn left (idle, weather) or how long it was up: %s" % why)
         check(ev[6] == {"cls": "ev-pop", "label": "Placeholder", "text": "Orc Grunt killed: Orctrap will spawn"}
               and ev[7]["text"] == "Orc Grunt killed: no luck this time" and "cooling down" in ev[8]["text"] and "up already" in ev[9]["text"],
               "eventView: a placeholder's roll in words: %s" % ev[6:])

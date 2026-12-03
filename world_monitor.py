@@ -162,7 +162,11 @@ import world_monitor_perf as perf
 #         modules/custom/late/world_monitor/ at every start (world_monitor_addon.py, --no-addon): world_status.lua
 #         (full where bots.lua publishes xi.bots.plans, else basic), party_feed.lua (squadChatLog), nm_status.lua and
 #         nm_events.lua; the XIFO custom server keeps only those hooks
-VERSION = "2.3.0"
+#   2.4.0 the NM log says why an NM left without a kill when the server can tell (nobody fought it for its idle despawn
+#         time, its weather ended, the night ended) and how long it was up (server-addon/nm_events.lua "why", "up");
+#         the Server tab's Restart and Stop say so when the old map server survives (one the launcher window started
+#         with administrator rights) instead of claiming it restarted
+VERSION = "2.4.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

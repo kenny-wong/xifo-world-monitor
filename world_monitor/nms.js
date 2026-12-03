@@ -99,9 +99,15 @@ export function eventView(ev) {
     return { cls: 'ev-death', label: 'Killed', text: ev.who && ev.who !== 'you' ? `${by} (${WHO[ev.who] || ev.who})` : by };
   }
   if (ev.e === 'despawn') {
-    // (why 'dawn': a night-only NM its own script sent away when the night ended, 2026-12-03)
-    const text = ev.why === 'dawn' ? 'left at dawn (night-only NM)' : 'gone without a kill';
-    return { cls: 'ev-despawn', label: 'Despawned', text };
+    // (2026-12-03) why it left, when the server could tell: the night ended (a night-only NM), nobody fought it for
+    // its idle despawn time, or its weather ended; and how long it was up
+    const up = ev.up ? ` after ${clock(ev.up)} up` : '';
+    const why = {
+      dawn: 'left at dawn (night-only NM)',
+      idle: `left after ${clock(ev.idle)} with nobody fighting it`,
+      weather: 'left when its weather ended',
+    }[ev.why];
+    return { cls: 'ev-despawn', label: 'Despawned', text: why || `gone without a kill${up}` };
   }
   const ph = ev.ph || 'its placeholder';
   const roll = {

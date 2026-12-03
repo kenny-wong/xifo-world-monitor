@@ -7,8 +7,12 @@
 --   {"t":time,"e":"spawn","id":mob id,"zone":zone id,"name":"Leaping_Lizzy","lvl":12,"x":-300,"z":150}
 --   {"t":time,"e":"death","id":...,"zone":...,"name":...,"by":"Kenny","who":"you"}   who: you, bot, squad, pet, mob
 --   {"t":time,"e":"despawn","id":...,"zone":...,"name":...}                            gone without being killed
---      plus "why":"dawn" when a night-only NM (nightOnly below) goes between 04:00 and 19:59 Vana'diel time: its own
---      script sends it away once the night is over
+--      plus "up": seconds it was up, and "why" when the reason can be told (2026-12-03, kenny-wong: "Geyser Lizard ...
+--      gone without a kill. Still showing reason that not understood"):
+--        "dawn": a night-only NM (nightOnly below) gone between 04:00 and 19:59 Vana'diel time, sent away by its script
+--        "idle" (with "idle": seconds): nobody fought it for its idle despawn time (xi.mobMod.IDLE_DESPAWN), which the
+--           engine counts from its spawn and from the end of each fight
+--        "weather": an NM that leaves with its weather (weatherBound below) gone in other weather than it spawned in
 --   {"t":time,"e":"ph","id":placeholder id,"zone":...,"name":placeholder name,"nm":NM id,"nmname":...,"roll":...}
 --      roll: pop (the NM comes in its place), miss (no luck), cooldown (the NM's cooldown still runs), up (the NM is
 --      up already). Only placeholders xi.mob.phOnDespawn handles; a spawn slot's own lottery shows as the NM's spawn.
@@ -41,13 +45,32 @@ local nightOnly =
     ['Xolotls_Sacrifice']     = true,
 }
 
+-- (2026-12-03) NMs whose scripts despawn them when the weather turns away from theirs (outside a fight): a despawn
+-- in other weather than they spawned in says so. Elel (night-only) also leaves when its dark weather ends.
+local weatherBound =
+{
+    ['Bayawak']          = true,
+    ['Dahu']             = true,
+    ['Dosetsu_Tree']     = true,
+    ['Elel']             = true,
+    ['Habrok']           = true,
+    ['King_Vinegarroon'] = true,
+    ['Kreutzet']         = true,
+    ['Odqan']            = true,
+    ['Toxic_Tamlyn']     = true,
+}
+
 xi = xi or {}
 xi.nmEvents = xi.nmEvents or {}
 xi.nmEvents.file = 'log/nm_events.jsonl' -- (relative to the server folder; the tests point it elsewhere)
 
-local attached = false
-local diedAt   = {} -- mob id -> when it died
-local goneAt   = {} -- mob id -> when its last despawn was logged
+local attached  = false
+local diedAt    = {} -- mob id -> when it died
+local goneAt    = {} -- mob id -> when its last despawn was logged
+local upAt      = {} -- mob id -> when it spawned
+local quietAt   = {} -- mob id -> when it last spawned or left a fight (the idle despawn timer starts then)
+local fighting  = {} -- mob id -> true while it is engaged
+local weatherAt = {} -- mob id -> the weather when it spawned
 
 -- Appends one event: fields is a list of { key, value } (numbers as integers, the rest as text)
 function xi.nmEvents.write(fields)
@@ -97,11 +120,26 @@ function xi.nmEvents.attach()
         local mob = GetMobByID(id)
         if mob ~= nil then
             mob:addListener('SPAWN', 'NM_EVENTS_SPAWN', function(nm)
-                local pos = nm:getPos()
-                diedAt[nm:getID()] = nil
-                xi.nmEvents.write({ { 't', GetSystemTime() }, { 'e', 'spawn' }, { 'id', nm:getID() },
+                local pos   = nm:getPos()
+                local now   = GetSystemTime()
+                local nmId  = nm:getID()
+                diedAt[nmId]    = nil
+                upAt[nmId]      = now
+                quietAt[nmId]   = now
+                fighting[nmId]  = nil
+                weatherAt[nmId] = nm:getWeather()
+                xi.nmEvents.write({ { 't', now }, { 'e', 'spawn' }, { 'id', nmId },
                     { 'zone', nm:getZoneID() }, { 'name', nm:getName() }, { 'lvl', nm:getMainLvl() },
                     { 'x', pos.x }, { 'z', pos.z } })
+            end)
+
+            mob:addListener('ENGAGE', 'NM_EVENTS_ENGAGE', function(nm)
+                fighting[nm:getID()] = true
+            end)
+
+            mob:addListener('DISENGAGE', 'NM_EVENTS_DISENGAGE', function(nm)
+                fighting[nm:getID()] = nil
+                quietAt[nm:getID()]  = GetSystemTime()
             end)
 
             mob:addListener('DEATH', 'NM_EVENTS_DEATH', function(nm, killer)
@@ -143,9 +181,30 @@ function xi.nmEvents.attach()
                 goneAt[nmId] = now
                 local fields = { { 't', now }, { 'e', 'despawn' }, { 'id', nmId }, { 'zone', nm:getZoneID() },
                     { 'name', nm:getName() } }
-                local hour   = VanadielHour()
+                if upAt[nmId] then
+                    table.insert(fields, { 'up', now - upAt[nmId] })
+                end
+
+                -- why it left, when that can be told: the night ended (a night-only NM by day), nobody fought it for
+                -- its idle despawn time (the engine's timer from its spawn or its last fight), or the weather changed
+                local hour = VanadielHour()
+                local idle = nm:getMobMod(xi.mobMod.IDLE_DESPAWN)
                 if nightOnly[nm:getName()] and hour >= 4 and hour < 20 then
                     table.insert(fields, { 'why', 'dawn' })
+                elseif
+                    idle > 0 and
+                    not fighting[nmId] and
+                    quietAt[nmId] and
+                    now - quietAt[nmId] >= idle - 3
+                then
+                    table.insert(fields, { 'why', 'idle' })
+                    table.insert(fields, { 'idle', idle })
+                elseif
+                    weatherBound[nm:getName()] and
+                    weatherAt[nmId] and
+                    nm:getWeather() ~= weatherAt[nmId]
+                then
+                    table.insert(fields, { 'why', 'weather' })
                 end
 
                 xi.nmEvents.write(fields)
@@ -158,9 +217,13 @@ end
 
 -- (for the tests) forget the listeners and the deaths seen
 function xi.nmEvents.reset()
-    attached = false
-    diedAt   = {}
-    goneAt   = {}
+    attached  = false
+    diedAt    = {}
+    goneAt    = {}
+    upAt      = {}
+    quietAt   = {}
+    fighting  = {}
+    weatherAt = {}
 end
 
 m:addOverride('xi.mob.phOnDespawn', function(ph, phNmId, chance, cooldown, params)

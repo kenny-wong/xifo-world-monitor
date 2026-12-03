@@ -1,7 +1,8 @@
 -- Stand-in test for the World monitor server add-on's nm_events.lua (server-addon/): the NM event log for the World monitor's NMs tab.
 -- Checks: listeners go on every NM once, a spawn has the level and rounded position, a death says who killed it (you,
 -- a bot, your squad, a pet with its master, a monster), the despawn after a death is not logged twice, a despawn
--- without a death is, a night-only NM gone by day says dawn (and not at night), a placeholder's roll is logged as pop / miss / cooldown / up, text is escaped, and the file is
+-- without a death is, a night-only NM gone by day says dawn (and not at night), a despawn has the time it was up and says idle (nobody fought
+-- it for its idle despawn time, counted from its spawn or its last fight) or weather (a weather NM), a placeholder's roll is logged as pop / miss / cooldown / up, text is escaped, and the file is
 -- renamed to .1 past its size limit. No server; the files go to a temporary folder.
 --   luajit test_nm_events.lua <server dir> <server-addon dir>      (or python tests/test_world_monitor_addon_lua.py)
 -- The server folder gives modules/module_utils.lua; the add-on folder the file under test.
@@ -37,7 +38,8 @@ end
 local mobs = {}
 local function newEntity(id, opts)
     local e = { id = id, name = opts.name or 'Thing', objType = opts.objType or 4, master = opts.master,
-        listeners = {}, spawned = opts.spawned or false, vars = opts.vars or {}, zone = opts.zone or 100 }
+        listeners = {}, spawned = opts.spawned or false, vars = opts.vars or {}, zone = opts.zone or 100,
+        idle = opts.idle or 0, weather = opts.weather or 1 }
     function e:getID() return self.id end
     function e:getName() return self.name end
     function e:getObjType() return self.objType end
@@ -48,6 +50,8 @@ local function newEntity(id, opts)
     function e:getPos() return { x = -300.4, y = 0, z = 150.6 } end
     function e:isSpawned() return self.spawned end
     function e:getLocalVar(k) return self.vars[k] or 0 end
+    function e:getMobMod(k) return k == xi.mobMod.IDLE_DESPAWN and self.idle or 0 end
+    function e:getWeather() return self.weather end
     function e:addListener(event, ident, fn)
         self.listeners[event] = self.listeners[event] or {}
         self.listeners[event][ident] = fn
@@ -59,10 +63,12 @@ end
 local lizzy = newEntity(1, { name = 'Leaping_Lizzy' })
 local argus = newEntity(2, { name = 'Argus', zone = 200 })
 local amsel = newEntity(3, { name = 'Asphyxiated_Amsel', zone = 196 })
+local geyser = newEntity(4, { name = 'Geyser_Lizard', zone = 191, idle = 180 })
+local odqan  = newEntity(5, { name = 'Odqan', zone = 25, weather = 4 })
 local ph    = newEntity(50, { name = 'Rock_Lizard' })
 local other = newEntity(51, { name = 'Rock_Lizard' })
 local ph2   = newEntity(52, { name = 'Rock_Lizard' })
-mobs[3] = amsel
+mobs[3], mobs[4], mobs[5] = amsel, geyser, odqan
 mobs[1], mobs[2], mobs[50], mobs[51], mobs[52] = lizzy, argus, ph, other, ph2
 
 function GetMobByID(id)
@@ -70,8 +76,8 @@ function GetMobByID(id)
 end
 
 xi = { objType = { PC = 0x01, NPC = 0x02, MOB = 0x04, PET = 0x08, TRUST = 0x20 },
-    server = { onTimeServerTick = function() end }, mob = {} }
-xi.nmStatus = { ids = function() return { 1, 2, 3, 99 } end } -- (99: no such mob)
+    server = { onTimeServerTick = function() end }, mob = {}, mobMod = { IDLE_DESPAWN = 33 } }
+xi.nmStatus = { ids = function() return { 1, 2, 3, 4, 5, 99 } end } -- (99: no such mob)
 -- (the NM scripts' placeholder lists: 50 is Lizzy's placeholder, 52 one of a list of NMs; 51 is no placeholder)
 xi.zones = { Gustaberg = { mobs = { Leaping_Lizzy = { phList = { [50] = 1, [52] = { 2, 1 } } } } } }
 
@@ -147,6 +153,50 @@ vanaHour = 6
 amsel.listeners.DESPAWN.NM_EVENTS_DESPAWN(amsel)
 ok(last():find('"name":"Asphyxiated_Amsel","why":"dawn"', 1, true) ~= nil, 'a night-only NM gone by day: left at dawn')
 vanaHour = 22
+
+-- why it left: nobody fought it for its idle despawn time (from its spawn, then from the end of each fight)
+now = now + 100
+geyser.listeners.SPAWN.NM_EVENTS_SPAWN(geyser)
+now = now + 180
+geyser.listeners.DESPAWN.NM_EVENTS_DESPAWN(geyser)
+ok(last():find('"name":"Geyser_Lizard","up":180,"why":"idle","idle":180', 1, true) ~= nil,
+    string.format('left alone for its idle time: up 180 s, why idle (%s)', last()))
+now = now + 100
+geyser.listeners.SPAWN.NM_EVENTS_SPAWN(geyser)
+geyser.listeners.ENGAGE.NM_EVENTS_ENGAGE(geyser)
+now = now + 200
+geyser.listeners.DESPAWN.NM_EVENTS_DESPAWN(geyser)
+ok(last():find('"name":"Geyser_Lizard","up":200}', 1, true) ~= nil, string.format('gone in a fight: no idle (%s)', last()))
+geyser.listeners.SPAWN.NM_EVENTS_SPAWN(geyser)
+geyser.listeners.ENGAGE.NM_EVENTS_ENGAGE(geyser)
+now = now + 150
+geyser.listeners.DISENGAGE.NM_EVENTS_DISENGAGE(geyser)
+now = now + 100
+geyser.listeners.DESPAWN.NM_EVENTS_DESPAWN(geyser)
+ok(last():find('"up":250}', 1, true) ~= nil, string.format('100 s after its fight: not idle yet (%s)', last()))
+geyser.listeners.SPAWN.NM_EVENTS_SPAWN(geyser)
+geyser.listeners.ENGAGE.NM_EVENTS_ENGAGE(geyser)
+now = now + 150
+geyser.listeners.DISENGAGE.NM_EVENTS_DISENGAGE(geyser)
+now = now + 180
+geyser.listeners.DESPAWN.NM_EVENTS_DESPAWN(geyser)
+ok(last():find('"up":330,"why":"idle","idle":180', 1, true) ~= nil, string.format('180 s after its fight: idle (%s)', last()))
+
+-- why it left: a weather NM gone in other weather than it spawned in
+odqan.listeners.SPAWN.NM_EVENTS_SPAWN(odqan)
+now = now + 60
+odqan.weather = 1
+odqan.listeners.DESPAWN.NM_EVENTS_DESPAWN(odqan)
+ok(last():find('"name":"Odqan","up":60,"why":"weather"', 1, true) ~= nil, string.format('weather NM: weather (%s)', last()))
+odqan.listeners.SPAWN.NM_EVENTS_SPAWN(odqan)
+now = now + 60
+odqan.listeners.DESPAWN.NM_EVENTS_DESPAWN(odqan)
+ok(last():find('"why"', 1, true) == nil, 'weather NM gone in the weather it spawned in: no reason')
+lizzy.listeners.SPAWN.NM_EVENTS_SPAWN(lizzy)
+now = now + 60
+lizzy.weather = 4
+lizzy.listeners.DESPAWN.NM_EVENTS_DESPAWN(lizzy)
+ok(last():find('"why"', 1, true) == nil, 'an NM that is no weather NM: no weather reason')
 
 argus.listeners.DEATH.NM_EVENTS_DEATH(argus, newEntity(77, { name = 'Botty', objType = 1 }))
 ok(last():find('"by":"Botty","who":"bot"', 1, true) ~= nil, 'killed by a bot')
