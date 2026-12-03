@@ -296,6 +296,32 @@ os.makedirs(os.path.join(server, "log"))
 nms.ask_live(server, now)
 with open(os.path.join(server, "log", "nm_status.want")) as f:
     check(f.read().strip() == str(now), "asking for the live file writes the time into log/nm_status.want")
+check(live["every"] == 10 and nms.parse_live(json.dumps({"time": now, "nms": []}), now)["every"] == 10,
+      "live file: how often the server writes it (10 s when it does not say)")
+
+print("== the NM log")
+lines = "\n".join([json.dumps({"t": now - 30, "e": "spawn", "id": 17, "zone": 2, "name": "Orctrap", "lvl": 51}),
+                   '{"t": %d, "e": "death", "id": 17' % (now - 20),            # (a line torn in half)
+                   json.dumps({"t": now - 10, "e": "death", "id": 17, "zone": 2, "name": "Orctrap", "by": "Kenny", "who": "you"}),
+                   json.dumps({"t": now - 5, "e": "weird", "id": 17}),
+                   json.dumps({"t": now - 2, "e": "ph", "id": 500, "zone": 2, "name": "Orc_Grunt", "nm": 17,
+                               "nmname": "Orctrap", "roll": "miss"}),
+                   json.dumps({"t": now - 1, "e": "spawn", "id": 4242, "zone": 9, "name": "Some_Instance_NM"})])
+evs = nms.parse_events(lines)
+check([e["e"] for e in evs] == ["spawn", "death", "ph", "spawn"], "the NM log: known events, a torn line skipped")
+check([e["t"] for e in nms.parse_events(lines, since=now - 10)] == [now - 2, now - 1], "the NM log: only after `since`")
+check(len(nms.parse_events(lines, limit=2)) == 2 and nms.parse_events(lines, limit=2)[-1]["t"] == now - 1,
+      "the NM log: the newest few")
+check(nms.read_events(server) == ([], "no NM log yet: it starts when the map server runs with nm_events.lua (restart the server once)"),
+      "no log file yet: why")
+with open(os.path.join(server, "log", "nm_events.jsonl"), "w", encoding="utf-8") as f:
+    f.write(lines + "\n")
+check(len(nms.read_events(server)[0]) == 4, "the log file is read")
+old_tail = nms.EVENTS_TAIL_BYTES
+nms.EVENTS_TAIL_BYTES = len(lines) - 20   # (only the end is read: the first, cut line is dropped)
+tail = nms.read_events(server)[0]
+nms.EVENTS_TAIL_BYTES = old_tail
+check(tail and tail[0]["t"] > now - 30, "a big log: only its end is read, the cut first line dropped")
 
 # ----------------------------------------------------------------- the whole thing and its routes
 print("== the NM checklist")
@@ -395,6 +421,20 @@ check(lv["states"]["0"]["s"] == "up" and lv["states"]["0"]["hpp"] == 80, "/api/n
 check(lv["counts"]["up"] == 1, "/api/nms/live: counts by state")
 check(lv["settings"] == cat["settings"] and set(lv["settings"]) >= {"NM_TIMED_RESPAWN", "NM_TIMER_MODE"},
       "/api/nms/live: the RULES behind the times, as the list has them (the page asks for the list again when they change)")
+_, _, body = get("/api/nms/events?since=0")
+ev = json.loads(body)["events"]
+check([e["e"] for e in ev] == ["spawn", "death", "ph", "spawn"], "/api/nms/events: the log, oldest first")
+check(ev[0]["i"] == 2 and ev[0]["name"] == "Orctrap" and ev[0]["lvl"] == 51, "/api/nms/events: an NM of the list, by its index")
+check(ev[1]["by"] == "Kenny" and ev[1]["who"] == "you", "/api/nms/events: who killed it")
+check(ev[2]["i"] == 2 and ev[2]["ph"] == "Orc Grunt" and ev[2]["roll"] == "miss", "/api/nms/events: a placeholder names its NM")
+check(ev[3]["i"] is None and ev[3]["name"] == "Some Instance NM", "/api/nms/events: a mob not on the list keeps its own name")
+_, _, body = get("/api/nms/events?since=%d" % (now - 3))
+check(len(json.loads(body)["events"]) == 2, "/api/nms/events?since=: only newer events")
+try:
+    get("/api/nms/events?since=soon")
+    check(False, "/api/nms/events: a bad since is refused")
+except urllib.error.HTTPError as e:
+    check(e.code == 400, "/api/nms/events: a bad since is refused")
 _, _, body = get("/api/nms/area?zone=2")
 ar = json.loads(body)
 check(ar["spawns"][0]["map"] == 1 and ar["spawns"][0]["poly"] is None, "/api/nms/area: a fixed spot placed on its floor")
@@ -499,6 +539,19 @@ const out = {
   addedWhen: [page.addedWhen({ added: { date: '7 Oct 2004', update: 'the three wyrms', source: 's' } }, { date: '16 May 2002' }),
     page.addedWhen({}, { date: '16 May 2002' }), page.addedWhen({}, undefined)],
   beaten: page.beatenCount([{ key: 'a' }, { key: 'b' }, { key: 'c' }], { a: { kills: 2 }, c: { kills: 0 } }),
+  evView: [page.eventView({ e: 'spawn', lvl: 51 }), page.eventView({ e: 'death', by: 'Kenny', who: 'you' }),
+    page.eventView({ e: 'death', by: 'Botty', who: 'bot' }), page.eventView({ e: 'death' }), page.eventView({ e: 'despawn' }),
+    page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'pop' }), page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'miss' }),
+    page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'cooldown' }), page.eventView({ e: 'ph', ph: 'Orc Grunt', name: 'Orctrap', roll: 'up' })],
+  merge: (() => {
+    const list = [{ t: 5, e: 'spawn', i: 1, zone: 2, name: 'A' }];
+    const added = page.mergeEvents(list, [{ t: 5, e: 'spawn', i: 1, zone: 2, name: 'A' }, { t: 4, e: 'death', i: 1, zone: 2, name: 'A' }, { t: 9, e: 'ph', i: 1, zone: 2, name: 'A', ph: 'P', roll: 'miss' }], 2);
+    return { added: added.length, ts: list.map((e) => e.t) };
+  })(),
+  deltas: [page.worldDeltas(null, { R: { up: 1, nms: 3 } }), page.worldDeltas({ R: { up: 1, nms: 3 }, S: { up: 2, nms: 2 }, T: { up: 0, nms: 1 } },
+    { R: { up: 2, nms: 3 }, S: { up: 0, nms: 2 }, T: { up: 0, nms: 1 }, U: { up: 1, nms: 1 } })],
+  nextIn: [page.nextUpdateIn({ ok: true, time: 100, every: 10 }, 104), page.nextUpdateIn({ ok: true, time: 100, every: 10 }, 112),
+    page.nextUpdateIn({ ok: true, time: 100 }, 140), page.nextUpdateIn({ ok: false }, 100), page.nextUpdateIn(null, 100)],
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
 console.log(JSON.stringify(out));
@@ -533,6 +586,16 @@ console.log(JSON.stringify(out));
         check([b["text"] for b in bt] == ["4/45", "45", "1/61"], "world map bubble: up / all, or all when none is up: %s" % bt)
         check(bt[0]["font"] == 9.5 and bt[2]["font"] < 9.5, "world map bubble: the text shrinks only to fit a small bubble: %s" % bt)
         check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
+        ev = o["evView"]
+        check([v["label"] for v in ev] == ["Spawned", "Killed", "Killed", "Killed", "Despawned", "Placeholder", "Placeholder", "Placeholder", "Placeholder"]
+              and ev[0]["text"] == "level 51" and ev[1]["text"] == "by Kenny" and ev[2]["text"] == "by Botty (a bot)"
+              and ev[3]["text"] == "killer unknown", "eventView: spawn, killed by you / a bot / nobody known: %s" % ev[:4])
+        check(ev[5] == {"cls": "ev-pop", "label": "Placeholder", "text": "Orc Grunt killed: Orctrap will spawn"}
+              and ev[6]["text"] == "Orc Grunt killed: no luck this time" and "cooling down" in ev[7]["text"] and "up already" in ev[8]["text"],
+              "eventView: a placeholder's roll in words: %s" % ev[5:])
+        check(o["merge"] == {"added": 2, "ts": [5, 9]}, "mergeEvents: kept ones skipped, oldest first, at most max: %s" % o["merge"])
+        check(o["deltas"] == [{}, {"R": 1, "S": -2}], "worldDeltas: regions whose NMs came up or went down: %s" % o["deltas"])
+        check(o["nextIn"] == [6, 0, None, None, None], "nextUpdateIn: seconds left, 0 when due, none when old or missing: %s" % o["nextIn"])
         nx = o["next"]
         check(nx[0] == {"kills": 1, "drops": []} and nx[1] == {"kills": 0, "drops": []}, "checklist: tick beaten, untick clears kills and drops")
         check(nx[2]["kills"] == 3 and nx[3]["kills"] == 1, "checklist: one kill more, never under 1 while beaten")

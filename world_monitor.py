@@ -31,6 +31,10 @@ Where the data comes from:
     steal from nm_data.json, and its photo (/api/nms/photo) is FFXIclopedia's page picture: the wiki's API is asked
     which picture it is (only the NM's name is sent) when its card is first opened, the answer is kept in
     <kit>/logs/world_monitor_photos.json, and the browser loads the picture from the wiki's picture server.
+  * the NM log (/api/nms/events): what happened to NMs, from <server>/log/nm_events.jsonl, which the map server
+    appends whether or not the page is open (nm_events.lua): spawns, kills with who killed them, despawns and
+    placeholder rolls. The world map's bubbles pulse with +1 / -1 when NMs come up or go down, and its header counts
+    down to the map server's next NM file.
   * your NM checklist (/api/nms/checklist): the NMs you marked beaten and the drops you ticked, kept in
     <kit>/nm_checklist.json (the only file the page writes; only this page may change it).
 
@@ -115,7 +119,10 @@ import world_monitor_perf as perf
 #   1.18.0 NMs tab: the expansion filters group NMs by when they came out: one a version update added counts under
 #          the newest full expansion out by then (Vrtra: Chains of Promathia; the 2004 Dynamis areas and King
 #          Behemoth: Rise of the Zilart; Zeni NMs: Wings of the Goddess); the card still says what you need to own
-VERSION = "1.18.0"
+#   1.19.0 NMs tab: an NM log (spawned, killed and by whom, despawned, placeholder killed and how its roll went) from
+#          the server's log/nm_events.jsonl (nm_events.lua); the world map's bubbles pulse with +1 / -1 and roll their
+#          count when NMs come up or go down; a countdown to the next map update
+VERSION = "1.19.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -685,6 +692,12 @@ def make_handler(monitor):
                     return self.send(200, monitor.nms_live())
                 if url.path == "/api/nms/checklist":
                     return self.send(200, monitor.nms.checklist())
+                if url.path == "/api/nms/events":
+                    try:
+                        since = int((parse_qs(url.query).get("since") or ["0"])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "since must be a number"})
+                    return self.send(200, monitor.nms.events(since))
                 if url.path in ("/api/nms/area", "/api/map"):
                     q = parse_qs(url.query)
                     try:
