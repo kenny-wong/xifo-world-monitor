@@ -180,6 +180,15 @@ def spawn_detached(cmd, cwd, out=None):
     return int(text[-1]) if text and text[-1].strip().isdigit() else None
 
 
+RESTART_WAIT_S = 20                             # how long a restart waits for the old program to be gone
+
+
+def match_running(procs):
+    """The game servers in a process list [(name, pid)], as their names in core.SERVERS."""
+    names = {name for name, _ in procs or []}
+    return {n for n in core.SERVERS if core.exe_name(n).lower() in names}
+
+
 class Detached:
     """What launcher_setup.start_mariadb expects of the process it starts (poll), for one started on its own."""
     def __init__(self, pid):
@@ -196,6 +205,7 @@ class Control:
         self.kit = kit
         self.cfg = cfg if cfg is not None else {}
         self.players = players or (lambda: None)
+        self.list_procs = perf.list_processes        # (the tests stand one in)
         self.busy = None
         self.message = ""
         self.lock = threading.Lock()
@@ -256,7 +266,7 @@ class Control:
             threading.Thread(target=self._start_one, args=(name,), daemon=True).start()
             return {"ok": True}
 
-    def _start_one(self, name):
+    def _start_one(self, name, verb="started"):
         try:
             if name == "xi_map":
                 self.start_database()
@@ -268,7 +278,7 @@ class Control:
             pid = spawn_detached([exe], server_dir, out=os.path.join(self.kit, "logs", name + ".log"))
             if pid is None:
                 raise RuntimeError("it could not be started")
-            self.message = "%s started (pid %d)%s." % (name, pid, ": loading the world takes a minute or two" if name == "xi_map" else "")
+            self.message = "%s %s (pid %d)%s." % (name, verb, pid, ": loading the world takes a minute or two" if name == "xi_map" else "")
         except Exception as e:
             self.message = "%s did not start: %s" % (name, e)
             print("[world monitor] start %s: %s" % (name, e), file=sys.stderr)
@@ -301,6 +311,35 @@ class Control:
             self.busy = "Stopping %s..." % name
             threading.Thread(target=self._stop_programs, args=([name],), daemon=True).start()
             return {"ok": True}
+
+    def restart_one(self, name, server, confirmed=False):
+        """Stops one game server and starts it again (Map: the database answers first). Asked first as for a stop."""
+        with self.lock:
+            st = self.report(server)
+            row = next((r for r in st["programs"] if r["key"] == name), None)
+            if row is None:
+                return {"ok": False, "error": "no such game server"}
+            if not row["can_stop"]:
+                return {"ok": False, "error": row["why"] or "%s is not running: start it instead." % row["label"]}
+            if name in NEEDS_CONFIRM and st["players"] and not confirmed:
+                who = "A player is" if st["players"] == 1 else "%d players are" % st["players"]
+                return {"ok": False, "confirm": True, "error": "%s logged in to the game: restarting %s logs them out. Restart anyway?" % (who, name)}
+            self.busy = "Restarting %s..." % name
+            threading.Thread(target=self._restart_one, args=(name,), daemon=True).start()
+            return {"ok": True}
+
+    def _restart_one(self, name):
+        try:
+            core.kill(name)
+            # (the old one must be gone before the new one starts: both would want the same ports)
+            deadline = time.time() + RESTART_WAIT_S
+            while time.time() < deadline and name in match_running(self.list_procs()):
+                time.sleep(0.5)
+        except Exception as e:
+            self.message = "%s did not stop: %s" % (name, e)
+            self.busy = None
+            return
+        self._start_one(name, verb="restarted")
 
     def _stop_programs(self, names):
         try:

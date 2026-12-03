@@ -192,6 +192,43 @@ try:
     r = c.stop_one("xi_search", {"programs": dict(NONE, xi_search=True)})
     settle(c)
     check(r == {"ok": True} and killed == ["xi_search"], "Search with a player logged in: no need to ask")
+    # restart: stop, wait until the old one is gone, start again
+    c.players = lambda: 0
+    killed.clear()
+    looks = {"n": 0}
+
+    def procs_during_restart():
+        looks["n"] += 1
+        return [(ctl.core.exe_name("xi_search").lower(), 55)] if looks["n"] < 3 else []
+
+    c.list_procs = procs_during_restart
+    n_spawned = len(spawned)
+    r = c.restart_one("xi_search", {"programs": dict(NONE, xi_search=True)})
+    deadline = time.time() + 10
+    while c.busy and time.time() < deadline:
+        time.sleep(0.05)
+    check(r == {"ok": True} and killed == ["xi_search"] and looks["n"] >= 3 and len(spawned) == n_spawned + 1
+          and spawned[-1][0][0].endswith(ctl.core.exe_name("xi_search")) and "xi_search restarted" in c.message,
+          "Restart: stopped, waited until it was gone, started again")
+    r = c.restart_one("xi_search", {"programs": NONE})
+    check(not r["ok"] and "start it instead" in r["error"], "Restart of a server that is not running: refused")
+    c.players = lambda: 2
+    r = c.restart_one("xi_map", {"programs": dict(NONE, xi_map=True)})
+    check(not r["ok"] and r.get("confirm") and "restarting xi_map" in r["error"] and "2 players" in r["error"],
+          "Restart of Map with players logged in: asked first")
+    c.players = lambda: 0
+    killed.clear()
+    db["up"] = True
+    c.list_procs = lambda: []
+    n_db = len(started_db)
+    c.restart_one("xi_map", {"programs": dict(NONE, xi_map=True)})
+    deadline = time.time() + 10
+    while c.busy and time.time() < deadline:
+        time.sleep(0.05)
+    check(killed == ["xi_map"] and len(started_db) == n_db and "xi_map restarted" in c.message,
+          "Restart of Map: the database that answers is left as it is")
+    check(ctl.match_running([("xi_map.exe" if os.name == "nt" else "xi_map", 1), ("explorer.exe", 2)]) == {"xi_map"},
+          "which game servers a process list has")
     os.remove(os.path.join(server_dir, ctl.core.exe_name("xi_world")))
     c.start_one("xi_world", {"programs": NONE})
     settle(c)
@@ -267,10 +304,13 @@ code, body = post("/api/server/program", {"name": "xi_search", "action": "start"
 check(code == 200 and calls[-1] == ("start_one", "xi_search"), "one server started from the page")
 code, body = post("/api/server/program", {"name": "xi_map", "action": "stop", "confirm": True})
 check(code == 200 and calls[-1] == ("stop_one", "xi_map", True), "one server stopped from the page, confirmed")
+mon.control.restart_one = lambda name, server, confirmed=False: calls.append(("restart_one", name, confirmed)) or {"ok": True}
+code, body = post("/api/server/program", {"name": "xi_world", "action": "restart"})
+check(code == 200 and calls[-1] == ("restart_one", "xi_world", False), "one server restarted from the page")
 code, body = post("/api/server/program", {"name": "xi_map", "action": "boom"})
 check(code == 400, "an unknown action is refused")
 code, body = post("/api/server/program", {"name": "xi_map", "action": "stop"}, header=False)
-check(code == 403 and calls[-1] == ("stop_one", "xi_map", True), "without the page's header: refused")
+check(code == 403 and calls[-1] == ("restart_one", "xi_world", False), "without the page's header: refused")
 with urllib.request.urlopen(base + "/api/server/control", timeout=5) as res:
     rep = json.loads(res.read())
 check("can_start" in rep and "owner" in rep and len(rep["programs"]) == 5, "/api/server/control: what the Server tab may offer, a card per server")

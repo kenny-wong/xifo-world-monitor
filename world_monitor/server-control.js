@@ -17,13 +17,15 @@ export function programState(p) {
 function drawPrograms(d) {
   const box = $('#srv-programs');
   if (!box) return;
+  const button = (p, act, label, cls, can, title) =>
+    `<button type="button" class="btn small ${cls}" data-prog="${esc(p.key)}" data-act="${act}"${can && !ctl.sending ? '' : ' disabled'} title="${esc(can ? title : p.why)}">${label}</button>`;
   box.innerHTML = (d?.programs || []).map((p) => {
-    const act = p.running ? 'stop' : 'start';
-    const can = p.running ? p.can_stop : p.can_start;
-    const title = can ? (p.running ? `Stop ${p.key}` : (p.key === 'xi_map' ? 'Start the map server (and the database first when it does not answer)' : `Start ${p.key}`)) : p.why;
+    const buttons = p.running
+      ? button(p, 'restart', 'Restart', '', p.can_stop, p.key === 'xi_map' ? 'Stop the map server and start it again (the database stays)' : `Stop ${p.key} and start it again`)
+        + button(p, 'stop', 'Stop', 'danger', p.can_stop, `Stop ${p.key}`)
+      : button(p, 'start', 'Start', 'go', p.can_start, p.key === 'xi_map' ? 'Start the map server (and the database first when it does not answer)' : `Start ${p.key}`);
     return `<div class="srv-prog ${p.running ? 'on' : 'off'}"><span class="pg-dot"></span><span class="srv-prog-name"><b>${esc(p.label)}</b>`
-      + `<span class="muted">${esc(programState(p))}</span></span>`
-      + `<button type="button" class="btn small ${act === 'stop' ? 'danger' : 'go'}" data-prog="${esc(p.key)}" data-act="${act}"${can && !ctl.sending ? '' : ' disabled'} title="${esc(title)}">${act === 'stop' ? 'Stop' : 'Start'}</button></div>`;
+      + `<span class="muted">${esc(programState(p))}</span></span><span class="srv-prog-acts">${buttons}</span></div>`;
   }).join('');
 }
 
@@ -98,8 +100,8 @@ async function doStop(confirm) {
 
 async function program(name, action, confirm = false) {
   const r = await send('/api/server/program', { name, action, confirm });
-  if (!r.ok && r.confirm) ctl.ask = { text: r.error, yes: 'Stop anyway', act: () => program(name, action, true) };
-  else ctl.note = r.ok ? '' : `${action === 'start' ? 'Not started' : 'Not stopped'}: ${r.error}`;
+  if (!r.ok && r.confirm) ctl.ask = { text: r.error, yes: action === 'restart' ? 'Restart anyway' : 'Stop anyway', act: () => program(name, action, true) };
+  else ctl.note = r.ok ? '' : `${{ start: 'Not started', stop: 'Not stopped', restart: 'Not restarted' }[action]}: ${r.error}`;
   refreshControl();
   // (a start or stop takes a few seconds: look again soon, not only at the next 5 s refresh)
   setTimeout(refreshControl, 1500);
