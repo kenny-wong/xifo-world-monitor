@@ -167,6 +167,13 @@ def read_settings(server):
     return parse_settings(texts)
 
 
+def nm_settings(settings):
+    """The RULES behind the NM times, sent with the list and with each live answer: (1.17.0) the page asks for the
+    list again when they differ, so a page left open never shows the old times after a server restart."""
+    return {k: settings[k] for k in ("NM_TIMED_RESPAWN", "NM_LOTTERY_CHANCE", "NM_LOTTERY_COOLDOWN", "LAND_KINGS_TIMED",
+                                     "NM_TIMER_MODE")}
+
+
 def zone_on(zone, settings):
     """True when the area is part of this server: it is open and its expansion is switched on."""
     key = EXPANSION_SETTING.get(zone.get("exp"))
@@ -626,9 +633,7 @@ class Nms:
                        "logo": game_ok and self.maps.logo(key) is not None} for key, en, ja, setting, date in EXPANSIONS]
         return {"kinds": KINDS, "open_world": sorted(OPEN_WORLD), "zones": zones, "nms": nms, "expansions": expansions,
                 "world_file": self.maps.WORLD if game_ok and self.maps.picture(self.maps.WORLD) else None,
-                "settings": {k: settings[k] for k in ("NM_TIMED_RESPAWN", "NM_LOTTERY_CHANCE", "NM_LOTTERY_COOLDOWN",
-                                                      "LAND_KINGS_TIMED", "NM_TIMER_MODE")},
-                "maps_ok": game_ok}
+                "settings": nm_settings(settings), "maps_ok": game_ok}
 
     def saved(self):
         empty = {"beat": 0, "timer": {}, "cooldown": {}}
@@ -653,7 +658,8 @@ class Nms:
             ask_live(self.server, now)
         live = read_live(self.server, now)
         saved, db_error = self.saved()
-        mode = int(read_settings(self.server)["NM_TIMER_MODE"])
+        settings = read_settings(self.server)
+        mode = int(settings["NM_TIMER_MODE"])
         states = {}
         counts = {s: 0 for s in STATE_ORDER}
         for i, nm in enumerate(self._data().get("nms") or []):
@@ -665,7 +671,7 @@ class Nms:
         if server_up is False:
             info["reason"] = "the server is stopped"
         return {"states": states, "counts": counts, "live": info, "server_up": server_up, "db_error": db_error,
-                "mode": mode, "beat": saved.get("beat"), "now": int(now)}
+                "mode": mode, "beat": saved.get("beat"), "now": int(now), "settings": nm_settings(settings)}
 
     def detail(self, i):
         """One NM's details for its card: HP / MP, behaviour, drops (with each item's name, rate and whether it is a

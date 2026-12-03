@@ -392,6 +392,8 @@ _, _, body = get("/api/nms/live")
 lv = json.loads(body)
 check(lv["states"]["0"]["s"] == "up" and lv["states"]["0"]["hpp"] == 80, "/api/nms/live: the live state of an NM")
 check(lv["counts"]["up"] == 1, "/api/nms/live: counts by state")
+check(lv["settings"] == cat["settings"] and set(lv["settings"]) >= {"NM_TIMED_RESPAWN", "NM_TIMER_MODE"},
+      "/api/nms/live: the RULES behind the times, as the list has them (the page asks for the list again when they change)")
 _, _, body = get("/api/nms/area?zone=2")
 ar = json.loads(body)
 check(ar["spawns"][0]["map"] == 1 and ar["spawns"][0]["poly"] is None, "/api/nms/area: a fixed spot placed on its floor")

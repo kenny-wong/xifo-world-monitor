@@ -583,7 +583,8 @@ svg .mark .dot, svg .dot { fill: var(--c); }
 .swatch.s-up, .swatch.s-soon, .swatch.s-ready, .swatch.s-wait, .swatch.s-none { background: var(--c); }
 
 .nm-table-scroll { max-height: 420px; }
-#nm-table td.wrap { white-space: normal; min-width: 220px; color: var(--muted); }
+#nm-table td.wrap { white-space: normal; min-width: 160px; color: var(--muted); }
+#nm-table td.yours.changed { color: var(--text); }
 .nm-detail { border-top: 1px solid var(--line); padding: 10px 14px 14px; }
 .nm-dname { text-transform: none; letter-spacing: 0; color: var(--text); font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .kind-badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--accent); }

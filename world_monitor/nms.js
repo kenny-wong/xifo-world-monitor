@@ -504,8 +504,9 @@ async function drawArea(list) {
     const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : ''].filter(Boolean).join(' ');
     return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
-      + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.yours)}</td></tr>`;
-  }).join('') || '<tr><td colspan="8" class="empty">No NMs here with these filters.</td></tr>';
+      + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.retail)}</td>`
+      + `<td class="wrap yours${n.yours !== n.retail ? ' changed' : ''}">${n.yours !== n.retail ? esc(n.yours) : '<span class="muted">same</span>'}</td></tr>`;
+  }).join('') || '<tr><td colspan="9" class="empty">No NMs here with these filters.</td></tr>';
 
   // the map
   const m = a.maps.find((mm) => mm.map === S.map);
@@ -769,6 +770,12 @@ export async function refreshNms() {
     if (!S.cat) return;
     const res = await fetch('/api/nms/live');
     S.live = await res.json();
+    // (1.17.0) the list is asked once: when the RULES behind its times change (a server started with a new Timed NM
+    // wait), ask for it again, so Retail / Yours never show the old times
+    if (S.live.settings && JSON.stringify(S.live.settings) !== JSON.stringify(S.cat.settings)) {
+      const fresh = await (await fetch('/api/nms')).json();
+      S.cat = { ...fresh, settings: S.live.settings };
+    }
   } catch {
     S.loading = false;
     S.live = null;

@@ -109,7 +109,10 @@ import world_monitor_perf as perf
 #          Behemoth, King Behemoth, Serket and more; the card names what the update added
 #   1.16.2 NMs tab: Nidhogg, King Behemoth and Aspidochelone dated 16 Dec 2003 (the Japanese history and their
 #          Abjuration drops; King Behemoth said 17 Jul 2003)
-VERSION = "1.16.2"
+#   1.17.0 NMs tab: an area's NMs show Retail and Yours in two columns (Yours says "same" when your RULES change
+#          nothing); a page left open asks for the NM list again when the RULES behind its times change, so a new Timed
+#          NM wait shows without reloading
+VERSION = "1.17.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
