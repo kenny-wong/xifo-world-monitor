@@ -1,13 +1,14 @@
-// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Four tabs (World, Party chat,
+// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Five tabs (World, NMs, Party chat,
 // Local AI, Server); only the open tab's data is asked for, besides /api/world, which the header needs.
 import { refreshPerf, setupPerf } from './perf.js';
 import { drawServer, refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
+import { refreshNms, setupNms } from './nms.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel } from './areas.js';
 
 const REFRESH_MS = 5000;
-const TABS = ['world', 'chat', 'ai', 'server'];
+const TABS = ['world', 'nms', 'chat', 'ai', 'server'];
 
 const KINDS = {
   'hunt': { label: 'Hunting', cls: 'k-hunt' },
@@ -286,6 +287,8 @@ function refreshTab() {
   if (view.tab === 'world') {
     drawNews();
     if (view.selected) drawDetail();
+  } else if (view.tab === 'nms') {
+    refreshNms();
   } else if (view.tab === 'chat') {
     refreshParty();
   } else if (view.tab === 'ai') {
@@ -316,7 +319,7 @@ function showTab(tab) {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const names = { world: 'World', chat: 'Party chat', ai: 'Local AI', server: 'Server' };
+  const names = { world: 'World', nms: 'NMs', chat: 'Party chat', ai: 'Local AI', server: 'Server' };
   document.title = `${names[tab]} - World monitor - XI: Forever Offline`;
   drawDetail();
 }
@@ -379,5 +382,6 @@ showTab(view.tab);
 setupPerf();
 setupActivity();
 setupParty();
+setupNms();
 refresh();
 setInterval(refresh, REFRESH_MS);

@@ -1,0 +1,407 @@
+"""World monitor: the NMs tab. Every notorious monster of the server, where it spawns, its level and how it spawns,
+with its state now when the server runs.
+
+Where the data comes from:
+  * world_monitor/nm_data.json (made by dev/world-monitor/make_nm_data.py from the server's zone data and scripts):
+    each NM's kind (how it spawns), level, family, jobs, mob ids, spawn areas, retail times and placeholders.
+  * <server>/settings/main.lua (the launcher's RULES), else settings/default/main.lua: Timed NM wait, lottery chance
+    and cooldown, Land Kings on a timer, NM timers between sessions, which expansions are on.
+  * <server>/log/nm_status.json, written every 10 s by the server (modules/custom/late/nm_status.lua) while this tab
+    asks for it: which NMs are up (HP, position, level), the respawn time of the others and lottery cooldowns.
+    The tab asks by writing the time into <server>/log/nm_status.want.
+  * the database's server variables kept by modules/custom/late/nm_timers.lua: "[NMT]<id>" (> 0 when it is due,
+    -1 waiting its turn, -2 up), "[NML]<id>" and "[NMC]<id>" (lottery cooldown ends), "[NMT]beat" (last save). They
+    say when an NM comes while the server is off.
+"""
+import json
+import os
+import re
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA_FILE = os.path.join(HERE, "world_monitor", "nm_data.json")
+LIVE_STALE_S = 30           # the server writes every 10 s while asked
+
+# the kinds, in the order the page lists them, and which are out in the open world
+KINDS = ["king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other", "battlefield",
+         "instance", "unused"]
+OPEN_WORLD = {"king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other"}
+EXPANSION_SETTING = {"Chains of Promathia": "ENABLE_COP", "Treasures of Aht Urhgan": "ENABLE_TOAU",
+                     "Wings of the Goddess": "ENABLE_WOTG", "Abyssea": "ENABLE_ABYSSEA",
+                     "Seekers of Adoulin+": "ENABLE_SOA"}
+SETTINGS = {"NM_TIMED_RESPAWN": 1.0, "NM_LOTTERY_CHANCE": 1.0, "NM_LOTTERY_COOLDOWN": 1.0, "LAND_KINGS_TIMED": 0,
+            "NM_TIMER_MODE": 1, "ENABLE_COP": 1, "ENABLE_TOAU": 1, "ENABLE_WOTG": 1, "ENABLE_ABYSSEA": 1, "ENABLE_SOA": 1}
+
+
+# ---------------------------------------------------------------- settings and data (tested)
+def parse_settings(texts):
+    """The NM settings from settings files' text, the first file that sets a value wins (local, then default)."""
+    out = dict(SETTINGS)
+    for key in SETTINGS:
+        for text in texts:
+            m = re.search(r"^\s*%s\s*=\s*(-?[0-9.]+)" % key, text, re.M)
+            if m:
+                out[key] = float(m.group(1))
+                break
+    return out
+
+
+def read_settings(server):
+    texts = []
+    for name in (os.path.join("settings", "main.lua"), os.path.join("settings", "default", "main.lua")):
+        try:
+            with open(os.path.join(server, name), "r", encoding="utf-8", errors="replace") as f:
+                texts.append(f.read())
+        except OSError:
+            pass
+    return parse_settings(texts)
+
+
+def zone_on(zone, settings):
+    """True when the area is part of this server: it is open and its expansion is switched on."""
+    key = EXPANSION_SETTING.get(zone.get("exp"))
+    return bool(zone.get("open")) and (key is None or settings.get(key, 1) != 0)
+
+
+def load_data(path=DATA_FILE):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"zones": {}, "nms": []}
+
+
+# ---------------------------------------------------------------- how an NM spawns, in words (tested)
+def dur(s):
+    s = int(round(s))
+    if s <= 0:
+        return "0"
+    if s < 60:
+        return "%d s" % s
+    if s < 3600:
+        return "%d min" % round(s / 60)
+    h, m = divmod(round(s / 60), 60)
+    if s >= 172800:
+        return "%g d" % round(s / 86400, 1)
+    if s >= 86400 and m == 0 and h % 24 == 0:
+        return "%d d" % (h // 24)
+    return "%d h" % h if m == 0 else "%d h %d min" % (h, m)
+
+
+def span(r):
+    if not r:
+        return None
+    lo, hi = dur(r[0]), dur(r[1])
+    return lo if lo == hi else "%s to %s" % (lo, hi)
+
+
+def scaled_timer(r, settings):
+    """Timed NM wait: setRespawnTime multiplies an NM's wait by NM_TIMED_RESPAWN, never under a minute."""
+    rate = settings["NM_TIMED_RESPAWN"]
+    if not r or rate <= 0 or rate == 1:
+        return r
+    return [max(60, r[0] * rate), max(60, r[1] * rate)]
+
+
+def lottery_chance(c, settings):
+    rate = settings["NM_LOTTERY_CHANCE"]
+    if rate < 0:
+        return 100
+    return min(100, max(1, c * rate))
+
+
+def describe(nm, settings):
+    """{"retail": how it spawns on retail, "yours": with your RULES, "notes": [...], "kept": True when its timer or
+    cooldown survives a server restart (nm_timers.lua)}"""
+    k, t = nm["kind"], nm.get("time") or {}
+    cd_rate = settings["NM_LOTTERY_COOLDOWN"]
+    retail = yours = ""
+    notes, kept = [], False
+    if k == "king":
+        retail = "every 21 to 24 h, in 30-minute windows"
+        timed = bool(settings["LAND_KINGS_TIMED"])
+        yours = "every 21 to 24 h" if timed else "called at its ??? with the item (Land Kings on a timer is off)"
+        kept = timed
+    elif k == "lottery":
+        parts_r, parts_y, phs = [], [], []
+        for sl in t.get("slots", []):
+            cd = sl.get("cooldown") or 0
+            parts_r.append("%d%% a kill, cooldown %s" % (sl["chance"], dur(cd) if cd else "none"))
+            cd_yours = dur(cd * cd_rate) if cd and cd_rate >= 0 else (dur(cd) if cd else "none")
+            parts_y.append("%g%% a kill, cooldown %s" % (lottery_chance(sl["chance"], settings), cd_yours))
+            phs += [p.replace("_", " ") for p in sl.get("ph", [])]
+        for c in t.get("calls", []):
+            ch, cd = c.get("chance"), c.get("cooldown")
+            parts_r.append("%s a kill, cooldown %s" % ("%g%%" % ch[0] if ch else "?%", span(cd) if cd else "?"))
+            cd_yours = span([cd[0] * cd_rate, cd[1] * cd_rate]) if cd and cd_rate >= 0 else (span(cd) if cd else "?")
+            parts_y.append("%s a kill, cooldown %s" % ("%g%%" % lottery_chance(ch[0], settings) if ch else "?%", cd_yours))
+            phs.append(c["ph"].replace("_", " "))
+            if c.get("night"):
+                notes.append("night only")
+            if c.get("day"):
+                notes.append("day only")
+        retail = "; ".join(dict.fromkeys(parts_r)) or "chance set in its script"
+        yours = "; ".join(dict.fromkeys(parts_y)) or retail
+        uniq = sorted(set(p for p in phs if p != nm["name"]))
+        if uniq:
+            notes.append("placeholder: %s" % ", ".join(uniq))
+        kept = True
+    elif k in ("timed", "condition"):
+        if t.get("serverVar"):
+            retail = yours = "back %s after its death" % span(t["timer"])
+            notes.append("timer kept in a server variable")
+            kept = True
+        elif isinstance(t.get("timer"), list):
+            retail, yours = span(t["timer"]), span(scaled_timer(t["timer"], settings))
+            kept = True
+        elif t.get("timer") == "script":
+            retail = yours = "set by its script"
+            kept = True
+        elif t.get("data"):
+            retail = yours = "%s (zone data)" % dur(t["data"])
+            kept = t["data"] >= 300
+        else:
+            retail = yours = "respawns like a normal monster"
+        if isinstance(t.get("first"), list):
+            notes.append("first spawn after a fresh start: %s" % span(scaled_timer(t["first"], settings)))
+    elif k == "forcepop":
+        pops = t.get("pops") or []
+        if pops:
+            p = pops[0]
+            what = [i.replace("_", " ").lower() for i in p.get("items", [])]
+            what += ["%s (key item)" % i.replace("_", " ").lower() for i in p.get("kis", [])]
+            retail = "at %s%s" % (p["npc"].replace("_", " "), (": %s" % ", ".join(what[:3])) if what else "")
+        else:
+            retail = "from an NPC or ??? in the area"
+        yours = retail
+        if t.get("popVar"):
+            notes.append("can be called again %s after its death" % span(t["popVar"]))
+    elif k == "system":
+        retail = yours = t.get("system", "")
+    elif k == "linked":
+        by = t.get("by") or []
+        retail = yours = ("spawned by %s" % ", ".join(by)) if by else "spawned by its area's script"
+    else:
+        retail = yours = {"battlefield": "inside a battlefield", "instance": "inside instanced content",
+                          "quest": "during a quest or mission", "other": "scripted: what calls it was not traced",
+                          "unused": "never spawns"}.get(k, "")
+    notes += nm.get("cond") or []
+    if len(nm.get("ids") or []) > 1:
+        notes.append("%d spawn points" % len(nm["ids"]))
+    return {"retail": retail, "yours": yours, "notes": notes, "kept": kept}
+
+
+# ---------------------------------------------------------------- the state now (tested)
+def parse_live(text, now):
+    """log/nm_status.json -> {"ok", "time", "age", "stale", "by_id": {id: [up, hpp, x, z, respawn, cooldown, lvl]}}"""
+    try:
+        d = json.loads(text)
+    except ValueError as e:
+        return {"ok": False, "reason": "the live NM file could not be read: %s" % e}
+    by_id = {}
+    for r in d.get("nms") or []:
+        if isinstance(r, list) and len(r) >= 8:
+            by_id[int(r[0])] = r[1:8]
+    age = max(0, int(now - (d.get("time") or 0)))
+    return {"ok": True, "time": d.get("time"), "age": age, "stale": age > LIVE_STALE_S, "by_id": by_id}
+
+
+def read_live(server, now):
+    try:
+        with open(os.path.join(server, "log", "nm_status.json"), "r", encoding="utf-8") as f:
+            return parse_live(f.read(), now)
+    except OSError:
+        return {"ok": False, "reason": "no live NM file yet"}
+
+
+def ask_live(server, now):
+    """Asks the server for the live NM file for the next minute (nm_status.lua reads this)."""
+    folder = os.path.join(server, "log")
+    try:
+        if os.path.isdir(folder):
+            with open(os.path.join(folder, "nm_status.want"), "w", encoding="utf-8") as f:
+                f.write("%d\n" % int(now))
+    except OSError:
+        pass
+
+
+def parse_saved(rows):
+    """server_variables rows (name, value) -> {"beat": t, "timer": {id: v}, "cooldown": {id: end}}"""
+    out = {"beat": 0, "timer": {}, "cooldown": {}}
+    for name, value in rows:
+        value = int(value or 0)
+        if name == "[NMT]beat":
+            out["beat"] = value
+            continue
+        m = re.match(r"^\[(NMT|NML|NMC)\](\d+)$", name or "")
+        if not m:
+            continue
+        mid = int(m.group(2))
+        if m.group(1) == "NMT":
+            out["timer"][mid] = value
+        elif value > 0:
+            out["cooldown"][mid] = max(value, out["cooldown"].get(mid, 0))
+    return out
+
+
+def id_state(mid, live, saved, now, mode, server_up):
+    """One mob id's state: {"s": state, "left": seconds, "src": "live" / "saved", ...}. States:
+    up, respawn (its timer runs), cooldown (a lottery NM's placeholder may not roll it yet), ready (a lottery NM
+    whose cooldown is over), down (not up, nothing running), waiting (its turn will come after its partner's),
+    unknown (nothing is known)."""
+    row = live.get("by_id", {}).get(mid) if live.get("ok") and not live.get("stale") and server_up is not False else None
+    if row is not None:
+        up, hpp, x, z, respawn, cooldown, lvl = row
+        if up:
+            return {"s": "up", "hpp": hpp, "x": x, "z": z, "lvl": lvl, "src": "live"}
+        if respawn > 0:
+            return {"s": "respawn", "left": respawn, "src": "live"}
+        if cooldown > 0:
+            return {"s": "cooldown", "left": cooldown, "src": "live"}
+        if saved["timer"].get(mid) == -1:
+            return {"s": "waiting", "src": "live"}
+        return {"s": "down", "src": "live"}
+    # (the server is off, or the live file is not there yet): the saved timers
+    beat = saved.get("beat") or 0
+    paused = mode == 1 and beat > 0 and server_up is False
+    value = saved["timer"].get(mid)
+    if value is not None and value > 0:
+        left = value - (beat if paused else now)
+        return {"s": "respawn", "left": max(0, left), "src": "saved", "paused": paused}
+    if value == -2:
+        return {"s": "up", "src": "saved"}
+    if value == -1:
+        return {"s": "waiting", "src": "saved"}
+    end = saved["cooldown"].get(mid)
+    if end:
+        left = end - (beat if paused else now)
+        if left > 0:
+            return {"s": "cooldown", "left": left, "src": "saved", "paused": paused}
+    return {"s": "unknown", "src": "saved"}
+
+
+STATE_ORDER = {"up": 0, "respawn": 1, "cooldown": 2, "ready": 3, "waiting": 4, "down": 5, "unknown": 6}
+
+
+def nm_state(nm, states):
+    """An NM's state from its mob ids' states: up when any is up, else the one coming first. A lottery NM that is
+    not up with no cooldown running is "ready" (its placeholder may roll it)."""
+    best = None
+    for s in states:
+        if best is None:
+            best = s
+            continue
+        rank, best_rank = STATE_ORDER[s["s"]], STATE_ORDER[best["s"]]
+        if rank < best_rank or (rank == best_rank and s.get("left", 0) < best.get("left", 0)):
+            best = s
+    best = dict(best or {"s": "unknown"})
+    if nm["kind"] == "lottery" and best["s"] in ("down", "unknown") and best.get("src") == "live":
+        best["s"] = "ready"
+    if best["s"] == "up":
+        best["count"] = sum(1 for s in states if s["s"] == "up")
+    return best
+
+
+class Nms:
+    def __init__(self, server, db=None, maps=None, data_path=DATA_FILE):
+        self.server = server
+        self.db = db
+        self.maps = maps
+        self.data_path = data_path
+        self.data, self.data_at = None, 0
+        self.places = {}     # zone -> placements (cached: they need the map pictures)
+        self.db_retry_at = 0  # after a failed database read, the next try waits (a refused connect takes seconds)
+        self.db_error = None
+
+    def _data(self):
+        try:
+            at = os.path.getmtime(self.data_path)
+        except OSError:
+            at = 0
+        if self.data is None or at != self.data_at:
+            self.data, self.data_at, self.places = load_data(self.data_path), at, {}
+        return self.data
+
+    def catalogue(self):
+        """Every NM with its words, without the spawn areas (the page asks for those per area)."""
+        settings = read_settings(self.server)
+        d = self._data()
+        zones = {}
+        for zid, z in (d.get("zones") or {}).items():
+            row = dict(z)
+            row["on"] = zone_on(z, settings)
+            row["maps"] = len(self.maps.maps_of(int(zid))) if self.maps else 0
+            zones[zid] = row
+        nms = []
+        for i, nm in enumerate(d.get("nms") or []):
+            row = {k: nm.get(k) for k in ("zone", "name", "kind", "lvl", "species", "jobs", "ids", "cond", "big")}
+            row["i"] = i
+            row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
+            row["placed"] = bool(nm.get("spawn"))
+            row.update(describe(nm, settings))
+            nms.append(row)
+        return {"kinds": KINDS, "open_world": sorted(OPEN_WORLD), "zones": zones, "nms": nms,
+                "settings": {k: settings[k] for k in ("NM_TIMED_RESPAWN", "NM_LOTTERY_CHANCE", "NM_LOTTERY_COOLDOWN",
+                                                      "LAND_KINGS_TIMED", "NM_TIMER_MODE")},
+                "maps_ok": bool(self.maps and self.maps.available())}
+
+    def saved(self):
+        empty = {"beat": 0, "timer": {}, "cooldown": {}}
+        if self.db is None:
+            return empty, None
+        if time.time() < self.db_retry_at:
+            return empty, self.db_error
+        try:
+            rows = self.db.query("SELECT name, value FROM server_variables WHERE name LIKE '[NM%'")
+            self.db_error = None
+            return parse_saved(rows), None
+        except Exception as e:
+            self.db_retry_at = time.time() + 30
+            self.db_error = "database not reachable: %s" % e
+            return empty, self.db_error
+
+    def live_states(self, server_up, now=None):
+        """The state of every NM that has one: {"states": {index: state}, "live": ..., "saved_ok": ...}"""
+        now = time.time() if now is None else now
+        if server_up is not False:
+            ask_live(self.server, now)
+        live = read_live(self.server, now)
+        saved, db_error = self.saved()
+        mode = int(read_settings(self.server)["NM_TIMER_MODE"])
+        states = {}
+        counts = {s: 0 for s in STATE_ORDER}
+        for i, nm in enumerate(self._data().get("nms") or []):
+            st = nm_state(nm, [id_state(mid, live, saved, now, mode, server_up) for mid in nm.get("ids") or []])
+            counts[st["s"]] += 1
+            if st["s"] != "unknown":
+                states[i] = st
+        info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time")}
+        if server_up is False:
+            info["reason"] = "the server is stopped"
+        return {"states": states, "counts": counts, "live": info, "server_up": server_up, "db_error": db_error,
+                "mode": mode, "beat": saved.get("beat"), "now": int(now)}
+
+    def area(self, zone):
+        """One area's maps and where each of its NMs spawns on them (pixels on the 512 x 512 picture)."""
+        import world_monitor_maps as wm
+        zone = int(zone)
+        maps = self.maps.maps_of(zone) if self.maps else []
+        if zone not in self.places:
+            out = []
+            for i, nm in enumerate(self._data().get("nms") or []):
+                if nm["zone"] != zone:
+                    continue
+                for sp in nm.get("spawn") or []:
+                    pts = sp.get("area") or [sp["at"]]
+                    idx = self.maps.place(zone, [tuple(p) for p in pts]) if self.maps else None
+                    m = next((mm for mm in maps if mm["map"] == idx), None)
+                    if m is None:
+                        out.append({"i": i, "id": sp["id"], "map": None})
+                        continue
+                    px = [wm.to_pixel(m, p[0], p[1]) for p in pts]
+                    cx, cy = sum(p[0] for p in px) / len(px), sum(p[1] for p in px) / len(px)
+                    out.append({"i": i, "id": sp["id"], "map": idx, "c": [round(cx, 1), round(cy, 1)],
+                                "grid": wm.grid(cx, cy),
+                                "poly": [[round(a, 1), round(b, 1)] for a, b in px] if sp.get("area") else None})
+            self.places[zone] = out
+        return {"zone": zone, "maps": maps, "spawns": self.places[zone]}

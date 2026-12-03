@@ -1,0 +1,260 @@
+"""World monitor: the game's own area maps, read from the player's FFXI client folder, for the NMs tab.
+
+The pictures are never copied into the kit: each one is read from the client's DAT files the first time the page asks
+for it, turned into a PNG and kept in <kit>/logs/world_monitor_maps/ (and in memory).
+
+What is shipped is world_monitor/map_table.json, made by dev/world-monitor/make_map_table.py from the client's own map
+table (FFXiMain.dll): for each area its maps (floors), each with its picture, scale and offset. A game position (x, z,
+the horizontal coordinates the server uses) lands on the 512 x 512 picture at
+    px = x * scale / 5 - offX,   py = -z * scale / 5 - offY
+
+DAT files: VTABLE.DAT[file id] = the ROM number, FTABLE.DAT holds a uint16 at file id * 2: ROM/<v >> 7>/<v & 0x7F>.DAT
+(ROM2 and later have their own ROMn/VTABLEn.DAT and FTABLEn.DAT). A map DAT has a flag byte at 0x30, a 40-byte
+BITMAPINFOHEADER at 0x41 and then either (0xB1) a 256-colour BGRA palette and 8-bit pixels stored bottom-up, or
+(0xA1) "3TXD", 8 bytes and DXT3 blocks stored top-down.
+"""
+import json
+import os
+import struct
+import threading
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TABLE_FILE = os.path.join(HERE, "world_monitor", "map_table.json")
+PICTURE_BASE = {0: 0x14C0, 1: 0xD02F, 2: 0xD417}    # by category; any other category: 0x1592
+OTHER_BASE = 0x1592
+HEADER_AT = 0x41
+
+
+# ---------------------------------------------------------------- the table (tested)
+def load_table(path=TABLE_FILE):
+    """{zone id: [map, ...]} with each map {"map", "order", "scale", "file", "offX", "offY"}, in the game's order."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for row in raw.get("maps") or []:
+        zone, idx, order, cat, scale, pic, off_x, off_y = row
+        base = PICTURE_BASE.get(cat, OTHER_BASE)
+        out.setdefault(int(zone), []).append({"map": idx, "order": order, "scale": scale, "file": base + pic,
+                                              "offX": off_x, "offY": off_y})
+    for maps in out.values():
+        maps.sort(key=lambda m: m["map"])
+    return out
+
+
+def to_pixel(m, x, z):
+    """Where game position (x, z) lands on map m's 512 x 512 picture."""
+    return x * m["scale"] / 5.0 - m["offX"], -z * m["scale"] / 5.0 - m["offY"]
+
+
+# ---------------------------------------------------------------- DAT files
+def dat_path(game, file_id):
+    """The DAT file of a file id in the client folder, or None."""
+    for rom in range(1, 10):
+        if rom == 1:
+            vt, ft, folder = "VTABLE.DAT", "FTABLE.DAT", "ROM"
+        else:
+            vt = os.path.join("ROM%d" % rom, "VTABLE%d.DAT" % rom)
+            ft = os.path.join("ROM%d" % rom, "FTABLE%d.DAT" % rom)
+            folder = "ROM%d" % rom
+        try:
+            with open(os.path.join(game, vt), "rb") as f:
+                f.seek(file_id)
+                b = f.read(1)
+            if not b or b[0] != rom:
+                continue
+            with open(os.path.join(game, ft), "rb") as f:
+                f.seek(file_id * 2)
+                v = struct.unpack("<H", f.read(2))[0]
+        except (OSError, struct.error):
+            continue
+        return os.path.join(game, folder, str(v >> 7), "%d.DAT" % (v & 0x7F))
+    return None
+
+
+def _rgb565(c):
+    return ((c >> 11) & 31) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31
+
+
+def decode_dxt3(data, at, width, height):
+    """DXT3 blocks -> RGBA bytes (rows top-down)."""
+    out = bytearray(width * height * 4)
+    bw, bh = max(1, width // 4), max(1, height // 4)
+    for by in range(bh):
+        for bx in range(bw):
+            alpha = int.from_bytes(data[at:at + 8], "little")
+            c0, c1, bits = struct.unpack_from("<HHI", data, at + 8)
+            at += 16
+            r0, g0, b0 = _rgb565(c0)
+            r1, g1, b1 = _rgb565(c1)
+            pal = ((r0, g0, b0), (r1, g1, b1),
+                   ((2 * r0 + r1) // 3, (2 * g0 + g1) // 3, (2 * b0 + b1) // 3),
+                   ((r0 + 2 * r1) // 3, (g0 + 2 * g1) // 3, (b0 + 2 * b1) // 3))
+            for i in range(16):
+                px, py = bx * 4 + (i & 3), by * 4 + (i >> 2)
+                if px >= width or py >= height:
+                    continue
+                r, g, b = pal[(bits >> (2 * i)) & 3]
+                a = ((alpha >> (4 * i)) & 15) * 17
+                o = (py * width + px) * 4
+                out[o:o + 4] = bytes((r, g, b, a))
+    return bytes(out)
+
+
+def decode_map(data):
+    """A map DAT -> (width, height, RGBA bytes). Raises ValueError for anything else."""
+    if len(data) < HEADER_AT + 40:
+        raise ValueError("too short for a map")
+    flag = data[0x30]
+    _, width, height, _, bpp = struct.unpack_from("<IiiHH", data, HEADER_AT)
+    width, height = abs(width), abs(height)
+    if not (16 <= width <= 2048 and 16 <= height <= 2048):
+        raise ValueError("odd picture size %dx%d" % (width, height))
+    at = HEADER_AT + 40
+    if flag == 0xB1:
+        palette = data[at:at + 1024]
+        at += 1024
+        out = bytearray(width * height * 4)
+        for y in range(height):
+            row = data[at + (height - 1 - y) * width: at + (height - y) * width]
+            o = y * width * 4
+            for x, p in enumerate(row):
+                b, g, r, a = palette[p * 4:p * 4 + 4]
+                out[o:o + 4] = bytes((r, g, b, min(255, a * 2)))
+                o += 4
+        return width, height, bytes(out)
+    if flag == 0xA1:
+        if data[at:at + 4] != b"3TXD":
+            raise ValueError("no 3TXD mark")
+        return width, height, decode_dxt3(data, at + 12, width, height)
+    raise ValueError("unknown map format 0x%02X" % flag)
+
+
+def png(width, height, rgba):
+    """RGBA bytes -> a PNG file's bytes (no library needed)."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+    stride = width * 4
+    raw = b"".join(b"\x00" + rgba[y * stride:(y + 1) * stride] for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def background(width, height, rgba):
+    """The picture's most common colour (the parchment), from a coarse sample."""
+    counts = {}
+    for y in range(0, height, 8):
+        for x in range(0, width, 8):
+            o = (y * width + x) * 4
+            key = (rgba[o] >> 4, rgba[o + 1] >> 4, rgba[o + 2] >> 4)
+            counts[key] = counts.get(key, 0) + 1
+    r, g, b = max(counts, key=counts.get)
+    return r * 16 + 8, g * 16 + 8, b * 16 + 8
+
+
+def ink_at(width, height, rgba, bg, px, py, size=512):
+    """How much is drawn at and right around (px, py) on a picture scaled to size x size: the mean distance from the
+    parchment colour bg (0 = plain parchment). A spawn area on another floor lands on plain parchment."""
+    sx, sy = width / float(size), height / float(size)
+    total = n = 0
+    for dx, dy in ((0, 0), (-3, 0), (3, 0), (0, -3), (0, 3)):
+        x, y = int((px + dx) * sx), int((py + dy) * sy)
+        if 0 <= x < width and 0 <= y < height:
+            o = (y * width + x) * 4
+            total += abs(rgba[o] - bg[0]) + abs(rgba[o + 1] - bg[1]) + abs(rgba[o + 2] - bg[2])
+            n += 1
+    return total / n if n else 0
+
+
+def grid(px, py):
+    """The map's grid square of a pixel, as the game names it ("G-8")."""
+    col = int((px - 16) // 32)
+    row = int((py - 16) // 32) + 1
+    if not (0 <= col < 15 and 1 <= row <= 15):
+        return ""
+    return "%s-%d" % ("ABCDEFGHIJKLMNO"[col], row)
+
+
+# ---------------------------------------------------------------- the pictures, cached
+class Maps:
+    def __init__(self, game_dir, cache_dir=None, table=None):
+        self.game = game_dir or ""
+        self.cache_dir = cache_dir or os.path.join(HERE, "logs", "world_monitor_maps")
+        self.table = load_table() if table is None else table
+        self.lock = threading.Lock()
+        self.decoded = {}    # file id -> (w, h, rgba) or None
+        self.backgrounds = {}  # file id -> parchment colour
+        self.pngs = {}       # file id -> PNG bytes
+
+    def available(self):
+        return bool(self.table) and os.path.isfile(os.path.join(self.game, "VTABLE.DAT"))
+
+    def maps_of(self, zone):
+        return self.table.get(int(zone)) or []
+
+    def picture(self, file_id):
+        """(w, h, rgba) of a map picture, or None when the client does not have it."""
+        with self.lock:
+            if file_id in self.decoded:
+                return self.decoded[file_id]
+            pic = None
+            path = dat_path(self.game, file_id)
+            if path:
+                try:
+                    with open(path, "rb") as f:
+                        pic = decode_map(f.read())
+                except (OSError, ValueError, struct.error):
+                    pic = None
+            self.decoded[file_id] = pic
+            return pic
+
+    def png(self, file_id):
+        """PNG bytes of a map picture (from the disk cache when it was made before), or None."""
+        if file_id in self.pngs:
+            return self.pngs[file_id]
+        cached = os.path.join(self.cache_dir, "%d.png" % file_id)
+        try:
+            with open(cached, "rb") as f:
+                data = f.read()
+        except OSError:
+            pic = self.picture(file_id)
+            if pic is None:
+                return None
+            data = png(*pic)
+            try:
+                os.makedirs(self.cache_dir, exist_ok=True)
+                with open(cached + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(cached + ".tmp", cached)
+            except OSError:
+                pass
+        self.pngs[file_id] = data
+        return data
+
+    def place(self, zone, points):
+        """Which map (floor) of an area a spawn area is on. points: [(x, z)]. With one map, that map when the points
+        fit on it. With several, the map with the most drawn under the points that fit (see ink_at). None when they
+        fit on no map."""
+        maps = self.maps_of(zone)
+        best, best_score = None, -1.0
+        for m in maps:
+            inside = [to_pixel(m, x, z) for x, z in points]
+            inside = [(px, py) for px, py in inside if 0 <= px < 512 and 0 <= py < 512]
+            if not inside:
+                continue
+            if len(maps) == 1:
+                return m["map"]
+            pic = self.picture(m["file"])
+            if pic is None:
+                score = 0.0
+            else:
+                bg = self.backgrounds.get(m["file"])
+                if bg is None:
+                    bg = self.backgrounds[m["file"]] = background(*pic)
+                score = sum(ink_at(pic[0], pic[1], pic[2], bg, px, py) for px, py in inside) / len(points)
+            if score > best_score:
+                best, best_score = m["map"], score
+        return best

@@ -1,0 +1,297 @@
+"""World monitor's NMs tab (2026-12-03): world_monitor_maps.py (the game's area maps from the client's DAT files, the
+position formula, which floor a spawn area is on) and world_monitor_nms.py (settings, how an NM spawns in words, the
+live file from nm_status.lua, the timers nm_timers.lua saves, each NM's state), the /api/nms routes, and the page's
+helpers in world_monitor/nms.js (run in Node when it is installed). No server, database, game or screen needed: the
+game folder is a small one made in a temporary folder.
+
+    python dev/launcher-tests/test_world_monitor_nms.py
+"""
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import zlib
+from http.server import ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, KIT)
+import world_monitor as wm  # noqa: E402
+import world_monitor_maps as maps  # noqa: E402
+import world_monitor_nms as nms  # noqa: E402
+
+passed = failed = 0
+
+
+def check(cond, label):
+    global passed, failed
+    if cond:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL:", label)
+
+
+tmp = tempfile.mkdtemp(prefix="wm-nms-")
+
+# ----------------------------------------------------------------- maps
+print("== map pictures")
+m = {"map": 0, "scale": 1, "offX": -312, "offY": -248}
+check(maps.to_pixel(m, -460, -277) == (220.0, 303.4), "position formula: px = x * n / 5 - offX, py = -z * n / 5 - offY")
+check(maps.grid(220, 303.4) == "G-9", "grid square as the game names it")
+check(maps.grid(-5, 10) == "", "no grid square off the map")
+
+table_file = os.path.join(tmp, "map_table.json")
+with open(table_file, "w") as f:
+    json.dump({"maps": [[100, 0, 1, 0, 1, 1, -312, -248], [2, 1, 1, 0, 1, 430, -272, -216],
+                        [2, 0, 0, 0, 1, 377, -272, -216], [7, 0, 1, 3, 2, 5, 0, 0]]}, f)
+table = maps.load_table(table_file)
+check(table[100][0]["file"] == 0x14C0 + 1, "picture file id = base (category 0) + picture index")
+check(table[7][0]["file"] == 0x1592 + 5, "another category uses the other base")
+check([x["map"] for x in table[2]] == [0, 1], "an area's maps in map order")
+check(maps.load_table(os.path.join(tmp, "missing.json")) == {}, "no table file: no maps")
+
+
+def bmp_header(w, h):
+    return struct.pack("<IiiHHIIiiII", 40, w, h, 1, 8, 0, 0, 0, 0, 0, 0)
+
+
+def map_b1(w, h, colour_at):
+    """A palette map: palette entry 0 = parchment, 1 = ink; colour_at(x, y) -> 0/1 (rows stored bottom-up)."""
+    pal = bytes([180, 220, 240, 128]) + bytes([20, 60, 90, 128]) + bytes(4 * 254)
+    pix = b"".join(bytes(colour_at(x, y) for x in range(w)) for y in reversed(range(h)))
+    return bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(w, h) + pal + pix
+
+
+ink_left = map_b1(16, 16, lambda x, y: 1 if x < 8 else 0)
+w, h, rgba = maps.decode_map(ink_left)
+check((w, h) == (16, 16), "palette map: size")
+check(rgba[0:4] == bytes([90, 60, 20, 255]), "palette map: BGRA palette to RGBA, alpha doubled")
+check(rgba[(0 * 16 + 12) * 4: (0 * 16 + 12) * 4 + 3] == bytes([240, 220, 180]), "palette map: right half is parchment")
+
+
+def map_a1():
+    """A DXT3 map of 16 x 16: 16 blocks, colour 0 = pure red (565), every pixel index 0, alpha 15."""
+    block = b"\xff" * 8 + struct.pack("<HHI", 0xF800, 0x0000, 0)
+    return bytes(0x30) + b"\xA1" + b"menumap m_230_00" + bmp_header(16, 16) + b"3TXD" + bytes(8) + block * 16
+
+
+w, h, rgba = maps.decode_map(map_a1())
+check((w, h) == (16, 16) and rgba[:4] == bytes([255, 0, 0, 255]) and rgba[-4:] == bytes([255, 0, 0, 255]),
+      "DXT3 map: colour and alpha of every block")
+try:
+    maps.decode_map(bytes(0x30) + b"\xC3" + bytes(80))
+    check(False, "an unknown format is refused")
+except ValueError:
+    check(True, "an unknown format is refused")
+
+data = maps.png(2, 1, bytes([1, 2, 3, 4, 5, 6, 7, 8]))
+check(data.startswith(b"\x89PNG\r\n\x1a\n") and b"IHDR" in data and b"IEND" in data, "PNG file made without a library")
+idat = data[data.index(b"IDAT") + 4:]
+check(zlib.decompress(idat[:idat.index(b"IEND") - 8]) == b"\x00" + bytes([1, 2, 3, 4, 5, 6, 7, 8]), "PNG rows")
+
+# a game folder: VTABLE / FTABLE and two map pictures (floor 0 inked on the left, floor 1 inked on the right)
+game = os.path.join(tmp, "game")
+os.makedirs(os.path.join(game, "ROM", "3"))
+vt, ft = bytearray(0x14C0 + 500), bytearray((0x14C0 + 500) * 2)
+for file_id, name in ((0x14C0 + 377, 1), (0x14C0 + 430, 2)):
+    vt[file_id] = 1
+    struct.pack_into("<H", ft, file_id * 2, 3 * 128 + name)
+with open(os.path.join(game, "VTABLE.DAT"), "wb") as f:
+    f.write(bytes(vt))
+with open(os.path.join(game, "FTABLE.DAT"), "wb") as f:
+    f.write(bytes(ft))
+with open(os.path.join(game, "ROM", "3", "1.DAT"), "wb") as f:
+    f.write(map_b1(64, 64, lambda x, y: 1 if x < 24 else 0))
+with open(os.path.join(game, "ROM", "3", "2.DAT"), "wb") as f:
+    f.write(map_b1(64, 64, lambda x, y: 1 if x >= 40 else 0))
+check(maps.dat_path(game, 0x14C0 + 377).endswith(os.path.join("ROM", "3", "1.DAT")), "file id to DAT path")
+check(maps.dat_path(game, 0x14C0 + 10) is None, "a file the client does not have")
+
+mp = maps.Maps(game, cache_dir=os.path.join(tmp, "cache"), table=table)
+check(mp.available(), "maps available with a table and a game folder")
+png0 = mp.png(0x14C0 + 377)
+check(png0 and png0.startswith(b"\x89PNG") and os.path.isfile(os.path.join(tmp, "cache", "%d.png" % (0x14C0 + 377))),
+      "a picture is made once and kept on disk")
+# zone 2: offX -272 -> px = x / 5 + 272. x = -1000 -> px 72 (left half), x = 600 -> px 392 (right half)
+check(mp.place(2, [(-1000, -100), (-990, -110)]) == 0, "a spawn area on the inked part of floor 0 is on floor 0")
+check(mp.place(2, [(600, -100), (610, -110)]) == 1, "one on the inked part of floor 1 is on floor 1")
+check(mp.place(2, [(9000, 9000)]) is None, "one off every map is on none")
+check(mp.place(100, [(-460, -277)]) == 0, "an area with one map: that map")
+
+# ----------------------------------------------------------------- settings and words
+print("== settings and how NMs spawn")
+local = "xi.settings.main = {\n    NM_TIMED_RESPAWN = 0.05,\n    ENABLE_WOTG      = 0,\n}\n"
+default = "    NM_TIMED_RESPAWN = 1.0,\n    NM_LOTTERY_CHANCE = 1.0,\n    NM_LOTTERY_COOLDOWN = 0.25,\n    NM_TIMER_MODE = 1,\n"
+st = nms.parse_settings([local, default])
+check(st["NM_TIMED_RESPAWN"] == 0.05 and st["NM_LOTTERY_COOLDOWN"] == 0.25, "local setting first, then the default")
+check(st["ENABLE_WOTG"] == 0 and st["ENABLE_COP"] == 1, "expansion switches (missing = on)")
+check(nms.zone_on({"exp": "Wings of the Goddess", "open": True}, st) is False, "an area of a switched-off expansion is off")
+check(nms.zone_on({"exp": "Original / Zilart", "open": True}, st) is True, "an open original area is on")
+check(nms.zone_on({"exp": "Original / Zilart", "open": False}, st) is False, "a closed area is off")
+
+st["NM_LOTTERY_CHANCE"] = 50.0
+lotto = {"kind": "lottery", "name": "Jaggedy-Eared Jack", "ids": [17187111], "cond": [],
+         "time": {"slots": [{"chance": 15, "cooldown": 2400, "ph": ["Forest_Hare"]}], "calls": []}}
+d = nms.describe(lotto, st)
+check(d["retail"] == "15% a kill, cooldown 40 min", "lottery, retail: %s" % d["retail"])
+check(d["yours"] == "100% a kill, cooldown 10 min", "lottery, your RULES (x50 chance, x0.25 cooldown): %s" % d["yours"])
+check("placeholder: Forest Hare" in d["notes"] and d["kept"], "lottery: placeholder named, cooldown kept on restart")
+timed = {"kind": "timed", "name": "Argus", "ids": [1, 2], "cond": [], "time": {"timer": [64800, 75600], "first": None}}
+d = nms.describe(timed, st)
+check(d["retail"] == "18 h to 21 h" and d["yours"] == "54 min to 1 h 3 min", "timed: scaled by Timed NM wait: %s" % d["yours"])
+check("2 spawn points" in d["notes"], "several spawn points noted")
+check(nms.describe({"kind": "timed", "name": "x", "ids": [1], "time": {"timer": [600, 600]}}, st)["yours"] == "1 min",
+      "a scaled wait is never under a minute")
+king = nms.describe({"kind": "king", "name": "Fafnir", "ids": [1], "time": {}}, st)
+check("???" in king["yours"] and not king["kept"], "Land Kings with the timer switch off: called at the ???")
+
+# ----------------------------------------------------------------- live and saved states
+print("== states")
+now = 1800000000
+live = nms.parse_live(json.dumps({"time": now - 4, "every": 10, "nms": [[1, 1, 64, -300, 150, 0, 0, 52],
+                                                                       [2, 0, 0, 0, 0, 900, 0, 0],
+                                                                       [3, 0, 0, 0, 0, 0, 600, 0],
+                                                                       [4, 0, 0, 0, 0, 0, 0, 0]]}), now)
+check(live["ok"] and live["age"] == 4 and not live["stale"], "live file read, 4 s old")
+check(nms.parse_live("{broken", now)["ok"] is False, "a broken live file is reported")
+saved = nms.parse_saved([("[NMT]beat", now - 600), ("[NMT]2", now + 5000), ("[NMT]5", -1), ("[NMT]6", -2),
+                         ("[NMC]3", now + 300), ("[NML]7", now + 1200), ("other", 4)])
+check(saved["beat"] == now - 600 and saved["timer"] == {2: now + 5000, 5: -1, 6: -2}, "saved timers read")
+check(saved["cooldown"] == {3: now + 300, 7: now + 1200}, "saved lottery cooldowns read")
+
+s = nms.id_state(1, live, saved, now, 2, True)
+check(s["s"] == "up" and s["hpp"] == 64 and s["x"] == -300 and s["src"] == "live", "live: up, with HP and position")
+check(nms.id_state(2, live, saved, now, 2, True) == {"s": "respawn", "left": 900, "src": "live"}, "live: respawn time")
+check(nms.id_state(3, live, saved, now, 2, True)["s"] == "cooldown", "live: lottery cooldown")
+check(nms.id_state(4, live, saved, now, 2, True)["s"] == "down", "live: nothing running")
+check(nms.id_state(2, live, saved, now, 2, False)["src"] == "saved", "server stopped: the live file is not used")
+s = nms.id_state(2, {"ok": False}, saved, now, 2, False)
+check(s["s"] == "respawn" and s["left"] == 5000 and not s["paused"], "real time, server off: the saved due time counts down")
+s = nms.id_state(2, {"ok": False}, saved, now, 1, False)
+check(s["left"] == 5600 and s["paused"], "paused, server off: what was left at the last save")
+check(nms.id_state(5, {"ok": False}, saved, now, 2, False)["s"] == "waiting", "saved -1: waiting its turn")
+check(nms.id_state(6, {"ok": False}, saved, now, 2, False)["s"] == "up", "saved -2: up at the last save")
+check(nms.id_state(7, {"ok": False}, saved, now, 2, False)["left"] == 1200, "saved script lottery cooldown")
+check(nms.id_state(99, {"ok": False}, saved, now, 2, False)["s"] == "unknown", "nothing known")
+stale = dict(live, stale=True)
+check(nms.id_state(1, stale, saved, now, 2, True)["src"] == "saved", "a stale live file is not used")
+
+check(nms.nm_state(timed, [{"s": "respawn", "left": 300}, {"s": "up", "hpp": 10}])["s"] == "up",
+      "an NM with one of its mobs up is up")
+check(nms.nm_state(timed, [{"s": "respawn", "left": 300}, {"s": "respawn", "left": 100}])["left"] == 100,
+      "else the one coming first")
+check(nms.nm_state(lotto, [{"s": "down", "src": "live"}])["s"] == "ready", "a lottery NM with no cooldown can pop")
+
+server = os.path.join(tmp, "server")
+os.makedirs(os.path.join(server, "log"))
+nms.ask_live(server, now)
+with open(os.path.join(server, "log", "nm_status.want")) as f:
+    check(f.read().strip() == str(now), "asking for the live file writes the time into log/nm_status.want")
+
+# ----------------------------------------------------------------- the whole thing and its routes
+print("== routes")
+os.makedirs(os.path.join(server, "settings", "default"))
+with open(os.path.join(server, "settings", "default", "main.lua"), "w") as f:
+    f.write(default)
+data_file = os.path.join(tmp, "nm_data.json")
+with open(data_file, "w") as f:
+    json.dump({"zones": {"2": {"name": "Carpenters' Landing", "exp": "Chains of Promathia", "open": True},
+                         "100": {"name": "West Ronfaure", "exp": "Original / Zilart", "open": True}},
+               "nms": [dict(lotto, zone=100, lvl=[9, 10], species="rabbit", jobs=["thf", "thf"],
+                            spawn=[{"id": 17187111, "area": [[-461, -277], [-455, -291], [-407, -223]], "y": -20}]),
+                       {"zone": 2, "name": "Orctrap", "kind": "timed", "ids": [17], "lvl": [50, 52],
+                        "time": {"timer": [3600, 3600]}, "spawn": [{"id": 17, "at": [600, -100], "y": 0}]}]}, f)
+mon = wm.Monitor({"server_dir": server, "ffxi_client_dir": game}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon.maps = mp
+mon.nms = nms.Nms(server, None, mp, data_path=data_file)
+mon.status.server = lambda: {"up": True, "programs": {}, "all": True}
+with open(os.path.join(server, "log", "nm_status.json"), "w") as f:
+    json.dump({"time": int(time.time()), "every": 10, "nms": [[17187111, 1, 80, -440, -260, 0, 0, 10]]}, f)
+httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+base = "http://127.0.0.1:%d" % httpd.server_address[1]
+
+
+def get(path):
+    with urllib.request.urlopen(base + path, timeout=5) as res:
+        return res.status, res.headers.get("Content-Type"), res.read()
+
+
+_, _, body = get("/api/nms")
+cat = json.loads(body)
+check(len(cat["nms"]) == 2 and cat["maps_ok"], "/api/nms: every NM, maps available")
+check(cat["nms"][0]["yours"].startswith("1") and "spawn" not in cat["nms"][0], "/api/nms: words, no spawn areas")
+_, _, body = get("/api/nms/live")
+lv = json.loads(body)
+check(lv["states"]["0"]["s"] == "up" and lv["states"]["0"]["hpp"] == 80, "/api/nms/live: the live state of an NM")
+check(lv["counts"]["up"] == 1, "/api/nms/live: counts by state")
+_, _, body = get("/api/nms/area?zone=2")
+ar = json.loads(body)
+check(ar["spawns"][0]["map"] == 1 and ar["spawns"][0]["poly"] is None, "/api/nms/area: a fixed spot placed on its floor")
+status, ctype, body = get("/api/map?file=%d" % (0x14C0 + 377))
+check(status == 200 and ctype == "image/png" and body.startswith(b"\x89PNG"), "/api/map: the picture as a PNG")
+try:
+    get("/api/map?file=99")
+    check(False, "/api/map: a file that is not a map is refused")
+except urllib.error.HTTPError as e:
+    check(e.code == 404, "/api/map: a file that is not a map is refused")
+_, _, body = get("/")
+check(b'data-view="nms"' in body and b'id="nm-map"' in body, "the page has the NMs tab")
+status, _, _ = get("/nms.js")
+check(status == 200, "the page's nms.js is served")
+httpd.shutdown()
+
+# ----------------------------------------------------------------- the page's helpers (Node)
+print("== nms.js helpers")
+node = shutil.which("node")
+if not node:
+    print("(Node is not installed: nms.js helpers not checked)")
+else:
+    script = r"""
+globalThis.location = { hash: '' };
+const page = await import(process.argv[2]);
+const out = {
+  clock: [page.clock(42), page.clock(600), page.clock(3900), page.clock(200000)],
+  lvl: [page.levelText([9, 10]), page.levelText([75, 75]), page.levelText(null)],
+  up: page.stateText({ s: 'up', hpp: 64, count: 2 }, 'timed'),
+  soon: page.stateText({ s: 'respawn', left: 120 }, 'timed'),
+  paused: page.stateText({ s: 'cooldown', left: 7200, paused: true }, 'lottery'),
+  none: page.stateText(null, 'lottery'),
+  keep: [
+    page.keepNm({ on: true, kind: 'timed', name: 'Argus', species: 'bat', i: 0 }, { onlyOn: true, kinds: new Set(['timed']), q: 'arg' }, {}),
+    page.keepNm({ on: false, kind: 'timed', name: 'Argus', i: 0 }, { onlyOn: true, kinds: new Set(['timed']), q: '' }, {}),
+    page.keepNm({ on: true, kind: 'quest', name: 'Argus', i: 0 }, { onlyOn: true, kinds: new Set(['timed']), q: '' }, {}),
+    page.keepNm({ on: true, kind: 'timed', name: 'Argus', i: 0 }, { onlyOn: true, kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
+  ],
+  region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
+};
+console.log(JSON.stringify(out));
+"""
+    js = os.path.join(tmp, "check_nms.mjs")
+    with open(js, "w") as f:
+        f.write(script)
+    url = "file:///" + os.path.join(KIT, "world_monitor", "nms.js").replace(os.sep, "/").lstrip("/")
+    res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
+    if res.returncode != 0:
+        check(False, "nms.js loads in Node: %s" % res.stderr.strip()[-300:])
+    else:
+        o = json.loads(res.stdout)
+        check(o["clock"] == ["42 s", "10 min", "1 h 5 min", "2 d"], "clock: %s" % o["clock"])
+        check(o["lvl"] == ["9-10", "75", ""], "level text")
+        check(o["up"] == {"text": "Up, 64% HP (2)", "cls": "s-up"}, "state: up with HP and how many")
+        check(o["soon"]["cls"] == "s-soon" and o["soon"]["text"] == "In 2 min", "state: respawn within an hour")
+        check(o["paused"]["text"] == "Cooldown 2 h (paused)", "state: a paused saved cooldown")
+        check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
+        check(o["keep"] == [True, False, False, False], "filters: search, your server, kind, up only")
+        check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
+
+shutil.rmtree(tmp, ignore_errors=True)
+print("\n%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)

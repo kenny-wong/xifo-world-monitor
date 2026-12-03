@@ -1,0 +1,464 @@
+// "NMs" tab of the World monitor page: every notorious monster of the server on a sketch of Vana'diel (a bubble per
+// region), on the game's own map of each area (pictures read from your FFXI client by world_monitor_maps.py), and in
+// a list with level, family, how it spawns and its times under your RULES. While the server runs, its state now:
+// up (HP and where), the respawn countdown, a lottery NM's cooldown; while it is off, the timers nm_timers.lua saved.
+// /api/nms (every NM, asked once), /api/nms/live (states, every 5 s while the tab is open), /api/nms/area (spawn
+// areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
+import { POS, regionOf as gameRegionOf } from './areas.js';
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n || 0).toLocaleString();
+const SVG = 'http://www.w3.org/2000/svg';
+const STORE = 'xifo:wm:nms:v1';
+
+export const KIND_LABEL = {
+  king: 'Land King', timed: 'Timed', condition: 'Timed, with a condition', lottery: 'Lottery', forcepop: 'Force pop',
+  linked: 'Linked', quest: 'Quest', system: 'System', other: 'Scripted', battlefield: 'Battlefield',
+  instance: 'Instance', unused: 'Never spawns',
+};
+const KIND_HELP = {
+  king: 'A Land King (Fafnir, Behemoth, Adamantoise and their kings)',
+  timed: 'Comes back on its own timer after it is defeated',
+  condition: 'Its own timer, but only at a time of day, in a weather or moon phase',
+  lottery: 'A placeholder monster in its spot may roll it when defeated, unless its cooldown runs',
+  forcepop: 'Called at a ??? or an NPC, usually with an item or key item',
+  linked: 'Another monster or the area itself spawns it',
+  quest: 'Appears during a quest or mission',
+  system: 'Conquest Garrison, Besieged or a treasure Mimic',
+  other: 'Spawned by a script that was not traced',
+  battlefield: 'Inside a battlefield (BCNM / KSNM / ENM)',
+  instance: 'Inside instanced content (Dynamis, Limbus, Assault, Nyzul...)',
+  unused: 'Placed in the zone data but nothing spawns it',
+};
+const STATE_LABEL = { up: 'Up', respawn: 'Respawn', cooldown: 'Cooldown', ready: 'Can pop', waiting: 'Waiting', down: 'Not up', unknown: '' };
+
+// areas the game puts in no region get a bubble of their own (Dynamis, Promyvion, the Tu'Lia areas, ships)
+const EXTRA_POS = { Dynamis: [336, 214], Promyvion: [318, 40], 'Sea routes': [150, 222], Other: [292, 222] };
+
+// ------------------------------------------------------------------ small helpers (DOM-free, tested)
+export function nmRegion(zone, name) {
+  const r = gameRegionOf(zone);
+  if (r !== 'Other') return r;
+  const n = name || '';
+  if (n.startsWith('Dynamis')) return 'Dynamis';
+  if (n.startsWith('Promyvion') || n.startsWith('Spire of')) return 'Promyvion';
+  if (/^(Al'Taieu|Grand Palace of Hu'Xzoi|The Garden of Ru'Hmet)/.test(n)) return "Tu'Lia";
+  if (/^(Ship bound|Silver Sea route|Open sea route|Manaclipper|Phanauet)/.test(n)) return 'Sea routes';
+  return 'Other';
+}
+
+export function clock(s) {
+  s = Math.max(0, Math.round(s || 0));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h >= 48) return `${Math.round(h / 24)} d`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+export function levelText(lvl) {
+  if (!lvl || lvl[0] == null) return '';
+  return lvl[0] === lvl[1] ? String(lvl[0]) : `${lvl[0]}-${lvl[1]}`;
+}
+
+// the words of an NM's state, and its colour class
+export function stateText(st, kind) {
+  if (!st) return { text: kind === 'lottery' || kind === 'timed' || kind === 'king' || kind === 'condition' ? 'no data' : '', cls: 's-none' };
+  const paused = st.paused ? ' (paused)' : '';
+  switch (st.s) {
+    case 'up': return { text: st.hpp != null ? `Up, ${st.hpp}% HP${st.count > 1 ? ` (${st.count})` : ''}` : 'Up at the last save', cls: 's-up' };
+    case 'respawn': return { text: st.left <= 0 ? 'Due now' : `In ${clock(st.left)}${paused}`, cls: st.left < 3600 ? 's-soon' : 's-wait' };
+    case 'cooldown': return { text: `Cooldown ${clock(st.left)}${paused}`, cls: 's-wait' };
+    case 'ready': return { text: 'Can pop now', cls: 's-ready' };
+    case 'waiting': return { text: 'Waiting its turn', cls: 's-wait' };
+    case 'down': return { text: 'Not up', cls: 's-none' };
+    default: return { text: '', cls: 's-none' };
+  }
+}
+
+// does an NM pass the filters
+export function keepNm(nm, f, states) {
+  if (f.onlyOn && !nm.on) return false;
+  if (!f.kinds.has(nm.kind)) return false;
+  if (f.upOnly && (states?.[nm.i]?.s !== 'up')) return false;
+  if (f.q) {
+    const q = f.q.toLowerCase();
+    if (!nm.name.toLowerCase().includes(q) && !(nm.species || '').replace(/_/g, ' ').includes(q)) return false;
+  }
+  return true;
+}
+
+// ------------------------------------------------------------------ state
+const saved = (() => {
+  try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; }
+})();
+// (a link may name an area and an NM: #tab=nms&nmzone=100&nm=Jaggedy-Eared Jack)
+const linked = new URLSearchParams(location.hash.slice(1));
+const S = {
+  cat: null, live: null, loading: false,
+  region: saved.region || "San d'Oria",
+  zone: linked.get('nmzone') ? Number(linked.get('nmzone')) : (saved.zone ?? null),
+  linkedNm: linked.get('nm') || null,
+  map: 0,
+  sel: null,
+  q: '',
+  kinds: new Set(saved.kinds || []),
+  onlyOn: saved.onlyOn !== false,
+  upOnly: false,
+  areas: {}, // zone -> /api/nms/area answer
+};
+
+function store() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], onlyOn: S.onlyOn }));
+  } catch { /* storage blocked: keep it for this visit only */ }
+}
+
+const zoneName = (z) => S.cat?.zones[String(z)]?.name || `Area ${z}`;
+const regionOf = (z) => nmRegion(z, S.cat?.zones[String(z)]?.name);
+const shown = () => (S.cat ? S.cat.nms.filter((n) => keepNm(n, S, S.live?.states)) : []);
+const stateOf = (i) => S.live?.states?.[i] || null;
+
+async function area(zone) {
+  if (!S.areas[zone]) {
+    const res = await fetch(`/api/nms/area?zone=${zone}`);
+    S.areas[zone] = await res.json();
+  }
+  return S.areas[zone];
+}
+
+// ------------------------------------------------------------------ tiles and the live line
+function drawTiles(list) {
+  const c = { up: 0, soon: 0, ready: 0, cool: 0 };
+  for (const n of list) {
+    const st = stateOf(n.i);
+    if (!st) continue;
+    if (st.s === 'up') c.up += 1;
+    else if (st.s === 'respawn' && st.left < 3600) c.soon += 1;
+    else if (st.s === 'ready') c.ready += 1;
+    else if (st.s === 'cooldown') c.cool += 1;
+  }
+  const areas = new Set(list.map((n) => n.zone)).size;
+  const tile = (label, value, note) => `<div class="tile"><span class="t-label">${label}</span><span class="t-value">${value}</span><span class="t-note">${note}</span></div>`;
+  $('#nm-tiles').innerHTML = [
+    tile('NMs shown', fmt(list.length), `in ${fmt(areas)} areas`),
+    tile('Up now', fmt(c.up), 'spawned on your server'),
+    tile('Within an hour', fmt(c.soon), 'their respawn timer ends'),
+    tile('Lottery: can pop', fmt(c.ready), 'no cooldown: kill the placeholder'),
+    tile('Lottery: cooling', fmt(c.cool), 'a placeholder cannot roll them yet'),
+  ].join('');
+}
+
+function drawLive() {
+  const el = $('#nm-live');
+  const l = S.live;
+  if (!l) { el.textContent = 'Reading...'; el.className = 'nm-live off'; return; }
+  if (l.live?.ok && !l.live.stale) {
+    el.textContent = `Live from the server (${l.live.age} s ago)`;
+    el.className = 'nm-live on';
+  } else if (l.server_up === false) {
+    const mode = l.mode === 2 ? 'real time: they keep running' : l.mode === 1 ? 'paused until the next start' : 'off: fresh timers at every start';
+    el.textContent = l.db_error ? 'Server stopped, database not reachable: no timers to show' : `Server stopped: saved timers (${mode})`;
+    el.className = 'nm-live off';
+  } else {
+    el.textContent = l.live?.ok ? `Live file is ${l.live.age} s old: waiting for the server` : 'Waiting for the server to write the NM state (up to 10 s)';
+    el.className = 'nm-live warn';
+  }
+}
+
+function drawKinds() {
+  const counts = {};
+  for (const n of S.cat.nms) if (!S.onlyOn || n.on) counts[n.kind] = (counts[n.kind] || 0) + 1;
+  $('#nm-kinds').innerHTML = S.cat.kinds.map((k) =>
+    `<button data-kind="${k}" class="${S.kinds.has(k) ? 'on' : ''}" title="${esc(KIND_HELP[k])}">${esc(KIND_LABEL[k])} <span class="muted">${fmt(counts[k] || 0)}</span></button>`).join('');
+}
+
+// ------------------------------------------------------------------ the world: a bubble per region
+function drawWorld(list) {
+  const byRegion = {};
+  for (const n of list) {
+    const r = regionOf(n.zone);
+    const t = byRegion[r] || (byRegion[r] = { nms: 0, up: 0 });
+    t.nms += 1;
+    if (stateOf(n.i)?.s === 'up') t.up += 1;
+  }
+  const most = Math.max(1, ...Object.values(byRegion).map((t) => t.nms));
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 360 244');
+  svg.setAttribute('class', 'mapsvg nm-worldsvg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', "NMs by region of Vana'diel");
+  let html = '<rect x="0" y="0" width="360" height="244" class="w-sea"/>';
+  const places = Object.entries(POS);
+  for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
+  for (const [region, [x, y]] of places) {
+    const t = byRegion[region] || { nms: 0, up: 0 };
+    const r = t.nms ? 4 + 10 * Math.sqrt(t.nms / most) : 2.5;
+    const sel = region === S.region ? ' sel' : '';
+    html += `<g class="w-region${sel}${t.nms ? '' : ' empty'}" data-region="${esc(region)}" tabindex="0" role="button" aria-label="${esc(region)}: ${t.nms} NMs, ${t.up} up">`
+      + `<title>${esc(region)}: ${t.nms} NMs${t.up ? `, ${t.up} up now` : ''}</title>`
+      + `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="w-bubble"/>`;
+    if (t.up) {
+      const a = Math.min(0.999, t.up / t.nms) * 2 * Math.PI;
+      const rr = r + 2.2;
+      const x2 = x + rr * Math.sin(a);
+      const y2 = y - rr * Math.cos(a);
+      html += `<path d="M ${x} ${y - rr} A ${rr} ${rr} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" class="w-up"/>`;
+    }
+    if (t.nms) html += `<text x="${x}" y="${(y + 3).toFixed(1)}" class="w-count">${t.nms}</text>`;
+    // (names near the edges are anchored inwards, so they are never cut off)
+    const anchor = x < 50 ? 'start' : x > 310 ? 'end' : 'middle';
+    const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(358, x + r) : x;
+    html += `<text x="${tx.toFixed(1)}" y="${(y + r + 8).toFixed(1)}" class="w-name" text-anchor="${anchor}">${esc(region)}</text></g>`;
+  }
+  svg.innerHTML = html;
+  $('#nm-worldmap').replaceChildren(svg);
+}
+
+// ------------------------------------------------------------------ the region: one card per area, with its map
+function dotsSvg(zone, a, list, size) {
+  const m = a.maps.find((mm) => mm.map === (a.maps[0]?.map ?? 0));
+  if (!m) return '';
+  const keep = new Set(list.map((n) => n.i));
+  let html = '';
+  for (const sp of a.spawns) {
+    if (sp.map !== m.map || !keep.has(sp.i)) continue;
+    const st = stateText(stateOf(sp.i), S.cat.nms[sp.i].kind);
+    html += `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${size}" class="dot ${st.cls}"/>`;
+  }
+  return html;
+}
+
+async function drawRegion(list) {
+  const el = $('#nm-areas');
+  const q = S.q.trim();
+  if (q) {
+    $('#nm-region-title').textContent = `Found: ${list.length} NM${list.length === 1 ? '' : 's'}`;
+    el.dataset.drawn = '';
+    el.className = 'nm-found scroll';
+    el.innerHTML = list.length ? `<table class="grid"><thead><tr><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
+      const st = stateText(stateOf(n.i), n.kind);
+      return `<tr data-zone="${n.zone}" data-i="${n.i}"><td>${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${esc(zoneName(n.zone))}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
+    }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
+    return;
+  }
+  $('#nm-region-title').textContent = S.region;
+  el.className = 'nm-cards scroll';
+  const zones = {};
+  for (const n of list) if (regionOf(n.zone) === S.region) (zones[n.zone] = zones[n.zone] || []).push(n);
+  const ids = Object.keys(zones).map(Number).sort((a, b) => zoneName(a).localeCompare(zoneName(b)));
+  if (!ids.length) { el.innerHTML = '<p class="empty">No NMs here with these filters.</p>'; el.dataset.drawn = ''; return; }
+  // (every area's spawn data first, so the cards are drawn once, pictures and all: no flicker at each refresh)
+  if (S.cat.maps_ok) await Promise.all(ids.filter((z) => S.cat.zones[String(z)]?.maps).map((z) => area(z).catch(() => null)));
+  const html = ids.map((z) => {
+    const up = zones[z].filter((n) => stateOf(n.i)?.s === 'up').length;
+    const a = S.areas[z];
+    const m = a?.maps?.[0];
+    const thumb = S.cat.maps_ok && m
+      ? `<img src="/api/map?file=${m.file}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(z, a, zones[z], 9)}</svg>`
+      : '<span class="muted">no map</span>';
+    return `<button class="nm-card${z === S.zone ? ' sel' : ''}" data-zone="${z}">
+      <div class="nm-thumb">${thumb}</div>
+      <span class="nm-card-name">${esc(zoneName(z))}</span>
+      <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${up ? `, <b class="s-up">${up} up</b>` : ''}</span></button>`;
+  }).join('');
+  if (el.dataset.drawn !== html) { // (unchanged cards are left alone, pictures and all)
+    el.innerHTML = html;
+    el.dataset.drawn = html;
+  }
+}
+
+// ------------------------------------------------------------------ the area: its map and its NMs
+async function drawArea(list) {
+  const z = S.zone;
+  if (z == null) {
+    $('#nm-area-title').textContent = 'Pick an area';
+    $('#nm-map').innerHTML = '<p class="empty">Click an area card (or an NM found by name) to see its map and NMs.</p>';
+    $('#nm-floors').innerHTML = '';
+    $('#nm-table tbody').innerHTML = '';
+    $('#nm-count').textContent = '';
+    drawDetail();
+    return;
+  }
+  const here = list.filter((n) => n.zone === z).sort((a, b) => (a.lvl?.[0] ?? 999) - (b.lvl?.[0] ?? 999) || a.name.localeCompare(b.name));
+  $('#nm-area-title').textContent = zoneName(z);
+  $('#nm-count').textContent = `${here.length}`;
+  const a = S.cat.maps_ok ? await area(z) : { maps: [], spawns: [] };
+  if (a.zone !== z && S.cat.maps_ok) return;
+  if (!a.maps.some((m) => m.map === S.map)) S.map = a.maps[0]?.map ?? 0;
+  $('#nm-floors').innerHTML = a.maps.length > 1
+    ? a.maps.map((m, k) => `<button data-map="${m.map}" class="${m.map === S.map ? 'on' : ''}">Map ${k + 1}</button>`).join('') : '';
+
+  const spawnsOf = {};
+  for (const sp of a.spawns) (spawnsOf[sp.i] = spawnsOf[sp.i] || []).push(sp);
+
+  // the table
+  $('#nm-table tbody').innerHTML = here.map((n) => {
+    const st = stateText(stateOf(n.i), n.kind);
+    const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
+    return `<tr data-i="${n.i}" class="${n.i === S.sel ? 'sel' : ''}"><td>${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td>`
+      + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="${st.cls}">${esc(st.text)}</td>`
+      + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.yours)}</td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="empty">No NMs here with these filters.</td></tr>';
+
+  // the map
+  const m = a.maps.find((mm) => mm.map === S.map);
+  if (!m) {
+    $('#nm-map').innerHTML = `<p class="empty">${S.cat.maps_ok ? 'The game has no map of this area.' : 'Map pictures need the FFXI client folder (ffxi_client_dir in the kit config).'}</p>`;
+  } else {
+    const keep = new Set(here.map((n) => n.i));
+    let shapes = '';
+    let marks = '';
+    for (const sp of a.spawns) {
+      if (sp.map !== m.map || !keep.has(sp.i)) continue;
+      const n = S.cat.nms[sp.i];
+      const st = stateText(stateOf(sp.i), n.kind);
+      const sel = sp.i === S.sel ? ' sel' : '';
+      if (sp.poly) shapes += `<polygon points="${sp.poly.map((p) => p.join(',')).join(' ')}" class="area ${st.cls}${sel}" data-i="${sp.i}"/>`;
+      marks += `<g class="mark ${st.cls}${sel}" data-i="${sp.i}"><circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 7 : 5}" class="dot"/>`
+        + `<text x="${sp.c[0] + 8}" y="${sp.c[1] + 4}" class="label">${esc(n.name)}</text></g>`;
+    }
+    // where an up NM stands now (the live position, on the map its spawn area is on)
+    for (const n of here) {
+      const st = stateOf(n.i);
+      if (st?.s !== 'up' || st.x == null || !(spawnsOf[n.i] || []).some((sp) => sp.map === m.map)) continue;
+      const px = (st.x * m.scale) / 5 - m.offX;
+      const py = (-st.z * m.scale) / 5 - m.offY;
+      marks += `<g class="now" data-i="${n.i}"><path d="M ${px} ${py - 9} L ${px + 7} ${py} L ${px} ${py + 9} L ${px - 7} ${py} Z" class="diamond"/>`
+        + `<title>${esc(n.name)} is here now (${st.hpp}% HP)</title></g>`;
+    }
+    const img = $('#nm-map img');
+    if (img && img.dataset.file === String(m.file)) {
+      $('#nm-map svg').innerHTML = shapes + marks; // (the same picture: only the marks change)
+    } else {
+      $('#nm-map').innerHTML = `<div class="nm-mapbox"><img src="/api/map?file=${m.file}" data-file="${m.file}" alt="Map of ${esc(zoneName(z))}">`
+        + `<svg viewBox="0 0 512 512" role="img" aria-label="NM spawn areas">${shapes}${marks}</svg></div>`;
+    }
+  }
+  drawDetail(spawnsOf);
+}
+
+function drawDetail(spawnsOf = {}) {
+  const el = $('#nm-detail');
+  const n = S.sel != null ? S.cat?.nms[S.sel] : null;
+  if (!n || n.zone !== S.zone) { el.innerHTML = '<p class="hint">Click an NM on the map or in the list for its details.</p>'; return; }
+  const st = stateOf(n.i);
+  const s = stateText(st, n.kind);
+  const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
+  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
+  el.innerHTML = `<h3 class="nm-dname">${esc(n.name)} <span class="kind-badge k-${n.kind}">${esc(KIND_LABEL[n.kind])}</span></h3>
+    <dl class="nm-dl">
+      ${row('Now', s.text ? `<span class="${s.cls}">${esc(s.text)}</span>${st?.src === 'saved' ? ' <span class="muted">(saved timer)</span>' : ''}` : '')}
+      ${row('Level', esc(levelText(n.lvl)))}
+      ${row('Family', esc((n.species || '').replace(/_/g, ' ')))}
+      ${row('Job', esc((n.jobs || []).map((j) => j.toUpperCase()).filter((j, k, a) => a.indexOf(j) === k).join(' / ')))}
+      ${row('Where', esc(where.join(', ')) || (n.placed ? '' : '<span class="muted">placed by a script</span>'))}
+      ${row('How (yours)', esc(n.yours))}
+      ${row('Retail', n.retail !== n.yours ? esc(n.retail) : '')}
+      ${row('Notes', esc((n.notes || []).join('; ')))}
+      ${row('Restart', n.kept ? 'its timer or cooldown is kept when the server restarts' : '')}
+      ${row('Mob id', esc((n.ids || []).join(', ')))}
+    </dl>
+    ${n.on ? '' : '<p class="hint">This area is not on your server (its expansion is off).</p>'}`;
+}
+
+// ------------------------------------------------------------------ drawing and asking
+async function drawAll() {
+  if (!S.cat) return;
+  const list = shown();
+  drawTiles(list);
+  drawLive();
+  drawKinds();
+  drawWorld(list);
+  await drawRegion(list);
+  await drawArea(list);
+}
+
+export async function refreshNms() {
+  try {
+    if (!S.cat && !S.loading) {
+      S.loading = true;
+      const res = await fetch('/api/nms');
+      S.cat = await res.json();
+      if (!S.kinds.size) S.cat.open_world.forEach((k) => S.kinds.add(k));
+      if (S.zone != null) S.region = regionOf(S.zone);
+      if (S.linkedNm) S.sel = S.cat.nms.find((n) => n.zone === S.zone && n.name === S.linkedNm)?.i ?? null;
+      $('#nm-on').checked = S.onlyOn;
+      S.loading = false;
+    }
+    if (!S.cat) return;
+    const res = await fetch('/api/nms/live');
+    S.live = await res.json();
+  } catch {
+    S.loading = false;
+    S.live = null;
+  }
+  drawAll();
+}
+
+function pickZone(z, i = null) {
+  S.zone = z;
+  S.region = regionOf(z);
+  S.sel = i;
+  S.map = 0;
+  if (i != null && S.areas[z]) {
+    const sp = S.areas[z].spawns.find((s) => s.i === i && s.map != null);
+    if (sp) S.map = sp.map;
+  }
+  store();
+  drawAll();
+}
+
+export function setupNms() {
+  $('#nm-q').addEventListener('input', (e) => { S.q = e.target.value; drawAll(); });
+  $('#nm-on').addEventListener('change', (e) => { S.onlyOn = e.target.checked; store(); drawAll(); });
+  $('#nm-up').addEventListener('change', (e) => { S.upOnly = e.target.checked; drawAll(); });
+  $('#nm-kinds').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kind]');
+    if (!b) return;
+    if (e.shiftKey || e.ctrlKey) { S.kinds.clear(); S.kinds.add(b.dataset.kind); } // only this kind
+    else if (S.kinds.has(b.dataset.kind)) S.kinds.delete(b.dataset.kind);
+    else S.kinds.add(b.dataset.kind);
+    store();
+    drawAll();
+  });
+  const pickRegion = (e) => {
+    const g = e.target.closest('[data-region]');
+    if (!g || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    S.region = g.dataset.region;
+    S.q = '';
+    $('#nm-q').value = '';
+    store();
+    drawAll();
+  };
+  $('#nm-worldmap').addEventListener('click', pickRegion);
+  $('#nm-worldmap').addEventListener('keydown', pickRegion);
+  $('#nm-areas').addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-zone]');
+    if (!t) return;
+    const z = Number(t.dataset.zone);
+    const i = t.dataset.i != null ? Number(t.dataset.i) : null;
+    if (i != null && S.cat.maps_ok) await area(z);
+    pickZone(z, i);
+  });
+  $('#nm-floors').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-map]');
+    if (!b) return;
+    S.map = Number(b.dataset.map);
+    drawAll();
+  });
+  const select = (e) => {
+    const t = e.target.closest('[data-i]');
+    if (!t) return;
+    const i = Number(t.dataset.i);
+    S.sel = S.sel === i ? null : i;
+    const sp = S.areas[S.zone]?.spawns.find((s) => s.i === i && s.map != null);
+    if (S.sel != null && sp && sp.map !== S.map) S.map = sp.map;
+    drawAll();
+  };
+  $('#nm-map').addEventListener('click', select);
+  $('#nm-table tbody').addEventListener('click', select);
+}

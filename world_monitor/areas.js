@@ -15,7 +15,7 @@ const NATION_CLASS = { "San d'Oria": 'n-sandy', Bastok: 'n-bastok', Windurst: 'n
 // Where each region sits on the mini map (viewBox 0 0 360 220). A sketch of Vana'diel, not a traced map:
 // San d'Oria in the north-west, Bastok in the south, Windurst in the south-east, Jeuno in the middle,
 // the frozen north at the top, Aht Urhgan off to the west.
-const POS = {
+export const POS = {
   "San d'Oria": [36, 50], Ronfaure: [86, 72], Norvallen: [112, 50], Zulkheim: [104, 104],
   Fauregandi: [150, 24], Valdeaunia: [118, 16], 'Qufim Island': [186, 26], Jeuno: [184, 64],
   "Li'Telor": [232, 44], "Tu'Lia": [262, 16], Derfland: [150, 92], Movalpolos: [118, 138],
