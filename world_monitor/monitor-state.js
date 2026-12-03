@@ -54,3 +54,29 @@ export function featureMissing(f) {
   if (!f || f.on !== false) return '';
   return f.why || `This server does not write ${f.what}.`;
 }
+
+// (2.6.0) a newer World monitor on GitHub (world_monitor_update.py, /api/update). dismissed: the version the user said
+// "Later" to (it shows again for a newer one). Returns null, or { text, notes, url, button, why }.
+export function updateNotice(u, dismissed) {
+  if (!u || !u.available || !u.latest) return null;
+  if (dismissed && dismissed === u.latest.version) return null;
+  const notes = (u.latest.notes || '').split('\n').map((l) => l.replace(/^[-*#\s]+/, '').trim()).filter(Boolean)[0] || '';
+  return {
+    text: `World monitor ${u.latest.version} is available (you have ${u.current}).`,
+    notes,
+    url: u.latest.url || '',
+    button: u.can_update ? 'Update now' : null,
+    why: u.can_update ? '' : (u.busy ? 'An update is under way.' : (u.why_not ? `It is not updated from here: ${u.why_not}.` : '')),
+  };
+}
+
+// (2.6.0) the server add-on (/api/world addon): installing it failed, or it changed after the map server started (the
+// map server reads its Lua only when it starts). Returns null, or { kind, text }.
+export function addonNotice(a) {
+  if (!a) return null;
+  if (a.install && a.install.ok === false) return { kind: 'failed', text: a.install.message };
+  if (a.pending) {
+    return { kind: '', text: 'The server add-on changed after the map server started, so the map server still runs the old one. Restart the map server to load it (from the launcher: PLAY, or close the launcher and start again).' };
+  }
+  return null;
+}

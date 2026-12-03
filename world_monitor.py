@@ -68,6 +68,7 @@ import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
 import world_monitor_ollama as ollama_log
 import world_monitor_perf as perf
+import world_monitor_update as update_info
 
 # The World monitor's own version, shown on the page (1.x.0 = a new feature, 1.0.x = a small fix):
 #   1.0.0 the page: totals, areas, bot list, what they do, levels, world news, a bot's details
@@ -170,7 +171,13 @@ import world_monitor_perf as perf
 #         folder from XIFO_SERVER or the kit's config.json (world_monitor_paths.server_dir)
 #   2.5.0 the NM log says how each NM spawned (the placeholder roll that brought it, its timer, its spawn lottery, or
 #         the words of How for an NM a script calls), and Despawns have their own button apart from Kills
-VERSION = "2.5.0"
+#   2.6.0 updates: the page says when a newer World monitor is on GitHub (asked at most once a day), with its notes,
+#         and Update now downloads it, keeps the replaced files in the kit's logs/world_monitor_updates and restarts
+#         (world_monitor_update.py; a git checkout is only told); the page says when the server add-on could not be
+#         installed (server_dir not a game server folder) or changed after the map server started (restart it to
+#         load it); tools/make_release.py publishes a version; the NM log's spawn lines use an NM's hand-written How
+#         words first (King Vinegarroon has them), and tools/make_nm_data.py finds build_mobdb_data in the kit again
+VERSION = "2.6.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -624,6 +631,9 @@ class Monitor:
         self.db = Database(cfg)
         self.commands_cache, self.commands_at = None, 0
         self.features_cache, self.features_at = None, 0
+        self.addon_result = None                    # what main() got from installing the server add-on
+        self.addon_cache, self.addon_at = None, 0
+        self.updater = update_info.Updater(VERSION)  # (2.6.0) newer versions on GitHub, and updating to one
         self.status = ai_info.Status(paths.kit_dir())
         self.activity = ollama_log.Activity(paths.kit_dir())
         self.maps = maps_info.Maps(cfg.get("ffxi_client_dir") or "")
@@ -693,7 +703,7 @@ class Monitor:
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time()),
-                "world_file": self.world_file(), "features": self.features()}
+                "world_file": self.world_file(), "features": self.features(), "addon": self.addon_state()}
 
     def world_file(self):
         """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""
@@ -731,6 +741,29 @@ class Monitor:
             out["players"], out["db_error"] = [], db_problem(self.cfg, e)
         out["version"] = VERSION
         return out
+
+    def addon_state(self):
+        """(2.6.0) the server add-on for the page: {"install": what installing it said at this start (or None),
+        "pending": True when its files changed after the running map server started (that copy has the old ones),
+        "server_dir"}. The map server reads its Lua modules only when it starts. Read again at most every 30 s."""
+        if self.addon_cache is not None and time.time() - self.addon_at < 30:
+            return self.addon_cache
+        server = self.paths.get("server") or ""
+        pending = None
+        try:
+            dest = addon_info.target(server)[0]
+            changed = max((os.path.getmtime(os.path.join(dest, n)) for n in os.listdir(dest) if n.endswith(".lua")),
+                          default=None)
+            procs = perf.list_processes() or []
+            pid = next((pid for name, pid in procs if name == control_info.core.exe_name("xi_map").lower()), None)
+            started = perf.process_started(pid) if pid else None
+            if changed and started:
+                pending = changed > started + 1
+        except (OSError, ValueError):
+            pass
+        self.addon_cache = {"install": self.addon_result, "pending": pending, "server_dir": server}
+        self.addon_at = time.time()
+        return self.addon_cache
 
     def features(self):
         """Which live feeds this server's modules write (world_monitor_features.py): a plain XIFO server has no live
@@ -786,6 +819,8 @@ def make_handler(monitor):
             try:
                 if url.path == "/api/world":
                     return self.send(200, monitor.world())
+                if url.path == "/api/update":
+                    return self.send(200, monitor.updater.status())
                 if url.path == "/api/program":
                     return self.send(200, monitor.program())
                 if url.path == "/api/perf":
@@ -924,6 +959,22 @@ def make_handler(monitor):
                     print("[world monitor] %s: %s" % (url.path, e), file=sys.stderr)
                     return self.send(500, {"error": str(e)})
                 return self.send(200 if result.get("ok") else 409, result)
+            if url.path == "/api/update":       # (2.6.0) {"action": "check" | "apply"}
+                if not page_allowed(self.headers, self.server.server_address[1], "update"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can update it"})
+                try:
+                    action = (json.loads(raw.decode("utf-8") or "{}") or {}).get("action")
+                except ValueError:
+                    return self.send(400, {"error": "bad request"})
+                if action == "check":
+                    return self.send(200, monitor.updater.check())
+                if action != "apply":
+                    return self.send(400, {"error": "action must be check or apply"})
+                result = monitor.updater.apply()
+                if result.get("ok"):
+                    monitor.restart_error = None
+                    monitor.restart_wanted.set()        # the new files run in a fresh copy (it installs the add-on too)
+                return self.send(200 if result.get("ok") else 409, result)
             if url.path != "/api/restart":
                 return self.send(404, {"error": "not found"})
             if not restart_allowed(self.headers, self.server.server_address[1]):
@@ -939,6 +990,21 @@ def _stop_on_restart(monitor, httpd):
     monitor.restart_wanted.wait()
     time.sleep(0.3)             # the page gets its answer first
     httpd.shutdown()
+
+
+def install_addon(server):
+    """Installs or updates the server add-on in the game server folder from config.json (server_dir). Returns
+    {"ok", "message", "changed"} for the page; a server_dir that is not a game server folder is said in words."""
+    if not os.path.isfile(os.path.join(server, "modules", "init.txt")):
+        return {"ok": False, "changed": [],
+                "message": ("The game server folder was not found, so the server add-on could not be installed: %s "
+                            "(server_dir in the kit's config.json). Set it to the folder the launcher starts the server "
+                            "from." % server)}
+    try:
+        code, message, changed = addon_info.ensure(server)
+    except Exception as e:
+        return {"ok": False, "changed": [], "message": "The server add-on could not be installed in %s: %s" % (server, e)}
+    return {"ok": code in (0, 1), "message": message, "changed": changed}
 
 
 def main(argv=None):
@@ -957,16 +1023,14 @@ def main(argv=None):
         return 2
 
     cfg = load_config()
+    addon_result = None
     if not (args.no_addon or os.environ.get("XIFO_WM_NO_ADDON") == "1"):     # (the tests' real starts set it)
         # (2.3.0) the live feeds come from the server add-on: installed or brought up to date at every start, so it
         # always matches this monitor (the map server loads it at its next start)
-        server = server_paths(cfg)["server"]
-        try:
-            code, message, changed = addon_info.ensure(server)
-            print("World monitor: %s" % message, flush=True)
-        except Exception as e:
-            print("World monitor: the server add-on could not be installed in %s: %s" % (server, e), file=sys.stderr, flush=True)
+        addon_result = install_addon(server_paths(cfg)["server"])
+        print("World monitor: %s" % addon_result["message"], flush=True)
     monitor = Monitor(cfg)
+    monitor.addon_result = addon_result
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)
     monitor.perf.start()
     monitor.status.start()

@@ -6,7 +6,7 @@ import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
 import { clock, refreshNms, setupNms } from './nms.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel, trendOf } from './areas.js';
-import { featureMissing, monitorNotice, versionBadge } from './monitor-state.js';
+import { addonNotice, featureMissing, monitorNotice, updateNotice, versionBadge } from './monitor-state.js';
 import { refreshControl, setupControl } from './server-control.js';
 
 const REFRESH_MS = 5000;
@@ -301,7 +301,7 @@ async function drawDetail() {
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the files' version when this page was loaded: the page's own code is that version
 let pageVersion = null;
-const PAGE_VERSION = '2.5.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.6.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 let restarting = null;          // the restart under way: { pid, until, text }
 
 function drawMonitor(w) {
@@ -311,6 +311,12 @@ function drawMonitor(w) {
   el.textContent = badge.text;
   el.title = badge.title;
   el.classList.toggle('stale', badge.stale);
+  const addon = addonNotice(w && w.addon);
+  $('#addon-banner').hidden = !addon;
+  if (addon) {
+    $('#addon-banner').className = `mon-banner ${addon.kind}`;
+    $('#addon-text').textContent = addon.text;
+  }
   const banner = $('#mon-banner');
   const btn = $('#mon-act');
   if (restarting) {
@@ -332,12 +338,13 @@ function drawMonitor(w) {
   btn.dataset.action = n.action;
 }
 
-async function restartMonitor() {
+// (2.6.0) request: what asks for the restart (Restart monitor, or Update now, which restarts once the files are in)
+async function restartMonitor(request = null, text = 'Restarting the World monitor: a fresh copy starts on this port, then this page reloads...') {
   const pid = world && world.program ? world.program.pid : null;
-  restarting = { pid, text: 'Restarting the World monitor: a fresh copy starts on this port, then this page reloads...' };
+  restarting = { pid, text };
   drawMonitor(world);
   try {
-    const res = await fetch('/api/restart', { method: 'POST', headers: { 'X-World-Monitor': 'restart' } });
+    const res = request ? await request() : await fetch('/api/restart', { method: 'POST', headers: { 'X-World-Monitor': 'restart' } });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
   } catch (e) {
     restarting = null;
@@ -367,6 +374,50 @@ async function restartMonitor() {
 $('#mon-act').addEventListener('click', (e) => {
   if (e.currentTarget.dataset.action === 'reload') location.reload();
   else restartMonitor();
+});
+
+// ------------------------------------------------------------------ (2.6.0) a newer version on GitHub
+const LATER_KEY = 'xifo:wm:updateLater:v1';
+let update = null;
+
+function laterVersion() {
+  try { return localStorage.getItem(LATER_KEY); } catch { return null; }
+}
+
+function drawUpdate() {
+  const n = updateNotice(update, laterVersion());
+  $('#upd-banner').hidden = !n || Boolean(restarting);
+  if (!n) return;
+  $('#upd-text').textContent = n.text;
+  $('#upd-notes').textContent = n.notes;
+  $('#upd-why').textContent = n.why;
+  $('#upd-link').hidden = !n.url;
+  $('#upd-link').href = n.url || '#';
+  $('#upd-act').hidden = !n.button;
+  $('#upd-act').textContent = n.button || '';
+}
+
+async function refreshUpdate() {
+  try {
+    update = await (await fetch('/api/update', { cache: 'no-store' })).json();
+  } catch {
+    return;
+  }
+  drawUpdate();
+}
+
+$('#upd-later').addEventListener('click', () => {
+  try { localStorage.setItem(LATER_KEY, update && update.latest ? update.latest.version : ''); } catch { /* storage blocked */ }
+  drawUpdate();
+});
+
+$('#upd-act').addEventListener('click', () => {
+  const version = update && update.latest ? update.latest.version : '';
+  $('#upd-banner').hidden = true;
+  restartMonitor(
+    () => fetch('/api/update', { method: 'POST', headers: { 'X-World-Monitor': 'update', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'apply' }) }),
+    `Updating the World monitor to ${version}: downloading it from GitHub, then a fresh copy starts and this page reloads...`);
 });
 
 // ------------------------------------------------------------------ refresh
@@ -492,3 +543,5 @@ setupParty();
 setupNms();
 refresh();
 setInterval(refresh, REFRESH_MS);
+refreshUpdate();
+setInterval(refreshUpdate, 30 * 60 * 1000); // (the monitor itself asks GitHub at most once a day)
