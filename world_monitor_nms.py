@@ -264,6 +264,13 @@ def lottery_chance(c, settings):
     return min(100, max(1, c * rate))
 
 
+# the area script functions that can spawn a linked NM, in words (make_nm_data.py time.zoneFns)
+ZONE_FN_WORDS = {"onGameHour": "checked every game hour", "onZoneWeatherChange": "when the weather changes",
+                 "onInitialize": "when the area starts", "onZoneIn": "when a player enters the area",
+                 "onZoneTick": "checked every few seconds", "onTriggerAreaEnter": "when a player walks into a spot",
+                 "onGameDay": "at the start of each game day", "onConquestUpdate": "at a conquest update"}
+
+
 def describe(nm, settings):
     """{"retail": how it spawns on retail, "yours": with your RULES, "notes": [...], "kept": True when its timer or
     cooldown survives a server restart (nm_timers.lua)}"""
@@ -337,11 +344,30 @@ def describe(nm, settings):
         retail = yours = t.get("system", "")
     elif k == "linked":
         by = t.get("by") or []
-        retail = yours = ("spawned by %s" % ", ".join(by)) if by else "spawned by its area's script"
+        # (2026-12-03) what in the area's script calls it, when nm_how.json has no words for it
+        when = [ZONE_FN_WORDS[f] for f in dict.fromkeys(t.get("zoneFns") or []) if f in ZONE_FN_WORDS]
+        if by:
+            retail = "spawned by %s" % ", ".join(by)
+        elif when:
+            retail = "spawned by its area's script, %s" % " or ".join(when)
+        elif t.get("zoneScript"):
+            retail = "spawned by its area's script"
+        else:
+            retail = "spawned by another script (a quest, mission, ??? or monster)"
+        yours = retail
     else:
         retail = yours = {"battlefield": "inside a battlefield", "instance": "inside instanced content",
                           "quest": "during a quest or mission", "other": "scripted: what calls it was not traced",
                           "unused": "never spawns"}.get(k, "")
+    # (2026-12-03) how it really comes out, read from its scripts by hand (dev/world-monitor/nm_how.json); a
+    # {wait:lo-hi} in it is a setRespawnTime wait, which Timed NM wait scales
+    if nm.get("how"):
+        def waits(scale):
+            return re.sub(r"\{wait:(\d+)-(\d+)\}", lambda m: span(scale([int(m.group(1)), int(m.group(2))])), nm["how"])
+
+        retail, yours = waits(lambda r: r), waits(lambda r: scaled_timer(r, settings))
+    if nm.get("note"):
+        notes.append(nm["note"])
     notes += nm.get("cond") or []
     if len(nm.get("ids") or []) > 1:
         notes.append("%d spawn points" % len(nm["ids"]))

@@ -190,6 +190,18 @@ check(nms.describe(void, dict(st, ENABLE_VOIDWALKER=0))["yours"].startswith("nev
 check("voidwalker" in nms.KINDS and "voidwalker" not in nms.OPEN_WORLD, "Voidwalker is its own kind, hidden at first")
 king = nms.describe({"kind": "king", "name": "Fafnir", "ids": [1], "time": {}}, st)
 check("???" in king["yours"] and not king["kept"], "Land Kings with the timer switch off: called at the ???")
+# (2026-12-03) a linked NM: the hand-written words first, then what in the area's script calls it
+silk = {"kind": "linked", "name": "Silk Caterpillar", "ids": [1], "time": {"by": [], "zoneScript": True, "zoneFns": ["onGameHour"]}}
+check(nms.describe(silk, st)["yours"] == "spawned by its area's script, checked every game hour",
+      "linked NM without words: the area script function that calls it: %s" % nms.describe(silk, st)["yours"])
+check(nms.describe(dict(silk, how="Appears at 03:00."), st)["yours"] == "Appears at 03:00.", "linked NM: its words win")
+pad = nms.describe(dict(silk, how="Back {wait:75600-86400} later."), dict(st, NM_TIMED_RESPAWN=0.1))
+check(pad["retail"] == "Back 21 h to 1 d later." and pad["yours"] == "Back 2 h 6 min to 2 h 24 min later.",
+      "a setRespawnTime wait in the words is scaled by Timed NM wait in yours only: %s / %s" % (pad["retail"], pad["yours"]))
+check(nms.describe({"kind": "linked", "name": "x", "ids": [1], "time": {"by": [], "zoneScript": False}}, st)["yours"]
+      .startswith("spawned by another script"), "linked NM called from elsewhere: not 'its area's script'")
+check("leaves unless it is in a fight" in nms.describe(dict(timed, note="leaves unless it is in a fight"), st)["notes"],
+      "an NM's note is added to its notes")
 
 # ----------------------------------------------------------------- an NM's details
 print("== details")
