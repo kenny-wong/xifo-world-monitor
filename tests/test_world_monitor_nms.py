@@ -149,8 +149,14 @@ check(nms.zone_on({"exp": "Original", "open": True}, st) is True, "an open origi
 check(nms.zone_on({"exp": "Original", "open": False}, st) is False, "a closed area is off")
 check(nms.zone_on({"exp": "Rise of the Zilart", "open": True}, dict(st, ENABLE_ROTZ=0)) is False,
       "Rise of the Zilart has its own switch (ENABLE_ROTZ)")
-check([e[0] for e in nms.EXPANSIONS] == ["orig", "rotz", "cop", "toau", "wotg", "abyssea", "soa"],
-      "expansions in release order, the original game and Rise of the Zilart apart")
+check([e[0] for e in nms.EXPANSIONS] == ["orig", "rotz", "cop", "toau", "wotg", "acp", "amk", "asa", "abyssea", "soa",
+                                         "rov", "tvr"],
+      "releases in order, the original game and Rise of the Zilart apart, the add-on scenarios too")
+check(nms.EXPANSIONS[1][4] == "17 Apr 2003" and nms.EXPANSIONS[0][4] == "16 May 2002", "release dates (Japan)")
+check(nms.content_on("wotg", dict(st, RESTRICT_CONTENT=1, ENABLE_WOTG=0)) is False,
+      "content switched off with RESTRICT_CONTENT on: the server leaves the monster out")
+check(nms.content_on("wotg", dict(st, RESTRICT_CONTENT=0, ENABLE_WOTG=0)) is True, "without RESTRICT_CONTENT it is loaded")
+check(nms.content_on(None, dict(st, RESTRICT_CONTENT=1)) is True, "a monster with no content tag is always loaded")
 check(nms.EXPANSIONS[1][2] == "\u30b8\u30e9\u30fc\u30c8\u306e\u5e7b\u5f71", "Japanese name of Rise of the Zilart")
 
 st["NM_LOTTERY_CHANCE"] = 50.0
@@ -221,13 +227,15 @@ with open(os.path.join(server, "log", "nm_status.want")) as f:
 print("== routes")
 os.makedirs(os.path.join(server, "settings", "default"))
 with open(os.path.join(server, "settings", "default", "main.lua"), "w") as f:
-    f.write(default)
+    f.write(default + "".join("    %s,%s" % (kv, chr(10)) for kv in ("RESTRICT_CONTENT = 1", "ENABLE_WOTG = 0")))
 data_file = os.path.join(tmp, "nm_data.json")
 with open(data_file, "w") as f:
     json.dump({"zones": {"2": {"name": "Carpenters' Landing", "exp": "Chains of Promathia", "open": True},
                          "100": {"name": "West Ronfaure", "exp": "Original", "open": True}},
                "nms": [dict(lotto, zone=100, lvl=[9, 10], species="rabbit", jobs=["thf", "thf"],
                             spawn=[{"id": 17187111, "area": [[-461, -277], [-455, -291], [-407, -223]], "y": -20}]),
+                       {"zone": 100, "name": "Amanita", "kind": "timed", "ids": [99], "lvl": [5, 6], "content": "wotg",
+                        "time": {"timer": None, "data": 3600}, "spawn": []},
                        {"zone": 2, "name": "Orctrap", "kind": "timed", "ids": [17], "lvl": [50, 52],
                         "time": {"timer": [3600, 3600]}, "spawn": [{"id": 17, "at": [600, -100], "y": 0}]}]}, f)
 mon = wm.Monitor({"server_dir": server, "ffxi_client_dir": game}, perf_csv=os.path.join(tmp, "perf.csv"))
@@ -248,11 +256,16 @@ def get(path):
 
 _, _, body = get("/api/nms")
 cat = json.loads(body)
-check(len(cat["nms"]) == 2 and cat["maps_ok"], "/api/nms: every NM, maps available")
-check(cat["nms"][0]["exp"] == "orig" and cat["nms"][1]["exp"] == "cop", "/api/nms: each NM's expansion id")
+check(len(cat["nms"]) == 3 and cat["maps_ok"], "/api/nms: every NM, maps available")
+check(cat["nms"][0]["exp"] == "orig" and cat["nms"][2]["exp"] == "cop", "/api/nms: each NM's expansion id")
+check(cat["nms"][1]["exp"] == "wotg" and cat["nms"][1]["area_exp"] == "orig",
+      "/api/nms: a monster tagged with later content counts as added then, in its older area")
+check(cat["nms"][1]["on"] is False and "content is off" in cat["nms"][1]["yours"],
+      "/api/nms: content switched off (RESTRICT_CONTENT): not on your server")
 exps = {e["id"]: e for e in cat["expansions"]}
 check(exps["rotz"]["logo"] and not exps["orig"]["logo"], "/api/nms: which logos the client has")
-check(exps["wotg"]["on"] is True and exps["orig"]["on"], "/api/nms: expansions on the server (defaults: all on)")
+check(exps["wotg"]["on"] is False and exps["orig"]["on"] and exps["cop"]["on"], "/api/nms: releases on the server")
+check(exps["toau"]["date"] == "20 Apr 2006", "/api/nms: each release's date")
 check(cat["world_file"] is None, "/api/nms: no world map picture in this game folder")
 check(cat["nms"][0]["yours"].startswith("1") and "spawn" not in cat["nms"][0], "/api/nms: words, no spawn areas")
 _, _, body = get("/api/nms/live")

@@ -223,6 +223,10 @@ function drawKinds() {
 
 // ------------------------------------------------------------------ expansions: the game's own Japanese logos
 const expOf = (id) => S.cat.expansions.find((e) => e.id === id);
+const addedCell = (n) => {
+  const e = expOf(n.exp);
+  return e ? `${expLogo(e, 'exp-logo tiny')}<span class="exp-when">${esc(e.date)}</span>` : '';
+};
 const expLogo = (e, cls) => (e.logo
   ? `<img class="${cls}" src="/api/logo?exp=${e.id}" alt="${esc(e.ja)}" title="${esc(e.ja)} (${esc(e.en)})">`
   : `<span class="${cls} exp-text" title="${esc(e.en)}">${esc(e.ja)}</span>`);
@@ -232,7 +236,7 @@ function drawExps() {
   for (const n of S.cat.nms) if (S.kinds.has(n.kind)) counts[n.exp] = (counts[n.exp] || 0) + 1;
   $('#nm-exps').innerHTML = S.cat.expansions.map((e) =>
     `<button data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(e.ja)} / ${esc(e.en)}${e.on ? '' : ' (not on your server)'}">`
-    + `${expLogo(e, 'exp-logo')}<span class="exp-name">${esc(e.en)}</span>`
+    + `${expLogo(e, 'exp-logo')}<span class="exp-name">${esc(e.en)} <span class="exp-date">${esc(e.date)}</span></span>`
     + `<span class="exp-count">${fmt(counts[e.id] || 0)} NMs${e.on ? '' : ' <b class="exp-off">off on your server</b>'}</span></button>`).join('');
 }
 
@@ -368,9 +372,9 @@ async function drawRegion(list) {
     $('#nm-region-title').textContent = `Found: ${list.length} NM${list.length === 1 ? '' : 's'}`;
     el.dataset.drawn = '';
     el.className = 'nm-found scroll';
-    el.innerHTML = list.length ? `<table class="grid"><thead><tr><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
+    el.innerHTML = list.length ? `<table class="grid"><thead><tr><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Added</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
       const st = stateText(stateOf(n.i), n.kind);
-      return `<tr data-zone="${n.zone}" data-i="${n.i}"><td>${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${esc(zoneName(n.zone))}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
+      return `<tr data-zone="${n.zone}" data-i="${n.i}"><td>${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${esc(zoneName(n.zone))}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
     return;
   }
@@ -429,9 +433,9 @@ async function drawArea(list) {
     const st = stateText(stateOf(n.i), n.kind);
     const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
     return `<tr data-i="${n.i}" class="${n.i === S.sel ? 'sel' : ''}"><td>${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td>`
-      + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="${st.cls}">${esc(st.text)}</td>`
+      + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
       + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.yours)}</td></tr>`;
-  }).join('') || '<tr><td colspan="6" class="empty">No NMs here with these filters.</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="empty">No NMs here with these filters.</td></tr>';
 
   // the map
   const m = a.maps.find((mm) => mm.map === S.map);
@@ -487,7 +491,7 @@ function drawDetail(spawnsOf = {}) {
   el.innerHTML = `<h3 class="nm-dname">${esc(n.name)} <span class="kind-badge k-${n.kind}">${esc(KIND_LABEL[n.kind])}</span></h3>
     <dl class="nm-dl">
       ${row('Now', s.text ? `<span class="${s.cls}">${esc(s.text)}</span>${st?.src === 'saved' ? ' <span class="muted">(saved timer)</span>' : ''}` : '')}
-      ${row('Expansion', expOf(n.exp) ? `${expLogo(expOf(n.exp), 'exp-logo small')} <span class="muted">${esc(expOf(n.exp).en)}</span>` : '')}
+      ${row('Added', expOf(n.exp) ? `${expLogo(expOf(n.exp), 'exp-logo small')} ${esc(expOf(n.exp).en)}, ${esc(expOf(n.exp).date)} <span class="muted">(Japan)</span>${n.exp !== n.area_exp && expOf(n.area_exp) ? ` <span class="muted">in an area from ${esc(expOf(n.area_exp).en)}</span>` : ''}` : '')}
       ${row('Level', esc(levelText(n.lvl)))}
       ${row('Family', esc((n.species || '').replace(/_/g, ' ')))}
       ${row('Job', esc((n.jobs || []).map((j) => j.toUpperCase()).filter((j, k, a) => a.indexOf(j) === k).join(' / ')))}
@@ -554,7 +558,10 @@ export function setupNms() {
   $('#nm-exps').addEventListener('click', (e) => {
     const b = e.target.closest('[data-exp]');
     if (!b) return;
-    if (e.shiftKey || e.ctrlKey) { S.exps.clear(); S.exps.add(b.dataset.exp); } // only this expansion
+    const order = S.cat.expansions.map((x) => x.id);
+    if (e.shiftKey) { // the world as of this release: it and every earlier one
+      S.exps = new Set(order.slice(0, order.indexOf(b.dataset.exp) + 1));
+    } else if (e.ctrlKey) { S.exps.clear(); S.exps.add(b.dataset.exp); } // only this one
     else if (S.exps.has(b.dataset.exp)) S.exps.delete(b.dataset.exp);
     else S.exps.add(b.dataset.exp);
     store();

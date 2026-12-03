@@ -70,7 +70,10 @@ import world_monitor_perf as perf
 #          map names that would cover each other move aside with a line to their NM
 #   1.11.0 NMs tab: the NMs up now on the world map, a diamond each round its region with its name pointing to it;
 #          click one for its area map
-VERSION = "1.11.0"
+#   1.12.0 NMs tab: when each NM was added (the release it came with and its date in Japan, from its area or from its
+#          own content tag in the zone data), the add-on scenarios as releases too, Shift+click for the world as of a
+#          release; monsters whose content is off (RESTRICT_CONTENT) are marked as not on your server
+VERSION = "1.12.0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")

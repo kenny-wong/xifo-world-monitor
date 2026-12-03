@@ -589,6 +589,11 @@ svg .mark .dot, svg .dot { fill: var(--c); }
 .exp-chip.on { opacity: 1; filter: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--text); }
 .exp-logo { display: block; height: 30px; width: auto; }
 .exp-logo.small { display: inline-block; height: 22px; vertical-align: middle; }
+.exp-logo.tiny { display: inline-block; height: 16px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+.exp-text.tiny, .exp-text.small { font-size: 11px; }
+td.added { white-space: nowrap; }
+.exp-when { color: var(--muted); font-size: 11px; vertical-align: middle; }
+.exp-date { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .exp-text { height: auto; font-size: 14px; font-weight: 700; color: var(--accent); }
 .exp-name { font-size: 11px; font-weight: 600; }
 .exp-count { font-size: 11px; color: var(--muted); }

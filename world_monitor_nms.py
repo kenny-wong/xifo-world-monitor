@@ -26,20 +26,30 @@ LIVE_STALE_S = 30           # the server writes every 10 s while asked
 KINDS = ["king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other", "voidwalker",
          "battlefield", "instance", "unused"]
 OPEN_WORLD = {"king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other"}
-# the expansions, in release order: (id, English name as nm_data.json has it, Japanese name, RULES switch)
+# The releases, in order: (id, English name, Japanese name, RULES switch, release in Japan as precise as could be
+# checked). An NM came with its area's expansion unless the zone data tags its monster with later content
+# ("content: wotg" on a template in an original area, say), which then counts.
 EXPANSIONS = [
-    ("orig", "Original", "ファイナルファンタジーXI", None),
-    ("rotz", "Rise of the Zilart", "ジラートの幻影", "ENABLE_ROTZ"),
-    ("cop", "Chains of Promathia", "プロマシアの呪縛", "ENABLE_COP"),
-    ("toau", "Treasures of Aht Urhgan", "アトルガンの秘宝", "ENABLE_TOAU"),
-    ("wotg", "Wings of the Goddess", "アルタナの神兵", "ENABLE_WOTG"),
-    ("abyssea", "Abyssea", "禁断の地アビセア", "ENABLE_ABYSSEA"),
-    ("soa", "Seekers of Adoulin+", "アドゥリンの魔境", "ENABLE_SOA"),
+    ("orig", "Original", "ファイナルファンタジーXI", None, "16 May 2002"),
+    ("rotz", "Rise of the Zilart", "ジラートの幻影", "ENABLE_ROTZ", "17 Apr 2003"),
+    ("cop", "Chains of Promathia", "プロマシアの呪縛", "ENABLE_COP", "Sep 2004"),
+    ("toau", "Treasures of Aht Urhgan", "アトルガンの秘宝", "ENABLE_TOAU", "20 Apr 2006"),
+    ("wotg", "Wings of the Goddess", "アルタナの神兵", "ENABLE_WOTG", "22 Nov 2007"),
+    ("acp", "A Crystalline Prophecy", "石の見る夢", "ENABLE_ACP", "Apr 2009"),
+    ("amk", "A Moogle Kupo d'Etat", "戦慄！モグ祭りの夜", "ENABLE_AMK", "2009"),
+    ("asa", "A Shantotto Ascension", "シャントット帝国の陰謀", "ENABLE_ASA", "2009"),
+    ("abyssea", "Abyssea", "禁断の地アビセア", "ENABLE_ABYSSEA", "2010"),
+    ("soa", "Seekers of Adoulin+", "アドゥリンの魔境", "ENABLE_SOA", "2013"),
+    ("rov", "Rhapsodies of Vana'diel", "ヴァナ・ディールの星唄", "ENABLE_ROV", "May 2015"),
+    ("tvr", "The Voracious Resurgence", "蝕世のエンブリオ", "ENABLE_TVR", "2020"),
 ]
-EXPANSION_ID = {en: key for key, en, _, _ in EXPANSIONS}
-EXPANSION_SETTING = {en: setting for _, en, _, setting in EXPANSIONS if setting}
+EXPANSION_ID = {en: key for key, en, _, _, _ in EXPANSIONS}
+EXPANSION_SETTING = {en: setting for _, en, _, setting, _ in EXPANSIONS if setting}
+CONTENT_TAGS = {key for key, _, _, _, _ in EXPANSIONS}
 SETTINGS = {"NM_TIMED_RESPAWN": 1.0, "NM_LOTTERY_CHANCE": 1.0, "NM_LOTTERY_COOLDOWN": 1.0, "LAND_KINGS_TIMED": 0,
-            "NM_TIMER_MODE": 1, "ENABLE_ROTZ": 1, "ENABLE_COP": 1, "ENABLE_TOAU": 1, "ENABLE_WOTG": 1, "ENABLE_ABYSSEA": 1, "ENABLE_SOA": 1, "ENABLE_VOIDWALKER": 1}
+            "NM_TIMER_MODE": 1, "ENABLE_ROTZ": 1, "ENABLE_COP": 1, "ENABLE_TOAU": 1, "ENABLE_WOTG": 1, "ENABLE_ABYSSEA": 1, "ENABLE_SOA": 1, "ENABLE_VOIDWALKER": 1, "ENABLE_ACP": 1, "ENABLE_AMK": 1, "ENABLE_ASA": 1,
+            "ENABLE_ROV": 1, "ENABLE_TVR": 1, "ENABLE_VOIDWATCH": 1, "ENABLE_FIELD_MANUALS": 1, "ENABLE_GROUNDS_TOMES": 1,
+            "RESTRICT_CONTENT": 0}
 
 
 # ---------------------------------------------------------------- settings and data (tested)
@@ -70,6 +80,14 @@ def zone_on(zone, settings):
     """True when the area is part of this server: it is open and its expansion is switched on."""
     key = EXPANSION_SETTING.get(zone.get("exp"))
     return bool(zone.get("open")) and (key is None or settings.get(key, 1) != 0)
+
+
+def content_on(tag, settings):
+    """A monster tagged with content (rotz, wotg...) is loaded unless RESTRICT_CONTENT is on and its ENABLE_ switch is
+    off (luautils::IsContentEnabled)."""
+    if not tag:
+        return True
+    return not (settings.get("RESTRICT_CONTENT", 0) and not settings.get("ENABLE_%s" % tag.upper(), 1))
 
 
 def load_data(path=DATA_FILE):
@@ -349,13 +367,18 @@ class Nms:
             row = {k: nm.get(k) for k in ("zone", "name", "kind", "lvl", "species", "jobs", "ids", "cond", "big")}
             row["i"] = i
             row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
-            row["exp"] = EXPANSION_ID.get(zones.get(str(nm["zone"]), {}).get("exp"), "orig")
+            row["area_exp"] = EXPANSION_ID.get(zones.get(str(nm["zone"]), {}).get("exp"), "orig")
+            row["exp"] = nm["content"] if nm.get("content") in CONTENT_TAGS else row["area_exp"]
             row["placed"] = bool(nm.get("spawn"))
             row.update(describe(nm, settings))
+            if not content_on(nm.get("content"), settings):
+                name = next((en for key, en, _, _, _ in EXPANSIONS if key == nm["content"]), nm["content"])
+                row["on"] = False
+                row["yours"] = "not on your server: %s content is off, so the server leaves it out" % name
             nms.append(row)
         game_ok = bool(self.maps and self.maps.available())
-        expansions = [{"id": key, "en": en, "ja": ja, "on": setting is None or settings.get(setting, 1) != 0,
-                       "logo": game_ok and self.maps.logo(key) is not None} for key, en, ja, setting in EXPANSIONS]
+        expansions = [{"id": key, "en": en, "ja": ja, "date": date, "on": setting is None or settings.get(setting, 1) != 0,
+                       "logo": game_ok and self.maps.logo(key) is not None} for key, en, ja, setting, date in EXPANSIONS]
         return {"kinds": KINDS, "open_world": sorted(OPEN_WORLD), "zones": zones, "nms": nms, "expansions": expansions,
                 "world_file": self.maps.WORLD if game_ok and self.maps.picture(self.maps.WORLD) else None,
                 "settings": {k: settings[k] for k in ("NM_TIMED_RESPAWN", "NM_LOTTERY_CHANCE", "NM_LOTTERY_COOLDOWN",
