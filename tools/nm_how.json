@@ -37,7 +37,7 @@
   "127:Legendary Weapon": {"how": "Called with Ancient Weapon at the Cermet Headstone during the Rise of the Zilart mission Headstone Pilgrimage. Leaves 2 minutes after the fight ends (5 minutes if never fought); 15 minutes after both are killed before they can be called again."},
   "137:Zirnitra": {"how": "{wait:14400-18000} after the server starts, then {wait:14400-18000} after it leaves (its own timer). If it wins a fight it leaves."},
   "166:Taisaijin": {"how": "One of three Taisai, picked in turn, left alone for 1-3 days turns into Taisaijin; a fight starts the count again. Each Taisaijin picks the next Taisai."},
-  "191:Geyser Lizard": {"how": "Checked every game hour: appears 45-75 minutes after it last left, at one of three spots. Leaves after 10 minutes, or after 3 minutes left alone."},
+  "191:Geyser Lizard": {"how": "Checked every game hour: appears 45-75 minutes after it last left, at one of three spots. Leaves after 3 minutes with nobody fighting it, counted from its spawn and again from the end of each fight."},
   "196:Asphyxiated Amsel": {"how": "At night only: appears at a game hour between 00:00 and 05:59 and leaves at 06:00. After a kill it does not come back the same night."},
   "196:Burned Bergmann": {"how": "At night only: appears at a game hour between 00:00 and 05:59 and leaves at 06:00. After a kill it does not come back the same night."},
   "196:Crushed Krause": {"how": "At night only: appears at a game hour between 00:00 and 05:59 and leaves at 06:00. After a kill it does not come back the same night."},
