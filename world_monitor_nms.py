@@ -119,6 +119,33 @@ def added_by_update(nm, key, own_content):
         return None
     date, what, source = UPDATES[update]
     return {"date": date, "update": what, "source": source}
+
+
+# The filters group NMs by when they came out (the user's choice, 2026-12-03): an NM a version update added counts
+# under the newest full expansion out by then (Vrtra, 7 Oct 2004: Chains of Promathia). The 2009 add-on scenarios are
+# left out, as only their years are known.
+ERAS = ["orig", "rotz", "cop", "toau", "wotg", "abyssea", "soa", "rov", "tvr"]
+MONTHS = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                                           "Dec"])}
+
+
+def day_of(text):
+    """'16 May 2002', 'Sep 2004' or '2010' as (year, month, day), a missing month or day counting as the first."""
+    parts = text.split()
+    day = int(parts[0]) if len(parts) == 3 else 1
+    month = MONTHS[parts[-2]] if len(parts) >= 2 else 1
+    return int(parts[-1]), month, day
+
+
+def era_of(date, need):
+    """The expansion an NM added on this date counts under: the newest full expansion out by then, never older than
+    the one it needs."""
+    released = {key: day_of(when) for key, _, _, _, when in EXPANSIONS}
+    era = max((k for k in ERAS if released[k] <= day_of(date)), key=ERAS.index, default="orig")
+    order = [key for key, _, _, _, _ in EXPANSIONS]
+    return era if order.index(era) >= order.index(need) else need
+
+
 EXPANSION_ID = {en: key for key, en, _, _, _ in EXPANSIONS}
 EXPANSION_SETTING = {en: setting for _, en, _, setting, _ in EXPANSIONS if setting}
 CONTENT_TAGS = {key for key, _, _, _, _ in EXPANSIONS}
@@ -617,10 +644,12 @@ class Nms:
             row["key"] = nm_key(nm)
             row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
             row["area_exp"] = EXPANSION_ID.get(zones.get(str(nm["zone"]), {}).get("exp"), "orig")
-            row["exp"] = nm["content"] if nm.get("content") in CONTENT_TAGS else row["area_exp"]
+            row["need"] = nm["content"] if nm.get("content") in CONTENT_TAGS else row["area_exp"]
+            row["exp"] = row["need"]
             added = added_by_update(nm, row["key"], nm.get("content") in CONTENT_TAGS)
             if added:
                 row["added"] = added
+                row["exp"] = era_of(added["date"], row["need"])
             row["placed"] = bool(nm.get("spawn"))
             row.update(describe(nm, settings))
             if not content_on(nm.get("content"), settings):

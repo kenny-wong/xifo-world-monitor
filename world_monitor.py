@@ -112,7 +112,10 @@ import world_monitor_perf as perf
 #   1.17.0 NMs tab: an area's NMs show Retail and Yours in two columns (Yours says "same" when your RULES change
 #          nothing); a page left open asks for the NM list again when the RULES behind its times change, so a new Timed
 #          NM wait shows without reloading
-VERSION = "1.17.0"
+#   1.18.0 NMs tab: the expansion filters group NMs by when they came out: one a version update added counts under
+#          the newest full expansion out by then (Vrtra: Chains of Promathia; the 2004 Dynamis areas and King
+#          Behemoth: Rise of the Zilart; Zeni NMs: Wings of the Goddess); the card still says what you need to own
+VERSION = "1.18.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))

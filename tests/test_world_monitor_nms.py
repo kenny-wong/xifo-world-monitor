@@ -372,12 +372,13 @@ _, _, body = get("/api/nms")
 cat = json.loads(body)
 check(len(cat["nms"]) == 3 and cat["maps_ok"], "/api/nms: every NM, maps available")
 check(cat["nms"][2].get("added") == {"date": "7 Oct 2004", "update": "the three wyrms", "source": "https://example.org/history"}
-      and cat["nms"][2]["exp"] == "cop",
-      "/api/nms: an NM's own date from a version update, its expansion unchanged for the filters")
-check(cat["nms"][0].get("added", {}).get("date") == "26 Feb 2004" and cat["nms"][0]["exp"] == "orig"
-      and "added" not in cat["nms"][1],
-      "/api/nms: an area's update dates its untagged NMs, not one tagged with later content")
-check(cat["nms"][0]["exp"] == "orig" and cat["nms"][2]["exp"] == "cop", "/api/nms: each NM's expansion id")
+      and cat["nms"][2]["exp"] == "cop" and cat["nms"][2]["need"] == "cop",
+      "/api/nms: an NM's own date from a version update, filed under the expansion out by then")
+check(cat["nms"][0].get("added", {}).get("date") == "26 Feb 2004" and cat["nms"][0]["exp"] == "rotz"
+      and cat["nms"][0]["need"] == "orig" and "added" not in cat["nms"][1],
+      "/api/nms: an area's update dates its untagged NMs (Feb 2004: Zilart's time, still needing no expansion), "
+      "not one tagged with later content")
+check(cat["nms"][1]["need"] == "wotg" and cat["nms"][2]["area_exp"] == "cop", "/api/nms: each NM's expansion ids")
 check(cat["nms"][1]["exp"] == "wotg" and cat["nms"][1]["area_exp"] == "orig",
       "/api/nms: a monster tagged with later content counts as added then, in its older area")
 check(cat["nms"][1]["on"] is False and "content is off" in cat["nms"][1]["yours"],
@@ -554,6 +555,12 @@ check(all(u in nms.UPDATES for u in list(nms.NM_ADDED.values()) + list(nms.AREA_
       "every NM_ADDED / AREA_ADDED entry names an update in UPDATES")
 check(nms.UPDATES[nms.NM_ADDED["190:Vrtra"]][0] == "7 Oct 2004", "Vrtra came in the 7 Oct 2004 version update")
 check(nms.UPDATES[nms.AREA_ADDED[77]][0] == "8 Mar 2007", "Nyzul Isle's NMs date from 8 Mar 2007, not ToAU's release")
+eras = [nms.era_of("7 Oct 2004", "orig"), nms.era_of("12 Sep 2002", "orig"), nms.era_of("16 Dec 2003", "orig"),
+        nms.era_of("21 Jul 2009", "wotg"), nms.era_of("8 Mar 2007", "toau"), nms.era_of("1 Jan 2003", "rotz")]
+check(eras == ["cop", "orig", "rotz", "wotg", "toau", "rotz"],
+      "era_of: the newest full expansion out by the date (add-on scenarios left out), never older than needed: %s" % eras)
+check(nms.day_of("16 May 2002") == (2002, 5, 16) and nms.day_of("Sep 2004") == (2004, 9, 1) and nms.day_of("2010") == (2010, 1, 1),
+      "day_of: full dates, month and year, year only")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
