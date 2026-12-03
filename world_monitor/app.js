@@ -1,5 +1,5 @@
-// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Five tabs (World, NMs, Party chat,
-// Local AI, Server); only the open tab's data is asked for, besides /api/world, which the header needs.
+// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Four tabs (Bots, NMs, Local AI with
+// the Party chat feed at its bottom, Server); only the open tab's data is asked for, besides /api/world, which the header needs.
 import { refreshPerf, setupPerf } from './perf.js';
 import { drawServer, refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
@@ -10,7 +10,8 @@ import { monitorNotice, versionBadge } from './monitor-state.js';
 import { refreshControl, setupControl } from './server-control.js';
 
 const REFRESH_MS = 5000;
-const TABS = ['world', 'nms', 'chat', 'ai', 'server'];
+const TABS = ['world', 'nms', 'ai', 'server'];
+const tabOf = (t) => (t === 'chat' ? 'ai' : t); // (2026-12-03) Party chat is now at the bottom of Local AI
 
 const KINDS = {
   'hunt': { label: 'Hunting', cls: 'k-hunt' },
@@ -35,7 +36,7 @@ const fmt = (n) => Number(n || 0).toLocaleString();
 // filters live in the address (#show=online&kind=hunt...), so a reload or a bookmark keeps them
 const params = new URLSearchParams(location.hash.slice(1));
 const view = {
-  tab: TABS.includes(params.get('tab')) ? params.get('tab') : 'world',
+  tab: TABS.includes(tabOf(params.get('tab'))) ? tabOf(params.get('tab')) : 'world',
   q: params.get('q') || '',
   show: params.get('show') || 'online',
   kind: params.get('kind') || '',
@@ -384,11 +385,10 @@ function refreshTab() {
     if (view.selected) drawDetail();
   } else if (view.tab === 'nms') {
     refreshNms();
-  } else if (view.tab === 'chat') {
-    refreshParty();
   } else if (view.tab === 'ai') {
     refreshAi();
     refreshActivity();
+    refreshParty();
   } else if (view.tab === 'server') {
     refreshControl();
     refreshPerf();
@@ -416,7 +416,7 @@ function showTab(tab) {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const names = { world: 'Bots', nms: 'NMs', chat: 'Party chat', ai: 'Local AI', server: 'Server' };
+  const names = { world: 'Bots', nms: 'NMs', ai: 'Local AI', server: 'Server' };
   document.title = `${names[tab]} - World monitor - XI: Forever Offline`;
   drawDetail();
 }
@@ -469,7 +469,7 @@ document.addEventListener('keydown', (e) => {
 
 // a typed address or a link with another #tab= switches tabs too
 window.addEventListener('hashchange', () => {
-  const tab = new URLSearchParams(location.hash.slice(1)).get('tab') || 'world';
+  const tab = tabOf(new URLSearchParams(location.hash.slice(1)).get('tab') || 'world');
   if (!TABS.includes(tab) || tab === view.tab) return;
   showTab(tab);
   refreshTab();
