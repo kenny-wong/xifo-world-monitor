@@ -2,6 +2,7 @@
 // on the game's own world map when the FFXI client has it)
 // and the areas table grouped by nation (city + starting region) and then by region.
 import { REGION_OF, NATION_OF_REGION } from './regions.js';
+import { areaJa, dual, dualText } from './lang.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -171,7 +172,7 @@ function drawMap(zones, place, onPick, worldFile) {
     const hit = el('circle', { cx: x, cy: y, r: Math.max(10 * k, r + 3), class: 'm-hit' }, g);
     hit.addEventListener('mousemove', (e) => {
       const areas = t ? t.areas.slice().sort((a, b) => b.bots - a.bots).slice(0, 5)
-        .map((a) => `${esc(a.area)}: ${fmt(a.bots)}${a.players ? ' (you)' : ''}`).join('<br>') : '';
+        .map((a) => `${esc(dualText(a.area, areaJa(a.zone)))}: ${fmt(a.bots)}${a.players ? ' (you)' : ''}`).join('<br>') : '';
       showTip(`<b>${esc(name)}</b>${nation ? ` <span class="muted">(${esc(nation)})</span>` : ''}<br>${fmt(bots)} bots online${t && t.hunting ? `, ${fmt(t.hunting)} hunting` : ''}${t && t.bots ? `<br>average level ${(t.lvlSum / t.bots).toFixed(1)}` : ''}${t && t.crowd ? `<br>crowd ${fmt(t.crowd)}` : ''}${t && t.field ? `, ${t.field} field part${t.field === 1 ? 'y' : 'ies'}` : ''}${areas ? `<br><span class="muted">${areas}</span>` : ''}`, e.clientX, e.clientY);
     });
     hit.addEventListener('mouseleave', hideTip);
@@ -209,7 +210,7 @@ export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null
     for (const z of g.areas.sort((a, b) => b.bots - a.bots || a.area.localeCompare(b.area))) {
       const field = (z.field || []).map((p) => `Lv${p.lvl} ${p.jobs} (${p.alive} up, ${p.kills} kills, ${p.state})`).join('\n');
       rows.push(`<tr data-zone="${z.zone}" class="sub ${view.zone === z.zone ? 'sel' : ''}">
-        <td>${esc(z.area)}${z.players ? ' <span class="you" title="You are here">you</span>' : ''}</td><td class="num">${z.bots || ''}</td><td class="num">${z.hunting || ''}</td>
+        <td>${dual(z.area, areaJa(z.zone))}${z.players ? ' <span class="you" title="You are here">you</span>' : ''}</td><td class="num">${z.bots || ''}</td><td class="num">${z.hunting || ''}</td>
         <td class="num">${z.avg_lvl || ''}</td><td class="num">${z.crowd || ''}</td>
         <td class="num" title="${esc(field)}">${(z.field || []).length || ''}</td></tr>`);
     }

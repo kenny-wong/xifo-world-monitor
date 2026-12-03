@@ -37,6 +37,12 @@ the launcher window holds the server (it runs it with administrator rights), the
 The map server's CPU and memory over time against the number of bots online, with an estimate of how many bots your
 PC can run.
 
+### English and Japanese names
+
+The **EN / JA** button in the top bar chooses which language game names come first in: items, areas and the
+expansion logos are shown in both, for players who read English but play the Japanese client, or the other way round.
+The page's own words stay English. NM names stay English: the client keeps monster names in its own language only.
+
 ### Local AI and Commands
 
 - **Local AI:** Ollama, its models and their memory use on your graphics card, every AI answer while you played (who

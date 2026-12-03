@@ -34,6 +34,14 @@ LOGOS = {"orig": ("xilogo", 0, 168, 256, 88), "rotz": ("ex1jp", 0, 0, 240, 48), 
          "toau": ("ex1jp", 0, 96, 240, 48), "wotg": ("ex1jp", 0, 144, 240, 48), "abyssea": ("ex2jp", 0, 96, 240, 48),
          "soa": ("ex5jp", 0, 0, 240, 48), "acp": ("ex1jp", 0, 192, 240, 48), "amk": ("ex2jp", 0, 0, 240, 48),
          "asa": ("ex2jp", 0, 48, 240, 48)}
+# (2.10.0) the English logos: file id 79 holds "ex1us", "ex2us" and "ex5us" with the same strips as the Japanese
+# ones; the original game's logo is the same texture as above, cut above its katakana line
+LOGO_FILE_EN = 79
+LOGO_EN = {"ex1jp": "ex1us", "ex2jp": "ex2us", "ex5jp": "ex5us"}
+ORIG_EN_CROP = (0, 168, 256, 66)
+# (2.10.0) the area names in both languages: d_msg string tables, one entry per zone id (300), the text stored
+# inverted (xor 0xFF): file 55465 English, 55535 Japanese
+AREA_NAME_FILES = {"en": (55465, "cp1252"), "ja": (55535, "shift_jis")}
 OTHER_BASE = 0x1592
 HEADER_AT = 0x41
 
@@ -167,6 +175,30 @@ def find_texture(data, name):
         return None
 
 
+def dmsg_first_strings(data, encoding):
+    """The first string of each entry of a d_msg file (FFXI's string tables: a 0x40-byte header with the header size
+    at 0x18, the table size at 0x1C and the entry count at 0x28; a table of (offset, length) per entry and the
+    entries, all inverted; an entry is a count, (offset, flags) pairs and texts 28 bytes after their offset)."""
+    if not data.startswith(b"d_msg"):
+        return []
+    hsize, tsize = struct.unpack_from("<I", data, 0x18)[0], struct.unpack_from("<I", data, 0x1C)[0]
+    count = struct.unpack_from("<I", data, 0x28)[0]
+    table = bytes(b ^ 0xFF for b in data[hsize:hsize + tsize])
+    at = hsize + tsize
+    out = []
+    for i in range(min(count, tsize // 8)):
+        off, length = struct.unpack_from("<II", table, i * 8)
+        block = bytes(b ^ 0xFF for b in data[at + off:at + off + length])
+        text = ""
+        if len(block) >= 8:
+            start = struct.unpack_from("<I", block, 4)[0] + 28
+            end = block.find(b"\x00", start)
+            if 0 <= start < len(block):
+                text = block[start:end if end >= 0 else len(block)].decode(encoding, errors="replace")
+        out.append(text)
+    return out
+
+
 def crop(width, rgba, x, y, w, h):
     return b"".join(rgba[((y + row) * width + x) * 4:((y + row) * width + x + w) * 4] for row in range(h))
 
@@ -295,17 +327,23 @@ class Maps:
         self.pngs[file_id] = data
         return data
 
-    def logo(self, key):
-        """PNG bytes of an expansion's Japanese logo from the client, or None."""
+    def logo(self, key, lang="ja"):
+        """PNG bytes of an expansion's logo from the client, Japanese or (lang "en") English, or None."""
         if key not in LOGOS:
             return None
-        cache_key = "logo-%s" % key
+        lang = "en" if lang == "en" else "ja"
+        cache_key = "logo-%s-%s" % (key, lang)
         if cache_key in self.pngs:
             return self.pngs[cache_key]
         name, x, y, w, h = LOGOS[key]
+        path = os.path.join(self.game, LOGO_FILE)
+        if lang == "en" and name in LOGO_EN:
+            name, path = LOGO_EN[name], dat_path(self.game, LOGO_FILE_EN) or ""
+        elif lang == "en" and name == "xilogo":
+            x, y, w, h = ORIG_EN_CROP
         data = None
         try:
-            with open(os.path.join(self.game, LOGO_FILE), "rb") as f:
+            with open(path, "rb") as f:
                 tex = find_texture(f.read(), name)
             if tex is not None and x + w <= tex[0] and y + h <= tex[1]:
                 data = png(w, h, crop(tex[0], tex[2], x, y, w, h))
@@ -313,6 +351,26 @@ class Maps:
             pass
         self.pngs[cache_key] = data
         return data
+
+    def area_names(self):
+        """(2.10.0) {zone id: {"en", "ja"}} from the client's area-name files; {} without a client."""
+        if getattr(self, "_area_names", None) is not None:
+            return self._area_names
+        names = {}
+        for lang, (fid, enc) in AREA_NAME_FILES.items():
+            path = dat_path(self.game, fid) if self.game else None
+            if not path:
+                continue
+            try:
+                with open(path, "rb") as f:
+                    texts = dmsg_first_strings(f.read(), enc)
+            except OSError:
+                continue
+            for zone, text in enumerate(texts):
+                if text and text not in ("none", "unknown"):
+                    names.setdefault(zone, {})[lang] = text
+        self._area_names = names
+        return names
 
     def place(self, zone, points):
         """Which map (floor) of an area a spawn area is on: the first of scores(), or None when it fits on no map."""

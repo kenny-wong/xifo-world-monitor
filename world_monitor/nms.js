@@ -7,6 +7,7 @@
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
 import { POS, WORLD_POS, SHORT, regionOf as gameRegionOf } from './areas.js';
 import { featureMissing } from './monitor-state.js';
+import { areaJa, dual, dualText, lang, order } from './lang.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -348,6 +349,7 @@ function store() {
 }
 
 const zoneName = (z) => S.cat?.zones[String(z)]?.name || `Area ${z}`;
+const zoneHtml = (z) => dual(zoneName(z), areaJa(z)); // (2.10.0) both languages, the chosen one first
 const regionOf = (z) => nmRegion(z, S.cat?.zones[String(z)]?.name);
 const shown = () => (S.cat ? S.cat.nms.filter((n) => keepNm(n, S, S.live?.states, S.checklist)) : []);
 const stateOf = (i) => S.live?.states?.[i] || null;
@@ -463,15 +465,15 @@ const addedCell = (n) => {
   return e ? `${expLogo(e, 'exp-logo tiny')}<span class="exp-when">${esc(addedWhen(n, e).date)}</span>` : '';
 };
 const expLogo = (e, cls) => (e.logo
-  ? `<img class="${cls}" src="/api/logo?exp=${e.id}" alt="${esc(e.ja)}" title="${esc(e.ja)} (${esc(e.en)})">`
-  : `<span class="${cls} exp-text" title="${esc(e.en)}">${esc(e.ja)}</span>`);
+  ? `<img class="${cls}" src="/api/logo?exp=${e.id}&lang=${lang()}" alt="${esc(order(e.en, e.ja)[0])}" title="${esc(dualText(e.en, e.ja))}">`
+  : `<span class="${cls} exp-text" title="${esc(dualText(e.en, e.ja))}">${esc(order(e.en, e.ja)[0])}</span>`);
 
 function drawExps() {
   const counts = {};
   for (const n of S.cat.nms) if (S.kinds.has(n.kind)) counts[n.exp] = (counts[n.exp] || 0) + 1;
   $('#nm-exps').innerHTML = S.cat.expansions.map((e) =>
-    `<button data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(e.ja)} / ${esc(e.en)}, ${esc(e.date)}${e.on ? '' : ' (not on your server)'}">`
-    + `${expLogo(e, 'exp-logo')}<span class="exp-name">${esc(e.en)} <span class="exp-date">${esc(e.date)}</span></span>`
+    `<button data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(dualText(e.en, e.ja))}, ${esc(e.date)}${e.on ? '' : ' (not on your server)'}">`
+    + `${expLogo(e, 'exp-logo')}<span class="exp-name">${esc(order(e.en, e.ja)[0])} <span class="exp-date">${esc(e.date)}</span></span>`
     + `<span class="exp-count">${fmt(counts[e.id] || 0)} NMs${e.on ? '' : ' <b class="exp-off" title="This release is switched off on your server">off</b>'}</span></button>`).join('');
 }
 
@@ -602,7 +604,7 @@ function drawLog() {
       : `<span class="ev-nm">${esc(ev.name)}</span>`;
     return `<li class="ev ${v.cls}${fresh ? ' fresh' : ''}">`
       + `<time datetime="${when.toISOString()}" title="${esc(when.toLocaleString())}">${esc(when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }))}</time>`
-      + `<span class="ev-badge">${v.label}</span>${name}<span class="ev-area">${esc(zoneName(ev.zone))}</span>`
+      + `<span class="ev-badge">${v.label}</span>${name}<span class="ev-area">${zoneHtml(ev.zone)}</span>`
       + `<span class="ev-text">${esc(v.text)}</span><span class="ev-ago">${clock(Math.max(0, now - ev.t))} ago</span></li>`;
   }).join('');
   S.newEvents.clear();
@@ -657,7 +659,7 @@ async function drawRegion(list) {
     el.className = 'nm-found scroll';
     el.innerHTML = list.length ? `<table class="grid"><thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Added</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
       const st = stateText(stateOf(n.i), n.kind);
-      return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${esc(zoneName(n.zone))}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
+      return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
     return;
   }
@@ -679,7 +681,7 @@ async function drawRegion(list) {
       : '<span class="muted">no map</span>';
     return `<button class="nm-card${z === S.zone ? ' sel' : ''}" data-zone="${z}">
       <div class="nm-thumb">${thumb}</div>
-      <span class="nm-card-name">${esc(zoneName(z))}</span>
+      <span class="nm-card-name">${zoneHtml(z)}</span>
       <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${up ? `, <b class="s-up">${up} up</b>` : ''}</span>
       ${beaten ? `<span class="nm-card-done${beaten === zones[z].length ? ' all' : ''}">&#10003; ${beaten}/${zones[z].length} beaten</span>` : ''}</button>`;
   }).join('');
@@ -705,7 +707,7 @@ async function drawArea(list) {
   const picked = S.sel != null ? S.cat.nms[S.sel] : null;
   const keepPicked = picked && picked.zone === z && !list.includes(picked) ? [picked] : [];
   const here = list.filter((n) => n.zone === z).concat(keepPicked).sort((a, b) => (a.lvl?.[0] ?? 999) - (b.lvl?.[0] ?? 999) || a.name.localeCompare(b.name));
-  $('#nm-area-title').textContent = zoneName(z);
+  $('#nm-area-title').innerHTML = zoneHtml(z);
   $('#nm-count').textContent = `${here.length}`;
   const a = S.cat.maps_ok ? await area(z) : { maps: [], spawns: [] };
   if (a.zone !== z && S.cat.maps_ok) return;
@@ -806,7 +808,7 @@ function itemRow(it, sub, got) {
   const gear = it.lvl ? `Lv ${it.lvl}${it.slot ? ` ${esc(it.slot)}` : ''}${it.jobs ? `: ${esc(it.jobs)}` : ''}` : '';
   return `<tr class="${it.key ? 'key' : ''}${sub ? ' sub' : ''}" data-item="${esc(it.slug)}">`
     + `<td class="star">${it.key ? '&#9733;' : ''}</td>`
-    + `<td>${itemIcon(it)}<span class="iname">${esc(it.name)}</span>${it.ja ? ` <span class="ija">${esc(it.ja)}</span>` : ''}${gear ? `<div class="igear">${gear}</div>` : ''}</td>`
+    + `<td>${itemIcon(it)}<span class="iname">${dual(it.name, it.ja)}</span>${gear ? `<div class="igear">${gear}</div>` : ''}</td>`
     + `<td>${badges}</td><td class="num">${it.rate != null ? rateText(it.rate) : ''}</td>`
     + `<td class="got"><input type="checkbox" class="got-box" data-slug="${esc(it.slug)}"${got.has(it.slug) ? ' checked' : ''} aria-label="Got ${esc(it.name)}" title="Tick when it dropped for you"></td></tr>`;
 }
@@ -816,7 +818,7 @@ export function itemTipHtml(it) {
   const badges = [it.kind === 'weapon' ? 'Weapon' : it.kind === 'equip' ? 'Armour' : 'Item', it.rare ? 'Rare' : '', it.ex ? 'Ex' : '']
     .filter(Boolean).join(' &middot; ');
   const gear = it.lvl ? `Lv ${it.lvl}${it.slot ? ` &middot; ${esc(it.slot)}` : ''}${it.jobs ? `<br>${esc(it.jobs)}` : ''}` : '';
-  return `<div class="itip">${itemIcon(it, 'itip-icon')}<div><b>${esc(it.name)}</b>${it.ja ? `<div class="ija">${esc(it.ja)}</div>` : ''}`
+  return `<div class="itip">${itemIcon(it, 'itip-icon')}<div><b>${dual(it.name, it.ja)}</b>`
     + `<div class="itip-kind">${badges}</div></div></div>`
     + (it.desc ? `<div class="itip-desc">${esc(it.desc)}</div>` : '')
     + (gear ? `<div class="itip-gear">${gear}</div>` : '')
@@ -914,7 +916,7 @@ function drawDetail(spawnsOf = {}) {
       return `${expLogo(e, 'exp-logo small')} ${esc(when.date)} version update: ${esc(when.update)} <span class="muted">(${(n.need || e.id) === 'orig' ? 'no expansion needed' : `needs ${esc((expOf(n.need) || e).en)}`}; `
         + `<a href="${esc(when.source)}" target="_blank" rel="noopener noreferrer">source</a>)</span>`;
     }
-    return `${expLogo(e, 'exp-logo small')} ${esc(e.en)}, ${esc(e.date)} <span class="muted">(Japan)</span>`
+    return `${expLogo(e, 'exp-logo small')} ${esc(order(e.en, e.ja)[0])}, ${esc(e.date)} <span class="muted">(Japan)</span>`
       + `${n.exp !== n.area_exp && expOf(n.area_exp) ? ` <span class="muted">in an area from ${esc(expOf(n.area_exp).en)}</span>` : ''}`;
   })();
   const figure = photo?.src
@@ -1057,6 +1059,7 @@ function fitNmBoard() {
 }
 
 export function setupNms() {
+  window.addEventListener('wm-lang', () => { if (S.cat) drawAll(); }); // (2.10.0) EN / JA: draw again
   new ResizeObserver(fitNmBoard).observe($('.nm-board'));
   $('#nm-q').addEventListener('input', (e) => { S.q = e.target.value; drawAll(); });
   $('#nm-exps').addEventListener('click', (e) => {
