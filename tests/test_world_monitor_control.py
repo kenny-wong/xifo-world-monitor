@@ -228,6 +228,24 @@ try:
         time.sleep(0.05)
     check(killed == ["xi_map"] and len(started_db) == n_db and "xi_map restarted" in c.message,
           "Restart of Map: the database that answers is left as it is")
+    # (2026-12-03) the old one does not go (the launcher started it with administrator rights): no new copy, and why
+    saved_wait = ctl.RESTART_WAIT_S
+    ctl.RESTART_WAIT_S = 0.3
+    c.list_procs = lambda: [(ctl.core.exe_name("xi_map").lower(), 12868)]
+    n_spawned = len(spawned)
+    c.restart_one("xi_map", {"programs": dict(NONE, xi_map=True)})
+    deadline = time.time() + 10
+    while c.busy and time.time() < deadline:
+        time.sleep(0.05)
+    check(len(spawned) == n_spawned and "did not stop" in c.message and "launcher" in c.message
+          and "restarted" not in c.message, "Restart when the old one survives: nothing started, says why (%s)" % c.message)
+    c.stop_one("xi_map", {"programs": dict(NONE, xi_map=True)})
+    deadline = time.time() + 10
+    while c.busy and time.time() < deadline:
+        time.sleep(0.05)
+    check("did not stop" in c.message and "stopped." not in c.message, "Stop when it survives: says so (%s)" % c.message)
+    ctl.RESTART_WAIT_S = saved_wait
+    c.list_procs = lambda: []
     check(ctl.match_running([("xi_map.exe" if os.name == "nt" else "xi_map", 1), ("explorer.exe", 2)]) == {"xi_map"},
           "which game servers a process list has")
     os.remove(os.path.join(server_dir, ctl.core.exe_name("xi_world")))
