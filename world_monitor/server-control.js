@@ -29,6 +29,13 @@ function drawPrograms(d) {
   }).join('');
 }
 
+// What Restart server will do, for its confirm and title. DOM-free (tested).
+export function restartText(d) {
+  if (d?.owner === 'world') return 'Restart the server: the world stops (its database too) and starts again, with your rules.';
+  if (d?.owner === 'launcher') return 'Restart the server: the game servers stop and the five start again (the database first), with the settings in place.';
+  return "Restart the server: the game servers stop and the server starts again the launcher's way, with your rules.";
+}
+
 // What the owner line says. DOM-free (tested).
 export function ownerText(d) {
   if (!d) return '';
@@ -45,14 +52,17 @@ function draw() {
   const d = ctl.data;
   const start = $('#srv-start');
   const stop = $('#srv-stop');
+  const restart = $('#srv-restart');
   if (!d) {
-    start.disabled = stop.disabled = true;
+    start.disabled = stop.disabled = restart.disabled = true;
     box.innerHTML = '<p class="muted">Reading...</p>';
     return;
   }
   drawPrograms(d);
   start.disabled = !d.can_start || ctl.sending;
   stop.disabled = !d.can_stop || ctl.sending;
+  restart.disabled = !d.can_restart || ctl.sending;
+  restart.title = d.can_restart ? restartText(d) : d.why_restart;
   start.title = d.can_start ? 'Start the server the way the launcher does (database, rules, the five game servers)' : d.why_start;
   stop.title = d.can_stop ? 'Stop the game servers' : d.why_stop;
   $('#srv-owner').textContent = ownerText(d);
@@ -86,6 +96,15 @@ async function send(path, body) {
   } finally {
     ctl.sending = false;
   }
+}
+
+async function doRestart(confirm) {
+  const r = await send('/api/server/restart', { confirm });
+  if (!r.ok && r.confirm) ctl.ask = { text: r.error, yes: 'Restart anyway', act: () => doRestart(true) };
+  else ctl.note = r.ok ? '' : `Not restarted: ${r.error}`;
+  refreshControl();
+  setTimeout(refreshControl, 2000);
+  setTimeout(refreshControl, 6000);
 }
 
 async function doStop(confirm) {
@@ -122,6 +141,11 @@ export function setupControl() {
     const r = await send('/api/server/start');
     ctl.note = r.ok ? '' : `Not started: ${r.error}`;
     refreshControl();
+  });
+  $('#srv-restart')?.addEventListener('click', () => {
+    ctl.ask = { text: `${restartText(ctl.data)} Go ahead?`, yes: 'Yes, restart', act: () => doRestart(false) };
+    ctl.note = '';
+    draw();
   });
   $('#srv-stop')?.addEventListener('click', () => {
     const d = ctl.data;

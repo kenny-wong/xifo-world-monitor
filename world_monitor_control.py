@@ -103,6 +103,16 @@ def state(programs, lock_held, world, world_up, players, busy=None):
                             "The world is %s." % world.get("state") if not out["can_start"] else "")
         out["can_stop"] = bool(running) or (owner == "world" and world.get("state") == "starting")
         out["why_stop"] = "" if out["can_stop"] else "Nothing is running."
+    # (2026-12-03) Restart server: a world that runs is stopped and started again; programs the launcher window or
+    # nobody holds are stopped and started again
+    if busy:
+        out["can_restart"], out["why_restart"] = False, busy
+    elif owner == "world":
+        out["can_restart"] = world.get("state") == "running"
+        out["why_restart"] = "" if out["can_restart"] else "The world is %s." % world.get("state")
+    else:
+        out["can_restart"] = bool(running)
+        out["why_restart"] = "" if running else "Nothing is running: start it instead."
     return out
 
 
@@ -181,6 +191,8 @@ def spawn_detached(cmd, cwd, out=None):
 
 
 RESTART_WAIT_S = 20                             # how long a restart waits for the old program to be gone
+WORLD_STOP_WAIT_S = 180                         # how long a restart waits for a world to stop (visitors get a minute)
+SERVER_GAP_S = 3                                # between the starts of two game servers (as PLAY does)
 
 
 def match_running(procs):
@@ -235,6 +247,62 @@ class Control:
             self.message = "Starting the server (launcher_world.py run, pid %d)..." % pid
             return {"ok": True, "pid": pid}
 
+    def restart(self, server, confirmed=False):
+        """The whole server stopped and started again: a world through its stop request and a new world; programs
+        the launcher window holds one by one (its lock keeps a world out), the database first; programs nobody holds
+        by a new world (which applies the rules)."""
+        with self.lock:
+            st = self.report(server)
+            if not st["can_restart"]:
+                return {"ok": False, "error": st["why_restart"]}
+            if st["players"] and not confirmed:
+                who = "A player is" if st["players"] == 1 else "%d players are" % st["players"]
+                return {"ok": False, "confirm": True,
+                        "error": "%s logged in to the game: restarting logs them out. Restart anyway?" % who}
+            self.busy = "Restarting the server..."
+            self.message = ""
+            threading.Thread(target=self._restart, args=(st["owner"], st["running"]), daemon=True).start()
+            return {"ok": True, "how": st["owner"]}
+
+    def _restart(self, owner, running):
+        try:
+            if owner == "world":
+                with open(os.path.join(self.kit, "logs", STOP_REQUEST), "w", encoding="utf-8") as handle:
+                    handle.write("%d" % int(time.time()))
+                self.busy = "Restarting the server: waiting for the world to stop..."
+                deadline = time.time() + WORLD_STOP_WAIT_S
+                while time.time() < deadline and (world_alive(read_world(self.kit), time.time(), pid_alive) or launcher_lock_held()):
+                    time.sleep(1)
+                if launcher_lock_held():
+                    raise RuntimeError("the world did not stop within %d s" % WORLD_STOP_WAIT_S)
+            else:
+                self.busy = "Restarting the server: stopping the game servers..."
+                for name in reversed([n for n in core.SERVERS if n in running]):
+                    core.kill(name)
+                deadline = time.time() + RESTART_WAIT_S
+                while time.time() < deadline and match_running(self.list_procs()):
+                    time.sleep(0.5)
+            if owner == "launcher":
+                # (the launcher window's lock keeps a world out: the five servers are started one by one, the database
+                # first, with the settings already in place)
+                self.start_database()
+                pids = []
+                for name in core.SERVERS:
+                    self.busy = "Restarting the server: starting %s..." % name
+                    pids.append(self._launch(name))
+                    time.sleep(SERVER_GAP_S)
+                self.message = "The server was restarted (the five game servers started again; loading the world takes a minute or two)."
+            else:
+                pid = spawn_detached(core.py_cmd(os.path.join(self.kit, "launcher_world.py"), "run"), self.kit)
+                if pid is None:
+                    raise RuntimeError("the world could not be started")
+                self.message = "The server is starting again (launcher_world.py run, pid %d)..." % pid
+        except Exception as e:
+            self.message = "The restart did not finish: %s" % e
+            print("[world monitor] restart: %s" % e, file=sys.stderr)
+        finally:
+            self.busy = None
+
     def stop(self, server, confirmed=False):
         with self.lock:
             st = self.report(server)
@@ -266,18 +334,23 @@ class Control:
             threading.Thread(target=self._start_one, args=(name,), daemon=True).start()
             return {"ok": True}
 
+    def _launch(self, name):
+        """Starts one game server on its own, its output in the kit's logs. Returns its pid."""
+        server_dir = self.cfg.get("server_dir") or ""
+        exe = os.path.join(server_dir, core.exe_name(name))
+        if not os.path.exists(exe):
+            raise RuntimeError("%s is missing: did the build finish?" % exe)
+        os.makedirs(os.path.join(self.kit, "logs"), exist_ok=True)
+        pid = spawn_detached([exe], server_dir, out=os.path.join(self.kit, "logs", name + ".log"))
+        if pid is None:
+            raise RuntimeError("%s could not be started" % name)
+        return pid
+
     def _start_one(self, name, verb="started"):
         try:
             if name == "xi_map":
                 self.start_database()
-            server_dir = self.cfg.get("server_dir") or ""
-            exe = os.path.join(server_dir, core.exe_name(name))
-            if not os.path.exists(exe):
-                raise RuntimeError("%s is missing: did the build finish?" % exe)
-            os.makedirs(os.path.join(self.kit, "logs"), exist_ok=True)
-            pid = spawn_detached([exe], server_dir, out=os.path.join(self.kit, "logs", name + ".log"))
-            if pid is None:
-                raise RuntimeError("it could not be started")
+            pid = self._launch(name)
             self.message = "%s %s (pid %d)%s." % (name, verb, pid, ": loading the world takes a minute or two" if name == "xi_map" else "")
         except Exception as e:
             self.message = "%s did not start: %s" % (name, e)
