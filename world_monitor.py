@@ -136,7 +136,9 @@ import world_monitor_perf as perf
 #          launcher's own start without its window), on its own; Stop asks that world to stop (its new stop request
 #          file) or stops the game servers the launcher window or nobody holds; confirmed on the page, and again
 #          while a player is logged in
-VERSION = "1.21.0"
+#   1.22.0 Server tab: a Start / Stop button for each game server; Map comes with the database (a Map start starts
+#          the kit's MariaDB first when it does not answer); each started on its own, its output in the kit's logs
+VERSION = "1.22.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -601,7 +603,7 @@ class Monitor:
             db_port = 3306
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online, db_port=db_port)
-        self.control = control_info.Control(HERE, players=self.players_online)   # the Server tab's Start / Stop
+        self.control = control_info.Control(HERE, players=self.players_online, cfg=cfg)   # the Server tab's Start / Stop
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -842,7 +844,7 @@ def make_handler(monitor):
                 except OSError as e:
                     print("[world monitor] checklist: %s" % e, file=sys.stderr)
                     return self.send(500, {"error": "the checklist could not be saved: %s" % e})
-            if url.path in ("/api/server/start", "/api/server/stop"):
+            if url.path in ("/api/server/start", "/api/server/stop", "/api/server/program"):
                 # (2026-12-03) the Server tab's Start / Stop buttons (world_monitor_control.py)
                 if not page_allowed(self.headers, self.server.server_address[1], "server"):
                     return self.send(403, {"error": "only the World monitor page on this PC can start or stop the server"})
@@ -852,7 +854,15 @@ def make_handler(monitor):
                     return self.send(400, {"error": "bad request"})
                 server = monitor.status.server()
                 try:
-                    if url.path == "/api/server/start":
+                    if url.path == "/api/server/program":       # one game server: {"name", "action": start|stop}
+                        name, action = str(body.get("name") or ""), body.get("action")
+                        if action == "start":
+                            result = monitor.control.start_one(name, server)
+                        elif action == "stop":
+                            result = monitor.control.stop_one(name, server, confirmed=bool(body.get("confirm")))
+                        else:
+                            return self.send(400, {"error": "action must be start or stop"})
+                    elif url.path == "/api/server/start":
                         result = monitor.control.start(server)
                     else:
                         result = monitor.control.stop(server, confirmed=bool(body.get("confirm")))
