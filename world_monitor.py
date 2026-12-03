@@ -176,7 +176,8 @@ import world_monitor_update as update_info
 #         (world_monitor_update.py; a git checkout is only told); the page says when the server add-on could not be
 #         installed (server_dir not a game server folder) or changed after the map server started (restart it to
 #         load it); tools/make_release.py publishes a version; the NM log's spawn lines use an NM's hand-written How
-#         words first (King Vinegarroon has them), and tools/make_nm_data.py finds build_mobdb_data in the kit again
+#         words first (King Vinegarroon has them), and tools/make_nm_data.py finds build_mobdb_data in the kit again;
+#         the page is titled XIFO World Monitor
 VERSION = "2.6.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
