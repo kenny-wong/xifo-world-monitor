@@ -66,7 +66,9 @@ import world_monitor_perf as perf
 #         lottery cooldown; the saved NM timers while the server is off
 #   1.10.0 NMs tab: filter by expansion (the original game and Rise of the Zilart apart), each with its Japanese logo
 #          from the game client; Vana'diel is the game's own world map (the Region Info map)
-VERSION = "1.10.0"
+#   1.10.1 NMs tab: Voidwalker NMs are a kind of their own (hidden at first, as they need an Abyssite and /heal);
+#          map names that would cover each other move aside with a line to their NM
+VERSION = "1.10.1"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE_DIR = os.path.join(HERE, "world_monitor")

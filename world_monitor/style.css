@@ -558,6 +558,7 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; 
 .nm-mapbox svg .dot { stroke: #1b1608; stroke-width: 1.5; }
 .nm-mapbox svg .label { font-size: 11px; font-weight: 700; fill: #2a1d08; paint-order: stroke; stroke: rgba(250, 238, 205, .9); stroke-width: 3px; pointer-events: none; }
 .nm-mapbox svg .mark.sel .label { font-size: 13px; }
+.nm-mapbox svg .leader { stroke: #2a1d08; stroke-width: 1.2; stroke-opacity: .85; fill: none; }
 .nm-mapbox svg .diamond { fill: var(--on); stroke: #0b2a19; stroke-width: 1.5; }
 .nm-thumb .dot { stroke: #1b1608; stroke-width: 2.5; }
 

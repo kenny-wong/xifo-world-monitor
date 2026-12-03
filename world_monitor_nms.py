@@ -23,8 +23,8 @@ DATA_FILE = os.path.join(HERE, "world_monitor", "nm_data.json")
 LIVE_STALE_S = 30           # the server writes every 10 s while asked
 
 # the kinds, in the order the page lists them, and which are out in the open world
-KINDS = ["king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other", "battlefield",
-         "instance", "unused"]
+KINDS = ["king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other", "voidwalker",
+         "battlefield", "instance", "unused"]
 OPEN_WORLD = {"king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other"}
 # the expansions, in release order: (id, English name as nm_data.json has it, Japanese name, RULES switch)
 EXPANSIONS = [
@@ -39,7 +39,7 @@ EXPANSIONS = [
 EXPANSION_ID = {en: key for key, en, _, _ in EXPANSIONS}
 EXPANSION_SETTING = {en: setting for _, en, _, setting in EXPANSIONS if setting}
 SETTINGS = {"NM_TIMED_RESPAWN": 1.0, "NM_LOTTERY_CHANCE": 1.0, "NM_LOTTERY_COOLDOWN": 1.0, "LAND_KINGS_TIMED": 0,
-            "NM_TIMER_MODE": 1, "ENABLE_ROTZ": 1, "ENABLE_COP": 1, "ENABLE_TOAU": 1, "ENABLE_WOTG": 1, "ENABLE_ABYSSEA": 1, "ENABLE_SOA": 1}
+            "NM_TIMER_MODE": 1, "ENABLE_ROTZ": 1, "ENABLE_COP": 1, "ENABLE_TOAU": 1, "ENABLE_WOTG": 1, "ENABLE_ABYSSEA": 1, "ENABLE_SOA": 1, "ENABLE_VOIDWALKER": 1}
 
 
 # ---------------------------------------------------------------- settings and data (tested)
@@ -185,6 +185,9 @@ def describe(nm, settings):
         yours = retail
         if t.get("popVar"):
             notes.append("can be called again %s after its death" % span(t["popVar"]))
+    elif k == "voidwalker":
+        retail = "sensed with an Abyssite (Assai Nybaem, Ru'Lude Gardens): /heal in the area, then follow it"
+        yours = retail if settings.get("ENABLE_VOIDWALKER", 1) != 0 else "never spawns: Voidwalker is off (ENABLE_VOIDWALKER)"
     elif k == "system":
         retail = yours = t.get("system", "")
     elif k == "linked":
