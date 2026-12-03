@@ -138,7 +138,9 @@ import world_monitor_perf as perf
 #          while a player is logged in
 #   1.22.0 Server tab: a Start / Stop button for each game server; Map comes with the database (a Map start starts
 #          the kit's MariaDB first when it does not answer); each started on its own, its output in the kit's logs
-VERSION = "1.22.0"
+#   1.23.0 Server tab: a Restart button for each running game server (stopped, its end waited for, started again;
+#          Map leaves a database that answers as it is)
+VERSION = "1.23.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -854,14 +856,16 @@ def make_handler(monitor):
                     return self.send(400, {"error": "bad request"})
                 server = monitor.status.server()
                 try:
-                    if url.path == "/api/server/program":       # one game server: {"name", "action": start|stop}
+                    if url.path == "/api/server/program":       # one game server: {"name", "action": start|stop|restart}
                         name, action = str(body.get("name") or ""), body.get("action")
                         if action == "start":
                             result = monitor.control.start_one(name, server)
                         elif action == "stop":
                             result = monitor.control.stop_one(name, server, confirmed=bool(body.get("confirm")))
+                        elif action == "restart":
+                            result = monitor.control.restart_one(name, server, confirmed=bool(body.get("confirm")))
                         else:
-                            return self.send(400, {"error": "action must be start or stop"})
+                            return self.send(400, {"error": "action must be start, stop or restart"})
                     elif url.path == "/api/server/start":
                         result = monitor.control.start(server)
                     else:
