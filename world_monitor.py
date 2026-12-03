@@ -52,6 +52,7 @@ from urllib.parse import parse_qs, urlparse
 
 import world_monitor_ai as ai_info
 import world_monitor_commands as commands_info
+import world_monitor_items as items_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
 import world_monitor_ollama as ollama_log
@@ -100,7 +101,10 @@ import world_monitor_perf as perf
 #          shown are up (it was drawn off centre with "up now only")
 #   1.15.2 NMs tab: an NM a version update added after its area came out shows that update and date (Vrtra, Tiamat and
 #          Jormungand: First Promathia Update, 7 Oct 2004; Vrtra said 16 May 2002 from its Original area)
-VERSION = "1.15.2"
+#   1.16.0 NM card: item icons and the game's own item names and descriptions from the client (world_monitor_items.py,
+#          /api/item/icon), an item's details while the mouse is on it, the NM's jobs and base stats (STR to CHR) as
+#          the map server works them out, times NM_STAT_MULTIPLIER
+VERSION = "1.16.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -536,6 +540,7 @@ class Monitor:
         self.activity = ollama_log.Activity(HERE)
         self.maps = maps_info.Maps(cfg.get("ffxi_client_dir") or "")
         self.nms = nms_info.Nms(self.paths["server"], self.db, self.maps)
+        self.nms.items = items_info.Items(cfg.get("ffxi_client_dir") or "")
         self.perf = perf.PerfSampler(perf_csv or os.path.join(HERE, "logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online)
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
@@ -691,6 +696,15 @@ def make_handler(monitor):
                         row = monitor.nms.detail(idx)
                         return self.send(200, row) if row else self.send(404, {"error": "no such NM"})
                     return self.send(200, monitor.nms.photo(idx) or {"src": None})
+                if url.path == "/api/item/icon":
+                    try:
+                        item_id = int((parse_qs(url.query).get("id") or [""])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "bad number"})
+                    data = monitor.nms.items.icon_png(item_id) if 0 < item_id < 65536 else None
+                    if data is None:
+                        return self.send(404, b"no icon", "text/plain; charset=utf-8")
+                    return self.send(200, data, "image/png", "max-age=86400")
                 if url.path == "/api/logo":
                     key = (parse_qs(url.query).get("exp") or [""])[0]
                     data = monitor.maps.logo(key)

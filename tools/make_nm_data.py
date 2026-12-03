@@ -15,13 +15,17 @@ Run again whenever the server's zone data changes.
 """
 import glob
 import json
+import math
 import os
 import re
+import struct
 import sys
 
 import yaml
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, KIT)
+import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(KIT), "xifo-server")
 OUT = os.path.join(KIT, "world_monitor", "nm_data.json")
 P = lambda *a: os.path.join(ROOT, *a)
@@ -119,6 +123,68 @@ POSSESSIVE = {"Balgas": "Balga's", "Behemoths": "Behemoth's", "Carpenters": "Car
 def area_name(script):
     words = re.sub(r"([a-z])([A-Z])", r"\1'\2", script.replace("_", " ")).split(" ")
     return " ".join(POSSESSIVE.get(w, w) for w in words)
+
+
+# ---------- an NM's base stats, as the map server works them out (src/map/utils/mobutils.cpp CalculateMobStats) ----------
+# [stat] = family rank part + main job grade part + sub job grade part (the sub job part halved, or by the rank's own
+# formula below level 50 in Original / Zilart areas: CheckSubJobZone). Ranks a..g = 1..7; jobs default to WAR / WAR.
+# The settings' NM_STAT_MULTIPLIER is applied by world_monitor_nms.py. Equipment-like mods are not counted.
+RANK = {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6, "g": 7, "none": 0}
+STATS = ["str", "dex", "vit", "agi", "int", "mnd", "chr"]
+
+
+def f32(x):
+    """The C++ code works in float: round to it after each step, so floor() lands where the server's does."""
+    return struct.unpack("<f", struct.pack("<f", x))[0]
+
+
+def base_to_rank(rank, lvl):
+    """GetBaseToRank: (base, per 100 levels) by rank, integer maths."""
+    table = {1: (5, 50), 2: (4, 45), 3: (4, 40), 4: (3, 35), 5: (3, 30), 6: (2, 25), 7: (2, 20)}
+    if rank not in table:
+        return 0
+    base, per = table[rank]
+    return base + ((lvl - 1) * per) // 100
+
+
+# GetSubJobStats: by rank, the divisor's (start, slope, offset) in four level bands (<= 30, <= 40, <= 45 or 46, more)
+# and the floor of the first band. Copied from mobutils.cpp; G's last band divides by 2.
+SUB_BANDS = {
+    1: (46, 2.0, [(4.0, 0.225, 30), (3.25, 0.073, 30), (2.55, 0.001, 41), (2.7, 0.001, 45)]),
+    2: (45, 2.0, [(3.1, 0.075, 32), (3.1, 0.075, 32), (2.5, 0.025, 40), (2.35, 0.04, 44)]),
+    3: (45, 2.0, [(4.5, 0.15, 26), (3.28, 0.001, 30), (2.6, 0.025, 40), (2.1, 0.2, 49)]),
+    4: (45, 1.0, [(5.0, 0.05, 21), (3.2, 0.001, 29), (3.5, 0.08, 32), (3.25, 0.045, 32)]),
+    5: (45, 1.0, [(3.8, 0.1, 32), (3.8, 0.15, 32), (2.7, 0.075, 40), (2.7, 0.05, 45)]),
+    6: (46, 1.0, [(4.0, 0.15, 35), (4.0, 0.15, 30), (3.0, 0.1125, 40), (3.0, 0.07, 40)]),
+    7: (46, 1.0, [(4.0, 0.15, 35), (4.0, 0.2, 31), (2.5, 0.09, 40), None]),
+}
+
+
+def sub_job_stat(rank, level, stat):
+    if rank not in SUB_BANDS:
+        return int(f32(stat / 2.0))
+    third_end, low_floor, bands = SUB_BANDS[rank]
+    band = 0 if level <= 30 else 1 if level <= 40 else 2 if level <= third_end else 3
+    if bands[band] is None:
+        return int(math.floor(stat / 2))
+    start, slope, offset = bands[band]
+    value = math.floor(f32(stat / f32(f32(start) - f32(f32(slope) * (level - offset)))))
+    if band == 0:
+        value = max(value, low_floor)
+    return int(value)
+
+
+def mob_stats(ranks, grades, mjob, sjob, lvl, sub_zone):
+    """[STR, DEX, VIT, AGI, INT, MND, CHR] at a level (the sub job level is the main job's)."""
+    out = []
+    for k, stat in enumerate(STATS):
+        family = base_to_rank(ranks[k], lvl)
+        main = base_to_rank(grades.get(mjob, {}).get(stat, 0), lvl)
+        sub_rank = grades.get(sjob, {}).get(stat, 0)
+        sub = base_to_rank(sub_rank, lvl)
+        sub = sub_job_stat(sub_rank, lvl, sub) if sub_zone and lvl < 50 else sub // 2
+        out.append(family + main + sub)
+    return out
 
 
 def level_range(entries):
@@ -233,6 +299,14 @@ nms, kinds_seen = [], {}
 used_items = set()
 # drop rates in tenths of a percent (data/enums/drop_rate.yaml: always 1000, very_common 240, ... ultra_rare 1)
 DROP_RATE = {k: int(v) for k, v in re.findall(r"^\s+(\w+):\s+(\d+)", read(P("data", "enums", "drop_rate.yaml")), re.M)}
+# for the stats: species attributes (with the modules' patches, as build_mobdb_data.py reads them), job grades and the
+# areas CheckSubJobZone lists (read from mobutils.cpp itself)
+SPECIES = mobdb.species_table(ROOT)
+GRADES = {job: {s: RANK.get(str(g).lower(), 0) for s, g in (row or {}).items()}
+          for job, row in ((yaml.safe_load(read(P("data", "grades.yaml"))) or {}).get("grades", {}).get("jobs") or {}).items()}
+_mobutils = read(P("src", "map", "utils", "mobutils.cpp"))
+_subzones = _mobutils[_mobutils.find("auto CheckSubJobZone("):]
+SUB_JOB_ZONES = {z.lower() for z in re.findall(r"ZoneId::(\w+)", _subzones[:_subzones.find("\n}\n")]) if z != "Unknown"}
 zones = {}
 for folder, zid in enum.items():
     yf = P("data", "zones", folder, "mobs.yaml")
@@ -407,6 +481,18 @@ for folder, zid in enum.items():
         if loot.get("steal"):
             rec["steal"] = loot["steal"] if isinstance(loot["steal"], list) else [loot["steal"]]
             used_items.update(rec["steal"])
+        # (2026-12-03) jobs and base stats: the species' attributes (ecosystem > family > species) under the template's
+        merged = mobdb.merge_attrs((SPECIES.get(tm.get("species")) or (None, {}))[1], attrs)
+        jobs = [str(j).lower() for j in (merged.get("jobs") or [])][:2]
+        rec["jobs"] = (jobs + ["war", "war"])[:2] if jobs else ["war", "war"]
+        rec["job_default"] = not jobs
+        letters = merged.get("stats") or {}
+        ranks = [RANK.get(str(letters.get(s, "c")).lower(), 3) for s in STATS]
+        if rec["lvl"]:
+            sub_zone = folder.replace("_", "").lower() in SUB_JOB_ZONES
+            rec["stat"] = {"lo": mob_stats(ranks, GRADES, rec["jobs"][0], rec["jobs"][1], rec["lvl"][0], sub_zone),
+                           "hi": mob_stats(ranks, GRADES, rec["jobs"][0], rec["jobs"][1], rec["lvl"][1], sub_zone),
+                           "ranks": "".join("?abcdefg"[r] for r in ranks)}
         if tm.get("content") and tm.get("content") != "none":
             rec["content"] = tm["content"]  # the content it came with (rotz, wotg, abyssea, rov...), over its area's
         if not notorious:

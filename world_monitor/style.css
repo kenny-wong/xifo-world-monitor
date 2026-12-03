@@ -673,3 +673,19 @@ td.added { white-space: nowrap; }
 @media (max-width: 1150px) {
   .nm-top, .nm-bottom { grid-template-columns: 1fr; }
 }
+
+/* NM card: item icons, hover details, stats (1.16.0) */
+.iicon { width: 22px; height: 22px; vertical-align: middle; margin-right: 6px; image-rendering: auto; }
+.isteal { white-space: nowrap; cursor: default; }
+.drops tr[data-item]:hover td { background: rgba(255, 255, 255, .04); }
+.tip .itip { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+.tip .itip-icon { width: 40px; height: 40px; }
+.tip .itip-kind { color: var(--muted); font-size: 11px; margin-top: 2px; }
+.tip .itip-desc { white-space: pre-line; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.tip .itip-gear, .tip .itip-rate { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.tip .ija { color: var(--muted); font-size: 11px; }
+.nm-stats { display: grid; grid-template-columns: repeat(7, minmax(56px, 1fr)); gap: 6px; }
+.nm-stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+.nm-stat-name { font-size: 10px; letter-spacing: .06em; color: var(--muted); grid-column: 1 / -1; }
+.nm-stat-v { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.nm-stat-rank { font-size: 10px; color: var(--muted); }

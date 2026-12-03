@@ -574,15 +574,46 @@ export function rateText(r) {
 
 const KIND_ITEM = { weapon: 'Weapon', equip: 'Armour', item: 'Item' };
 
+// items on the open card, by slug, for the hover details
+const CARD_ITEMS = {};
+
+const itemIcon = (it, cls = 'iicon') => (it.icon && it.id ? `<img class="${cls}" src="/api/item/icon?id=${it.id}" alt="" loading="lazy">` : '');
+
 function itemRow(it, sub, got) {
+  CARD_ITEMS[it.slug] = it;
   const badges = `<span class="ib ib-${it.kind}">${KIND_ITEM[it.kind] || 'Item'}</span>`
     + (it.rare ? '<span class="ib ib-rare">Rare</span>' : '') + (it.ex ? '<span class="ib ib-ex">Ex</span>' : '');
   const gear = it.lvl ? `Lv ${it.lvl}${it.slot ? ` ${esc(it.slot)}` : ''}${it.jobs ? `: ${esc(it.jobs)}` : ''}` : '';
-  return `<tr class="${it.key ? 'key' : ''}${sub ? ' sub' : ''}" title="${esc(it.ja || '')}">`
+  return `<tr class="${it.key ? 'key' : ''}${sub ? ' sub' : ''}" data-item="${esc(it.slug)}">`
     + `<td class="star">${it.key ? '&#9733;' : ''}</td>`
-    + `<td><span class="iname">${esc(it.name)}</span>${it.ja ? ` <span class="ija">${esc(it.ja)}</span>` : ''}${gear ? `<div class="igear">${gear}</div>` : ''}</td>`
+    + `<td>${itemIcon(it)}<span class="iname">${esc(it.name)}</span>${it.ja ? ` <span class="ija">${esc(it.ja)}</span>` : ''}${gear ? `<div class="igear">${gear}</div>` : ''}</td>`
     + `<td>${badges}</td><td class="num">${it.rate != null ? rateText(it.rate) : ''}</td>`
     + `<td class="got"><input type="checkbox" class="got-box" data-slug="${esc(it.slug)}"${got.has(it.slug) ? ' checked' : ''} aria-label="Got ${esc(it.name)}" title="Tick when it dropped for you"></td></tr>`;
+}
+
+// the hover details of an item: icon, names, kind, gear line, the client's own description and the chance
+export function itemTipHtml(it) {
+  const badges = [it.kind === 'weapon' ? 'Weapon' : it.kind === 'equip' ? 'Armour' : 'Item', it.rare ? 'Rare' : '', it.ex ? 'Ex' : '']
+    .filter(Boolean).join(' &middot; ');
+  const gear = it.lvl ? `Lv ${it.lvl}${it.slot ? ` &middot; ${esc(it.slot)}` : ''}${it.jobs ? `<br>${esc(it.jobs)}` : ''}` : '';
+  return `<div class="itip">${itemIcon(it, 'itip-icon')}<div><b>${esc(it.name)}</b>${it.ja ? `<div class="ija">${esc(it.ja)}</div>` : ''}`
+    + `<div class="itip-kind">${badges}</div></div></div>`
+    + (it.desc ? `<div class="itip-desc">${esc(it.desc)}</div>` : '')
+    + (gear ? `<div class="itip-gear">${gear}</div>` : '')
+    + (it.rate != null ? `<div class="itip-rate">Chance a kill: ${rateText(it.rate)}</div>` : '');
+}
+
+function showItemTip(e) {
+  const row = e.target.closest('[data-item]');
+  const tip = $('#tip');
+  if (!row || !CARD_ITEMS[row.dataset.item]) { tip.hidden = true; return; }
+  tip.innerHTML = itemTipHtml(CARD_ITEMS[row.dataset.item]);
+  tip.hidden = false;
+  const pad = 16;
+  const x = Math.min(e.clientX + pad, window.innerWidth - tip.offsetWidth - 8);
+  const y = e.clientY + pad + tip.offsetHeight > window.innerHeight ? e.clientY - tip.offsetHeight - pad : e.clientY + pad;
+  tip.style.left = `${Math.max(8, x)}px`;
+  tip.style.top = `${Math.max(8, y)}px`;
 }
 
 function dropsHtml(d, entry) {
@@ -596,6 +627,18 @@ function dropsHtml(d, entry) {
     rows += dr.items.slice().sort((a, b) => (b.key - a.key) || b.rate - a.rate).map((x) => itemRow(x, true, got)).join('');
   }
   return `<table class="grid drops"><thead><tr><th></th><th>Drop</th><th></th><th class="num" title="Chance a kill (one item of a group shares the group's chance)">Chance</th><th class="got" title="Tick the drops you got">Got</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// the NM's base stats as the map server works them out (family ranks, main and sub job grades, level)
+export function statsHtml(st) {
+  const lv = st.lvl ? (st.lvl[0] === st.lvl[1] ? `Lv ${st.lvl[0]}` : `Lv ${st.lvl[0]}-${st.lvl[1]}`) : '';
+  const cells = st.names.map((name, k) => {
+    const v = st.lo[k] === st.hi[k] ? `${st.lo[k]}` : `${st.lo[k]}-${st.hi[k]}`;
+    return `<div class="nm-stat"><span class="nm-stat-name">${name}</span><span class="nm-stat-v">${v}</span>`
+      + `${st.ranks ? `<span class="nm-stat-rank" title="The family's rank in ${name}">${esc(st.ranks[k] || '')}</span>` : ''}</div>`;
+  }).join('');
+  return `<h4 class="nm-h4">Stats <span class="hint">base stats at ${lv}, worked out as the map server does (family rank, job grades, level)${st.rate !== 1 ? `, NM stats x${st.rate}` : ''}; the small letter is the family's rank</span></h4>`
+    + `<div class="nm-stats">${cells}</div>`;
 }
 
 async function loadDetail(i) {
@@ -672,7 +715,8 @@ function drawDetail(spawnsOf = {}) {
       ${row('HP', hp)}
       ${row('MP', d?.mp ? fmt(d.mp) : '')}
       ${row('Family', esc((n.species || '').replace(/_/g, ' ')))}
-      ${row('Job', esc((n.jobs || []).map((j) => j.toUpperCase()).filter((j, k, a) => a.indexOf(j) === k).join(' / ')))}
+      ${row('Job', d?.jobs?.length ? `${esc(d.jobs.join(' / '))}${d.job_default ? ' <span class="muted">(not set in the zone data: the game default)</span>' : ''}`
+    : esc((n.jobs || []).map((j) => j.toUpperCase()).join(' / ')))}
       ${row('Behaviour', esc(behave.join(', ')))}
       ${row('Added', added)}
       ${row('Where', esc(where.join(', ')) || (n.placed ? '' : '<span class="muted">placed by a script</span>'))}
@@ -682,10 +726,11 @@ function drawDetail(spawnsOf = {}) {
       ${row('Restart', n.kept ? 'its timer or cooldown is kept when the server restarts' : '')}
       ${row('Mob id', esc((n.ids || []).join(', ')))}
     </dl></div></div>
+    ${d?.stat ? statsHtml(d.stat) : ''}
     ${n.on ? '' : '<p class="hint">Not on your server (its expansion or content is off in RULES, or the area is closed).</p>'}
     <h4 class="nm-h4">Drops <span class="hint">&#9733; = key drop: equipment, a weapon or a Rare item</span></h4>
     ${d ? dropsHtml(d, entryOf(n)) : '<p class="hint">Reading...</p>'}
-    ${d?.steal?.length ? `<p class="nm-steal"><span class="muted">Steal:</span> ${d.steal.map((x) => `<span title="${esc(x.ja || '')}">${esc(x.name)}</span>`).join(', ')}</p>` : ''}
+    ${d?.steal?.length ? `<p class="nm-steal"><span class="muted">Steal:</span> ${d.steal.map((x) => { CARD_ITEMS[x.slug] = x; return `<span class="isteal" data-item="${esc(x.slug)}">${itemIcon(x)}${esc(x.name)}</span>`; }).join(', ')}</p>` : ''}
     ${d ? `<p class="nm-links">More: <a href="${esc(d.links.bgwiki)}" target="_blank" rel="noopener noreferrer">BG-Wiki</a> &middot; <a href="${esc(d.links.ffxiclopedia)}" target="_blank" rel="noopener noreferrer">FFXIclopedia</a></p>` : ''}`;
   if (keepFigure) { el.querySelector('.ph-slot').replaceWith(keepFigure); return; }
   el.querySelector('.nm-photo img')?.addEventListener('error', (e) => {
@@ -780,6 +825,9 @@ export function setupNms() {
     return false;
   };
   $('#nm-detail').addEventListener('click', checklistClick);
+  // an item's details while the mouse is on it (drops and steal)
+  $('#nm-detail').addEventListener('mousemove', showItemTip);
+  $('#nm-detail').addEventListener('mouseleave', () => { $('#tip').hidden = true; });
   $('#nm-kinds').addEventListener('click', (e) => {
     const b = e.target.closest('[data-kind]');
     if (!b) return;
