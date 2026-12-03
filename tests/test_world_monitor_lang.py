@@ -76,6 +76,9 @@ class StandMaps:
     def area_names(self):
         return {102: {"en": "La Theine Plateau", "ja": "ラテーヌ高原"}}
 
+    def region_names(self):
+        return {"Kuzotz": "クゾッツ"}
+
     def logo(self, key, lang="ja"):
         return b"\x89PNG-" + lang.encode() if key == "rotz" else None
 
@@ -86,6 +89,8 @@ threading.Thread(target=httpd.serve_forever, daemon=True).start()
 base = "http://127.0.0.1:%d" % httpd.server_address[1]
 with urllib.request.urlopen(base + "/api/areas", timeout=10) as res:
     check(json.loads(res.read()) == {"102": {"en": "La Theine Plateau", "ja": "ラテーヌ高原"}}, "/api/areas: both names by zone")
+with urllib.request.urlopen(base + "/api/regions", timeout=10) as res:
+    check(json.loads(res.read()) == {"Kuzotz": "クゾッツ"}, "/api/regions: English name to Japanese")
 with urllib.request.urlopen(base + "/api/logo?exp=rotz&lang=en", timeout=10) as res:
     check(res.read().endswith(b"en"), "/api/logo?lang=en: the English logo")
 with urllib.request.urlopen(base + "/api/logo?exp=rotz", timeout=10) as res:
@@ -119,6 +124,10 @@ if game and os.path.isdir(game):
     names = m.area_names()
     check(names.get(102) == {"en": "La Theine Plateau", "ja": "ラテーヌ高原"}, "La Theine Plateau in both languages (%s)" % names.get(102))
     check(names.get(256, {}).get("ja") == "西アドゥリン" and len(names) > 250, "Western Adoulin too; %d areas" % len(names))
+    regions = m.region_names()
+    check(regions.get("Kuzotz") == "クゾッツ" and regions.get("Ronfaure") == "ロンフォール", "region names in Japanese")
+    check(regions.get("Qufim Island") == "クフィム" and regions.get("Alzadaal") == "アルザダール文明遺跡群",
+          "the server's own region names mapped too (Qufim Island, Alzadaal)")
     for key in ("orig", "rotz", "abyssea", "soa"):
         e, j = m.logo(key, "en"), m.logo(key, "ja")
         check(e and j and e[:8] == j[:8] == b"\x89PNG\r\n\x1a\n" and e != j, "%s: an English and a Japanese logo" % key)

@@ -42,6 +42,10 @@ ORIG_EN_CROP = (0, 168, 256, 66)
 # (2.10.0) the area names in both languages: d_msg string tables, one entry per zone id (300), the text stored
 # inverted (xor 0xFF): file 55465 English, 55535 Japanese
 AREA_NAME_FILES = {"en": (55465, "cp1252"), "ja": (55535, "shift_jis")}
+# (2.10.1) the conquest region names in both languages, same order (55 entries), and the names the server uses for some
+REGION_NAME_FILES = {"en": (55654, "cp1252"), "ja": (55534, "shift_jis")}
+REGION_ALIASES = {"Qufim Island": "Qufim", "Tavnazia": "Tavnazian Marquisate", "Halvung": "Halvung Territory",
+                  "Arrapago": "Arrapago Islands", "Alzadaal": "Ruins of Alzadaal"}
 OTHER_BASE = 0x1592
 HEADER_AT = 0x41
 
@@ -370,6 +374,26 @@ class Maps:
                 if text and text not in ("none", "unknown"):
                     names.setdefault(zone, {})[lang] = text
         self._area_names = names
+        return names
+
+    def region_names(self):
+        """(2.10.1) {English region name: Japanese} from the client's region-name files, with the server's own names
+        for the regions it calls otherwise (REGION_ALIASES); {} without a client."""
+        if getattr(self, "_region_names", None) is not None:
+            return self._region_names
+        lists = {}
+        for lang, (fid, enc) in REGION_NAME_FILES.items():
+            path = dat_path(self.game, fid) if self.game else None
+            try:
+                with open(path, "rb") as f:
+                    lists[lang] = dmsg_first_strings(f.read(), enc)
+            except (OSError, TypeError):
+                lists[lang] = []
+        names = {en: ja for en, ja in zip(lists.get("en", []), lists.get("ja", [])) if en and ja}
+        for ours, theirs in REGION_ALIASES.items():
+            if theirs in names:
+                names[ours] = names[theirs]
+        self._region_names = names
         return names
 
     def place(self, zone, points):

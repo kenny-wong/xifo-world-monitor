@@ -14,6 +14,7 @@ if (asked === 'ja' || asked === 'en') {
   try { localStorage.setItem(KEY, current); } catch { /* storage blocked */ }
 }
 let areas = {};
+let regions = {};
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -29,7 +30,7 @@ export function setLang(value) {
 // The area names in both languages (once per page): the tabs draw again when they arrive.
 export async function loadAreas() {
   try {
-    areas = await (await fetch('/api/areas')).json();
+    [areas, regions] = await Promise.all([(await fetch('/api/areas')).json(), (await fetch('/api/regions')).json()]);
   } catch {
     return;
   }
@@ -38,6 +39,25 @@ export async function loadAreas() {
 
 export function areaJa(zone) {
   return (areas[String(zone)] || {}).ja || '';
+}
+
+// (2.10.1) a region's Japanese name (the client's conquest regions), '' when unknown
+export function regionJa(name) {
+  return regions[name] || '';
+}
+
+// The usual short Japanese forms for map labels, where the full name (a nation's title, "...territory") is too long
+// for its place on the map; headings and tooltips keep the full name.
+const JA_SHORT = {
+  'サンドリア王国': 'サンドリア', 'バストゥーク共和国': 'バストゥーク', 'ウィンダス連邦': 'ウィンダス', 'ジュノ大公国': 'ジュノ',
+  'ハルブーン傭兵団領': 'ハルブーン', 'アルザダール文明遺跡群': 'アルザダール', 'マムージャ蕃国': 'マムージャ',
+  '西アトルガン地方': '西アトルガン', 'タブナジア侯国': 'タブナジア',
+};
+
+// A region's label on a map: one name only, in the chosen language (short: the English short form, if any).
+export function regionLabel(name, short = null) {
+  if (current === 'ja' && regions[name]) return JA_SHORT[regions[name]] || regions[name];
+  return short || name;
 }
 
 // Both names, the chosen language first (DOM-free: the order alone): [first, second], second '' when there is no

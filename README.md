@@ -39,8 +39,8 @@ PC can run.
 
 ### English and Japanese names
 
-The **EN / JA** button in the top bar chooses which language game names come first in: items, areas and the
-expansion logos are shown in both, for players who read English but play the Japanese client, or the other way round.
+The **EN / JA** button in the top bar chooses which language game names come first in: items, areas, regions and
+the expansion logos are shown in both (the maps' region labels in the chosen language), for players who read English but play the Japanese client, or the other way round.
 The page's own words stay English. NM names stay English: the client keeps monster names in its own language only.
 
 ### Local AI and Commands

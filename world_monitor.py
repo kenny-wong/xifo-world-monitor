@@ -201,7 +201,9 @@ import world_monitor_update as update_info
 #         beside it (items, areas from the client's area-name files, /api/areas); the expansion logos are English by
 #         default and Japanese in JA (the client's ex*us / ex*jp textures, /api/logo?lang=); the page's own words
 #         stay English, and so do NM names (the client keeps those in its own language only)
-VERSION = "2.10.0"
+#   2.10.1 the maps' region names in Japanese in JA (the client's conquest region names, short forms on the maps;
+#         /api/regions), and region headings in both languages
+VERSION = "2.10.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -919,6 +921,8 @@ def make_handler(monitor):
                     if data is None:
                         return self.send(404, b"no icon", "text/plain; charset=utf-8")
                     return self.send(200, data, "image/png", "max-age=86400")
+                if url.path == "/api/regions":      # (2.10.1) {English region name: Japanese} from the game client
+                    return self.send(200, monitor.maps.region_names())
                 if url.path == "/api/areas":        # (2.10.0) {zone id: {"en", "ja"}} from the game client
                     return self.send(200, {str(k): v for k, v in monitor.maps.area_names().items()})
                 if url.path == "/api/logo":
