@@ -645,7 +645,10 @@ async function drawArea(list) {
     drawDetail();
     return;
   }
-  const here = list.filter((n) => n.zone === z).sort((a, b) => (a.lvl?.[0] ?? 999) - (b.lvl?.[0] ?? 999) || a.name.localeCompare(b.name));
+  // (2026-12-03) an NM picked from the NM log or by name is shown even when the filters hide it
+  const picked = S.sel != null ? S.cat.nms[S.sel] : null;
+  const keepPicked = picked && picked.zone === z && !list.includes(picked) ? [picked] : [];
+  const here = list.filter((n) => n.zone === z).concat(keepPicked).sort((a, b) => (a.lvl?.[0] ?? 999) - (b.lvl?.[0] ?? 999) || a.name.localeCompare(b.name));
   $('#nm-area-title').textContent = zoneName(z);
   $('#nm-count').textContent = `${here.length}`;
   const a = S.cat.maps_ok ? await area(z) : { maps: [], spawns: [] };

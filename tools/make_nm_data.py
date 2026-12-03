@@ -28,6 +28,9 @@ sys.path.insert(0, KIT)
 import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(KIT), "xifo-server")
 OUT = os.path.join(KIT, "world_monitor", "nm_data.json")
+# (2026-12-03) how each script-spawned NM comes out, written by hand from its scripts: copied into the records
+HOW = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nm_how.json"),
+                                       encoding="utf-8")).items() if not k.startswith("_")}
 P = lambda *a: os.path.join(ROOT, *a)
 
 
@@ -388,6 +391,12 @@ for folder, zid in enum.items():
                 refsBy.setdefault(nm, set()).add(where)
     zone_src = read(os.path.join(zdir, "Zone.lua"))
     zone_refs = {keyName.get(k) for k in re.findall(r"ID\.mob\.(\w+)", zone_src)}
+    # (2026-12-03) which of the area script's functions name each NM (onGameHour, onZoneWeatherChange...)
+    zone_fns = {}
+    for fm in re.finditer(r"zoneObject\.(\w+)\s*=\s*function(.*?)\nend\b", zone_src, re.S):
+        for k in set(re.findall(r"ID\.mob\.(\w+)", fm.group(2))):
+            if keyName.get(k):
+                zone_fns.setdefault(keyName[k], []).append(fm.group(1))
 
     # slot lotteries
     slotInfo = {}
@@ -422,9 +431,19 @@ for folder, zid in enum.items():
         init, desp = fn_body(src, "onMobInitialize"), fn_body(src, "onMobDespawn")
         consts = local_consts(src)
         timer = None
-        m = re.search(r"\bmob:setRespawnTime\s*\(", desp)
-        if m:
-            timer = ev(call_args(desp, m.end() - 1)[0], consts) or "script"
+        # (2026-12-03) any receiver, as Odqan's twins (odqan2:setRespawnTime(respawnTime)), and a local set in the same
+        # function (local respawnTime = math.randomInt(7200, 18000))
+        # Another receiver counts only with a real range: a placeholder given back its own timer
+        # (ph:setRespawnTime(GetMobRespawnTime(...)), as Noble Mold) is not the NM's timer.
+        for m in re.finditer(r"\b(\w+):setRespawnTime\s*\(", desp):
+            arg = call_args(desp, m.end() - 1)[0]
+            lm = re.search(r"local\s+%s\s*=\s*([^\n]+)" % re.escape(arg), desp) if re.fullmatch(r"\w+", arg) else None
+            if lm:
+                arg = re.sub(r"\s*--.*$", "", lm.group(1))
+            value = ev(arg, consts)
+            if m.group(1) == "mob" or value:
+                timer = value or "script"
+                break
         first = None
         m = re.search(r"\bmob:setRespawnTime\s*\(", init)
         if m:
@@ -544,6 +563,8 @@ for folder, zid in enum.items():
         elif name in mobSpawnRefs or name in zone_refs or refsBy.get(name):
             kind = "linked"
             rec["time"] = {"by": sorted(x.replace("_", " ") for x in mobSpawnRefs.get(name, []))[:4], "zoneScript": name in zone_refs}
+            if zone_fns.get(name):
+                rec["time"]["zoneFns"] = zone_fns[name]
         elif re.search(r"\b%s\b" % re.escape(name), quest_text):
             kind = "quest"
             rec["time"] = {}
@@ -557,6 +578,9 @@ for folder, zid in enum.items():
             kind = "other"
             rec["time"] = {}
         rec["kind"] = kind
+        for key, value in HOW.get("%d:%s" % (zid, rec["name"]), {}).items():
+            if key in ("how", "note"):
+                rec[key] = value
         if popVar and kind != "forcepop":
             rec["time"]["popVar"] = popVar
         nms.append(rec)
