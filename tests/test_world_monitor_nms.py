@@ -564,6 +564,7 @@ const out = {
     page.eventView({ e: 'spawn', lvl: 28 }, { kind: 'linked', yours: 'Appears at 03:00 and 15:00. Leaves after 3.5 minutes.' }),
     page.eventView({ e: 'spawn' }, { kind: 'forcepop', yours: 'at the ???: a pot of honey' }), page.eventView({ e: 'spawn', lvl: 9 }, { kind: 'quest' }),
     page.eventView({ e: 'spawn', lvl: 80 }, { kind: 'timed', has_how: true, yours: 'Once 1 min has passed, it comes out in sand storms. Leaves when it ends.' })],
+  board: [page.boardSizes(1764, 719), page.boardSizes(1884, 849), page.boardSizes(1100, 600), page.boardSizes(1000, 900)],
   pops: (() => {
     const pop = { t: 100, e: 'ph', i: 7, roll: 'pop', ph: 'Rock Lizard' };
     const late = { t: 200, e: 'spawn', i: 7 };
@@ -629,6 +630,10 @@ console.log(JSON.stringify(out));
                      "level 28: Appears at 03:00 and 15:00.", "called at the ???: a pot of honey", "level 9",
                      "level 80: Once 1 min has passed, it comes out in sand storms."],
               "eventView: how a spawn came about (timer, placeholder roll, its How words, ???, not known; How words before the timer): %s" % sp)
+        check(o["board"] == [{"world": 484, "area": 476}, {"world": 584, "area": 509}, {"world": 341, "area": 300},
+                             {"world": 303, "area": 293}],
+              "boardSizes: the square maps as wide as the board's height leaves room for (one row of mini maps, a few "
+              "NM rows), 31 / 27 %% of the width at most, the right column at least 380 px: %s" % o["board"])
         check(o["pops"] == [True, False, False, False],
               "popsBySpawn: a placeholder pop goes with the NM's next spawn only, within 20 minutes: %s" % o["pops"])
         why = [v["text"] for v in o["evWhy"]]

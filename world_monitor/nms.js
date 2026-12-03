@@ -470,7 +470,7 @@ function drawExps() {
   const counts = {};
   for (const n of S.cat.nms) if (S.kinds.has(n.kind)) counts[n.exp] = (counts[n.exp] || 0) + 1;
   $('#nm-exps').innerHTML = S.cat.expansions.map((e) =>
-    `<button data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(e.ja)} / ${esc(e.en)}${e.on ? '' : ' (not on your server)'}">`
+    `<button data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(e.ja)} / ${esc(e.en)}, ${esc(e.date)}${e.on ? '' : ' (not on your server)'}">`
     + `${expLogo(e, 'exp-logo')}<span class="exp-name">${esc(e.en)} <span class="exp-date">${esc(e.date)}</span></span>`
     + `<span class="exp-count">${fmt(counts[e.id] || 0)} NMs${e.on ? '' : ' <b class="exp-off">off on your server</b>'}</span></button>`).join('');
 }
@@ -681,7 +681,7 @@ async function drawRegion(list) {
       <div class="nm-thumb">${thumb}</div>
       <span class="nm-card-name">${esc(zoneName(z))}</span>
       <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${up ? `, <b class="s-up">${up} up</b>` : ''}</span>
-      <span class="nm-card-done${beaten === zones[z].length ? ' all' : ''}">${beaten ? `&#10003; ${beaten}/${zones[z].length} beaten` : '&nbsp;'}</span></button>`;
+      ${beaten ? `<span class="nm-card-done${beaten === zones[z].length ? ' all' : ''}">&#10003; ${beaten}/${zones[z].length} beaten</span>` : ''}</button>`;
   }).join('');
   if (el.dataset.drawn !== html) { // (unchanged cards are left alone, pictures and all)
     el.innerHTML = html;
@@ -1026,7 +1026,38 @@ function pickZone(z, i = null) {
   drawAll();
 }
 
+// (2026-12-03, layout B3) the world and area maps are square, so their columns are as wide as the board's height leaves
+// room for: the world map over at least one row of mini maps, the area map over a few NM rows, and the right-hand
+// column (picked NM, NM log) at least 380 px. boardW / boardH: the board's inner size. DOM-free (tested).
+export function boardSizes(boardW, boardH) {
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+  // the world panel (head 37 + map) over a gap and one full row of 4 mini maps (head, padding, picture, a text line)
+  let world = clamp(Math.min(boardW * 0.31, (boardH - 37 - 12 - 33 - 16 - 24 + 34 / 4) / 1.25), 300, 600);
+  let area = clamp(Math.min(boardW * 0.27, boardH - 37 - 16 - 12 - 150), 300, 560);     // head, padding, gap, NM rows
+  const room = boardW - 24 - 380;                                                      // two gaps, the right column
+  if (world + area > room) {
+    const k = room / (world + area);
+    world = Math.max(260, Math.round(world * k));
+    area = Math.max(260, Math.round(area * k));
+  }
+  return { world, area };
+}
+
+function fitNmBoard() {
+  const board = $('.nm-board');
+  if (!board || board.closest('.view')?.hidden) return;
+  const cs = getComputedStyle(board);
+  const w = board.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const h = board.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (w < 900) return; // (one column under another: the stylesheet's narrow layout)
+  const { world, area } = boardSizes(w, h);
+  const view = board.closest('.view-nms');
+  view.style.setProperty('--wm', `${world}px`);
+  view.style.setProperty('--am', `${area}px`);
+}
+
 export function setupNms() {
+  new ResizeObserver(fitNmBoard).observe($('.nm-board'));
   $('#nm-q').addEventListener('input', (e) => { S.q = e.target.value; drawAll(); });
   $('#nm-exps').addEventListener('click', (e) => {
     const b = e.target.closest('[data-exp]');

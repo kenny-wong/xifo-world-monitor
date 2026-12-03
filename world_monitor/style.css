@@ -591,16 +591,43 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .seg button.on .muted { color: #4a3d16; }
 .panel-head .seg { margin-left: auto; }
 
-.nm-top, .nm-bottom { display: grid; gap: 12px; padding: 12px 18px 0; }
-.nm-top { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.4fr); }
-.nm-bottom { grid-template-columns: minmax(380px, 640px) minmax(0, 1fr); padding-bottom: 18px; align-items: start; }
-.nm-region { max-height: 470px; }
-/* (2026-12-03) the region's cards and the NM log share the right-hand column, as tall as the world map */
-.nm-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
-.nm-side .nm-region { flex: none; }
-.nm-log-panel { flex: 1 1 260px; min-height: 260px; }
+/* (2026-12-03, kenny-wong: "the big map can be reduced and show more mini map, and better not much scroll"; layout B3
+   picked from drawn options) three columns under the filters, as tall as the window, each scrolling inside itself:
+   the world map with the region's mini maps | the area map with its NMs | the picked NM with the NM log. The world and
+   area maps are square: their columns are as wide as the window's height leaves room for. */
+.view-nms { --wm: 480px; --am: 460px; } /* set from the board's real size by fitNmBoard() in nms.js */
+/* compact tiles and one row of expansion chips, so the board gets the height */
+.view-nms .tiles { padding-top: 8px; gap: 8px; }
+.view-nms .tile { padding: 4px 10px; flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
+.view-nms .t-label { flex: none; }
+.view-nms .t-value { font-size: 17px; margin: 0; flex: none; }
+.view-nms .t-note { min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.view-nms .nm-bar { padding-top: 8px; }
+.view-nms .nm-exps-row { padding-top: 6px; }
+.view-nms .nm-kinds-row { padding-top: 6px; }
+.view-nms .exp-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.view-nms .exp-chip { flex: none; grid-template-columns: auto auto; align-items: center; column-gap: 6px; padding: 3px 8px 3px 4px; }
+.view-nms .exp-name { display: none; }
+.view-nms .exp-logo { height: 22px; }
+.nm-board { flex: 1 0 600px; min-height: 600px; display: grid; gap: 12px; padding: 10px 18px 12px;
+  grid-template-columns: var(--wm) var(--am) minmax(360px, 1fr); }
+.nm-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.nm-world, .nm-area { flex: none; }
+.nm-region { flex: 1 1 160px; min-height: 150px; }
+.nm-region .panel-head { padding: 7px 10px; }
+.nm-col-world .nm-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+/* there the count sits on the picture as a badge, so the area's name has the line */
+.nm-col-world .nm-card { position: relative; grid-template-areas: "thumb thumb" "name name" "done done"; }
+.nm-col-world .nm-card-note { position: absolute; top: 9px; right: 9px; background: rgba(15, 19, 27, .82); padding: 0 5px; border-radius: 4px; font-size: 10.5px; }
+/* the NM list beside the area map: the columns the picked NM's card does not repeat (Added, Retail and Yours are on it) */
+.nm-col-area #nm-table th:nth-child(5), .nm-col-area #nm-table td:nth-child(5),
+.nm-col-area #nm-table th:nth-child(n+8), .nm-col-area #nm-table td:nth-child(n+8) { display: none; }
+.nm-col-area #nm-table td, .nm-col-area #nm-table th { padding-top: 5px; padding-bottom: 5px; }
+.nm-list { flex: 1 1 140px; min-height: 130px; }
+.nm-pick { flex: 1 1 58%; min-height: 200px; }
+.nm-log-panel { flex: 1 1 42%; min-height: 170px; }
 .nm-log-panel .panel-head { flex-wrap: wrap; }
-.nm-log { list-style: none; margin: 0; padding: 4px 0; max-height: 520px; }
+.nm-log { list-style: none; margin: 0; padding: 4px 0; }
 .nm-log-empty { padding: 14px 12px; color: var(--muted); }
 .ev { display: grid; grid-template-columns: 62px 92px minmax(0, 170px) minmax(0, 1fr) auto; grid-template-areas: "time badge nm area ago" ". . text text text";
   column-gap: 10px; row-gap: 1px; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
@@ -626,7 +653,6 @@ button.ev-nm:hover, button.ev-nm:focus-visible { color: var(--accent); text-deco
 .nm-next svg { width: 16px; height: 16px; transform: rotate(-90deg); }
 .nm-next .nx-track { fill: none; stroke: var(--line); stroke-width: 2.4; }
 .nm-next .nx-fill { fill: none; stroke: var(--on); stroke-width: 2.4; stroke-linecap: round; transition: stroke-dasharray .9s linear; }
-.nm-world-hint { margin: 0; padding: 8px 12px 0; }
 /* a region whose NMs came up (+) or went down (-): a ring pulses out of its bubble and the number floats up */
 .w-pulse { fill: none; stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: w-pulse 1.6s ease-out 2 forwards; pointer-events: none; }
 .w-pulse.plus { stroke: #3fdc8f; }
@@ -641,7 +667,8 @@ button.ev-nm:hover, button.ev-nm:focus-visible { color: var(--accent); text-deco
   .w-pulse { display: none; }
   .w-delta { animation: none; opacity: 1; }
 }
-.nm-worldmap { padding: 6px 8px 0; }
+.nm-worldmap { padding: 4px 6px 6px; }
+.nm-worldmap svg { display: block; width: 100%; height: auto; }
 .nm-worldsvg .w-sea { fill: #121722; }
 .w-region { cursor: pointer; }
 .w-region:focus { outline: none; }
@@ -654,19 +681,22 @@ button.ev-nm:hover, button.ev-nm:focus-visible { color: var(--accent); text-deco
 .w-region.sel .w-count { fill: #1b1608; }
 .w-name { font-size: 6.5px; fill: var(--muted); pointer-events: none; }
 .w-region.sel .w-name { fill: var(--text); font-weight: 600; }
-.nm-legend { border-bottom: 0; border-top: 1px solid var(--line); }
+.nm-legend { border: 0; font-size: 10.5px; gap: 2px 8px; padding: 0; flex: 1; min-width: 0; }
+.nm-world .panel-head { padding: 7px 10px; gap: 10px; }
+.nm-world .nm-next { flex: none; }
 
-.nm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 10px; align-content: start; }
-.nm-card { display: flex; flex-direction: column; gap: 3px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.nm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; padding: 8px; align-content: start; }
+.nm-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "thumb thumb" "name note" "done done"; gap: 3px 6px; align-items: baseline; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .nm-card:hover { border-color: var(--muted); }
 .nm-card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .nm-thumb { position: relative; aspect-ratio: 1; border-radius: 4px; overflow: hidden; background: #1a1f2b; display: grid; place-items: center; }
 .nm-thumb img, .nm-thumb svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.nm-card-name { font-weight: 600; font-size: 12px; }
-.nm-card-note { color: var(--muted); font-size: 11px; }
+.nm-thumb { grid-area: thumb; }
+.nm-card-name { grid-area: name; font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nm-card-note { grid-area: note; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .nm-found .grid td { white-space: nowrap; }
 
-.nm-map { padding: 10px; }
+.nm-map { padding: 8px; }
 .nm-mapbox { position: relative; width: 100%; aspect-ratio: 1; }
 .nm-mapbox img, .nm-mapbox svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .nm-mapbox svg .area { fill-opacity: .22; stroke-width: 1.4; cursor: pointer; }
@@ -690,10 +720,9 @@ svg .s-up, svg .s-soon, svg .s-ready, svg .s-wait, svg .s-none { fill: var(--c);
 svg .mark .dot, svg .dot { fill: var(--c); }
 .swatch.s-up, .swatch.s-soon, .swatch.s-ready, .swatch.s-wait, .swatch.s-none { background: var(--c); }
 
-.nm-table-scroll { max-height: 420px; }
 #nm-table td.wrap { white-space: normal; min-width: 160px; color: var(--muted); }
 #nm-table td.yours.changed { color: var(--text); }
-.nm-detail { border-top: 1px solid var(--line); padding: 10px 14px 14px; }
+.nm-detail { padding: 10px 14px 14px; }
 .nm-dname { text-transform: none; letter-spacing: 0; color: var(--text); font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .kind-badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--accent); }
 .nm-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
@@ -702,11 +731,12 @@ svg .mark .dot, svg .dot { fill: var(--c); }
 
 /* expansions: the client's Japanese logos */
 .nm-exps-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 18px 0; }
-.exp-chips { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
-.exp-chip { display: grid; grid-template-columns: auto; justify-items: start; gap: 2px; padding: 5px 8px 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font: inherit; cursor: pointer; opacity: .55; filter: grayscale(.7); }
+.exp-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.nm-flabel { flex: none; width: 92px; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.exp-chip { display: grid; grid-template-columns: auto; justify-items: start; gap: 2px; padding: 3px 7px 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font: inherit; cursor: pointer; opacity: .55; filter: grayscale(.7); }
 .exp-chip:hover { opacity: .85; }
 .exp-chip.on { opacity: 1; filter: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--text); }
-.exp-logo { display: block; height: 30px; width: auto; }
+.exp-logo { display: block; height: 24px; width: auto; }
 .exp-logo.small { display: inline-block; height: 22px; vertical-align: middle; }
 .exp-logo.tiny { display: inline-block; height: 16px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
 .exp-text.tiny, .exp-text.small { font-size: 11px; }
@@ -761,7 +791,7 @@ td.added { white-space: nowrap; }
 .grid th.done, .grid td.done { width: 22px; padding-right: 0; text-align: center; }
 .grid tr.beaten .nm-name { color: var(--on); }
 .grid tr.beaten .nm-name::after { content: " \2713"; }
-.nm-card-done { color: var(--muted); font-size: 11px; }
+.nm-card-done { grid-area: done; color: var(--muted); font-size: 11px; }
 .nm-card-done.all { color: var(--on); font-weight: 600; }
 .t-of { color: var(--muted); font-size: .6em; font-weight: 600; }
 .nm-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
@@ -780,7 +810,13 @@ td.added { white-space: nowrap; }
 .nm-mapbox svg .mark.beaten .label { fill: #0e5a34; }
 
 @media (max-width: 1150px) {
-  .nm-top, .nm-bottom { grid-template-columns: 1fr; }
+  /* one panel under another, each as tall as it needs (with a cap), the maps no wider than 560 px */
+  .nm-board { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .nm-col { display: contents; }
+  .nm-world, .nm-region, .nm-area, .nm-list, .nm-pick, .nm-log-panel { flex: none; min-height: 0; }
+  .nm-worldmap svg, .nm-mapbox { max-width: 560px; margin: 0 auto; }
+  .nm-region .nm-cards { max-height: 420px; }
+  .nm-list .nm-table-scroll, .nm-pick .nm-detail, .nm-log-panel .nm-log { max-height: 520px; }
 }
 
 /* NM card: item icons, hover details, stats (1.16.0) */
