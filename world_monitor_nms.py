@@ -83,6 +83,21 @@ def parse_settings(texts):
     return out
 
 
+def stat_multiplier(server):
+    """map.NM_STAT_MULTIPLIER (settings/map.lua, else the default): the map server multiplies an NM's base stats by it,
+    kept to 0.1..2 (anything else counts as 1), as mobutils.cpp does."""
+    for name in (os.path.join("settings", "map.lua"), os.path.join("settings", "default", "map.lua")):
+        try:
+            with open(os.path.join(server, name), "r", encoding="utf-8", errors="replace") as f:
+                m = re.search(r"^\s*NM_STAT_MULTIPLIER\s*=\s*(-?[0-9.]+)", f.read(), re.M)
+        except OSError:
+            continue
+        if m:
+            value = float(m.group(1))
+            return value if 0.1 <= value <= 2.0 else 1.0
+    return 1.0
+
+
 def read_settings(server):
     texts = []
     for name in (os.path.join("settings", "main.lua"), os.path.join("settings", "default", "main.lua")):
@@ -602,17 +617,33 @@ class Nms:
             return None
         nm = nms[i]
         items = self._data().get("items") or {}
+        reader = getattr(self, "items", None)
+
+        def info(slug):
+            # (2026-12-03) with the client's own name and description when the client is there
+            row = item_info(slug, items)
+            client = reader.text(row["id"]) if reader is not None and row.get("id") else None
+            if client:
+                row["name"], row["desc"], row["icon"] = client["name"], client["desc"], True
+            return row
+
         out = {"i": i, "hp": nm.get("hp"), "mp": nm.get("mp"), "behave": nm.get("behave") or [],
-               "detects": nm.get("detects") or [], "steal": [item_info(k, items) for k in nm.get("steal") or []],
-               "drops": [], "links": wiki_links(nm["name"])}
+               "detects": nm.get("detects") or [], "steal": [info(k) for k in nm.get("steal") or []],
+               "drops": [], "links": wiki_links(nm["name"]), "jobs": [j.upper() for j in nm.get("jobs") or []],
+               "job_default": bool(nm.get("job_default"))}
+        if nm.get("stat"):
+            rate = stat_multiplier(self.server)
+            out["stat"] = {"names": ["STR", "DEX", "VIT", "AGI", "INT", "MND", "CHR"], "lvl": nm.get("lvl"),
+                           "lo": [int(v * rate) for v in nm["stat"]["lo"]], "hi": [int(v * rate) for v in nm["stat"]["hi"]],
+                           "ranks": nm["stat"].get("ranks", "").upper(), "rate": rate}
         for dr in nm.get("drops") or []:
             if dr[0]:
-                row = item_info(dr[0], items)
+                row = info(dr[0])
                 row["rate"] = dr[1] / 10.0
                 out["drops"].append(row)
             else:
                 total = sum(w for _, w in dr[2]) or 1
-                group = [dict(item_info(k, items), rate=round(dr[1] / 10.0 * w / total, 2)) for k, w in dr[2]]
+                group = [dict(info(k), rate=round(dr[1] / 10.0 * w / total, 2)) for k, w in dr[2]]
                 out["drops"].append({"group": True, "rate": dr[1] / 10.0, "items": group})
         out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
         return out
