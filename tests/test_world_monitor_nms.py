@@ -96,6 +96,15 @@ try:
     check(False, "an unknown format is refused")
 except ValueError:
     check(True, "an unknown format is refused")
+# (2.16.0) small copies of big pictures: every step-th pixel, read without decoding the rest
+w, h, rgba = maps.decode_map(ink_left, 2)
+check((w, h) == (8, 8) and rgba[0:4] == bytes([90, 60, 20, 255]) and rgba[(0 * 8 + 6) * 4 + 2] == 180,
+      "palette map, step 2: 8 x 8, ink on the left, parchment on the right")
+w, h, rgba = maps.decode_map(map_a1(), 4)
+check((w, h) == (4, 4) and rgba == bytes([255, 0, 0, 255]) * 16, "DXT3 map, step 4: one pixel per block")
+w, h, rgba = maps.decode_map(half, 4)
+check(rgba[3] == 136, "DXT3 map, step 4: the alpha of the block's pixel")
+check(maps.shrink(4, 2, bytes(range(32)), 2) == (2, 1, bytes([0, 1, 2, 3, 8, 9, 10, 11])), "shrink: every other pixel and row")
 
 data = maps.png(2, 1, bytes([1, 2, 3, 4, 5, 6, 7, 8]))
 check(data.startswith(b"\x89PNG\r\n\x1a\n") and b"IHDR" in data and b"IEND" in data, "PNG file made without a library")
@@ -138,6 +147,47 @@ check(mp.place(2, [(-1000, -100), (-990, -110)]) == 0, "a spawn area on the inke
 check(mp.place(2, [(600, -100), (610, -110)]) == 1, "one on the inked part of floor 1 is on floor 1")
 check(mp.place(2, [(9000, 9000)]) is None, "one off every map is on none")
 check(mp.place(100, [(-460, -277)]) == 0, "an area with one map: that map")
+
+print("== HD map packs (XIPivot)")
+ashita = os.path.join(tmp, "ashita")
+check(maps.pivot_overlays(ashita) == [] and maps.pivot_overlays("") == [], "no Ashita: no packs")
+os.makedirs(os.path.join(ashita, "polplugins", "DATs", "Maps HD", "ROM", "3"))
+os.makedirs(os.path.join(ashita, "polplugins", "DATs", "Other", "ROM", "3"))
+os.makedirs(os.path.join(ashita, "polplugins", "DATs", "Never"))
+os.makedirs(os.path.join(ashita, "config", "pivot"))
+with open(os.path.join(ashita, "config", "pivot", "pivot.ini"), "w") as f:
+    f.write("[settings]\r\nroot_path=C:\\gone\\polplugins\\DATs\r\n[overlays]\r\n0=Maps HD\r\n1=Gone\r\n2=Other\r\n4=Never\r\n[cache]\r\nsize=1\r\n")
+check(maps.pivot_overlays(ashita) == [], "packs listed but no XIPivot (pivot.dll): none")
+open(os.path.join(ashita, "polplugins", "pivot.dll"), "wb").close()
+check(maps.pivot_overlays(ashita) == [], "a root_path that is gone: XIPivot loads no pack from it, nor do we")
+with open(os.path.join(ashita, "config", "pivot", "pivot.ini"), "w") as f:
+    f.write("[settings]\r\ndebug_log=false\r\n[overlays]\r\n0=Maps HD\r\n1=Gone\r\n2=Other\r\n4=Never\r\n[cache]\r\nsize=1\r\n")
+packs = maps.pivot_overlays(ashita)
+dats = os.path.join(ashita, "polplugins", "DATs")
+check(packs == [os.path.join(dats, "Maps HD"), os.path.join(dats, "Other")],
+      "pivot.ini: packs in order under polplugins/DATs without a root_path, a missing folder skipped, none after a gap: %s" % packs)
+# the pack has a 1024 x 1024 copy of floor 0 (ink on the left half) and a file that is not a map for floor 1
+with open(os.path.join(dats, "Maps HD", "ROM", "3", "1.DAT"), "wb") as f:
+    f.write(bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(1024, 1024) + bytes([180, 220, 240, 128, 20, 60, 90, 128])
+            + bytes(4 * 254) + (bytes([1]) * 512 + bytes(512)) * 1024)
+with open(os.path.join(dats, "Other", "ROM", "3", "2.DAT"), "wb") as f:
+    f.write(b"not a map")
+hd = maps.Maps(game, cache_dir=os.path.join(tmp, "cache-hd"), table=table, overlays=packs)
+check(hd.source(0x14C0 + 377) == (os.path.join(dats, "Maps HD", "ROM", "3", "1.DAT"), os.path.join(dats, "Maps HD")),
+      "a map picture a pack has comes from the pack")
+check(hd.source(0x14C0 + 10) == (None, None), "a file the client does not have: none, packs or not")
+png_w = lambda data: struct.unpack(">II", data[16:24])
+big = hd.shown_png(0x14C0 + 377)
+small = hd.shown_png(0x14C0 + 377, 512)
+check(big and png_w(big) == (1024, 1024) and small and png_w(small) == (512, 512),
+      "the pack's picture, whole and as a 512 copy for the small maps")
+check(len([n for n in os.listdir(os.path.join(tmp, "cache-hd")) if n.startswith("%d-" % (0x14C0 + 377))]) == 2,
+      "both kept on disk under names of their own")
+check(hd.shown_png(0x14C0 + 430) == mp.png(0x14C0 + 430), "a pack file that is not a map: the game's own picture")
+check(hd.shown_png(0x14C0 + 430, 512) == mp.png(0x14C0 + 430), "a game picture already small enough is not copied")
+check(hd.place(2, [(-1000, -100), (-990, -110)]) == 0 and hd.picture(0x14C0 + 377)[0] == 64,
+      "floors are still found on the game's own pictures")
+check(hd.version() != mp.version() == "game" and len(hd.version()) == 8, "a mark of the packs in use for the page's addresses")
 # (2026-12-03) the frame (outer 16 px, grid letters) is ink on every floor: it does not count. x = -1320 -> px 8
 check([sc for _, sc in mp.scores(2, [(-1320, -100)])] == [-0.5, -0.5], "a spawn area only on the frame: last resort on every floor")
 check(mp.scores(2, [(-1000, -100)])[0][0] == 0 and mp.scores(2, [(-1000, -100)])[0][1] > 0, "scores: best floor first")
@@ -497,6 +547,13 @@ try:
     check(False, "/api/map: a file that is not a map is refused")
 except urllib.error.HTTPError as e:
     check(e.code == 404, "/api/map: a file that is not a map is refused")
+status, ctype, body = get("/api/map?file=%d&size=512&v=game" % (0x14C0 + 377))
+check(status == 200 and body.startswith(b"\x89PNG"), "/api/map: size=512 for the small maps")
+try:
+    get("/api/map?file=%d&size=4000" % (0x14C0 + 377))
+    check(False, "/api/map: another size is refused")
+except urllib.error.HTTPError as e:
+    check(e.code == 400, "/api/map: another size is refused")
 _, _, body = get("/")
 check(b'data-view="nms"' in body and b'id="nm-map"' in body, "the page has the NMs tab")
 status, ctype, body = get("/api/logo?exp=rotz")
@@ -721,6 +778,38 @@ check(eras == ["cop", "orig", "rotz", "wotg", "toau", "rotz"],
       "era_of: the newest full expansion out by the date (add-on scenarios left out), never older than needed: %s" % eras)
 check(nms.day_of("16 May 2002") == (2002, 5, 16) and nms.day_of("Sep 2004") == (2004, 9, 1) and nms.day_of("2010") == (2010, 1, 1),
       "day_of: full dates, month and year, year only")
+
+# ----------------------------------------------------------------- the area map's zoom (Node)
+print("== map-zoom.js (2.16.0)")
+if not node:
+    print("(Node is not installed: map-zoom.js not checked)")
+else:
+    js = os.path.join(tmp, "check_zoom.mjs")
+    with open(js, "w") as f:
+        f.write("""const z = await import(process.argv[2]);
+const home = z.homeView();
+const in2 = z.zoomAt(home, 2, 256, 256);
+const corner = z.zoomAt(home, 2, 0, 0);
+const far = z.zoomAt(home, 100, 100, 100);
+const out = z.zoomAt(in2, 0.1, 10, 10);
+const pan = z.panBy(in2, 1000, -50);
+console.log(JSON.stringify({ in2, corner, far: far.z, out, pan, proj: z.project(in2, [256, 256]), proj2: z.project(in2, [100, 50]),
+  keep: z.project(z.zoomAt(in2, 1.7, 100, 300), [(100 - in2.x) / in2.z, (300 - in2.y) / in2.z]),
+  text: [z.zoomText(home), z.zoomText(z.zoomAt(home, 2.345, 0, 0))], css: z.pictureTransform(in2) }));
+""")
+    url = "file:///" + os.path.join(ROOT, "world_monitor", "map-zoom.js").replace(os.sep, "/").lstrip("/")
+    res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
+    if res.returncode != 0:
+        check(False, "map-zoom.js loads in Node: %s" % res.stderr.strip()[-300:])
+    else:
+        o = json.loads(res.stdout)
+        check(o["in2"] == {"z": 2, "x": -256, "y": -256} and o["corner"] == {"z": 2, "x": 0, "y": 0},
+              "zoomAt: the point under the pointer stays where it is: %s" % o["in2"])
+        check(o["far"] == 8 and o["out"] == {"z": 1, "x": 0, "y": 0}, "zoom stays within 1x and 8x, and 1x is the whole map")
+        check(o["pan"] == {"z": 2, "x": 0, "y": -306}, "panBy: the picture always covers the box: %s" % o["pan"])
+        check(o["proj"] == [256, 256] and o["proj2"] == [-56, -156], "project: map pixels to box units in the view")
+        check(o["keep"] == [100, 300], "zooming again keeps the map point under the pointer: %s" % o["keep"])
+        check(o["text"] == ["1.0x", "2.3x"] and o["css"] == "translate(-50%, -50%) scale(2)", "zoom text and the picture's CSS: %s" % o)
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))

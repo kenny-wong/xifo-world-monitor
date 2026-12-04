@@ -12,9 +12,16 @@ DAT files: VTABLE.DAT[file id] = the ROM number, FTABLE.DAT holds a uint16 at fi
 (ROM2 and later have their own ROMn/VTABLEn.DAT and FTABLEn.DAT). A map DAT has a flag byte at 0x30, a 40-byte
 BITMAPINFOHEADER at 0x41 and then either (0xB1) a 256-colour BGRA palette and 8-bit pixels stored bottom-up, or
 (0xA1) "3TXD", 8 bytes and DXT3 blocks stored top-down.
+
+(2.16.0) HD map packs: XIPivot (Ashita's config/pivot/pivot.ini) hands the game a pack's file in place of its own,
+so with the Remapster maps the game shows 2048 x 2048 pictures drawn over the same 512 x 512 map pixels. The page
+shows what the game shows: the picture comes from the first pack that has the file. Which floor a spawn area is on
+is still worked out from the game's own pictures (their parchment colours are what by_height expects).
 """
+import hashlib
 import json
 import os
+import re
 import struct
 import threading
 import zlib
@@ -103,6 +110,33 @@ def _rgb565(c):
     return ((c >> 11) & 31) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31
 
 
+def decode_dxt3_small(data, at, width, height, step):
+    """(2.16.0) DXT3 blocks -> RGBA bytes of every step-th pixel (step a multiple of 4): one pixel per block used,
+    without decoding the rest, so a 2048 picture's 512 copy takes a fraction of a second. Returns (w, h, rgba)."""
+    bw, bh = max(1, width // 4), max(1, height // 4)
+    skip = step // 4
+    out = bytearray()
+    for by in range(0, bh, skip):
+        row = at + by * bw * 16
+        for bx in range(0, bw, skip):
+            o = row + bx * 16
+            c0, c1, bits = struct.unpack_from("<HHI", data, o + 8)
+            k = (bits >> 10) & 3                           # the block's pixel (1, 1)
+            if k == 0:
+                r, g, b = _rgb565(c0)
+            elif k == 1:
+                r, g, b = _rgb565(c1)
+            else:
+                (r0, g0, b0), (r1, g1, b1) = _rgb565(c0), _rgb565(c1)
+                if k == 2:
+                    r, g, b = (2 * r0 + r1) // 3, (2 * g0 + g1) // 3, (2 * b0 + b1) // 3
+                else:
+                    r, g, b = (r0 + 2 * r1) // 3, (g0 + 2 * g1) // 3, (b0 + 2 * b1) // 3
+            a = min(255, ((data[o + 2] >> 4) & 15) * 34)  # (the alpha of pixel (1, 1): byte 2, high half)
+            out += bytes((r, g, b, a))
+    return len(range(0, bw, skip)), len(range(0, bh, skip)), bytes(out)
+
+
 def decode_dxt3(data, at, width, height):
     """DXT3 blocks -> RGBA bytes (rows top-down)."""
     out = bytearray(width * height * 4)
@@ -128,16 +162,27 @@ def decode_dxt3(data, at, width, height):
     return bytes(out)
 
 
-def decode_map(data):
-    """A map DAT -> (width, height, RGBA bytes). Raises ValueError for anything else."""
+def decode_map(data, step=1):
+    """A map DAT -> (width, height, RGBA bytes). Raises ValueError for anything else. (2.16.0) step: only every
+    step-th pixel of every step-th row (a power of 2), for a small copy of a big picture."""
     if len(data) < HEADER_AT + 40:
         raise ValueError("too short for a map")
     flag = data[0x30]
     _, width, height, _, bpp = struct.unpack_from("<IiiHH", data, HEADER_AT)
     width, height = abs(width), abs(height)
-    if not (16 <= width <= 2048 and 16 <= height <= 2048):
+    if not (16 <= width <= 4096 and 16 <= height <= 4096):
         raise ValueError("odd picture size %dx%d" % (width, height))
     at = HEADER_AT + 40
+    if flag == 0xB1 and step > 1:
+        palette = data[at:at + 1024]
+        at += 1024
+        colour = [bytes((palette[p * 4 + 2], palette[p * 4 + 1], palette[p * 4], min(255, palette[p * 4 + 3] * 2)))
+                  for p in range(256)]
+        rows = []
+        for y in range(0, height, step):
+            row = data[at + (height - 1 - y) * width: at + (height - y) * width]
+            rows.append(b"".join(colour[p] for p in row[::step]))
+        return len(range(0, width, step)), len(rows), b"".join(rows)
     if flag == 0xB1:
         palette = data[at:at + 1024]
         at += 1024
@@ -153,8 +198,20 @@ def decode_map(data):
     if flag == 0xA1:
         if data[at:at + 4] != b"3TXD":
             raise ValueError("no 3TXD mark")
-        return width, height, decode_dxt3(data, at + 12, width, height)
+        if step >= 4:
+            return decode_dxt3_small(data, at + 12, width, height, step)
+        out = decode_dxt3(data, at + 12, width, height)
+        if step > 1:
+            return shrink(width, height, out, step)
+        return width, height, out
     raise ValueError("unknown map format 0x%02X" % flag)
+
+
+def shrink(width, height, rgba, step):
+    """Every step-th pixel of every step-th row of an RGBA picture -> (w, h, rgba)."""
+    px = memoryview(rgba).cast("I")
+    rows = [px[y * width:(y + 1) * width:step].tobytes() for y in range(0, height, step)]
+    return len(range(0, width, step)), len(rows), b"".join(rows)
 
 
 def png(width, height, rgba):
@@ -297,11 +354,50 @@ def grid(px, py):
 
 
 # ---------------------------------------------------------------- the pictures, cached
+# ---------------------------------------------------------------- HD map packs (XIPivot)
+_OVERLAYS = re.compile(r"(?ms)^\[overlays\][^\n]*\n(.*?)(?=^\[|\Z)")
+_OVERLAY = re.compile(r"^[ \t]*(\d+)[ \t]*=[ \t]*(.*?)[ \t]*$")
+_ROOT_PATH = re.compile(r"(?mi)^[ \t]*root_path[ \t]*=[ \t]*(.*?)[ \t]*$")
+
+
+def pivot_overlays(ashita):
+    """(2.16.0) The pack folders XIPivot hands the game files from, the one that wins first: the [overlays] of
+    <ashita>/config/pivot/pivot.ini, numbered from 0 (XIPivot stops at the first missing number), found under its
+    root_path (by default <ashita>/polplugins/DATs). [] without Ashita, XIPivot or packs."""
+    if not ashita or not os.path.isfile(os.path.join(ashita, "polplugins", "pivot.dll")):
+        return []
+    try:
+        with open(os.path.join(ashita, "config", "pivot", "pivot.ini"), encoding="utf-8-sig", errors="replace") as f:
+            text = f.read().replace("\r\n", "\n")
+    except OSError:
+        return []
+    m = _ROOT_PATH.search(text)
+    root = m.group(1).strip().strip('"') if m and m.group(1).strip() else ""
+    if not root:      # (a root_path that is gone: XIPivot loads nothing from it, and nor do we)
+        root = os.path.join(ashita, "polplugins", "DATs")
+    section = _OVERLAYS.search(text)
+    names = {}
+    for line in (section.group(1).split("\n") if section else []):
+        e = _OVERLAY.match(line)
+        if e and e.group(2):
+            names.setdefault(int(e.group(1)), e.group(2))
+    out, n = [], 0
+    while n in names:
+        folder = os.path.join(root, names[n])
+        if os.path.isdir(folder):
+            out.append(folder)
+        n += 1
+    return out
+
+
 class Maps:
     WORLD = WORLD_FILE
+    SMALL = 512         # the size the page's small maps ask for
 
-    def __init__(self, game_dir, cache_dir=None, table=None):
+    def __init__(self, game_dir, cache_dir=None, table=None, overlays=None):
         self.game = game_dir or ""
+        self.overlays = list(overlays or [])   # (2.16.0) HD pack folders, first wins (pivot_overlays)
+        self.making = {}     # PNG cache name -> lock, so two requests for one picture decode it once
         self.cache_dir = cache_dir or paths.kit_file("logs", "world_monitor_maps")
         self.table = load_table() if table is None else table
         self.lock = threading.Lock()
@@ -354,6 +450,76 @@ class Maps:
                 pass
         self.pngs[file_id] = data
         return data
+
+    def version(self):
+        """(2.16.0) A short mark of the packs in use: the page puts it in its picture addresses, so a picture the
+        browser kept from before a pack was added or taken off is not shown."""
+        return hashlib.sha1("|".join(self.overlays).encode("utf-8")).hexdigest()[:8] if self.overlays else "game"
+
+    def source(self, file_id):
+        """(2.16.0) (path, pack folder or None): the file the game shows for a file id, from the first pack that has
+        it, else the client's own. (None, None) when the client does not have the file."""
+        path = dat_path(self.game, file_id)
+        if not path:
+            return None, None
+        rel = os.path.relpath(path, self.game)
+        for pack in self.overlays:
+            p = os.path.join(pack, rel)
+            if os.path.isfile(p):
+                return p, pack
+        return path, None
+
+    def shown_png(self, file_id, size=None):
+        """(2.16.0) PNG bytes of a map picture as the game shows it (from an HD pack when one has it, else the
+        client's own), or None. size: shrink a bigger picture to about this many pixels across (the small maps).
+        Kept on disk under a name made from the file, its size and time, so a changed pack makes a new one."""
+        path, pack = self.source(file_id)
+        if path is None:
+            return None
+        if pack is None:
+            pic = self.picture(file_id) if size else None
+            if not size or pic is None or pic[0] <= size:
+                return self.png(file_id)
+        try:
+            st = os.stat(path)
+        except OSError:
+            return self.png(file_id)
+        tag = hashlib.sha1(("%s|%d|%d" % (path, st.st_size, int(st.st_mtime))).encode("utf-8")).hexdigest()[:10]
+        name = "%d-%s%s.png" % (file_id, tag, "-%d" % size if size else "")
+        if name in self.pngs:
+            return self.pngs[name]
+        with self.lock:
+            lock = self.making.setdefault(name, threading.Lock())
+        with lock:
+            if name in self.pngs:
+                return self.pngs[name]
+            cached = os.path.join(self.cache_dir, name)
+            try:
+                with open(cached, "rb") as f:
+                    data = f.read()
+            except OSError:
+                data = None
+            if data is None:
+                try:
+                    with open(path, "rb") as f:
+                        raw = f.read()
+                    width = abs(struct.unpack_from("<i", raw, HEADER_AT + 4)[0])
+                    step = 1
+                    while size and width // (step * 2) >= size:
+                        step *= 2
+                    data = png(*decode_map(raw, step))
+                except (OSError, ValueError, struct.error):
+                    return self.png(file_id) if pack else None   # (a pack file that is not a map: the game's own)
+                try:
+                    os.makedirs(self.cache_dir, exist_ok=True)
+                    with open(cached + ".tmp", "wb") as f:
+                        f.write(data)
+                    os.replace(cached + ".tmp", cached)
+                except OSError:
+                    pass
+            if size:                # (small ones stay in memory; a 2048 one is 4 MB and is read from disk)
+                self.pngs[name] = data
+            return data
 
     def logo(self, key, lang="ja"):
         """PNG bytes of an expansion's logo from the client, Japanese or (lang "en") English, or None."""
