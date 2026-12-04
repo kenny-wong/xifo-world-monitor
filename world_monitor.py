@@ -277,7 +277,9 @@ import world_monitor_update as update_info
 #          down, so the HD maps' parchment grain no longer turns into dark specks (maps decode_dxt3_small, shrink)
 #   2.19.2 the Bots tab's area map loads the full map picture (2048 from an HD pack) after the small one: the panel is
 #          wider than 512 pixels, so the small one alone looked blurred (user, 2026-12-04)
-VERSION = "2.19.2"
+#   2.19.3 the Bots tab's area map zooms with the wheel and moves by dragging, as on the NMs tab (map-zoom.js), the
+#          dots keeping their size (user, 2026-12-04)
+VERSION = "2.19.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
