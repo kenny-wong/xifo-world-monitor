@@ -847,8 +847,8 @@ console.log(JSON.stringify({ in2, corner, far: far.z, out, pan, proj: z.project(
         check(o["pan"] == {"z": 2, "x": 0, "y": -306}, "panBy: the picture always covers the box: %s" % o["pan"])
         check(o["proj"] == [256, 256] and o["proj2"] == [-56, -156], "project: map pixels to box units in the view")
         check(o["keep"] == [100, 300], "zooming again keeps the map point under the pointer: %s" % o["keep"])
-        check(o["wheel"] == [1.174, 0.852, 1.174, 1.174, 1.0],
-              "wheelFactor: about 17%% a mouse notch, no more for a big or fast spin, lines counted as pixels (2.17.4): %s" % o["wheel"])
+        check(o["wheel"] == [1.231, 0.812, 1.231, 1.231, 1.0],
+              "wheelFactor: about 23%% a mouse notch, no more for a big or fast spin, lines counted as pixels (2.17.6): %s" % o["wheel"])
         check(o["drag"] == 1, "a drag keeps the map under the pointer (2.17.4)")
         check(o["dragged"] == 100, "a 100 px drag in ten steps moves the map 100 px, not more each step (2.17.4): %s" % o["dragged"])
         check(o["moving"] and o["after"] == 0,

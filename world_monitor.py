@@ -261,7 +261,8 @@ import world_monitor_update as update_info
 #         without a console window (the monitor runs under pythonw, so each one flashed a terminal), and Restart
 #         monitor is offered only when the VERSION on disk differs from the running one, not whenever a program file
 #         is saved (it showed again and again while a file was being edited)
-VERSION = "2.17.5"
+#   2.17.6 the area map zooms 30% faster (user, 2026-12-04): about 23% a wheel notch (17% was still slow)
+VERSION = "2.17.6"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
