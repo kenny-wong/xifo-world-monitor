@@ -212,7 +212,10 @@ import world_monitor_update as update_info
 #         try again for 5 s (three readers each waited 2 x 3 s for the driver's connect timeout, one after another)
 #   2.10.5 the process list is read from a Windows Toolhelp snapshot in milliseconds (tasklist took 0.6 to 2 s; it stays
 #         as the fallback), and the server's state needs only that list, not the whole AI reading (typeperf, over 1 s)
-VERSION = "2.10.5"
+#   2.10.6 starting one game server from the Server tab no longer stays on "Starting..." for ever: the started server
+#         held the pipe the monitor read PowerShell's answer from, so the start never ended and every button stayed
+#         locked; PowerShell now gets no pipes and leaves the pid in a file
+VERSION = "2.10.6"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -23,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -252,7 +253,10 @@ def spawn_detached(cmd, cwd, out=None):
     """Starts a program that outlives this one and is not in its process tree (the launcher stops the World monitor
     with its tree). Windows: through PowerShell's Start-Process, hidden (a console of its own keeps a game server's
     input open, as the launcher's pipe does). out: a file for what it prints (its errors go to out + ".err").
-    Returns its pid, or None."""
+    Returns its pid, or None.
+    (2.10.6) PowerShell gets no pipes from us and writes the pid to a file: with a redirected output Start-Process
+    lets the program inherit PowerShell's handles, so a game server held the pipe we read PowerShell's answer from,
+    the read never ended, and the Server tab said "Starting the database and the map server..." for ever."""
     if os.name != "nt":
         log = open(out, "ab") if out else subprocess.DEVNULL
         proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
@@ -261,11 +265,22 @@ def spawn_detached(cmd, cwd, out=None):
     quote = lambda s: "'%s'" % str(s).replace("'", "''")  # noqa: E731
     args = " -ArgumentList @(%s)" % ", ".join(quote('"%s"' % a if " " in a else a) for a in cmd[1:]) if len(cmd) > 1 else ""
     redirect = " -RedirectStandardOutput %s -RedirectStandardError %s" % (quote(out), quote(out + ".err")) if out else ""
-    script = "(Start-Process -FilePath %s%s -WorkingDirectory %s -WindowStyle Hidden%s -PassThru).Id" % (
-        quote(cmd[0]), args, quote(cwd), redirect)
-    out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
-                         text=True, timeout=30, creationflags=core.NO_WINDOW)
-    text = (out.stdout or "").strip().splitlines()
+    fd, pid_file = tempfile.mkstemp(prefix="world-monitor-start-", suffix=".txt")
+    os.close(fd)
+    script = "(Start-Process -FilePath %s%s -WorkingDirectory %s -WindowStyle Hidden%s -PassThru).Id | Set-Content -Encoding ascii -LiteralPath %s" % (
+        quote(cmd[0]), args, quote(cwd), redirect, quote(pid_file))
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, creationflags=core.NO_WINDOW)
+        with open(pid_file, "r", encoding="ascii", errors="replace") as f:
+            text = f.read().strip().splitlines()
+    except (OSError, subprocess.SubprocessError):
+        text = []
+    finally:
+        try:
+            os.remove(pid_file)
+        except OSError:
+            pass
     return int(text[-1]) if text and text[-1].strip().isdigit() else None
 
 

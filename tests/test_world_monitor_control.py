@@ -453,6 +453,30 @@ console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, 
                     "stopped", "map running, database answers", "map stopped, database stopped", True, True, True],
               "ownerText and programState: who holds the server and each card's state, in words: %s" % o)
 
+print("== a real start on its own, its output in a file (2.10.6)")
+if os.name == "nt":
+    # a program that keeps running and inherits what PowerShell holds, as a game server does: the start used to wait
+    # for ever on the pipe it held
+    out = os.path.join(tmp, "sleeper.log")
+    t0 = time.time()
+    pid = ctl.spawn_detached([sys.executable, "-c", "import time; print('up', flush=True); time.sleep(60)"], tmp, out=out)
+    took = time.time() - t0
+    try:
+        check(pid is not None and ctl.pid_alive(pid), "the program runs and its pid comes back")
+        check(took < 20, "the start returns while the program keeps running (took %.1f s)" % took)
+        for _ in range(50):
+            if os.path.exists(out) and "up" in open(out, encoding="utf-8", errors="replace").read():
+                break
+            time.sleep(0.1)
+        check(os.path.exists(out) and "up" in open(out, encoding="utf-8", errors="replace").read(), "what it prints goes to its file")
+        check(not [n for n in os.listdir(tempfile.gettempdir()) if n.startswith("world-monitor-start-")],
+              "no pid file left behind")
+    finally:
+        if pid:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+else:
+    print("   (Windows only: skipped)")
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)
