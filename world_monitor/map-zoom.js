@@ -30,7 +30,14 @@ export const panBy = (v, dx, dy) => clampView({ z: v.z, x: v.x + dx, y: v.y + dy
 // map pixels -> box units, rounded to a tenth
 export const project = (v, [px, py]) => [Math.round((px * v.z + v.x) * 10) / 10, Math.round((py * v.z + v.y) * 10) / 10];
 
-export const zoomText = (v) => `${v.z < 10 ? v.z.toFixed(1) : Math.round(v.z)}x`;
+// (2.17.1) how much one wheel event zooms: about 12% a mouse notch (100 px), however big the event (a fast spin, or
+// a mouse that reports 240 a notch, was 20-40% a step and too fast); deltaMode 1 counts lines, 2 pages
+export function wheelFactor(deltaY, deltaMode = 0) {
+  const px = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 100 : deltaY;
+  return Math.exp(-Math.max(-100, Math.min(100, px)) * 0.0012);
+}
+
+export const zoomText =(v) => `${v.z < 10 ? v.z.toFixed(1) : Math.round(v.z)}x`;
 
 // the picture's CSS transform for a view (transform-origin: 0 0; a translate in % is of the picture's own size)
 export const pictureTransform = (v) => `translate(${(v.x / BOX) * 100}%, ${(v.y / BOX) * 100}%) scale(${v.z})`;
@@ -49,16 +56,17 @@ export function attachZoom(holder, get, set) {
     if (!box || e.target.closest('.nm-zoombar')) return;
     e.preventDefault();
     const [bx, by] = unitsOf(box, e);
-    const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; // (lines -> pixels)
-    set(zoomAt(get(), Math.exp(-step * 0.002), bx, by));
+    set(zoomAt(get(), wheelFactor(e.deltaY, e.deltaMode), bx, by));
   }, { passive: false });
 
   let drag = null;
   let swallowClick = false;
   holder.addEventListener('pointerdown', (e) => {
     const box = boxOf(e);
-    if (!box || e.button !== 0 || get().z <= 1 || e.target.closest('.nm-zoombar')) return;
-    drag = { id: e.pointerId, box, sx: e.clientX, sy: e.clientY, start: get(), moved: false };
+    if (!box || e.button !== 0 || e.target.closest('.nm-zoombar')) return;
+    e.preventDefault();   // (2.17.1) a press on the map never starts selecting the NM names (the click still comes)
+    if (get().z <= 1) return;
+    drag ={ id: e.pointerId, box, sx: e.clientX, sy: e.clientY, start: get(), moved: false };
   });
   holder.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;

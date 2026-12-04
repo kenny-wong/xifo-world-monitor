@@ -247,7 +247,9 @@ import world_monitor_update as update_info
 #   2.17.0 your floor on the NMs tab's maps uses your height too (user, 2026-12-04): the server add-on writes each real
 #         player's height (y) in world_status.json, and a floor the picture got wrong is put right by the heights of
 #         the area's NM spawns, as for the spawns themselves (maps.pick_floor). Needs the map server restarted once
-VERSION = "2.17.0"
+#   2.17.1 the area map's zoom (user, 2026-12-04): dragging or scrolling on it no longer selects the NM names, and a
+#         wheel notch zooms about 12% (it was 20-40% a step, too fast to control)
+VERSION = "2.17.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
