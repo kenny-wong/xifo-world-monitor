@@ -474,6 +474,20 @@ if os.name == "nt":
     finally:
         if pid:
             subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+    # (2.13.0) a program that logs to its error output (Ollama does), into the file asked for
+    err = os.path.join(tmp, "talker.log")
+    pid = ctl.spawn_detached([sys.executable, "-c", "import sys, time; sys.stderr.write('level=INFO msg=listening\\n'); sys.stderr.flush(); time.sleep(30)"],
+                             tmp, out=os.path.join(tmp, "talker.out"), err=err)
+    try:
+        for _ in range(50):
+            if os.path.exists(err) and "listening" in open(err, encoding="utf-8", errors="replace").read():
+                break
+            time.sleep(0.1)
+        check(os.path.exists(err) and "listening" in open(err, encoding="utf-8", errors="replace").read(),
+              "its error output goes to the file named (err)")
+    finally:
+        if pid:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
 else:
     print("   (Windows only: skipped)")
 

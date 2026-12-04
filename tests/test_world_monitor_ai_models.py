@@ -127,6 +127,51 @@ r = st.act("load", "gemma4:12b")
 check(not r["ok"] and "not running" in r["error"], "Ollama not running: said so")
 olla.up = True
 
+print("== Start Ollama (2.13.0)")
+spawned = []
+
+
+def spawn_up(cmd, cwd, out=None, err=None):
+    spawned.append((cmd, cwd, out, err))
+    olla.up = True          # the stand-in Ollama answers once started
+    return 4321
+
+
+exe = os.path.join(tmp, "Ollama", "ollama.exe")
+st = ai.Status(tmp, get=olla.get, post=olla.post, find=lambda kit: exe, spawn=spawn_up)
+st.refresh = lambda: refreshed.append(1)
+r = st.start_ollama()
+check(not r["ok"] and "already running" in r["error"] and not spawned, "Ollama answering already: not started again")
+olla.up = False
+r = st.start_ollama()
+check(r["ok"] and r["seconds"] < 5 and spawned[-1][0] == [exe, "serve"] and spawned[-1][1] == os.path.dirname(exe),
+      "not running: `ollama serve` started from its folder, and it answers")
+check(spawned[-1][3] == os.path.join(tmp, "logs", "ollama.log"), "its log goes to the kit's logs/ollama.log (the AI activity reads it)")
+check(st.starting is False, "not left starting")
+olla.up = False
+st.find = lambda kit: None
+r = st.start_ollama()
+check(not r["ok"] and "not installed" in r["error"] and len(spawned) == 1, "Ollama not installed: said so, nothing started")
+st.find = lambda kit: exe
+st.spawn = lambda cmd, cwd, out=None, err=None: None
+r = st.start_ollama()
+check(not r["ok"] and "did not start" in r["error"], "the start failed: said so")
+st.spawn = lambda cmd, cwd, out=None, err=None: 99
+r = st.start_ollama(wait=1)
+check(not r["ok"] and "did not answer" in r["error"] and "99" in r["error"], "started but never answering: said so, with its pid")
+st.starting = True
+r = st.start_ollama()
+check(not r["ok"] and "already starting" in r["error"], "one start at a time")
+st.starting = False
+os.makedirs(os.path.join(tmp, "squad-chat"), exist_ok=True)
+with open(os.path.join(tmp, "squad-chat", "config.json"), "w", encoding="utf-8") as f:
+    json.dump({"ollama_url": "http://192.168.1.50:11434"}, f)
+st.spawn = spawn_up
+r = st.start_ollama()
+check(not r["ok"] and "not this PC" in r["error"] and len(spawned) == 1, "Ollama set to another PC: not started here")
+os.remove(os.path.join(tmp, "squad-chat", "config.json"))
+olla.up = True
+
 print("== POST /api/ai/model (only this page may use it)")
 
 
@@ -143,6 +188,10 @@ class FakeStatus:
     def act(self, action, name):
         self.calls.append((action, name))
         return {"ok": name == "gemma4:12b", "error": "%s is not installed in Ollama" % name, "seconds": 1.0}
+
+    def start_ollama(self):
+        self.calls.append(("start", None))
+        return {"ok": True, "seconds": 2.5}
 
 
 mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
@@ -177,6 +226,11 @@ code, _ = post({"action": "delete", "name": "gemma4:12b"}, page)
 check(code == 400 and len(mon.status.calls) == 2, "another action: 400, nothing done")
 code, _ = post(["load"], page)
 check(code == 400, "a body that is not an object: 400")
+code, body = post({"action": "start"}, page)
+check(code == 200 and body["ok"] and mon.status.calls[-1] == ("start", None), "Start Ollama from the page (2.13.0)")
+n = len(mon.status.calls)
+code, _ = post({"action": "start"})
+check(code == 403 and len(mon.status.calls) == n, "Start without the page's header: refused")
 httpd.shutdown()
 
 print("== the page")
@@ -184,6 +238,7 @@ with open(os.path.join(ROOT, "world_monitor", "ai.js"), encoding="utf-8") as f:
     js = f.read()
 check("'/api/ai/model'" in js and "'X-World-Monitor': 'ai'" in js, "ai.js sends Load / Unload with the page's header")
 check('data-ai="unload"' in js and 'data-ai="load"' in js, "an Unload button per loaded model and a Load button")
+check('data-ai="start"' in js and "action: 'start'" in js, "a Start Ollama button (2.13.0)")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
