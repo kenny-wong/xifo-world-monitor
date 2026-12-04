@@ -260,7 +260,17 @@ else:
 const s = [{ t: 100, v: 300 }, { t: 130, v: 320 }, { t: 160, v: 390 }];
 console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 190), one: page.trendOf([{ t: 1, v: 5 }], 1),
   down: page.trendOf([{ t: 10, v: 50 }, { t: 15, v: 40 }], 15), none: page.trendOf([], 5),
-  pos: page.WORLD_POS.Ronfaure, short: page.SHORT['West Aht Urhgan'], hasAllSketch: Object.keys(page.POS).every((k) => page.WORLD_POS[k]) }));
+  pos: page.WORLD_POS.Ronfaure, short: page.SHORT['West Aht Urhgan'], hasAllSketch: Object.keys(page.POS).every((k) => page.WORLD_POS[k]),
+  lands: ['Ronfaure', 'Zulkheim', 'Movalpolos', "Li'Telor", 'Valdeaunia', 'Tavnazia', 'West Aht Urhgan', 'Dynamis'].map(page.landOf),
+  cls: [page.landClass('Jeuno'), page.landClass('Kuzotz'), page.landClass('Arrapago')],
+  unplaced: Object.values(page.NATION_LANDS).flat().filter((r) => !page.POS[r] || !page.WORLD_POS[r]),
+  twice: Object.values(page.NATION_LANDS).flat().length - new Set(Object.values(page.NATION_LANDS).flat()).size,
+  ungrouped: Object.keys(page.POS).filter((r) => !page.landOf(r) && !/Tavnazia|Aht Urhgan|Mamool|Halvung|Arrapago|Alzadaal/.test(r)),
+  capitals: page.MAP_NATIONS.map(page.isCapital).concat(page.isCapital('Ronfaure')),
+  titles: page.MAP_NATIONS.every((n) => page.NATION_TITLE[n]),
+  shield: page.shieldPath(100, 100, 10),
+  names: [page.nameAt("San d'Oria", 100, 100, 10, 1), page.nameAt('Gustaberg', 100, 100, 10, 1)],
+  tint: page.landsSvg({ Bastok: [5, 6] }, 30), legend: page.nationLegend() }));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "areas.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -272,6 +282,20 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
               "trendOf: the change over the last minute, 0 with one sample or none: %s" % o)
         check(o["pos"] == [146, 190] and o["short"] == "W. Aht Urhgan" and o["hasAllSketch"],
               "the world map's region places are shared (areas.js), with a place for every region of the sketch")
+        check(o["lands"] == ["San d'Oria", "San d'Oria", "Bastok", "Windurst", "Jeuno", None, None, None]
+              and o["cls"] == ["n-jeuno", "n-bastok", "n-other"],
+              "the maps group regions by nation (San d'Oria, Bastok, Windurst, Jeuno); Tavnazia, Aht Urhgan and the rest stay neutral: %s" % o["lands"])
+        check(o["unplaced"] == [] and o["twice"] == 0 and o["ungrouped"] == [],
+              "every middle-lands region belongs to exactly one nation and has a place on both maps: %s" % [o["unplaced"], o["ungrouped"]])
+        check(o["capitals"] == [True, True, True, True, False] and o["titles"],
+              "the four cities are the nations' crests, each with its nation's title")
+        check(o["shield"] == "M90.0 90.0 H110.0 V100.0 Q110.0 108.0 100.0 112.5 Q90.0 108.0 90.0 100.0 Z",
+              "shieldPath: a crest centred on its point: %s" % o["shield"])
+        check('<g class="land n-bastok"><circle cx="5" cy="6" r="30"/></g>' in o["tint"] and '<g class="land n-sandy"></g>' in o["tint"],
+              "landsSvg: one tint group per nation, a circle per placed region of it")
+        check(o["names"] == [[100, 85, "middle"], None], "nameAt: San d'Oria's name above its crest, the others below: %s" % o["names"])
+        check(o["legend"].count('class="swatch') == 5 and "Grand Duchy of Jeuno" in o["legend"],
+              "the nation legend: four nations and the other regions")
     js2 = os.path.join(tmp, "check_perf.mjs")
     with open(js2, "w", encoding="utf-8") as f:
         f.write("""globalThis.localStorage = { getItem: () => null, setItem() {} };
