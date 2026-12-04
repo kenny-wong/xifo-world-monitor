@@ -281,7 +281,9 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
     page.firstFloor([{ map: 0 }, { map: 1 }], [{ map: 1 }], [{ map: 0 }]), page.firstFloor([], [], []),
     page.firstFloor([{ map: 2 }], [], [{ map: 5 }])],
   colors: [page.KIND_COLOR.hunt, page.KIND_COLOR['party hunt'], page.KIND_COLOR.fish],
-  spread: page.spreadDots([[100, 100], [101, 100], [100, 102], [300, 300], [100, 100]]) }));
+  spread: page.spreadDots([[100, 100], [101, 100], [100, 102], [300, 300], [100, 100]]),
+  who: [page.whoIsHere([{ lvl: 10, job: 'WAR' }, { lvl: 12, job: 'BLM' }, { lvl: 12, job: 'WAR' }, { lvl: 13, job: 'THF' }]),
+    page.whoIsHere([{ lvl: 1, job: 'WAR' }, { lvl: 30, job: 'WAR' }]), page.whoIsHere([])] }));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "areas.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -314,6 +316,14 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
         apart = all(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 >= 5 for i, a in enumerate(sp[:3] + sp[4:]) for b in (sp[:3] + sp[4:])[i + 1:])
         check(sp[0] == [100, 100] and sp[3] == [300, 300] and apart and all(abs(p[0] - 100) <= 10 and abs(p[1] - 100) <= 10 for p in sp[1:3] + sp[4:]),
               "(2.19.1) spreadDots: bots on one spot fanned out round it, each with its own dot, a bot elsewhere kept: %s" % sp)
+        w = o["who"]
+        check(w[0] == {"n": 4, "avg": 11.8, "levels": [{"from": 10, "to": 10, "n": 1}, {"from": 11, "to": 11, "n": 0},
+                                                         {"from": 12, "to": 12, "n": 2}, {"from": 13, "to": 13, "n": 1}],
+                       "jobs": [{"job": "WAR", "n": 2}, {"job": "BLM", "n": 1}, {"job": "THF", "n": 1}]},
+              "(2.20.0) whoIsHere: the area's bots, average level, a bar per level, jobs most first: %s" % w[0])
+        check(len(w[1]["levels"]) == 15 and w[1]["levels"][0] == {"from": 1, "to": 2, "n": 1} and w[1]["levels"][-1]["to"] == 30
+              and w[2] == {"n": 0, "avg": None, "levels": [], "jobs": []},
+              "(2.20.0) whoIsHere: levels spread over more than 15 go in bands, no bots gives empty lists: %s" % w[1:])
     js2 = os.path.join(tmp, "check_perf.mjs")
     with open(js2, "w", encoding="utf-8") as f:
         f.write("""globalThis.localStorage = { getItem: () => null, setItem() {} };

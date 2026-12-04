@@ -245,14 +245,67 @@ function setAreaView(v, moving = false) {
   });
 }
 
+// (2.20.0) the area column (Bots tab layout C): shown while an area is picked, the grid getting a fourth column
+function showAreaColumn(on) {
+  const col = $('#am-col');
+  if (!col || col.hidden === !on) return;
+  col.hidden = !on;
+  col.closest('.layout')?.classList.toggle('has-area', on);
+}
+
+// Who is in an area (2.20.0, the Bots tab's "Who is here"): how many bots, their average level, how many at each level
+// (one bar per level, or per band of levels when they spread over more than 15) and how many of each main job, most
+// first. bots: the /api/area bots ({ lvl, job }). DOM-free (tested).
+export function whoIsHere(bots) {
+  const lv = bots.map((b) => Number(b.lvl) || 0).filter((v) => v > 0);
+  const out = { n: bots.length, avg: lv.length ? Math.round((10 * lv.reduce((a, v) => a + v, 0)) / lv.length) / 10 : null, levels: [], jobs: [] };
+  if (lv.length) {
+    const lo = Math.min(...lv);
+    const hi = Math.max(...lv);
+    const step = Math.max(1, Math.ceil((hi - lo + 1) / 15));
+    for (let from = lo; from <= hi; from += step) {
+      const to = Math.min(hi, from + step - 1);
+      out.levels.push({ from, to, n: lv.filter((v) => v >= from && v <= to).length });
+    }
+  }
+  const jobs = {};
+  for (const b of bots) if (b.job) jobs[b.job] = (jobs[b.job] || 0) + 1;
+  out.jobs = Object.entries(jobs).map(([job, n]) => ({ job, n })).sort((a, b) => b.n - a.n || a.job.localeCompare(b.job));
+  return out;
+}
+
+function drawWho(bots, opts) {
+  const box = $('#am-who');
+  if (!box) return;
+  if (!bots) { box.innerHTML = '<p class="muted">Loading...</p>'; $('#am-who-note').textContent = ''; return; }
+  const w = whoIsHere(bots);
+  $('#am-who-note').textContent = w.n ? `${fmt(w.n)} bot${w.n === 1 ? '' : 's'}${w.avg != null ? `, average Lv ${w.avg}` : ''}` : '';
+  if (!w.n) { box.innerHTML = '<p class="muted">No bots online here.</p>'; return; }
+  const top = Math.max(1, ...w.levels.map((l) => l.n));
+  const lvTitle = (l) => (l.from === l.to ? `Level ${l.from}` : `Levels ${l.from}-${l.to}`);
+  const most = Math.max(1, ...w.jobs.map((j) => j.n));
+  box.innerHTML = '<h3>Levels here</h3><div class="hist">'
+    + w.levels.map((l) => `<div class="h-col" title="${lvTitle(l)}: ${fmt(l.n)} bot${l.n === 1 ? '' : 's'}"><span class="h-bar" style="height:${(100 * l.n) / top}%"></span>`
+      + `<span class="h-label">${l.from}</span></div>`).join('')
+    + '</div><h3>Jobs here</h3><div class="bars">'
+    + w.jobs.map((j) => `<button type="button" class="bar${opts.job === j.job ? ' sel' : ''}" data-job="${esc(j.job)}" title="${opts.job === j.job ? 'Show every job again' : `Show only ${esc(j.job)} in the bot list`}">`
+      + `<span class="b-label">${esc(j.job)}</span><span class="b-track"><i class="k-town" style="width:${(100 * j.n) / most}%"></i></span>`
+      + `<span class="b-value">${fmt(j.n)}</span></button>`).join('')
+    + '</div>';
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-job]');
+    if (b && opts.onPickJob) opts.onPickJob(b.dataset.job);
+  };
+}
+
 // The Bots tab's area map (2.18.1: a panel of its own above the bot list, the world map stays): the picked area's own
 // game map with every online bot at its real spot (a dot in its activity's colour; the mouse on it names the bot, a
 // click opens it) and you (as on the NMs tab). Beside it: a button per floor when the area has more than one, and the
 // bots on the shown floor by activity (the mouse on one picks out its dots).
 function drawAreaMap(zone, areaName, opts) {
-  const panel = $('#area-map');
-  if (!panel) return;
-  panel.hidden = false;
+  const col = $('#am-col');
+  if (!col) return;
+  showAreaColumn(true);
   if (AREA.zone !== zone) Object.assign(AREA, { zone, data: null, at: 0, map: null, key: null });
   if (!AREA.busy && Date.now() - AREA.at > AREA_EVERY_MS) {
     AREA.busy = true;
@@ -260,7 +313,7 @@ function drawAreaMap(zone, areaName, opts) {
       if (AREA.zone !== zone) return;
       Object.assign(AREA, { data: d, at: Date.now() });
       if (AREA.map == null || !d.maps.some((m) => m.map === AREA.map)) AREA.map = firstFloor(d.maps, d.bots, d.players);
-      if (!panel.hidden) drawAreaMap(zone, areaName, opts);
+      if (!col.hidden) drawAreaMap(zone, areaName, opts);
     }).catch(() => {}).finally(() => { AREA.busy = false; });
   }
   const d = AREA.data;
@@ -303,6 +356,7 @@ function drawAreaMap(zone, areaName, opts) {
     svg.querySelectorAll('.am-bot').forEach((c) => c.classList.toggle('picked', !!row && c.dataset.kind === row.dataset.kind));
   };
   kinds.onmouseleave = () => { AREA.picked = null; $('#am-pic svg')?.classList.remove('picking'); };
+  drawWho(d ? d.bots : null, opts);
 
   // (the picture is put in once per area and map; each refresh changes only the dots, so it never flickers)
   const pic = $('#am-pic');
@@ -464,13 +518,14 @@ export function trendOf(samples, now, windowS = 60) {
 // (2.17.9) the region picked on the map that the table follows: the rows are sorted by bots and move at each refresh,
 // so the table keeps the region's first row at its top until the user scrolls the table themselves
 const follow = { region: null, on: false };
-// opts: onPickBot(id) for a dot on the area map, kindLabel(kind) for its activity names
+// opts: onPickBot(id) for a dot on the area map, kindLabel(kind) for its activity names, job (the bot list's job
+// filter) and onPickJob(job) for a job in Who is here
 export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null, opts = {}) {
   drawMap(zones, view.place, onPickPlace, worldFile);
   // (2.18.0) an area picked in the table: its own map with every bot at its spot (2.18.1: in its own panel)
   const open = view.zone != null ? zones.find((z) => z.zone === view.zone) : null;
   if (open) drawAreaMap(view.zone, open.area, { ...opts, onClose: () => onPickZone(view.zone) });
-  else if ($('#area-map')) $('#area-map').hidden = true;
+  else showAreaColumn(false);
   const rows = [];
   const region = view.place && view.place.startsWith('r:') ? view.place.slice(2) : null;
   for (const g of groupRows(zones)) {

@@ -279,7 +279,11 @@ import world_monitor_update as update_info
 #          wider than 512 pixels, so the small one alone looked blurred (user, 2026-12-04)
 #   2.19.3 the Bots tab's area map zooms with the wheel and moves by dragging, as on the NMs tab (map-zoom.js), the
 #          dots keeping their size (user, 2026-12-04)
-VERSION = "2.19.3"
+#   2.20.0 layouts picked from drawn options (user, 2026-12-04): the NMs tab like the Bots tab (the area's map with its
+#          NMs beside it, the Up now list / NM log under them, the picked NM in a closable column at the right); the
+#          Bots tab in four columns (a picked area's map and who is here in a column of their own, the bot list keeping
+#          its full height)
+VERSION = "2.20.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
