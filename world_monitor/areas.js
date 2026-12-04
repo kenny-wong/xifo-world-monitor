@@ -3,6 +3,7 @@
 // and the areas table grouped by nation (city + starting region) and then by region.
 import { REGION_OF, NATION_OF_REGION } from './regions.js';
 import { areaJa, dual, dualText, regionJa, regionLabel } from './lang.js';
+import { attachZoom, homeView, pictureTransform, project, zoomText } from './map-zoom.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -217,6 +218,33 @@ export function firstFloor(maps, bots, players) {
 const AREA = { zone: null, data: null, at: 0, map: null, busy: false, key: null };
 const AREA_EVERY_MS = 4000;
 
+// (2.19.3, user: "add zoom and drag to the area map like NMs tab") the area map's zoom, as on the NMs tab
+// (map-zoom.js): the picture moves with a CSS transform and the dots are drawn again at their places in the view, so
+// they keep their size. Back to the whole map when another picture is shown. AREA_PAINT draws the dots for AVIEW.
+const AVIEW = { file: null, ...homeView() };
+const APAINTED = homeView(); // the view the dots were last drawn for
+let AREA_PAINT = null;
+let areaZoomOn = false;
+let areaPaintAsked = false;
+let areaSliding = false;
+// (while a drag goes on, the picture and the dots only slide; the drag's end draws them again)
+function setAreaView(v, moving = false) {
+  Object.assign(AVIEW, v);
+  areaSliding = moving && AVIEW.z === APAINTED.z;
+  if (areaPaintAsked) return;
+  areaPaintAsked = true;
+  requestAnimationFrame(() => {
+    areaPaintAsked = false;
+    const box = $('#am-pic .nm-mapbox');
+    if (areaSliding && box) {
+      box.querySelector('img').style.transform = pictureTransform(AVIEW);
+      box.querySelector('svg').style.transform = `translate(${((AVIEW.x - APAINTED.x) / 512) * 100}%, ${((AVIEW.y - APAINTED.y) / 512) * 100}%)`;
+    } else {
+      AREA_PAINT?.();
+    }
+  });
+}
+
 // The Bots tab's area map (2.18.1: a panel of its own above the bot list, the world map stays): the picked area's own
 // game map with every online bot at its real spot (a dot in its activity's colour; the mouse on it names the bot, a
 // click opens it) and you (as on the NMs tab). Beside it: a button per floor when the area has more than one, and the
@@ -270,10 +298,11 @@ function drawAreaMap(zone, areaName, opts) {
     const row = e.target.closest('.am-kind[data-kind]');
     const svg = $('#am-pic svg');
     if (!svg) return;
+    AREA.picked = row ? row.dataset.kind : null; // (kept, so a redraw of the dots keeps the picked ones)
     svg.classList.toggle('picking', !!row);
     svg.querySelectorAll('.am-bot').forEach((c) => c.classList.toggle('picked', !!row && c.dataset.kind === row.dataset.kind));
   };
-  kinds.onmouseleave = () => { $('#am-pic svg')?.classList.remove('picking'); };
+  kinds.onmouseleave = () => { AREA.picked = null; $('#am-pic svg')?.classList.remove('picking'); };
 
   // (the picture is put in once per area and map; each refresh changes only the dots, so it never flickers)
   const pic = $('#am-pic');
@@ -286,7 +315,12 @@ function drawAreaMap(zone, areaName, opts) {
       // (2.19.2, user: "why the mini map quality look bad") the small picture first (quick, and the NMs tab's cards
       // may have it already), then the full one (2048 x 2048 from an HD map pack) as soon as it has come: the panel
       // is wider than 512 pixels, so the small one alone looked blurred
-      pic.innerHTML = `<div class="am-box"><img src="/api/map?file=${m.file}&size=512" data-file="${m.file}" alt="" width="512" height="512"><svg viewBox="0 0 512 512"></svg></div>`;
+      pic.innerHTML = `<div class="am-box nm-mapbox" title="Scroll to zoom, drag to move, double-click for the whole map">`
+        + `<img src="/api/map?file=${m.file}&size=512" data-file="${m.file}" alt="" width="512" height="512"><svg viewBox="0 0 512 512"></svg>`
+        + '<div class="nm-zoombar"><button type="button" data-zoom="out" title="Zoom out" aria-label="Zoom out">&minus;</button>'
+        + '<span class="nm-zoom-level"></span><button type="button" data-zoom="in" title="Zoom in" aria-label="Zoom in">+</button>'
+        + '<button type="button" data-zoom="reset" title="The whole map">Reset</button></div></div>';
+      if (AVIEW.file !== m.file) Object.assign(AVIEW, homeView(), { file: m.file });
       const full = new Image();
       full.onload = () => {
         const shown = pic.querySelector('img');
@@ -296,17 +330,31 @@ function drawAreaMap(zone, areaName, opts) {
     }
     const svg = pic.querySelector('svg');
     if (svg && opts.onPickBot) svg.onclick = (e) => { const c = e.target.closest('.am-bot'); if (c) opts.onPickBot(Number(c.dataset.id)); };
+    if (!areaZoomOn) { attachZoom(pic, () => AVIEW, setAreaView); areaZoomOn = true; } // (#am-pic stays; its box is replaced)
   }
-  const svg = pic.querySelector('svg');
-  if (svg && m) {
-    const at = spreadDots(onMap.map((b) => b.c));
-    const dots = onMap.map((b, i) => `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="5.5" class="am-bot" data-id="${b.id}" data-kind="${esc(b.kind || 'online')}" style="fill: ${kindFill(b.kind)}">`
+  // the dots and you at their places in the zoomed view (bots on one spot fanned out on screen, so a zoom splits them)
+  AREA_PAINT = () => {
+    const box = pic.querySelector('.nm-mapbox');
+    if (!box || !m) return;
+    const P = (c) => project(AVIEW, c);
+    const at = spreadDots(onMap.map((b) => P(b.c)));
+    const dots = onMap.map((b, i) => `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="5.5" class="am-bot${AREA.picked === (b.kind || 'online') ? ' picked' : ''}" data-id="${b.id}" data-kind="${esc(b.kind || 'online')}" style="fill: ${kindFill(b.kind)}">`
       + `<title>${esc(b.name)}  Lv${b.lvl} ${esc(b.job)}${b.sub ? `/${esc(b.sub)}` : ''}${b.doing ? `: ${esc(b.doing)}` : ''}${b.hpp != null ? ` (${b.hpp}% HP)` : ''}${b.grid ? `  ${b.grid}` : ''}</title></circle>`).join('');
     const many = d.players.length > 1;
-    const yous = d.players.filter((p) => p.c && p.map === m.map).map((p) => `<g class="you-mark"><circle cx="${p.c[0]}" cy="${p.c[1]}" r="12" class="you-pulse"/>`
-      + `<circle cx="${p.c[0]}" cy="${p.c[1]}" r="6.5" class="you-dot"/><text x="${p.c[0]}" y="${p.c[1] - 12}" class="you-label">${esc(many ? p.name : 'You')}</text></g>`).join('');
+    const yous = d.players.filter((p) => p.c && p.map === m.map).map((p) => {
+      const [x, y] = P(p.c);
+      return `<g class="you-mark"><circle cx="${x}" cy="${y}" r="12" class="you-pulse"/><circle cx="${x}" cy="${y}" r="6.5" class="you-dot"/>`
+        + `<text x="${x}" y="${y - 12}" class="you-label">${esc(many ? p.name : 'You')}</text></g>`;
+    }).join('');
+    const svg = box.querySelector('svg');
     svg.innerHTML = dots + yous;
-  }
+    svg.style.transform = '';
+    Object.assign(APAINTED, { z: AVIEW.z, x: AVIEW.x, y: AVIEW.y });
+    box.querySelector('img').style.transform = pictureTransform(AVIEW);
+    box.classList.toggle('zoomed', AVIEW.z > 1);
+    box.querySelector('.nm-zoom-level').textContent = zoomText(AVIEW);
+  };
+  AREA_PAINT();
 }
 
 // The mini map: the game's own world map when the FFXI client has it (worldFile, as on the NMs tab), else a sketch.
