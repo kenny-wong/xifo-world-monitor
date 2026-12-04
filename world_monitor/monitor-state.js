@@ -20,10 +20,7 @@ export function monitorNotice(w, pageVersion) {
     return { kind: 'restart', action: 'restart', button: 'Restart monitor',
       text: `The World monitor program is running version ${p.version}, but its files are version ${files.version}. Restart it to use them.` };
   }
-  if (files.changed && files.changed.length) {
-    return { kind: 'restart', action: 'restart', button: 'Restart monitor',
-      text: `The World monitor's program files changed after it started (${files.changed.join(', ')}). Restart it to use them.` };
-  }
+  // (2.17.5) only a new VERSION asks for a restart: files saved while still being edited (same version) do not
   if (pageVersion && pageVersion !== p.version) {
     return { kind: 'reload', action: 'reload', button: 'Reload page',
       text: `This page is version ${pageVersion}, but the monitor now runs version ${p.version}. Reload the page.` };

@@ -50,20 +50,12 @@ def free_port():
         return s.getsockname()[1]
 
 
-print("== files_state: the version on disk and program files saved after the start")
+print("== files_state: the version on disk (a saved file of the same version asks for nothing)")
 tmp = tempfile.mkdtemp()
 with open(os.path.join(tmp, "world_monitor.py"), "w", encoding="utf-8") as f:
     f.write('# x\nVERSION = "9.9.9"\n')
-with open(os.path.join(tmp, "world_monitor_nms.py"), "w", encoding="utf-8") as f:
-    f.write("# nms\n")
-with open(os.path.join(tmp, "other.py"), "w", encoding="utf-8") as f:
-    f.write("# not the monitor\n")
-now = time.time()
-st = wm.files_state(started=now + 60, folder=tmp)
-check(st == {"version": "9.9.9", "changed": []}, "files older than the start: the version, nothing changed (%s)" % st)
-st = wm.files_state(started=now - 60, folder=tmp)
-check(st["changed"] == ["world_monitor.py", "world_monitor_nms.py"], "files saved after the start are listed, others not (%s)" % st)
-check(wm.files_state(folder=os.path.join(tmp, "missing")) == {"version": None, "changed": []}, "no folder: nothing")
+check(wm.files_state(folder=tmp) == {"version": "9.9.9"}, "the version written in world_monitor.py")
+check(wm.files_state(folder=os.path.join(tmp, "missing")) == {"version": None}, "no folder: nothing")
 check(wm.files_state()["version"] == wm.VERSION, "the real files' version is the running one")
 shutil.rmtree(tmp, ignore_errors=True)
 
@@ -254,18 +246,18 @@ else:
     with open(js, "w", encoding="utf-8") as f:
         f.write("""
 const m = await import(process.argv[2]);
-const prog = (o) => ({ version: '1.13.0', program: { version: '1.13.0', pid: 5, started: 0, files: { version: '1.13.0', changed: [] }, restart_error: null, ...o } });
+const prog = (o) => ({ version: '1.13.0', program: { version: '1.13.0', pid: 5, started: 0, files: { version: '1.13.0' }, restart_error: null, ...o } });
 const out = {
   same: m.monitorNotice(prog({}), '1.13.0'),
   noProgram: m.monitorNotice({ version: '1.8.0' }, null),
   oldProgram: m.monitorNotice({ version: '1.12.1' }, '1.13.0'),
   oldBadge: m.versionBadge({ version: '1.12.1' }, '1.13.0'),
-  newer: m.monitorNotice(prog({ files: { version: '1.14.0', changed: ['world_monitor.py'] } }), '1.14.0'),
+  newer: m.monitorNotice(prog({ files: { version: '1.14.0' } }), '1.14.0'),
   changed: m.monitorNotice(prog({ files: { version: '1.13.0', changed: ['world_monitor_nms.py'] } }), '1.13.0'),
   reload: m.monitorNotice(prog({}), '1.12.1'),
   failed: m.monitorNotice(prog({ restart_error: 'it stopped' }), '1.13.0'),
   badge: m.versionBadge(prog({}), '1.13.0'),
-  badgeOld: m.versionBadge(prog({ version: '1.8.0', files: { version: '1.13.0', changed: [] } }), '1.13.0'),
+  badgeOld: m.versionBadge(prog({ version: '1.8.0', files: { version: '1.13.0' } }), '1.13.0'),
 };
 console.log(JSON.stringify(out));
 """)
@@ -280,8 +272,7 @@ console.log(JSON.stringify(out));
         check(r["oldBadge"]["text"] == "v1.12.1 running, page v1.13.0" and r["oldBadge"]["stale"], "badge for it (%s)" % r["oldBadge"])
         check(r["newer"]["action"] == "restart" and "1.14.0" in r["newer"]["text"] and r["newer"]["button"] == "Restart monitor",
               "files newer than the program: Restart monitor (%s)" % r["newer"])
-        check(r["changed"]["action"] == "restart" and "world_monitor_nms.py" in r["changed"]["text"],
-              "program files changed, same version: Restart monitor (%s)" % r["changed"])
+        check(r["changed"] is None, "a file saved again, same version (an older program's list): no offer (%s)" % r["changed"])
         check(r["reload"]["action"] == "reload" and "1.12.1" in r["reload"]["text"], "older page: Reload page (%s)" % r["reload"])
         check(r["failed"]["kind"] == "failed" and "it stopped" in r["failed"]["text"], "a failed restart says why (%s)" % r["failed"])
         check(r["badge"]["text"] == "v1.13.0" and not r["badge"]["stale"], "badge: one version when in step")

@@ -306,9 +306,12 @@ BIG_COMMIT = 40                      # a commit that touches more command files 
 
 
 def _git(server, *args):
+    # (2.17.5) CREATE_NO_WINDOW: the monitor runs under pythonw with no console, so each git (one per Commands page
+    # look, five more after a new commit) flashed a console window of its own
     import subprocess
     run = subprocess.run(["git", "-C", server, *args], capture_output=True, text=True, encoding="utf-8",
-                         errors="replace", timeout=30, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+                         errors="replace", timeout=30, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"),
+                         creationflags=0x08000000 if os.name == "nt" else 0)
     if run.returncode != 0:
         raise RuntimeError(run.stderr.strip() or "git failed")
     return run.stdout
