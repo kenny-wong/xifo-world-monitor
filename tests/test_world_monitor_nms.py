@@ -710,6 +710,12 @@ const out = {
     page.nextUpdateIn({ ok: true, time: 100 }, 140), page.nextUpdateIn({ ok: false }, 100), page.nextUpdateIn(null, 100)],
   you: [page.playersOn([{ zone: 1, map: 0, c: [1, 2] }, { zone: 1, map: 1, c: [3, 4] }, { zone: 2, map: 0, c: [5, 6] }, { zone: 1, map: 0 }], 1, 0).length,
     page.youText({ name: 'Kenny', grid: 'G-8' }, false, 'La Theine Plateau'), page.youText({ name: 'Kenny', grid: '' }, true, 'Ghelsba')],
+  upNow: page.upNow([{ i: 0, zone: 2, name: 'Bo', exp: 'orig' }, { i: 1, zone: 1, name: 'Cy', exp: 'wotg' }, { i: 2, zone: 1, name: 'Al', exp: 'orig' },
+    { i: 3, zone: 3, name: 'Di', exp: 'orig' }], { 0: { s: 'up' }, 1: { s: 'up', hpp: 50 }, 2: { s: 'up' }, 3: { s: 'respawn', left: 9 } },
+    (n) => n.exp === 'orig', (z) => (z === 2 ? 'Bastok' : 'Ronfaure'), (z) => `Z${z}`).map((u) => [u.nm.name, u.region, u.area, u.hidden]),
+  upSince: [page.upSince([{ t: 1, e: 'spawn', i: 5 }, { t: 2, e: 'death', i: 5 }, { t: 3, e: 'spawn', i: 5 }, { t: 4, e: 'spawn', i: 6 }], 5),
+    page.upSince([{ t: 1, e: 'spawn', i: 5 }, { t: 2, e: 'despawn', i: 5 }], 5), page.upSince([], 5),
+    page.upSince([{ t: 1, e: 'spawn', i: 5 }, { t: 2, e: 'ph', i: 5, roll: 'up' }], 5)],
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
 console.log(JSON.stringify(out));
@@ -725,6 +731,10 @@ console.log(JSON.stringify(out));
         o = json.loads(res.stdout)
         check(o["clock"] == ["42 s", "10 min", "1 h 5 min", "2 d"], "clock: %s" % o["clock"])
         check(o["lvl"] == ["9-10", "75", ""], "level text")
+        check(o["upNow"] == [["Bo", "Bastok", "Z2", False], ["Al", "Ronfaure", "Z1", False], ["Cy", "Ronfaure", "Z1", True]],
+              "upNow: every up NM by region, area and name, the filters' hidden ones marked (2.19.0): %s" % o["upNow"])
+        check(o["upSince"] == [3, None, None, 1],
+              "upSince: the last spawn with no kill or despawn after it (2.19.0): %s" % o["upSince"])
         check(o["up"] == {"text": "Up, 64% HP (2)", "cls": "s-up"}, "state: up with HP and how many")
         check(o["soon"]["cls"] == "s-soon" and o["soon"]["text"] == "In 2 min", "state: respawn within an hour")
         check(o["paused"]["text"] == "Cooldown 2 h (paused)", "state: a paused saved cooldown")

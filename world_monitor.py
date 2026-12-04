@@ -269,7 +269,10 @@ import world_monitor_update as update_info
 #   2.18.0 every bot on the Bots tab's map (user, 2026-12-04): a dot per online bot round its region's bubble on the
 #          world map, in its activity's colour; an area picked in the table shows its own game map with every bot at
 #          its real spot (/api/area, placed like the players) and you, a click on a dot opens the bot
-VERSION = "2.18.0"
+#   2.19.0 the NMs tab (user, 2026-12-04): full-size summary tiles with icons, and an Up now list beside the NM log
+#          (tabs): every NM up across all regions, grouped by region, the ones the filters hide dimmed, how long each
+#          has been up (from the NM log); the Up now tile opens it and says how many the filters hide
+VERSION = "2.19.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -296,6 +296,27 @@ export function doneText(entry) {
   return `Beaten ${times}${when ? `, ${when}` : ''}`;
 }
 
+// (2.19.0, user 2026-12-04) every NM up now, whatever the filters, for the "Up now" list: sorted by region, area and
+// name. regionOfZone(zone) and zoneNameOf(zone) name its place; keep(nm) says whether the filters show it (when not,
+// the row says so). DOM-free (tested).
+export function upNow(nms, states, keep, regionOfZone, zoneNameOf) {
+  return (nms || []).filter((n) => states?.[n.i]?.s === 'up')
+    .map((n) => ({ nm: n, st: states[n.i], region: regionOfZone(n.zone), area: zoneNameOf(n.zone), hidden: !keep(n) }))
+    .sort((a, b) => a.region.localeCompare(b.region) || a.area.localeCompare(b.area) || a.nm.name.localeCompare(b.nm.name));
+}
+
+// When NM `i` came up, from the NM log (oldest first): the time of its last spawn with no kill or despawn after it,
+// else null (it came up before the log's start). DOM-free (tested).
+export function upSince(events, i) {
+  for (let k = (events || []).length - 1; k >= 0; k -= 1) {
+    const ev = events[k];
+    if (ev.i !== i) continue;
+    if (ev.e === 'spawn') return ev.t;
+    if (ev.e === 'death' || ev.e === 'despawn') return null;
+  }
+  return null;
+}
+
 // does an NM pass the filters (f.done: 'all', 'todo' or 'beaten', with the checklist)
 export function keepNm(nm, f, states, done) {
   if (f.exps && !f.exps.has(nm.exp)) return false;
@@ -335,6 +356,7 @@ const S = {
   eventsReason: null, // why there is no log, when there is none
   newEvents: new Set(), // keys of events that came since the last drawing (they flash once)
   logKind: ['all', 'spawn', 'death', 'despawn', 'ph'].includes(saved.logKind) ? saved.logKind : 'all',
+  feed: saved.feed === 'log' ? 'log' : 'up', // (2.19.0) the right column's lower panel: the Up now list or the NM log
   prevWorld: null, // each region's NM counts at the last drawing of the world map (for the +1 / -1 animation)
   worldSig: '', // the filters at that drawing: a change of filters is not animated
   anims: {}, // region -> { d: +n / -n, start: performance.now() } while its animation runs
@@ -362,7 +384,7 @@ export function youText(p, many, area) {
 
 function store() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind }));
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, feed: S.feed }));
   } catch { /* storage blocked: keep it for this visit only */ }
 }
 
@@ -419,17 +441,34 @@ function drawTiles(list) {
     else if (st.s === 'cooldown') c.cool += 1;
   }
   const areas = new Set(list.map((n) => n.zone)).size;
-  const tile = (label, value, note) => `<div class="tile"><span class="t-label">${label}</span><span class="t-value">${value}</span><span class="t-note">${note}</span></div>`;
+  // (2.19.0, user 2026-12-04: "make the summary number box bigger") full-size tiles with an icon, like the Bots tab's;
+  // the Up now tile opens the Up now list (every NM up, the filters' hidden ones too)
+  const tile = (icon, label, value, note, act) => `<div class="tile has-icon${act ? ' t-act' : ''}"${act ? ` data-act="${act}" role="button" tabindex="0" title="Show the list of every NM up now"` : ''}>`
+    + `<svg class="t-icon ic-${icon}" viewBox="0 0 24 24" aria-hidden="true">${NM_TILE_ICONS[icon]}</svg>`
+    + `<span class="t-label">${label}</span><span class="t-value">${value}</span><span class="t-note">${note}</span></div>`;
   const beaten = beatenCount(list, S.checklist);
+  const upAll = S.live?.counts?.up ?? c.up;
+  const upHidden = Math.max(0, upAll - c.up);
   $('#nm-tiles').innerHTML = [
-    tile('NMs shown', fmt(list.length), `in ${fmt(areas)} areas`),
-    tile('Beaten', `${fmt(beaten)}<span class="t-of"> / ${fmt(list.length)}</span>`, S.done === 'all' ? 'your checklist' : `showing ${S.done === 'todo' ? 'to do' : 'beaten'} only`),
-    tile('Up now', fmt(c.up), 'spawned on your server'),
-    tile('Within an hour', fmt(c.soon), 'their respawn timer ends'),
-    tile('Lottery: can pop', fmt(c.ready), 'no cooldown: kill the placeholder'),
-    tile('Lottery: cooling', fmt(c.cool), 'a placeholder cannot roll them yet'),
+    tile('shown', 'NMs shown', fmt(list.length), `in ${fmt(areas)} areas`),
+    tile('beaten', 'Beaten', `${fmt(beaten)}<span class="t-of"> / ${fmt(list.length)}</span>`, S.done === 'all' ? 'your checklist' : `showing ${S.done === 'todo' ? 'to do' : 'beaten'} only`),
+    tile('up', 'Up now', `${fmt(c.up)}${upHidden ? `<span class="t-of"> +${fmt(upHidden)}</span>` : ''}`,
+      upHidden ? `${fmt(upHidden)} more outside your filters: see the list` : 'spawned on your server: see the list', 'up'),
+    tile('soon', 'Within an hour', fmt(c.soon), 'their respawn timer ends'),
+    tile('ready', 'Lottery: can pop', fmt(c.ready), 'no cooldown: kill the placeholder'),
+    tile('cool', 'Lottery: cooling', fmt(c.cool), 'a placeholder cannot roll them yet'),
   ].join('');
 }
+
+// (2.19.0) the NMs tiles' icons (24 x 24 line drawings, tinted per tile in style.css: .t-icon.ic-<key>)
+const NM_TILE_ICONS = {
+  shown: '<path d="M12 3l8 4.5-8 4.5-8-4.5z"/><path d="M4 12l8 4.5 8-4.5M4 16.5L12 21l8-4.5"/>',
+  beaten: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.7 2.7L16.2 9.5"/>',
+  up: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  soon: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.8 2M9.5 2.5h5"/>',
+  ready: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.1"/><circle cx="15" cy="15" r="1.1"/><circle cx="15" cy="9" r="1.1"/><circle cx="9" cy="15" r="1.1"/>',
+  cool: '<path d="M7 3h10M7 21h10M8 3v2.5c0 2 4 4.5 4 6.5s-4 4.5-4 6.5V21M16 3v2.5c0 2-4 4.5-4 6.5s4 4.5 4 6.5V21"/>',
+};
 
 function drawLive() {
   const el = $('#nm-live');
@@ -642,7 +681,6 @@ function drawLog() {
   const keep = (ev) => S.logKind === 'all' || ev.e === S.logKind;
   const pops = popsBySpawn(S.events);
   const list = S.events.filter(keep).slice(-150).reverse();
-  $('#nm-log-count').textContent = S.events.length ? `last ${fmt(S.events.length)}` : '';
   if (!list.length) {
     el.innerHTML = `<li class="nm-log-empty">${esc(S.eventsReason || (S.events.length ? 'Nothing of this kind yet.' : 'Nothing has happened to an NM since the log started.'))}</li>`;
     return;
@@ -661,6 +699,57 @@ function drawLog() {
       + `<span class="ev-text">${esc(v.text)}</span><span class="ev-ago">${clock(Math.max(0, now - ev.t))} ago</span></li>`;
   }).join('');
   S.newEvents.clear();
+}
+
+// (2.19.0, user 2026-12-04: "add a list of every up NM across all regions") the right column's lower panel has two
+// tabs: Up now (every NM up, grouped by region, the filters' hidden ones marked) and the NM log
+function drawFeed() {
+  const tabs = $('#nm-feed-tabs');
+  if (!tabs) return;
+  const ups = upNow(S.cat.nms, S.live?.states, (n) => keepNm(n, { ...S, q: '', upOnly: false }, S.live?.states, S.checklist), regionOf, zoneName);
+  const tab = (key, label, count) => `<button role="tab" data-feed="${key}" class="${S.feed === key ? 'on' : ''}" aria-selected="${S.feed === key}">${label} <span class="muted">${count}</span></button>`;
+  tabs.innerHTML = tab('up', 'Up now', fmt(ups.length)) + tab('log', 'NM log', S.events.length ? `last ${fmt(S.events.length)}` : '');
+  $('#nm-log-kinds').hidden = S.feed !== 'log';
+  $('#nm-log').hidden = S.feed !== 'log';
+  $('#nm-uplist').hidden = S.feed !== 'up';
+  const note = $('#nm-up-note');
+  const hidden = ups.filter((u) => u.hidden).length;
+  note.hidden = S.feed !== 'up';
+  note.textContent = !ups.length ? '' : `in ${fmt(new Set(ups.map((u) => u.region)).size)} regions${hidden ? `; ${fmt(hidden)} outside your filters (dimmed)` : ''}`
+    + (S.live?.server_up === false ? '; saved when the server stopped' : '');
+  if (S.feed === 'up') drawUpList(ups);
+}
+
+function drawUpList(ups) {
+  const el = $('#nm-uplist');
+  if (!ups.length) {
+    const why = !S.live ? 'Reading...' : S.live.server_up === false && S.live.db_error ? S.live.db_error : 'No NM is up right now.';
+    const html = `<p class="empty">${esc(why)}</p>`;
+    if (el.dataset.drawn !== html) { el.innerHTML = html; el.dataset.drawn = html; }
+    return;
+  }
+  // (while the server is stopped, up for as long as it was up when the map server last wrote the NMs' state)
+  const stopped = S.live?.server_up === false && S.live?.live?.time;
+  const now = stopped ? S.live.live.time : Date.now() / 1000 + S.clockOff;
+  let html = '<table class="grid nm-up-table"><thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th title="The release it came with (Japan)">Added</th><th>Now</th><th title="How long ago it came up (from the NM log)">Up for</th></tr></thead><tbody>';
+  let region = null;
+  for (const u of ups) {
+    const n = u.nm;
+    if (u.region !== region) {
+      region = u.region;
+      const count = ups.filter((x) => x.region === region).length;
+      html += `<tr class="nm-up-region" data-region="${esc(region)}"><th colspan="8">${dual(region, regionJa(region))} <span class="muted">${fmt(count)}</span></th></tr>`;
+    }
+    const st = stateText(u.st, n.kind);
+    const since = upSince(S.events, n.i);
+    const cls = [n.i === S.sel ? 'sel' : '', u.hidden ? 'filtered' : '', isBeaten(entryOf(n)) ? 'beaten' : ''].filter(Boolean).join(' ');
+    html += `<tr data-zone="${n.zone}" data-i="${n.i}" class="${cls}"${u.hidden ? ' title="Your filters (Added with / How they spawn / checklist) hide it on the maps and lists"' : ''}>`
+      + `<td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td>`
+      + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
+      + `<td class="muted">${since != null ? esc(clock(Math.max(0, now - since))) : ''}</td></tr>`;
+  }
+  html += '</tbody></table>';
+  if (el.dataset.drawn !== html) { el.innerHTML = html; el.dataset.drawn = html; }
 }
 
 // the countdown to the map server's next NM file, once a second while the NMs tab is open; at zero it asks at once
@@ -1020,6 +1109,8 @@ function drawDetail(spawnsOf = {}) {
   lastSpawnsOf = spawnsOf;
   const el = $('#nm-detail');
   const n = S.sel != null ? S.cat?.nms[S.sel] : null;
+  // (2.19.0) with no NM picked its panel shrinks to this line, and the Up now list / NM log below gets the column
+  el.closest('.nm-col-nm')?.classList.toggle('no-pick', !n || n.zone !== S.zone);
   if (!n || n.zone !== S.zone) { el.innerHTML = '<p class="hint">Click an NM on the map or in the list for its details.</p>'; return; }
   const d = DETAILS[n.i];
   if (!d) loadDetail(n.i);
@@ -1113,6 +1204,7 @@ async function drawAll() {
   drawKinds();
   drawWorld(list);
   drawLog();
+  drawFeed();
   tickNext();
   await drawRegion(list);
   await drawArea(list);
@@ -1326,6 +1418,33 @@ export function setupNms() {
     const z = Number(b.dataset.zone);
     if (S.cat.maps_ok) await area(z);
     pickZone(z, Number(b.dataset.i));
+  });
+  // (2.19.0) the Up now / NM log tabs, the Up now tile, and an NM in the Up now list opens it on its map
+  const showFeed = (feed) => {
+    S.feed = feed;
+    store();
+    drawAll();
+  };
+  $('#nm-feed-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-feed]');
+    if (b) showFeed(b.dataset.feed);
+  });
+  const upTile = (e) => {
+    const t = e.target.closest('[data-act="up"]');
+    if (!t || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    showFeed('up');
+    $('.nm-log-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  $('#nm-tiles').addEventListener('click', upTile);
+  $('#nm-tiles').addEventListener('keydown', upTile);
+  $('#nm-uplist').addEventListener('click', async (e) => {
+    if (checklistClick(e)) return;
+    const t = e.target.closest('tr[data-i]');
+    if (!t) return;
+    const z = Number(t.dataset.zone);
+    if (S.cat.maps_ok) await area(z).catch(() => null);
+    pickZone(z, Number(t.dataset.i));
   });
   setInterval(tickNext, 1000);
 }

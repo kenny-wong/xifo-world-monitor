@@ -173,7 +173,10 @@
         <div id="nm-detail" class="nm-detail scroll"></div>
       </section>
       <section class="panel nm-log-panel">
-        <div class="panel-head"><h2>NM log <span class="muted" id="nm-log-count"></span></h2><div id="nm-log-kinds" class="seg" role="group" aria-label="NM log: show"></div></div>
+        <!-- (2.19.0, user 2026-12-04) two tabs: every NM up now across all regions, and the NM log -->
+        <div class="panel-head"><div id="nm-feed-tabs" class="nm-feed-tabs" role="tablist" aria-label="Up now or NM log"></div>
+          <span id="nm-up-note" class="hint" hidden></span><div id="nm-log-kinds" class="seg" role="group" aria-label="NM log: show"></div></div>
+        <div id="nm-uplist" class="nm-uplist scroll" aria-label="Every NM up now, by region" hidden></div>
         <ol id="nm-log" class="nm-log scroll" aria-label="What happened to NMs, newest first"></ol>
       </section>
     </div>
