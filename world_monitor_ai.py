@@ -9,7 +9,9 @@ with typeperf), and the whole card's memory from nvidia-smi when it is there.
 so the VRAM shown is what Windows measures, with Ollama's figure beside it. Reading the counters takes over a second,
 so everything is read by a background thread every few seconds and the page gets the last reading.
 
-It only reads. Nothing is started, stopped or loaded.
+(2.11.0) The Local AI tab's Load and Unload buttons ask Ollama to load an installed model or drop a loaded one
+(load_model / unload_model, Status.act): the same requests Ollama's own "ollama run" and "ollama stop" send. Nothing
+else is started or stopped here.
 """
 import json
 import os
@@ -17,6 +19,7 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import world_monitor_perf as perf
@@ -25,6 +28,9 @@ SERVERS = ["xi_connect", "xi_world", "xi_search", "xi_profile", "xi_map"]
 DEFAULT_URL = "http://127.0.0.1:11434"
 CACHE_S = 4                 # the page asks every 5 s; the process list, the counters and nvidia-smi are read this often
 MB = 1024 * 1024
+KEEP_ALIVE = "30m"          # a model loaded from the page stays as long as after a chat (the game's helpers ask "30m")
+LOAD_TIMEOUT_S = 600        # loading a big model from a slow disk can take minutes
+UNLOAD_TIMEOUT_S = 30
 
 
 # ---------------------------------------------------------------- the numbers (DOM-free, tested)
@@ -64,6 +70,46 @@ def parse_ps(data, now=None):
             "expires_in": _seconds_until(m.get("expires_at"), now),
         })
     return rows
+
+
+def parse_tags(data):
+    """Ollama's /api/tags answer -> the installed models, by name: size (MB), parameters, quantization, and whether it
+    is an embedding model (loaded through /api/embed: /api/generate refuses those)."""
+    rows = []
+    for m in (data or {}).get("models") or []:
+        caps = m.get("capabilities") or []
+        rows.append({
+            "name": m.get("name") or m.get("model") or "?",
+            "size_mb": round(int(m.get("size") or 0) / MB),
+            "params": (m.get("details") or {}).get("parameter_size") or "",
+            "quant": (m.get("details") or {}).get("quantization_level") or "",
+            "embed": "embedding" in caps and "completion" not in caps,
+        })
+    return sorted(rows, key=lambda r: r["name"].lower())
+
+
+def model_request(action, name, embed=False):
+    """(path, body) of the Ollama request that loads (action "load") or unloads ("unload") a model. A request with no
+    prompt only loads the model; keep_alive 0 drops it at once (after an answer being written ends)."""
+    if action == "load":
+        return ("/api/embed" if embed else "/api/generate"), {"model": name, "keep_alive": KEEP_ALIVE}
+    return "/api/generate", {"model": name, "keep_alive": 0}
+
+
+def check_action(action, name, installed, loaded):
+    """None when the action may be sent, else why not (said on the page). installed / loaded: lists of model names."""
+    if action not in ("load", "unload"):
+        return "action must be load or unload"
+    if not name:
+        return "no model named"
+    if action == "load":
+        if name not in installed:
+            return "%s is not installed in Ollama" % name
+        if name in loaded:
+            return "%s is already loaded" % name
+    elif name not in loaded:
+        return "%s is not loaded" % name
+    return None
 
 
 def _seconds_until(stamp, now):
@@ -139,6 +185,22 @@ def _get(url, timeout=1.5):
         return json.load(r)
 
 
+def _post(url, body, timeout):
+    """POST a JSON body to Ollama -> its JSON answer. Ollama's own error text ({"error": ...}) is raised as a
+    RuntimeError, so the page can show it (out of memory, model not found)."""
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            text = json.load(e).get("error") or ""
+        except (ValueError, AttributeError):
+            text = ""
+        raise RuntimeError(text or "Ollama answered %d" % e.code)
+
+
 def nvidia_smi():
     exe = shutil.which("nvidia-smi")
     if not exe and perf.IS_WINDOWS:
@@ -179,10 +241,12 @@ def autostart_on():
 class Status:
     """The server's programs and the local AI, read at most every CACHE_S seconds."""
 
-    def __init__(self, kit):
+    def __init__(self, kit, get=None, post=None):
         self.kit = kit
         self.lock = threading.Lock()
         self.cache, self.cache_at = None, 0
+        self.busy = {}              # model name -> "load" / "unload" while that request runs (shown on every open page)
+        self.get, self.post = get or _get, post or _post
 
     def refresh(self):
         processes = perf.list_processes()
@@ -214,10 +278,46 @@ class Status:
         read() made the first page after a start wait for the whole AI reading (typeperf takes over a second)."""
         return server_status(perf.list_processes())
 
+    def act(self, action, name):
+        """Load or unload one model: {"ok": True, "seconds"} or {"ok": False, "error"}. Checked against what Ollama
+        has now, one request per model at a time; the reading is taken again afterwards, so the page shows the change."""
+        name = str(name or "").strip()
+        url = ollama_url(self.kit)
+        try:
+            installed = parse_tags(self.get(url + "/api/tags"))
+            loaded = [m["name"] for m in parse_ps(self.get(url + "/api/ps"))]
+        except Exception:
+            return {"ok": False, "error": "Ollama is not running (nothing answers at %s)" % url}
+        problem = check_action(action, name, [m["name"] for m in installed], loaded)
+        if problem:
+            return {"ok": False, "error": problem}
+        with self.lock:
+            if name in self.busy:
+                return {"ok": False, "error": "%s is already %s" % (name, "loading" if self.busy[name] == "load" else "unloading")}
+            self.busy[name] = action
+        embed = any(m["name"] == name and m["embed"] for m in installed)
+        path, body = model_request(action, name, embed)
+        started = time.time()
+        try:
+            self.post(url + path, body, LOAD_TIMEOUT_S if action == "load" else UNLOAD_TIMEOUT_S)
+            result = {"ok": True, "seconds": round(time.time() - started, 1)}
+        except Exception as e:
+            result = {"ok": False, "error": "Ollama did not %s %s: %s" % (action, name, e)}
+        finally:
+            with self.lock:
+                self.busy.pop(name, None)
+        try:
+            self.refresh()
+        except Exception:
+            pass
+        return result
+
     def _ai(self, processes):
         url = ollama_url(self.kit)
-        out = {"url": url, "running": False, "version": None, "models": [], "processes": 0, "ram_mb": 0,
-               "gpus": nvidia_smi(), "autostart": autostart_on()}
+        with self.lock:
+            busy = dict(self.busy)
+        out = {"url": url, "running": False, "version": None, "models": [], "installed": [], "busy": busy,
+               "keep_alive": KEEP_ALIVE, "processes": 0, "ram_mb": 0, "gpus": nvidia_smi(), "autostart": autostart_on()}
         pids = ollama_pids(processes)
         out["processes"] = len(pids)
         for pid in pids:
@@ -225,9 +325,10 @@ class Status:
             if times:
                 out["ram_mb"] += int(times[1])
         try:
-            out["version"] = _get(url + "/api/version").get("version")
+            out["version"] = self.get(url + "/api/version").get("version")
             out["running"] = True
-            out["models"] = parse_ps(_get(url + "/api/ps"))
+            out["models"] = parse_ps(self.get(url + "/api/ps"))
+            out["installed"] = parse_tags(self.get(url + "/api/tags"))
         except Exception:
             pass
         out["vram_mb"] = sum(m["vram_mb"] for m in out["models"])

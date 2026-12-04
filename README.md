@@ -46,7 +46,8 @@ The page's own words stay English. NM names stay English: the client keeps monst
 ### Local AI and Commands
 
 - **Local AI:** Ollama, its models and their memory use on your graphics card, every AI answer while you played (who
-  asked, how long it took, reading and writing speed), and your squad's party chat.
+  asked, how long it took, reading and writing speed), and your squad's party chat. Load any installed model ahead
+  of play, or unload one to free its graphics memory.
 - **Commands:** every `!` command of the server by GM level, where it comes from (LSB, Phoenix, XIFO) and how to use it.
 
 ## A plain XIFO server and the add-on

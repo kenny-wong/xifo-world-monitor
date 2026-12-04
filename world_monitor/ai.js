@@ -1,6 +1,6 @@
 // "Server and local AI" parts of the World monitor page: which server programs run and whether the database
 // answers (from /api/world, chips in the top bar), and the local AI (/api/ai): Ollama running or not, the models it holds in memory and
-// the RAM and VRAM they use. Plain DOM, no libraries.
+// the RAM and VRAM they use, with Load / Unload buttons for its models (2.11.0, POST /api/ai/model). Plain DOM, no libraries.
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString();
@@ -66,13 +66,92 @@ function gpuBar(gpu, modelsVram) {
     </div>`;
 }
 
+// (2.11.0) Load / Unload: what this page is doing (busy: name -> 'load' | 'unload'), the model picked to load and the
+// last answer. The load bar is drawn again only when it changes, so the 5 s refresh does not close an open picker.
+const aiCtl = { pick: '', busy: {}, note: '', bad: false, bound: false, last: null };
+
+// The installed models that are not loaded, as picker choices: [name, label]
+export function loadChoices(a) {
+  const loaded = new Set((a.models || []).map((m) => m.name));
+  return (a.installed || []).filter((m) => !loaded.has(m.name)).map((m) => {
+    const about = [[m.params, m.quant].filter(Boolean).join(' '), m.size_mb ? size(m.size_mb) : ''].filter(Boolean).join(', ');
+    return [m.name, about ? `${m.name} (${about})` : m.name];
+  });
+}
+
+function busyOf(a, name) {
+  return aiCtl.busy[name] || (a.busy || {})[name] || null;
+}
+
+function loadBar(a) {
+  if (!a.running) return '';
+  const choices = loadChoices(a);
+  const loading = Object.entries({ ...(a.busy || {}), ...aiCtl.busy }).filter(([, act]) => act === 'load').map(([n]) => n);
+  if (!choices.some(([n]) => n === aiCtl.pick)) aiCtl.pick = choices.length ? choices[0][0] : '';
+  let bar;
+  if (!(a.installed || []).length) {
+    bar = '<span class="muted">No models are installed in Ollama (ollama pull &lt;model&gt; installs one).</span>';
+  } else if (!choices.length) {
+    bar = '<span class="muted">Every installed model is loaded.</span>';
+  } else {
+    const opts = choices.map(([n, label]) => `<option value="${esc(n)}"${n === aiCtl.pick ? ' selected' : ''}>${esc(label)}</option>`).join('');
+    const busy = loading.includes(aiCtl.pick);
+    bar = `<label for="ai-pick">Load a model</label><select id="ai-pick">${opts}</select>
+      <button type="button" class="btn small go" data-ai="load"${busy ? ' disabled' : ''}>${busy ? 'Loading...' : 'Load'}</button>
+      <span class="muted">Ollama keeps it ${esc(String(a.keep_alive || '30m').replace(/m$/, ' min'))} after its last use, as after a chat in the game.</span>`;
+  }
+  const lines = loading.map((n) => `<p class="srv-line">Loading ${esc(n)}... a big model can take a minute.</p>`);
+  if (aiCtl.note) lines.push(`<p class="srv-line${aiCtl.bad ? ' ai-bad' : ''}">${esc(aiCtl.note)}</p>`);
+  return `<div class="ai-load-bar">${bar}</div>${lines.join('')}`;
+}
+
+async function modelAction(action, name) {
+  if (!name || aiCtl.busy[name]) return;
+  aiCtl.busy[name] = action;
+  aiCtl.note = '';
+  refreshAi();
+  let r;
+  try {
+    const res = await fetch('/api/ai/model', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-World-Monitor': 'ai' }, body: JSON.stringify({ action, name }) });
+    r = await res.json();
+  } catch {
+    r = { ok: false, error: 'the World monitor did not answer' };
+  }
+  delete aiCtl.busy[name];
+  aiCtl.bad = !r.ok;
+  aiCtl.note = r.ok
+    ? (action === 'load' ? `Loaded ${name}${r.seconds != null ? ` in ${r.seconds} s` : ''}.` : `Unloaded ${name}.`)
+    : `${action === 'load' ? 'Not loaded' : 'Not unloaded'}: ${r.error || 'no answer'}`;
+  refreshAi();
+}
+
+function bindAi(box) {
+  if (aiCtl.bound) return;
+  aiCtl.bound = true;
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ai]');
+    if (!b || b.disabled) return;
+    if (b.dataset.ai === 'unload') modelAction('unload', b.dataset.name);
+    else modelAction('load', aiCtl.pick);
+  });
+  box.addEventListener('change', (e) => {
+    if (e.target.id === 'ai-pick') {
+      aiCtl.pick = e.target.value;
+      aiCtl.last = null;    // (the button's Loading... state follows the picked model)
+    }
+  });
+}
+
 function drawAi(a) {
   const box = $('#sys-ai');
   if (!box) return;
   if (!a) {
     box.innerHTML = '<p class="empty">Could not read the local AI.</p>';
+    aiCtl.last = null;
     return;
   }
+  bindAi(box);
+  if (!box.querySelector('.ai-main')) box.innerHTML = '<div class="ai-main"></div><div class="ai-load"></div>';
   const state = a.running
     ? `<p class="sys-state on">Ollama running <span class="muted">${a.version ? `v${esc(a.version)}` : ''}</span></p>`
     : `<p class="sys-state off">Ollama not running${a.processes ? ' <span class="muted">(its programs are there but not answering yet)</span>' : ''}</p>`;
@@ -96,11 +175,19 @@ function drawAi(a) {
       <td class="num">${size(m.size_mb)}</td>
       <td><span class="split" title="${m.gpu_pct}% on the graphics card"><i style="width:${m.gpu_pct}%"></i></span> ${m.gpu_pct}% GPU</td>
       <td class="num">${m.ctx ? fmt(m.ctx) : '-'}</td>
-      <td>${esc(inTime(m.expires_in))}</td></tr>`).join('');
-  const table = a.models.length ? `<table class="grid models"><thead><tr><th>Model</th><th class="num">Size</th><th>Where</th><th class="num">Context</th><th>Unloads in</th></tr></thead><tbody>${rows}</tbody></table>` : '';
+      <td>${esc(inTime(m.expires_in))}</td>
+      <td class="act">${busyOf(a, m.name) === 'unload'
+    ? '<button type="button" class="btn small danger" disabled>Unloading...</button>'
+    : `<button type="button" class="btn small danger" data-ai="unload" data-name="${esc(m.name)}" title="Drop ${esc(m.name)} from memory now (the next chat loads it again)">Unload</button>`}</td></tr>`).join('');
+  const table = a.models.length ? `<table class="grid models"><thead><tr><th>Model</th><th class="num">Size</th><th>Where</th><th class="num">Context</th><th>Unloads in</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '';
   const gpus = a.gpus.map((g) => gpuBar(g, vram)).join('');
   const autostart = a.autostart ? '<p class="sys-note">Ollama is set to start with Windows (its Startup shortcut). The launcher takes that away when it opens.</p>' : '';
-  box.innerHTML = `${state}<div class="perf-tiles ai-tiles">${tileHtml}</div>${table}${gpus}${autostart}`;
+  box.querySelector('.ai-main').innerHTML = `${state}<div class="perf-tiles ai-tiles">${tileHtml}</div>${table}`;
+  const bar = `${loadBar(a)}${gpus}${autostart}`;
+  if (bar !== aiCtl.last) {
+    box.querySelector('.ai-load').innerHTML = bar;
+    aiCtl.last = bar;
+  }
 }
 
 export async function refreshAi() {
