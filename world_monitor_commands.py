@@ -15,6 +15,8 @@ DOM-free and tested by tests/test_world_monitor_commands.py.
 import json
 import os
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import world_monitor_paths as paths
 
@@ -343,44 +345,53 @@ def author_classes(first_dates, phoenix_emails, me, xifo_start):
 
 
 _HISTORY_CACHE = {}
+_HISTORY_LOCK = threading.Lock()     # (2.10.7) one reading at a time: a second asker waits and takes the first one's
 
 
 def git_history(server):
     """What git knows about the command files: who added each one and who changed it later. None without git.
-    Kept until the server folder gets a new commit (reading it takes a few seconds)."""
+    Kept until the server folder gets a new commit (reading it takes about half a second)."""
     if not os.path.exists(os.path.join(server, ".git")):
         return None
-    try:
-        head = _git(server, "rev-parse", "HEAD").strip()
-    except Exception:
-        return None
-    cached = _HISTORY_CACHE.get(server)
-    if cached and cached[0] == head:
-        return cached[1]
-    history = _read_history(server)
-    if history is not None:
-        _HISTORY_CACHE[server] = (head, history)
-    return history
+    with _HISTORY_LOCK:
+        try:
+            head = _git(server, "rev-parse", "HEAD").strip()
+        except Exception:
+            return None
+        cached = _HISTORY_CACHE.get(server)
+        if cached and cached[0] == head:
+            return cached[1]
+        history = _read_history(server)
+        if history is not None:
+            _HISTORY_CACHE[server] = (head, history)
+        return history
 
 
 def _read_history(server):
+    # (2.10.7) the git commands run side by side: one after another they took 2.3 s, side by side about 0.6 s
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        me_job = pool.submit(_git, server, "config", "user.email")
+        authors_job = pool.submit(_git, server, "log", "--format=%ae|%ad", "--date=short")
+        subjects_job = pool.submit(_git, server, "log", "--format=%ad|%s", "--date=short")
+        phoenix_job = pool.submit(_git, server, "log", "--format=%ae", "--", "modules/phoenix*")
+        commits_job = pool.submit(_git, server, "log", "--name-only", "--format=@%ae|%ad|%s", "--date=short",
+                                  "--", "scripts/commands", "modules")
     try:
-        me = _git(server, "config", "user.email").strip().lower()
+        me = me_job.result().strip().lower()
     except Exception:
         me = ""
     try:
         first_dates = {}
-        for line in _git(server, "log", "--format=%ae|%ad", "--date=short").splitlines():
+        for line in authors_job.result().splitlines():
             email, _, date = line.partition("|")
             email = email.lower()
             if date and (email not in first_dates or date < first_dates[email]):
                 first_dates[email] = date
-        starts = [ln for ln in _git(server, "log", "--format=%ad|%s", "--date=short").splitlines()
+        starts = [ln for ln in subjects_job.result().splitlines()
                   if ln.partition("|")[2].startswith("XI: Forever Offline")]
         xifo_start = min(ln.partition("|")[0] for ln in starts) if starts else XIFO_START_FALLBACK
-        phoenix_emails = {e.lower() for e in _git(server, "log", "--format=%ae", "--", "modules/phoenix*").split()}
-        commits = parse_log(_git(server, "log", "--name-only", "--format=@%ae|%ad|%s", "--date=short",
-                                 "--", "scripts/commands", "modules"))
+        phoenix_emails = {e.lower() for e in phoenix_job.result().split()}
+        commits = parse_log(commits_job.result())
     except Exception:
         return None
     classes = author_classes(first_dates, phoenix_emails, me, xifo_start)
