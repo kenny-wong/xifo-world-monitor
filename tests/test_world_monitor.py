@@ -104,6 +104,41 @@ check(zv[103]["bots"] == 1 and zv[103]["hunting"] == 1 and zv[103]["players"] ==
 check(len(zv[103]["field"]) == 1 and zv[103]["field"][0]["jobs"] == "WAR/WHM", "Valkurm's field party")
 check(zv[238]["crowd"] == 12 and zv[238]["town"] == 1, "Windurst Waters: its crowd and one bot in town")
 
+print("== a stopped database answers at once (2.10.4)")
+import socket  # noqa: E402
+with socket.socket() as s:      # a port nobody listens on: bind one, then let it go
+    s.bind(("127.0.0.1", 0))
+    free_port = s.getsockname()[1]
+db = wm.Database({"db_host": "127.0.0.1", "db_port": free_port, "db_user": "u", "db_pass": "p", "db_name": "d"})
+drives = []
+db._driver_connect = lambda: drives.append(1)
+t0 = time.time()
+try:
+    db.query("SELECT 1")
+    err = None
+except Exception as e:
+    err = e
+check(isinstance(err, ConnectionRefusedError) and str(free_port) in str(err), "nothing on the port: refused, naming the port")
+check(time.time() - t0 < 2 and not drives, "within the port check's time, without waiting for the driver")
+t0 = time.time()
+try:
+    db.query("SELECT 1")
+except Exception as e:
+    err2 = e
+check(err2 is err and time.time() - t0 < 0.1, "tried again at once: the same failure, no new connect (back-off)")
+db.failed = (time.time() - wm.DB_RETRY_S - 1, err)
+listener = socket.socket()
+listener.bind(("127.0.0.1", free_port))
+listener.listen(1)
+try:
+    try:
+        db._connect()
+    except Exception:
+        pass
+    check(drives == [1] and db.failed is None, "after the back-off, with the port answering, the driver connects")
+finally:
+    listener.close()
+
 print("== the web routes (stand-in database)")
 
 
