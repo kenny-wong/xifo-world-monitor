@@ -977,31 +977,41 @@ async function drawAll() {
   await drawArea(list);
 }
 
+const getJson = async (url) => (await fetch(url)).json();
+
 export async function refreshNms() {
+  const first = !S.cat && !S.loading;
+  if (first) S.loading = true;
+  // the NM log since the newest event kept (a second back, as two events can share a second; kept ones are skipped)
+  const since = S.events.length ? S.events[S.events.length - 1].t - 1 : 0;
+  // (2.10.8) the list, the checklist, the states and the log are asked side by side: one after another, each waiting
+  // for the one before, they added up on the tab's first open
+  const [cat, checklist, live, log] = await Promise.allSettled([
+    first ? getJson('/api/nms') : null,
+    first ? getJson('/api/nms/checklist') : null,
+    getJson('/api/nms/live'),
+    getJson(`/api/nms/events?since=${since}`),
+  ]);
   try {
-    if (!S.cat && !S.loading) {
-      S.loading = true;
-      const res = await fetch('/api/nms');
-      S.cat = await res.json();
-      try { S.checklist = (await (await fetch('/api/nms/checklist')).json()).nms || {}; } catch { S.checklist = {}; }
+    if (first) {
+      S.loading = false;
+      if (cat.status !== 'fulfilled') throw cat.reason;
+      S.cat = cat.value;
+      S.checklist = (checklist.status === 'fulfilled' && checklist.value.nms) || {};
       if (!S.kinds.size) S.cat.open_world.forEach((k) => S.kinds.add(k));
       if (S.zone != null) S.region = regionOf(S.zone);
       if (S.linkedNm) S.sel = S.cat.nms.find((n) => n.zone === S.zone && n.name === S.linkedNm)?.i ?? null;
       if (!S.exps.size) S.cat.expansions.filter((e) => e.on).forEach((e) => S.exps.add(e.id));
-      S.loading = false;
     }
     if (!S.cat) return;
-    const res = await fetch('/api/nms/live');
-    S.live = await res.json();
+    if (live.status !== 'fulfilled') throw live.reason;
+    S.live = live.value;
     if (S.live.now) S.clockOff = S.live.now - Date.now() / 1000;
-    // the NM log since the newest event kept (a second back, as two events can share a second; kept ones are skipped)
-    try {
-      const since = S.events.length ? S.events[S.events.length - 1].t - 1 : 0;
-      const log = await (await fetch(`/api/nms/events?since=${since}`)).json();
-      const added = mergeEvents(S.events, log.events);
+    if (log.status === 'fulfilled') { // (the log is extra: the rest still draws without it)
+      const added = mergeEvents(S.events, log.value.events);
       if (since) added.forEach((k) => S.newEvents.add(k)); // (the first load does not flash)
-      S.eventsReason = featureMissing(S.live.features?.nm_events) || log.reason || null;
-    } catch { /* the log is extra: the rest still draws */ }
+      S.eventsReason = featureMissing(S.live.features?.nm_events) || log.value.reason || null;
+    }
     // (1.17.0) the list is asked once: when the RULES behind its times change (a server started with a new Timed NM
     // wait), ask for it again, so Retail / Yours never show the old times
     if (S.live.settings && JSON.stringify(S.live.settings) !== JSON.stringify(S.cat.settings)) {

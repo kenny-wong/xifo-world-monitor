@@ -120,7 +120,7 @@ try:
 except (OSError, ValueError):
     pass
 if game and os.path.isdir(game):
-    m = maps.Maps(game)
+    m = maps.Maps(game, cache_dir=tempfile.mkdtemp())   # (an empty cache: the logos are made from the client)
     names = m.area_names()
     check(names.get(102) == {"en": "La Theine Plateau", "ja": "ラテーヌ高原"}, "La Theine Plateau in both languages (%s)" % names.get(102))
     check(names.get(256, {}).get("ja") == "西アドゥリン" and len(names) > 250, "Western Adoulin too; %d areas" % len(names))

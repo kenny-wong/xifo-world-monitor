@@ -468,6 +468,12 @@ try:
     check(False, "/api/logo: an unknown expansion is refused")
 except urllib.error.HTTPError as e:
     check(e.code == 404, "/api/logo: an unknown expansion is refused")
+# (2.10.8) a logo made once is kept on disk: a fresh start serves it from there, without the client's file
+kept = os.path.join(tmp, "cache", "logo-rotz-ja.png")
+check(os.path.isfile(kept) and open(kept, "rb").read() == body, "/api/logo: the logo is kept in the cache folder")
+check(not os.path.exists(os.path.join(tmp, "cache", "logo-orig-ja.png")), "a logo the client does not have is not kept")
+fresh = maps.Maps(os.path.join(tmp, "no-client"), cache_dir=os.path.join(tmp, "cache"), table=table)
+check(fresh.logo("rotz") == body, "a fresh start takes the kept logo, with no client file read")
 _, _, body = get("/api/nms/detail?i=0")
 dt = json.loads(body)
 check(dt["hp"] == 230 and dt["behave"] == ["links"] and dt["steal"][0]["name"] == "Lizard Tail", "/api/nms/detail: HP, behaviour, steal")

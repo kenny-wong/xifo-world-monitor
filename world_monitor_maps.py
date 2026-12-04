@@ -285,6 +285,7 @@ class Maps:
         self.decoded = {}    # file id -> (w, h, rgba) or None
         self.backgrounds = {}  # file id -> parchment colour
         self.pngs = {}       # file id -> PNG bytes
+        self.textures = {}   # (path, texture name) -> texture, while logos are made (several share one texture)
 
     def available(self):
         return bool(self.table) and os.path.isfile(os.path.join(self.game, "VTABLE.DAT"))
@@ -339,6 +340,15 @@ class Maps:
         cache_key = "logo-%s-%s" % (key, lang)
         if cache_key in self.pngs:
             return self.pngs[cache_key]
+        # (2.10.8) kept on disk beside the map pictures, like them: finding a logo in the client's texture file takes
+        # about 0.05 s, so the ten of a language made the NMs tab's first open half a second slower
+        cached = os.path.join(self.cache_dir, "%s.png" % cache_key)
+        try:
+            with open(cached, "rb") as f:
+                self.pngs[cache_key] = f.read()
+            return self.pngs[cache_key]
+        except OSError:
+            pass
         name, x, y, w, h = LOGOS[key]
         path = os.path.join(self.game, LOGO_FILE)
         if lang == "en" and name in LOGO_EN:
@@ -347,12 +357,22 @@ class Maps:
             x, y, w, h = ORIG_EN_CROP
         data = None
         try:
-            with open(path, "rb") as f:
-                tex = find_texture(f.read(), name)
+            if (path, name) not in self.textures:
+                with open(path, "rb") as f:
+                    self.textures[(path, name)] = find_texture(f.read(), name)
+            tex = self.textures[(path, name)]
             if tex is not None and x + w <= tex[0] and y + h <= tex[1]:
                 data = png(w, h, crop(tex[0], tex[2], x, y, w, h))
         except OSError:
             pass
+        if data is not None:
+            try:
+                os.makedirs(self.cache_dir, exist_ok=True)
+                with open(cached + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(cached + ".tmp", cached)
+            except OSError:
+                pass
         self.pngs[cache_key] = data
         return data
 
