@@ -220,7 +220,9 @@ import world_monitor_update as update_info
 #   2.10.8 the NMs tab opens faster: its list, checklist, states and log are asked side by side, the NM list and the
 #         expansion logos are made in the background at start, the logos are kept on disk beside the map pictures,
 #         and the list checks the world map's kept PNG instead of decoding the map
-VERSION = "2.10.8"
+#   2.11.0 the Local AI tab loads and unloads models: an Unload button on each loaded model, and a Load picker of the
+#         models installed in Ollama (kept 30 min after its last use, as after a chat in the game); POST /api/ai/model
+VERSION = "2.11.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1054,6 +1056,18 @@ def make_handler(monitor):
                 except Exception as e:
                     print("[world monitor] %s: %s" % (url.path, e), file=sys.stderr)
                     return self.send(500, {"error": str(e)})
+                return self.send(200 if result.get("ok") else 409, result)
+            if url.path == "/api/ai/model":     # (2.11.0) the Local AI tab's Load / Unload: {"action", "name"}
+                if not page_allowed(self.headers, self.server.server_address[1], "ai"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can load or unload models"})
+                try:
+                    body = json.loads(raw.decode("utf-8") or "{}") or {}
+                    action, name = body.get("action"), body.get("name")
+                except (ValueError, AttributeError):
+                    return self.send(400, {"error": "bad request"})
+                if action not in ("load", "unload"):
+                    return self.send(400, {"error": "action must be load or unload"})
+                result = monitor.status.act(action, name)
                 return self.send(200 if result.get("ok") else 409, result)
             if url.path == "/api/update":       # (2.6.0) {"action": "check" | "apply"}
                 if not page_allowed(self.headers, self.server.server_address[1], "update"):

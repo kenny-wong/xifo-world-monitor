@@ -482,6 +482,15 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .ai-tiles .t-note { overflow-wrap: anywhere; }
 .models td, .models th { padding: 4px 8px; }
 .models tbody tr { cursor: default; }
+.models td.act { text-align: right; width: 1%; white-space: nowrap; }
+/* (2.11.0) Load / Unload a model */
+.ai-main, .ai-load { display: flex; flex-direction: column; gap: 8px; }
+.ai-load:empty { display: none; }
+.ai-load-bar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.ai-load-bar label { font-weight: 600; }
+.ai-load-bar select { max-width: 100%; }
+.ai-load .srv-line { margin: 0; }
+.ai-load .ai-bad { color: #f08b88; }
 .split { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: var(--hunt); overflow: hidden; vertical-align: middle; }
 .split i { display: block; height: 100%; background: var(--on); }
 .gpu { display: flex; flex-direction: column; gap: 4px; }
