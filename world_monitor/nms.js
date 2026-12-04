@@ -1298,18 +1298,18 @@ function pickZone(z, i = null) {
   drawAll();
 }
 
-// The world and area maps are square, so their sizes come from the board's size. The world map's column: as wide as
-// the height leaves room for over one row of mini maps. (2.20.0, layout A) the area map sits at the top of the middle
-// column with the NM list beside it: at most 60% of the height (the Up now list / NM log under it keeps the rest), and
-// small enough that the list keeps 360 px beside it while the picked NM's column is open. That column pushes the middle
-// only on a board 1564 px or wider (a window of 1600 px; narrower, it lies over the middle: style.css). boardW / boardH:
-// the board's inner size. DOM-free (tested).
+// The world and area maps are square, so their sizes come from the board's size. (2.22.0, user 2026-12-04: the sizes
+// dragged into place in a 2844 x 1412 window, a board of 2808 x 1058: world map 649, area map 549, picked NM 673, kept
+// as shares of it) The world map's column: 61.34% of the board's height (the region's mini maps under it), at most 31% of
+// its width. The area map at the top of the middle column with the NM list beside it: 51.9% of the height (the Up now
+// list / NM log under it keeps the rest), and small enough that the list keeps 360 px beside it while the picked NM's
+// column is open. That column (23.66% of the window) pushes the middle only on a board 1564 px or wider (a window of
+// 1600 px; narrower, it lies over the middle: style.css). boardW / boardH: the board's inner size. DOM-free (tested).
 export function boardSizes(boardW, boardH) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
-  // the world panel (head 37 + map) over a gap and one full row of 4 mini maps (head, padding, picture, a text line)
-  const world = clamp(Math.min(boardW * 0.31, (boardH - 37 - 12 - 33 - 16 - 24 + 34 / 4) / 1.25), 300, 600);
-  let area = clamp(Math.min(boardH * 0.6 - 37 - 16, boardH - 37 - 16 - 12 - 200), 260, 620); // head, padding, gap, the feed
-  const pick = boardW >= 1564 ? clamp((boardW + 36) * 0.27, 460, 660) + 12 : 0;            // the picked NM's column, a gap
+  const world = clamp(Math.min(boardW * 0.31, boardH * 0.6134), 300, 760);
+  let area = clamp(Math.min(boardH * 0.519, boardH - 37 - 16 - 12 - 200), 260, 760); // (head, padding, gap, the feed)
+  const pick = boardW >= 1564 ? clamp((boardW + 36) * 0.2366, 460, 800) + 12 : 0;    // the picked NM's column, a gap
   const room = boardW - world - 12 - pick - 16 - 360;                                       // a gap, the map's padding, the list
   if (area > room) area = Math.max(240, room);
   return { world, area };

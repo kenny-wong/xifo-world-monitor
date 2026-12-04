@@ -89,7 +89,7 @@ h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 /* layout */
 .layout {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: clamp(340px, 30vw, 760px) minmax(0, 1fr) minmax(260px, 340px); /* (2.12.0) a bigger map */
+  display: grid; grid-template-columns: clamp(340px, 30vw, 760px) minmax(0, 1fr) clamp(260px, 17.4vw, 640px); /* (2.12.0) a bigger map */
   gap: 12px; padding: 12px 18px 18px;
 }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
@@ -99,7 +99,9 @@ h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 /* (2.20.0, user 2026-12-04, option C of the drawn layouts: four columns) an area picked in the Areas table opens a
    column of its own between the areas and the bot list (its map, who is here); the bot list keeps its full height */
-.layout.has-area { grid-template-columns: clamp(320px, 24vw, 620px) clamp(300px, 21vw, 560px) minmax(0, 1fr) minmax(260px, 340px); }
+/* (2.22.0, user 2026-12-04: dragged into place in a 2844 px window: areas 698, area map 610, right column 495, kept as
+   shares of the window) */
+.layout.has-area { grid-template-columns: clamp(320px, 24.54vw, 900px) clamp(300px, 21.45vw, 800px) minmax(0, 1fr) clamp(260px, 17.4vw, 640px); }
 /* a window narrower than 1600 px: no room for four columns, so the activity, levels and news panels go under the area
    column (each half scrolls) */
 @media (min-width: 1151px) and (max-width: 1599px) {
@@ -723,7 +725,7 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 /* (2.20.0, user 2026-12-04, option A of the drawn layouts: like the Bots tab) the world map over the region's mini maps |
    the area's map with its NMs beside it, the Up now list / NM log under them | the picked NM in a third column that
    opens while an NM is picked (it pushes the middle narrower, so it never covers the list it was picked from) */
-.view-nms { --pw: clamp(460px, 27vw, 660px); }
+.view-nms { --pw: clamp(460px, 23.66vw, 800px); } /* (2.22.0) the user's 673 px in a 2844 px window, as boardSizes() */
 .nm-board { flex: 1 0 600px; min-height: 600px; display: grid; gap: 12px; padding: 10px 18px 12px;
   grid-template-columns: var(--wm) minmax(0, 1fr); }
 .nm-board.picking { grid-template-columns: var(--wm) minmax(0, 1fr) var(--pw); }
