@@ -208,6 +208,7 @@ function drawMap(zones, place, onPick, worldFile) {
     .sort((a, b) => isCapital(b) - isCapital(a) || (totals[a]?.bots || 0) - (totals[b]?.bots || 0)); // (cities first: no crest hides a name)
   // (2.12.0) the names in a layer of their own over every mark, so that no bubble or crest hides one
   const labels = el('g', { class: 'm-labels', 'aria-hidden': 'true' });
+  const youSpots = []; // (2.17.9) where you are: [x, y, outer radius of the bubble], marked over every bubble below
   for (const name of names) {
     const [x, y] = pos[name];
     const t = totals[name];
@@ -220,7 +221,7 @@ function drawMap(zones, place, onPick, worldFile) {
     const g = el('g', { class: `m-region ${landClass(name)} ${bots ? '' : 'empty'} ${capital ? 'capital' : ''} ${selected ? 'sel' : ''}`, tabindex: bots ? 0 : -1 }, svg);
     if (capital) el('path', { d: shieldPath(x, y - 0.12 * r, r), class: 'm-bubble' }, g);
     else el('circle', { cx: x, cy: y, r, class: 'm-bubble' }, g);
-    if (t && t.players) el('circle', { cx: x, cy: y, r: r + 4 * k, class: 'm-you' }, g);
+    if (t && t.players) youSpots.push([x, y, r + (capital ? 0.25 * r : 0)]);
     if (capital && !bots) {
       const [tx, ty, anchor] = (real && nameAt(name, x, y, r, k)) || [x, y + r * 1.1 + 9 * k, 'middle'];
       el('text', { x: tx, y: ty, class: 'm-label m-nation', 'text-anchor': anchor }, labels).textContent = regionLabel(name);
@@ -252,6 +253,20 @@ function drawMap(zones, place, onPick, worldFile) {
       g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     }
   }
+  // (2.17.9, user 2026-12-04: "highlight me in Bots world map, same as NMs tab") the NMs tab's mark: a turning gold
+  // dashed ring round your region's bubble with a gold YOU tag at its upper right, drawn over every bubble
+  const rings = el('g', { class: 'm-rings', 'aria-hidden': 'true' }, svg);
+  for (const [x, y, out] of youSpots) {
+    const ry = out + 7 * k;
+    const w = 22 * k;
+    const h = 10 * k;
+    const tx = x + ry * 0.72;
+    const ty = y - ry * 0.72;
+    el('circle', { cx: x, cy: y, r: ry, class: 'w-you-halo' }, rings);
+    el('circle', { cx: x, cy: y, r: ry, class: 'w-you' }, rings);
+    el('rect', { x: tx - w / 2, y: ty - h / 2, width: w, height: h, rx: h / 2, class: 'w-you-pill' }, rings);
+    el('text', { x: tx, y: ty + h * 0.3, class: 'w-you-tag', style: `font-size: ${(7 * k).toFixed(1)}px` }, rings).textContent = 'YOU';
+  }
   svg.appendChild(labels);
   const other = totals.Other;
   if (!real && other && other.bots) {
@@ -268,25 +283,46 @@ export function trendOf(samples, now, windowS = 60) {
 }
 
 // ------------------------------------------------------------------ the grouped table
+// (2.17.9) the region picked on the map that the table follows: the rows are sorted by bots and move at each refresh,
+// so the table keeps the region's first row at its top until the user scrolls the table themselves
+const follow = { region: null, on: false };
 export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null) {
   drawMap(zones, view.place, onPickPlace, worldFile);
   const rows = [];
+  const region = view.place && view.place.startsWith('r:') ? view.place.slice(2) : null;
   for (const g of groupRows(zones)) {
     const open = view.place === `g:${g.name}`;
     const cls = g.nation ? NATION_CLASS[g.name] : landClass(g.name); // (2.12.0) a region group in its nation's map colour
-    rows.push(`<tr class="grp ${open ? 'sel' : ''}" data-place="g:${esc(g.name)}">
+    rows.push(`<tr class="grp ${open ? 'sel' : ''}${g.name === region ? ' in-place' : ''}" data-place="g:${esc(g.name)}">
       <td><span class="swatch ${cls}"></span>${dual(g.name, regionJa(g.name))}${g.players ? ' <span class="you" title="You are here">you</span>' : ''}</td>
       <td class="num">${g.bots || ''}</td><td class="num">${g.hunting || ''}</td>
       <td class="num">${g.bots ? (g.lvlSum / g.bots).toFixed(1) : ''}</td><td class="num">${g.crowd || ''}</td><td class="num">${g.field || ''}</td></tr>`);
     for (const z of g.areas.sort((a, b) => b.bots - a.bots || a.area.localeCompare(b.area))) {
       const field = (z.field || []).map((p) => `Lv${p.lvl} ${p.jobs} (${p.alive} up, ${p.kills} kills, ${p.state})`).join('\n');
-      rows.push(`<tr data-zone="${z.zone}" class="sub ${view.zone === z.zone ? 'sel' : ''}">
+      const zr = regionOf(z.zone);
+      rows.push(`<tr data-zone="${z.zone}" data-region="${esc(zr)}" class="sub ${view.zone === z.zone ? 'sel' : ''}${zr === region ? ' in-place' : ''}">
         <td>${dual(z.area, areaJa(z.zone))}${z.players ? ' <span class="you" title="You are here">you</span>' : ''}</td><td class="num">${z.bots || ''}</td><td class="num">${z.hunting || ''}</td>
         <td class="num">${z.avg_lvl || ''}</td><td class="num">${z.crowd || ''}</td>
         <td class="num" title="${esc(field)}">${(z.field || []).length || ''}</td></tr>`);
     }
   }
   $('#areas tbody').innerHTML = rows.join('') || '<tr><td colspan="6" class="empty">No one online</td></tr>';
+  // (2.17.9, user 2026-12-04: "when I click on the region, the below area should jump to that area") a region picked
+  // on the map scrolls the table to its first row (its group's row when the region is a group of its own)
+  if (region !== follow.region) Object.assign(follow, { region, on: !!region, smooth: true });
+  const first = follow.on && $('#areas tbody tr.in-place');
+  const box = first && first.closest('.scroll');
+  if (box && !box.dataset.follow) {
+    // (the user's own scrolling, by wheel, touch, drag or keys, ends the following)
+    box.dataset.follow = '1';
+    for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) box.addEventListener(ev, () => { follow.on = false; }, { passive: true });
+  }
+  if (box && box.scrollHeight > box.clientHeight + 1) {
+    const head = $('#areas thead')?.getBoundingClientRect().height || 0;
+    const top = Math.max(0, box.scrollTop + first.getBoundingClientRect().top - box.getBoundingClientRect().top - head);
+    if (Math.abs(top - box.scrollTop) > 1) box.scrollTo({ top, behavior: follow.smooth ? 'smooth' : 'auto' });
+  } else if (first && follow.smooth) first.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  follow.smooth = false;
   $('#areas tbody').onclick = (e) => {
     const grp = e.target.closest('tr[data-place]');
     if (grp) {

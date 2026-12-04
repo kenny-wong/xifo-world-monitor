@@ -283,7 +283,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .n-other .m-bubble { fill: var(--other); }
 .m-region.empty .m-bubble { fill: none; stroke: #3a4256; stroke-width: 1; }
 .m-region.sel .m-bubble { stroke: var(--accent); stroke-width: 2.5; }
-.m-you { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.m-rings { pointer-events: none; } /* (2.17.9) your region's mark (the NMs tab's .w-you), clicks go to the bubble */
 .m-label { pointer-events: none; fill: var(--text); font-size: 8.5px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
 .m-count { fill: #0d1015; font-size: 8.5px; font-weight: 700; pointer-events: none; }
 .m-note, .m-group { fill: var(--muted); font-size: 8px; }
@@ -307,7 +307,6 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .mapsvg.real .m-region.sel .m-bubble { stroke: #2a1d08; stroke-width: 2.6; }
 .mapsvg.real .m-label { fill: #1f1608; font-size: 10.5px; font-weight: 700; stroke: rgba(246, 234, 208, .85); stroke-width: 3px; }
 .mapsvg.real .m-count { fill: #fff; font-size: 10.5px; paint-order: stroke; stroke: rgba(0, 0, 0, .45); stroke-width: 2px; }
-.mapsvg.real .m-you { stroke: #1f1608; stroke-width: 2; }
 .mapsvg.real .m-group { fill: #4a3a1c; font-size: 10px; }
 .mapsvg.real .m-inset { fill: rgba(246, 234, 208, .35); stroke: #6b5530; stroke-width: 1; stroke-dasharray: 4 3; }
 .mapsvg.real .m-region:hover .m-bubble, .mapsvg.real .m-region:focus-visible .m-bubble { stroke: #000; stroke-width: 2.2; }
@@ -325,12 +324,15 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .swatch.n-bastok { background: var(--bastok); }
 .swatch.n-windy { background: var(--windy); }
 .swatch.n-other { background: var(--other); }
-.legend .ring { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px dashed var(--accent); }
+.legend .ring { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px dashed #f2c94c; }
 
 #areas tr.grp td { background: var(--panel-2); font-weight: 600; border-bottom-color: var(--line); }
 #areas tr.grp:hover td { background: #232a3a; }
 #areas tr.sub td:first-child { padding-left: 22px; color: var(--text); }
 #areas tr.sel td { background: rgba(217, 180, 90, .12); }
+/* (2.17.9) the rows of the region picked on the map: tinted, with a gold bar at the left */
+#areas tr.in-place td { background: rgba(217, 180, 90, .10); }
+#areas tr.in-place td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .version { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
 
 /* ---------------- page tabs (World | Commands): one app, several pages ---------------- */

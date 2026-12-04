@@ -264,7 +264,9 @@ import world_monitor_update as update_info
 #   2.17.6 the area map zooms 30% faster (user, 2026-12-04): about 23% a wheel notch (17% was still slow)
 #   2.17.7 a small line icon before each page tab's name (Bots, NMs, Local AI, Server, Commands), in the tab's colour
 #   2.17.8 an icon on each Bots tile (Roster, Online, Hunting, ...), tinted like the matching activity bar
-VERSION = "2.17.8"
+#   2.17.9 the Bots map marks your region as the NMs tab does (a turning gold ring with a YOU tag), and a region
+#          picked on the map scrolls the areas table to its rows, tinted, kept in view at each refresh
+VERSION = "2.17.9"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
