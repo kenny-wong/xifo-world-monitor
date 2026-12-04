@@ -210,7 +210,9 @@ class Status:
         threading.Thread(target=self.run_forever, daemon=True).start()
 
     def server(self):
-        return self.read()["server"]
+        """The server's programs now. (2.10.5) Read from the process list alone, which takes milliseconds: going through
+        read() made the first page after a start wait for the whole AI reading (typeperf takes over a second)."""
+        return server_status(perf.list_processes())
 
     def _ai(self, processes):
         url = ollama_url(self.kit)

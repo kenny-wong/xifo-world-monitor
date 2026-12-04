@@ -210,7 +210,9 @@ import world_monitor_update as update_info
 #   2.10.4 the page no longer waits about 12 s on "Connecting..." while the database is stopped: before connecting the
 #         monitor checks that something answers on the database port (0.3 s at most), and after a failure it does not
 #         try again for 5 s (three readers each waited 2 x 3 s for the driver's connect timeout, one after another)
-VERSION = "2.10.4"
+#   2.10.5 the process list is read from a Windows Toolhelp snapshot in milliseconds (tasklist took 0.6 to 2 s; it stays
+#         as the fallback), and the server's state needs only that list, not the whole AI reading (typeperf, over 1 s)
+VERSION = "2.10.5"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
