@@ -103,8 +103,18 @@ check((w, h) == (8, 8) and rgba[0:4] == bytes([90, 60, 20, 255]) and rgba[(0 * 8
 w, h, rgba = maps.decode_map(map_a1(), 4)
 check((w, h) == (4, 4) and rgba == bytes([255, 0, 0, 255]) * 16, "DXT3 map, step 4: one pixel per block")
 w, h, rgba = maps.decode_map(half, 4)
-check(rgba[3] == 136, "DXT3 map, step 4: the alpha of the block's pixel")
-check(maps.shrink(4, 2, bytes(range(32)), 2) == (2, 1, bytes([0, 1, 2, 3, 8, 9, 10, 11])), "shrink: every other pixel and row")
+check(rgba[3] == 204, "(2.18.1) DXT3 map, step 4: the block's average alpha (8 and 4 -> 6)")
+check(maps.shrink(4, 2, bytes(range(32)), 2) == (2, 1, bytes([10, 11, 12, 13, 18, 19, 20, 21])),
+      "(2.18.1) shrink: the average of each 2 x 2 square")
+# (2.18.1) a block half colour 0 (white) and half colour 1 (black): its small pixel is the grey in between, not
+# whichever pixel happened to be picked (the HD maps' parchment grain came out as dark specks)
+mixed = bytes(0x30) + bytes([0xA1]) + b"menumap m_230_00" + bmp_header(16, 16) + b"3TXD" + bytes(8) + (
+    bytes([0xFF] * 8) + struct.pack("<HHI", 0xFFFF, 0x0000, 0x00005555)) * 16   # (pixels 0-7 colour 1, 8-15 colour 0)
+w, h, rgba = maps.decode_map(mixed, 4)
+check((w, h) == (4, 4) and all(120 <= v <= 135 for v in rgba[:3]) and rgba[3] == 255,
+      "(2.18.1) DXT3 map, step 4: a block's average colour: %s" % list(rgba[:4]))
+w, h, rgba = maps.decode_map(mixed, 8)
+check((w, h) == (2, 2) and all(120 <= v <= 135 for v in rgba[:3]), "  and step 8: the average of 2 x 2 blocks")
 
 data = maps.png(2, 1, bytes([1, 2, 3, 4, 5, 6, 7, 8]))
 check(data.startswith(b"\x89PNG\r\n\x1a\n") and b"IHDR" in data and b"IEND" in data, "PNG file made without a library")

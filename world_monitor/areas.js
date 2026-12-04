@@ -186,16 +186,20 @@ export const KIND_COLOR = {
 };
 const kindFill = (kind) => `var(${KIND_COLOR[kind] || '--idle'})`;
 
-// (2.18.0) where the n bots of a region sit round its bubble on the world map: a sunflower spiral that starts just
-// outside the bubble (radius r), each dot about `gap` from its neighbours. The place in the region is not the bot's
-// real one: the world map has no spot for each area. [[x, y], ...] around 0, 0. DOM-free (tested).
-export function dotSpots(n, r, gap) {
-  const out = [];
-  for (let i = 0; i < n; i += 1) {
-    const d = Math.sqrt(r * r + (i + 0.5) * gap * gap * 0.9);
-    const a = i * 2.399963; // (the golden angle: no two dots line up)
-    out.push([Math.round(d * Math.cos(a) * 10) / 10, Math.round(d * Math.sin(a) * 10) / 10]);
-  }
+// (2.19.1) where to draw bots that stand (nearly) on one spot, a party for one: the first stays, the others in a small
+// ring round it, so every bot has a dot of its own to see and click. points: [[x, y], ...] -> the same, moved.
+// DOM-free (tested).
+export function spreadDots(points, near = 6, ring = 8) {
+  const groups = [];
+  const out = points.map((p) => {
+    const g = groups.find((gg) => Math.abs(gg.x - p[0]) <= near && Math.abs(gg.y - p[1]) <= near);
+    if (!g) { groups.push({ x: p[0], y: p[1], n: 1 }); return [p[0], p[1]]; }
+    const k = g.n;
+    g.n += 1;
+    const r = ring * (1 + Math.floor((k - 1) / 6) * 0.9); // (6 round the first, then a wider ring)
+    const a = ((k - 1) % 6) * (Math.PI / 3) + Math.floor((k - 1) / 6) * (Math.PI / 6);
+    return [Math.round((g.x + r * Math.cos(a)) * 10) / 10, Math.round((g.y + r * Math.sin(a)) * 10) / 10];
+  });
   return out;
 }
 
@@ -210,22 +214,25 @@ export function firstFloor(maps, bots, players) {
 }
 
 // (2.18.0) the open area's map: its maps, bots and players from /api/area, fetched again at most every few seconds
-const AREA = { zone: null, data: null, at: 0, map: null, busy: false };
+const AREA = { zone: null, data: null, at: 0, map: null, busy: false, key: null };
 const AREA_EVERY_MS = 4000;
 
-// The Bots tab's area map, in the mini map's place while an area is picked: the area's own game map with every
-// online bot at its real spot (a dot in its activity's colour; the mouse on it names the bot) and you (as on the NMs
-// tab). A "World map" button goes back. Floors: a button per map when the area has more than one.
-function drawAreaMap(zone, areaName, onBack, onPickBot) {
-  const box = $('#minimap');
-  if (AREA.zone !== zone) Object.assign(AREA, { zone, data: null, at: 0, map: null });
+// The Bots tab's area map (2.18.1: a panel of its own above the bot list, the world map stays): the picked area's own
+// game map with every online bot at its real spot (a dot in its activity's colour; the mouse on it names the bot, a
+// click opens it) and you (as on the NMs tab). Beside it: a button per floor when the area has more than one, and the
+// bots on the shown floor by activity (the mouse on one picks out its dots).
+function drawAreaMap(zone, areaName, opts) {
+  const panel = $('#area-map');
+  if (!panel) return;
+  panel.hidden = false;
+  if (AREA.zone !== zone) Object.assign(AREA, { zone, data: null, at: 0, map: null, key: null });
   if (!AREA.busy && Date.now() - AREA.at > AREA_EVERY_MS) {
     AREA.busy = true;
     fetch(`/api/area?zone=${zone}`).then((r) => r.json()).then((d) => {
       if (AREA.zone !== zone) return;
       Object.assign(AREA, { data: d, at: Date.now() });
       if (AREA.map == null || !d.maps.some((m) => m.map === AREA.map)) AREA.map = firstFloor(d.maps, d.bots, d.players);
-      if ($('#minimap .am')?.dataset.zone === String(zone)) drawAreaMap(zone, areaName, onBack, onPickBot);
+      if (!panel.hidden) drawAreaMap(zone, areaName, opts);
     }).catch(() => {}).finally(() => { AREA.busy = false; });
   }
   const d = AREA.data;
@@ -233,53 +240,68 @@ function drawAreaMap(zone, areaName, onBack, onPickBot) {
   const m = maps.find((mm) => mm.map === AREA.map);
   const placed = d ? d.bots.filter((b) => b.c) : [];
   const onMap = m ? placed.filter((b) => b.map === m.map) : [];
-  const floors = maps.length > 1 ? maps.map((mm, k) => {
+  const all = d ? d.bots.length : 0;
+  $('#am-name').textContent = areaName;
+  $('#am-note').textContent = !d ? 'Loading...'
+    : `${fmt(onMap.length)} of ${fmt(all)} bot${all === 1 ? '' : 's'} on this map${all - placed.length ? `, ${all - placed.length} without a position` : ''}`;
+  $('#am-close').onclick = opts.onClose;
+
+  const floors = $('#am-floors');
+  floors.hidden = maps.length < 2;
+  floors.innerHTML = maps.length > 1 ? maps.map((mm, k) => {
     const n = placed.filter((b) => b.map === mm.map).length;
     const you = d.players.some((p) => p.map === mm.map);
     return `<button type="button" data-map="${mm.map}" class="${mm.map === AREA.map ? 'on' : ''}">Map ${k + 1}${n ? ` <span class="muted">${n}</span>` : ''}${you ? ' <span class="you">you</span>' : ''}</button>`;
   }).join('') : '';
-  const all = d ? d.bots.length : 0;
-  const note = !d ? 'Loading the map...'
-    : `${fmt(onMap.length)} of ${fmt(all)} bot${all === 1 ? '' : 's'} here${all - placed.length ? ` (${all - placed.length} without a position)` : ''}`;
-  // (the frame and the picture are made once per area and map; each refresh changes only the dots, note and floors,
-  // so the picture never flickers)
+  floors.onclick = (e) => {
+    const btn = e.target.closest('button[data-map]');
+    if (btn) { AREA.map = Number(btn.dataset.map); drawAreaMap(zone, areaName, opts); }
+  };
+
+  // the bots on this floor by activity, most first, in the dots' colours
+  const counts = {};
+  for (const b of onMap) counts[b.kind || 'online'] = (counts[b.kind || 'online'] || 0) + 1;
+  const kinds = $('#am-kinds');
+  kinds.innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<div class="am-kind" data-kind="${esc(k)}">`
+    + `<i class="am-sw" style="background: ${kindFill(k)}"></i><span>${esc(opts.kindLabel ? opts.kindLabel(k) : k)}</span><b>${fmt(n)}</b></div>`).join('')
+    + (d && d.players.some((p) => p.c && m && p.map === m.map) ? '<div class="am-kind"><i class="am-sw am-sw-you"></i><span>You</span></div>' : '')
+    + (d && !onMap.length && m ? '<p class="muted">No bot with a position on this map.</p>' : '');
+  kinds.onmouseover = (e) => {
+    const row = e.target.closest('.am-kind[data-kind]');
+    const svg = $('#am-pic svg');
+    if (!svg) return;
+    svg.classList.toggle('picking', !!row);
+    svg.querySelectorAll('.am-bot').forEach((c) => c.classList.toggle('picked', !!row && c.dataset.kind === row.dataset.kind));
+  };
+  kinds.onmouseleave = () => { $('#am-pic svg')?.classList.remove('picking'); };
+
+  // (the picture is put in once per area and map; each refresh changes only the dots, so it never flickers)
+  const pic = $('#am-pic');
   const key = `${zone}:${m ? m.file : d ? 'none' : 'wait'}`;
-  if (box.querySelector('.am')?.dataset.key !== key) {
-    let body;
-    if (!d) body = '<p class="am-empty">Loading the map...</p>';
-    else if (!m) body = `<p class="am-empty">${d.maps_ok ? 'The game has no map of this area.' : 'Area maps need the FFXI client folder (ffxi_client_dir in the kit config).'}</p>`;
-    else body = `<div class="am-box"><img src="/api/map?file=${m.file}&size=512" alt="" width="512" height="512"><svg viewBox="0 0 512 512"></svg></div>`;
-    box.innerHTML = `<div class="am" data-zone="${zone}" data-key="${key}"><div class="am-head">`
-      + '<button type="button" class="am-back" title="Back to the world map">&#8592; World map</button>'
-      + `<b class="am-name">${esc(areaName)}</b><span class="am-note muted"></span></div><div class="am-floors"></div>${body}</div>`;
-    box.querySelector('.am-back').onclick = onBack;
-    box.querySelector('.am-floors').onclick = (e) => {
-      const btn = e.target.closest('button[data-map]');
-      if (btn) { AREA.map = Number(btn.dataset.map); drawAreaMap(zone, areaName, onBack, onPickBot); }
-    };
-    const svg = box.querySelector('.am-box svg');
-    if (svg && onPickBot) svg.onclick = (e) => { const c = e.target.closest('.am-bot'); if (c) onPickBot(Number(c.dataset.id)); };
+  if (AREA.key !== key || !pic.firstChild) {
+    AREA.key = key;
+    if (!d) pic.innerHTML = '<p class="am-empty">Loading the map...</p>';
+    else if (!m) pic.innerHTML = `<p class="am-empty">${d.maps_ok ? 'The game has no map of this area.' : 'Area maps need the FFXI client folder (ffxi_client_dir in the kit config).'}</p>`;
+    else pic.innerHTML = `<div class="am-box"><img src="/api/map?file=${m.file}&size=512" alt="" width="512" height="512"><svg viewBox="0 0 512 512"></svg></div>`;
+    const svg = pic.querySelector('svg');
+    if (svg && opts.onPickBot) svg.onclick = (e) => { const c = e.target.closest('.am-bot'); if (c) opts.onPickBot(Number(c.dataset.id)); };
   }
-  box.querySelector('.am-note').textContent = note;
-  box.querySelector('.am-floors').innerHTML = floors;
-  box.querySelector('.am-floors').hidden = !floors;
-  const svg = box.querySelector('.am-box svg');
+  const svg = pic.querySelector('svg');
   if (svg && m) {
-    const dots = onMap.map((b) => `<circle cx="${b.c[0]}" cy="${b.c[1]}" r="5" class="am-bot" data-id="${b.id}" style="fill: ${kindFill(b.kind)}">`
+    const at = spreadDots(onMap.map((b) => b.c));
+    const dots = onMap.map((b, i) => `<circle cx="${at[i][0]}" cy="${at[i][1]}" r="5.5" class="am-bot" data-id="${b.id}" data-kind="${esc(b.kind || 'online')}" style="fill: ${kindFill(b.kind)}">`
       + `<title>${esc(b.name)}  Lv${b.lvl} ${esc(b.job)}${b.sub ? `/${esc(b.sub)}` : ''}${b.doing ? `: ${esc(b.doing)}` : ''}${b.hpp != null ? ` (${b.hpp}% HP)` : ''}${b.grid ? `  ${b.grid}` : ''}</title></circle>`).join('');
     const many = d.players.length > 1;
     const yous = d.players.filter((p) => p.c && p.map === m.map).map((p) => `<g class="you-mark"><circle cx="${p.c[0]}" cy="${p.c[1]}" r="12" class="you-pulse"/>`
       + `<circle cx="${p.c[0]}" cy="${p.c[1]}" r="6.5" class="you-dot"/><text x="${p.c[0]}" y="${p.c[1] - 12}" class="you-label">${esc(many ? p.name : 'You')}</text></g>`).join('');
     svg.innerHTML = dots + yous;
   }
-  box.closest('.panel')?.classList.add('area-open');
 }
 
 // The mini map: the game's own world map when the FFXI client has it (worldFile, as on the NMs tab), else a sketch.
-function drawMap(zones, place, onPick, worldFile, bots = []) {
+function drawMap(zones, place, onPick, worldFile) {
   const box = $('#minimap');
   box.innerHTML = '';
-  box.closest('.panel')?.classList.remove('area-open');
   const real = worldFile != null;
   const pos = real ? WORLD_POS : POS;
   const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
@@ -305,11 +327,6 @@ function drawMap(zones, place, onPick, worldFile, bots = []) {
     .sort((a, b) => isCapital(b) - isCapital(a) || (totals[a]?.bots || 0) - (totals[b]?.bots || 0)); // (cities first: no crest hides a name)
   // (2.12.0) the names in a layer of their own over every mark, so that no bubble or crest hides one
   const labels = el('g', { class: 'm-labels', 'aria-hidden': 'true' });
-  // (2.18.0, user 2026-12-04: "can show every bots location in the mini map?") a small dot per online bot round its
-  // region's bubble, in its activity's colour, under the bubbles (the area map shows the real spots)
-  const dotsG = el('g', { class: 'm-bots', 'aria-hidden': 'true' }, svg);
-  const botsOf = {};
-  for (const b of bots) if (b.online && b.zone) (botsOf[regionOf(b.zone)] = botsOf[regionOf(b.zone)] || []).push(b);
   const youSpots = []; // (2.17.9) where you are: [x, y, outer radius of the bubble], marked over every bubble below
   for (const name of names) {
     const [x, y] = pos[name];
@@ -323,10 +340,6 @@ function drawMap(zones, place, onPick, worldFile, bots = []) {
     const g = el('g', { class: `m-region ${landClass(name)} ${bots ? '' : 'empty'} ${capital ? 'capital' : ''} ${selected ? 'sel' : ''}`, tabindex: bots ? 0 : -1 }, svg);
     if (capital) el('path', { d: shieldPath(x, y - 0.12 * r, r), class: 'm-bubble' }, g);
     else el('circle', { cx: x, cy: y, r, class: 'm-bubble' }, g);
-    const mine = botsOf[name] || [];
-    dotSpots(mine.length, r + (capital ? 0.25 * r : 0) + 2.5 * k, 3.6 * k).forEach(([dx, dy], i) => {
-      el('circle', { cx: x + dx, cy: y + dy, r: 1.45 * k, class: 'm-bot', style: `fill: ${kindFill(mine[i].kind)}` }, dotsG);
-    });
     if (t && t.players) youSpots.push([x, y, r + (capital ? 0.25 * r : 0)]);
     if (capital && !bots) {
       const [tx, ty, anchor] = (real && nameAt(name, x, y, r, k)) || [x, y + r * 1.1 + 9 * k, 'middle'];
@@ -392,11 +405,13 @@ export function trendOf(samples, now, windowS = 60) {
 // (2.17.9) the region picked on the map that the table follows: the rows are sorted by bots and move at each refresh,
 // so the table keeps the region's first row at its top until the user scrolls the table themselves
 const follow = { region: null, on: false };
-export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null, bots = [], onPickBot = null) {
-  // (2.18.0) an area picked in the table: its own map with every bot at its spot, in the world map's place
-  const open = view.zone != null && worldFile != null ? zones.find((z) => z.zone === view.zone) : null;
-  if (open) drawAreaMap(view.zone, open.area, () => onPickZone(view.zone), onPickBot);
-  else drawMap(zones, view.place, onPickPlace, worldFile, bots);
+// opts: onPickBot(id) for a dot on the area map, kindLabel(kind) for its activity names
+export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null, opts = {}) {
+  drawMap(zones, view.place, onPickPlace, worldFile);
+  // (2.18.0) an area picked in the table: its own map with every bot at its spot (2.18.1: in its own panel)
+  const open = view.zone != null ? zones.find((z) => z.zone === view.zone) : null;
+  if (open) drawAreaMap(view.zone, open.area, { ...opts, onClose: () => onPickZone(view.zone) });
+  else if ($('#area-map')) $('#area-map').hidden = true;
   const rows = [];
   const region = view.place && view.place.startsWith('r:') ? view.place.slice(2) : null;
   for (const g of groupRows(zones)) {
