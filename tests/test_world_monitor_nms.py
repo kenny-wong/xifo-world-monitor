@@ -697,7 +697,8 @@ const out = {
     page.eventView({ e: 'spawn', lvl: 28 }, { kind: 'linked', yours: 'Appears at 03:00 and 15:00. Leaves after 3.5 minutes.' }),
     page.eventView({ e: 'spawn' }, { kind: 'forcepop', yours: 'at the ???: a pot of honey' }), page.eventView({ e: 'spawn', lvl: 9 }, { kind: 'quest' }),
     page.eventView({ e: 'spawn', lvl: 80 }, { kind: 'timed', has_how: true, yours: 'Once 1 min has passed, it comes out in sand storms. Leaves when it ends.' })],
-  board: [page.boardSizes(1764, 719), page.boardSizes(1884, 849), page.boardSizes(1100, 600), page.boardSizes(1000, 900)],
+  board: [page.boardSizes(1764, 719), page.boardSizes(1884, 849), page.boardSizes(1100, 600), page.boardSizes(1000, 900),
+    page.boardSizes(2808, 1058)],
   pops: (() => {
     const pop = { t: 100, e: 'ph', i: 7, roll: 'pop', ph: 'Rock Lizard' };
     const late = { t: 200, e: 'spawn', i: 7 };
@@ -776,11 +777,11 @@ console.log(JSON.stringify(out));
                      "level 28: Appears at 03:00 and 15:00.", "called at the ???: a pot of honey", "level 9",
                      "level 80: Once 1 min has passed, it comes out in sand storms."],
               "eventView: how a spawn came about (timer, placeholder roll, its How words, ???, not known; How words before the timer): %s" % sp)
-        check(o["board"] == [{"world": 484, "area": 378}, {"world": 584, "area": 382}, {"world": 341, "area": 307},
-                             {"world": 310, "area": 302}],
-              "(2.20.0) boardSizes: the world map as wide as the height leaves room for over a row of mini maps, the area "
-              "map at most 60 %% of the height, the NM list beside it at least 360 px (also while the picked NM's column "
-              "is open on a wide board): %s" % o["board"])
+        check(o["board"] == [{"world": 441, "area": 373}, {"world": 521, "area": 441}, {"world": 341, "area": 311},
+                             {"world": 310, "area": 302}, {"world": 649, "area": 549}],
+              "(2.22.0) boardSizes: the user's sizes as shares of the board (world map 61.34 %% of the height, at most 31 "
+              "%% of the width; area map 51.9 %% of the height), the NM list beside it at least 360 px (also while the picked "
+              "NM's column is open on a wide board); the user's own board 2808 x 1058 gives their 649 / 549: %s" % o["board"])
         check(o["pops"] == [True, False, False, False],
               "popsBySpawn: a placeholder pop goes with the NM's next spawn only, within 20 minutes: %s" % o["pops"])
         why = [v["text"] for v in o["evWhy"]]
