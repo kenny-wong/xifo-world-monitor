@@ -283,7 +283,27 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .n-other .m-bubble { fill: var(--other); }
 .m-region.empty .m-bubble { fill: none; stroke: #3a4256; stroke-width: 1; }
 .m-region.sel .m-bubble { stroke: var(--accent); stroke-width: 2.5; }
-.m-rings { pointer-events: none; } /* (2.17.9) your region's mark (the NMs tab's .w-you), clicks go to the bubble */
+.m-rings { pointer-events: none; }
+/* (2.18.0) a dot per online bot round its region's bubble, in its activity's colour */
+.m-bots { pointer-events: none; }
+.m-bot { stroke: rgba(15, 18, 24, .75); stroke-width: .6; }
+/* (2.18.0) an area picked in the table: its own map with every bot at its spot, in the world map's place */
+.am-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0 6px; }
+.am-back { font: inherit; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
+.am-back:hover { border-color: var(--accent); color: var(--accent); }
+.am-name { font-size: 14px; }
+.am-note { font-size: 11px; margin-left: auto; }
+.am-floors { display: flex; gap: 4px; flex-wrap: wrap; padding-bottom: 6px; }
+.am-floors[hidden] { display: none; }
+.am-floors button { font: inherit; font-size: 12px; padding: 2px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.am-floors button.on { border-color: var(--accent); color: var(--text); }
+.am-box { position: relative; width: 100%; aspect-ratio: 1; border-radius: 4px; overflow: hidden; }
+.am-box img, .am-box svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.am-bot { stroke: #1b1608; stroke-width: 1.6; cursor: pointer; }
+.am-bot:hover { stroke: #fff; stroke-width: 2.4; }
+.am-empty { color: var(--muted); padding: 30px 10px; text-align: center; }
+.area-open #minimap-legend span:has(.swatch) { display: none; } /* (nation colours mean nothing on an area's map) */
+ /* (2.17.9) your region's mark (the NMs tab's .w-you), clicks go to the bubble */
 .m-label { pointer-events: none; fill: var(--text); font-size: 8.5px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
 .m-count { fill: #0d1015; font-size: 8.5px; font-weight: 700; pointer-events: none; }
 .m-note, .m-group { fill: var(--muted); font-size: 8px; }
@@ -324,6 +344,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .swatch.n-bastok { background: var(--bastok); }
 .swatch.n-windy { background: var(--windy); }
 .swatch.n-other { background: var(--other); }
+.legend .bdot { display: inline-block; width: 12px; height: 6px; background: radial-gradient(circle at 2px 3px, var(--hunt) 2px, transparent 2.5px), radial-gradient(circle at 6px 3px, var(--town) 2px, transparent 2.5px), radial-gradient(circle at 10px 3px, var(--craft) 2px, transparent 2.5px); }
 .legend .ring { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px dashed #f2c94c; }
 
 #areas tr.grp td { background: var(--panel-2); font-weight: 600; border-bottom-color: var(--line); }
@@ -943,10 +964,10 @@ td.added { white-space: nowrap; }
 .nm-card.you-here { border-color: rgba(217, 180, 90, .7); }
 .nm-card.sel.you-here { border-color: var(--accent); }
 .nm-card .you { margin-left: 0; vertical-align: 1px; }
-.nm-thumb .you-dot, .nm-mapbox svg .you-dot { fill: #f2c94c; stroke: #1b1608; stroke-width: 2.5; }
-.nm-mapbox svg .you-mark { pointer-events: none; }
-.nm-mapbox svg .you-pulse { fill: rgba(242, 201, 76, .35); stroke: #b8860b; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: you-pulse 1.8s ease-out infinite; }
-.nm-mapbox svg .you-label { font-size: 12px; font-weight: 800; text-anchor: middle; fill: #5a3d00; paint-order: stroke; stroke: rgba(255, 246, 214, .95); stroke-width: 3.5px; }
+.nm-thumb .you-dot, .nm-mapbox svg .you-dot, .am-box svg .you-dot { fill: #f2c94c; stroke: #1b1608; stroke-width: 2.5; }
+.nm-mapbox svg .you-mark, .am-box svg .you-mark { pointer-events: none; }
+.nm-mapbox svg .you-pulse, .am-box svg .you-pulse { fill: rgba(242, 201, 76, .35); stroke: #b8860b; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: you-pulse 1.8s ease-out infinite; }
+.nm-mapbox svg .you-label, .am-box svg .you-label { font-size: 12px; font-weight: 800; text-anchor: middle; fill: #5a3d00; paint-order: stroke; stroke: rgba(255, 246, 214, .95); stroke-width: 3.5px; }
 @keyframes you-pulse { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 #nm-floors .you { margin-left: 5px; }
 
@@ -958,5 +979,5 @@ td.added { white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   .w-you { animation: none; }
-  .nm-mapbox svg .you-pulse { animation: none; opacity: .6; }
+  .nm-mapbox svg .you-pulse, .am-box svg .you-pulse { animation: none; opacity: .6; }
 }

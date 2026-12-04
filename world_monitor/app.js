@@ -147,7 +147,8 @@ function drawAreas(zones) {
   drawAreaPanel(zones, view,
     (place) => { view.place = place; view.zone = null; saveView(); drawAll(); },
     (zone) => { view.zone = view.zone === zone ? null : zone; view.place = null; saveView(); drawAll(); },
-    world.world_file ?? null);
+    world.world_file ?? null, world.bots,
+    (id) => { view.selected = id; saveView(); drawAll(); drawDetail(); }); // (2.18.0) a bot's dot on the area map
 }
 
 // ------------------------------------------------------------------ bots
@@ -290,7 +291,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.17.9';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.18.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {

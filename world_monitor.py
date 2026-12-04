@@ -266,7 +266,10 @@ import world_monitor_update as update_info
 #   2.17.8 an icon on each Bots tile (Roster, Online, Hunting, ...), tinted like the matching activity bar
 #   2.17.9 the Bots map marks your region as the NMs tab does (a turning gold ring with a YOU tag), and a region
 #          picked on the map scrolls the areas table to its rows, tinted, kept in view at each refresh
-VERSION = "2.17.9"
+#   2.18.0 every bot on the Bots tab's map (user, 2026-12-04): a dot per online bot round its region's bubble on the
+#          world map, in its activity's colour; an area picked in the table shows its own game map with every bot at
+#          its real spot (/api/area, placed like the players) and you, a click on a dot opens the bot
+VERSION = "2.18.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -816,6 +819,21 @@ class Monitor:
         return maps_info.place_players(players, maps if maps is not None and maps.available() else None,
                                        nms.floor_heights if nms is not None else None)
 
+    def area_bots(self, zone):
+        """(2.18.0) One area's maps with its online bots and the real players at their spots, for the Bots tab's area
+        map: {"zone", "maps_ok", "maps", "bots": [{id, name, lvl, job, sub, kind, doing, hpp, map, c, grid}],
+        "players"}. A bot is placed like a player (maps_info.place_players: its floor by the pictures and the NM
+        spawns' heights); one the live file gives no position, or the maps cannot place, has no "c"."""
+        zone = int(zone)
+        w = self.world()
+        maps = getattr(self, "maps", None)
+        ok = maps is not None and maps.available()
+        here = [b for b in w["bots"] if b.get("online") and b.get("zone") == zone]
+        keep = ("id", "name", "lvl", "job", "sub", "kind", "doing", "hpp", "map", "c", "grid")
+        return {"zone": zone, "maps_ok": ok, "maps": maps.maps_of(zone) if ok else [],
+                "bots": [{k: b[k] for k in keep if k in b} for b in self.placed_players(here)],
+                "players": [p for p in w["players"] if p.get("zone") == zone]}
+
     def world_file(self):
         """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""
         maps = getattr(self, "maps", None)
@@ -989,6 +1007,12 @@ def make_handler(monitor):
                     except ValueError:
                         return self.send(400, {"error": "since must be a number"})
                     return self.send(200, monitor.nms.events(since))
+                if url.path == "/api/area":
+                    try:
+                        zone = int((parse_qs(url.query).get("zone") or [""])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "zone must be a number"})
+                    return self.send(200, monitor.area_bots(zone))
                 if url.path in ("/api/nms/area", "/api/map"):
                     q = parse_qs(url.query)
                     try:
