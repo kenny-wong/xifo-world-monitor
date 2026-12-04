@@ -1,7 +1,8 @@
 // "Server and local AI" parts of the World monitor page: which server programs run and whether the database
 // answers (from /api/world, chips in the top bar), and the local AI (/api/ai): Ollama running or not, the models it holds in memory and
 // the RAM and VRAM they use, with Load / Unload buttons for its models (2.11.0, POST /api/ai/model) and a Start Ollama
-// button when it is not running (2.13.0, the same route with action "start"). Plain DOM, no libraries.
+// button when it is not running (2.13.0, the same route with action "start"), Stop Ollama when it is (2.14.0, "stop").
+// Plain DOM, no libraries.
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString();
@@ -69,7 +70,7 @@ function gpuBar(gpu, modelsVram) {
 
 // (2.11.0) Load / Unload: what this page is doing (busy: name -> 'load' | 'unload'), the model picked to load and the
 // last answer. The load bar is drawn again only when it changes, so the 5 s refresh does not close an open picker.
-const aiCtl = { pick: '', busy: {}, note: '', bad: false, bound: false, last: null, starting: false, startNote: '', startBad: false };
+const aiCtl = { pick: '', busy: {}, note: '', bad: false, bound: false, last: null, starting: false, stopping: false, startNote: '', startBad: false };
 
 // The installed models that are not loaded, as picker choices: [name, label]
 export function loadChoices(a) {
@@ -126,23 +127,37 @@ async function modelAction(action, name) {
   refreshAi();
 }
 
-// (2.13.0) Start Ollama: `ollama serve`, waited for until it answers (up to 20 s)
-async function startOllama() {
-  if (aiCtl.starting) return;
-  aiCtl.starting = true;
+// (2.13.0) Start Ollama: `ollama serve`, waited for until it answers (up to 20 s); (2.14.0) Stop Ollama: waited for
+// until it no longer answers
+async function ollamaAction(action) {
+  if (aiCtl.starting || aiCtl.stopping) return;
+  aiCtl[action === 'start' ? 'starting' : 'stopping'] = true;
   aiCtl.startNote = '';
   refreshAi();
   let r;
   try {
-    const res = await fetch('/api/ai/model', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-World-Monitor': 'ai' }, body: JSON.stringify({ action: 'start' }) });
+    const res = await fetch('/api/ai/model', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-World-Monitor': 'ai' }, body: JSON.stringify({ action }) });
     r = await res.json();
   } catch {
     r = { ok: false, error: 'the World monitor did not answer' };
   }
   aiCtl.starting = false;
+  aiCtl.stopping = false;
   aiCtl.startBad = !r.ok;
-  aiCtl.startNote = r.ok ? `Ollama started${r.seconds != null ? ` in ${r.seconds} s` : ''}.` : `Ollama did not start: ${r.error || 'no answer'}`;
+  const took = r.seconds != null ? ` in ${r.seconds} s` : '';
+  aiCtl.startNote = action === 'start'
+    ? (r.ok ? `Ollama started${took}.` : `Ollama did not start: ${r.error || 'no answer'}`)
+    : (r.ok ? `Ollama stopped${took}: its memory is free again.` : `Ollama was not stopped: ${r.error || 'no answer'}`);
   refreshAi();
+}
+
+// The "Ollama running" line, with its Stop button
+export function runningLine(a, stopping = false) {
+  const busy = stopping || a.stopping;
+  const act = busy
+    ? ' <button type="button" class="btn small danger" disabled>Stopping...</button>'
+    : ' <button type="button" class="btn small danger" data-ai="stop" title="Stop Ollama on this PC (its loaded models leave memory; squad chat and bot chatter use short lines until it runs again)">Stop Ollama</button>';
+  return `<p class="sys-state on">Ollama running <span class="muted">${a.version ? `v${esc(a.version)}` : ''}</span>${act}</p>`;
 }
 
 // The "Ollama not running" line: its Start button, or why there is none
@@ -163,7 +178,7 @@ function bindAi(box) {
     const b = e.target.closest('button[data-ai]');
     if (!b || b.disabled) return;
     if (b.dataset.ai === 'unload') modelAction('unload', b.dataset.name);
-    else if (b.dataset.ai === 'start') startOllama();
+    else if (b.dataset.ai === 'start' || b.dataset.ai === 'stop') ollamaAction(b.dataset.ai);
     else modelAction('load', aiCtl.pick);
   });
   box.addEventListener('change', (e) => {
@@ -185,9 +200,7 @@ function drawAi(a) {
   bindAi(box);
   if (!box.querySelector('.ai-main')) box.innerHTML = '<div class="ai-main"></div><div class="ai-load"></div>';
   const startNote = aiCtl.startNote ? `<p class="srv-line${aiCtl.startBad ? ' ai-bad' : ''}">${esc(aiCtl.startNote)}</p>` : '';
-  const state = (a.running
-    ? `<p class="sys-state on">Ollama running <span class="muted">${a.version ? `v${esc(a.version)}` : ''}</span></p>`
-    : startLine(a, aiCtl.starting)) + startNote;
+  const state = (a.running ? runningLine(a, aiCtl.stopping) : startLine(a, aiCtl.starting)) + startNote;
   const vramTotal = a.gpus.reduce((t, g) => t + g.total_mb, 0);
   // (2026-12-01) what Windows measures for Ollama's processes; Ollama's own figure can be far too low
   const measured = a.gpu_mb != null;

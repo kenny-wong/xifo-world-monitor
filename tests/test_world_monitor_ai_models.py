@@ -172,6 +172,60 @@ check(not r["ok"] and "not this PC" in r["error"] and len(spawned) == 1, "Ollama
 os.remove(os.path.join(tmp, "squad-chat", "config.json"))
 olla.up = True
 
+print("== Stop Ollama (2.14.0)")
+NETSTAT = """
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1200
+  TCP    127.0.0.1:11434        0.0.0.0:0              LISTENING       29660
+  TCP    127.0.0.1:11435        0.0.0.0:0              LISTENING       28372
+  TCP    127.0.0.1:11434        127.0.0.1:50000        ESTABLISHED     29660
+"""
+check(ai.parse_listeners(NETSTAT, 11434) == [29660] and ai.parse_listeners(NETSTAT, 11435) == [28372],
+      "netstat: who listens on a port (not a connection to it)")
+check(ai.parse_listeners('LISTEN 0 4096 127.0.0.1:11434 0.0.0.0:* users:(("ollama",pid=812,fd=3))', 11434) == [812],
+      "ss (Linux): who listens on a port")
+procs = [("explorer.exe", 900, 1), ("ollama app.exe", 500, 900), ("ollama.exe", 29660, 500),
+         ("ollama.exe", 28372, 3036), ("python.exe", 7000, 1)]
+check(ai.ollama_to_stop(11434, procs, [29660]) == [29660, 500], "the server and the tray app that would start it again")
+check(ai.ollama_to_stop(11435, procs, [28372]) == [28372], "an Ollama started without the tray app: only itself")
+check(ai.ollama_to_stop(11434, procs, [7000]) == [], "another program on Ollama's port: nothing to stop")
+check(ai.ollama_to_stop(11434, procs, []) == [], "nobody listening: nothing to stop")
+
+killed = []
+
+
+def kill_down(pid):
+    killed.append(pid)
+    olla.up = False
+
+
+st = ai.Status(tmp, get=olla.get, post=olla.post, find=lambda kit: exe, spawn=spawn_up, kill=kill_down,
+               listening=lambda port: [29660] if port == 11434 else [], procs=lambda: procs)
+st.refresh = lambda: refreshed.append(1)
+olla.up = True
+r = st.stop_ollama()
+check(r["ok"] and r["seconds"] < 5 and killed == [29660, 500], "Stop: the server and its tray app, then it no longer answers")
+check(st.stopping is False, "not left stopping")
+r = st.stop_ollama()
+check(not r["ok"] and "not running" in r["error"] and killed == [29660, 500], "Ollama not running: nothing to stop")
+olla.up = True
+st.busy["gemma4:12b"] = "load"
+r = st.stop_ollama()
+check(not r["ok"] and "loading" in r["error"] and len(killed) == 2, "not while a model is loading")
+st.busy.clear()
+st.starting = True
+r = st.stop_ollama()
+check(not r["ok"] and "starting" in r["error"] and len(killed) == 2, "not while Ollama is starting")
+st.starting = False
+st.listening = lambda port: [7000]
+r = st.stop_ollama()
+check(not r["ok"] and "not Ollama" in r["error"] and len(killed) == 2, "another program on the port: refused, nothing stopped")
+st.listening = lambda port: [29660]
+st.kill = lambda pid: killed.append(pid)        # (it keeps answering)
+r = st.stop_ollama(wait=1)
+check(not r["ok"] and "still answers" in r["error"], "still answering after the wait: said so")
+olla.up = True
+
 print("== POST /api/ai/model (only this page may use it)")
 
 
@@ -192,6 +246,10 @@ class FakeStatus:
     def start_ollama(self):
         self.calls.append(("start", None))
         return {"ok": True, "seconds": 2.5}
+
+    def stop_ollama(self):
+        self.calls.append(("stop", None))
+        return {"ok": True, "seconds": 1.0}
 
 
 mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
@@ -231,6 +289,11 @@ check(code == 200 and body["ok"] and mon.status.calls[-1] == ("start", None), "S
 n = len(mon.status.calls)
 code, _ = post({"action": "start"})
 check(code == 403 and len(mon.status.calls) == n, "Start without the page's header: refused")
+code, body = post({"action": "stop"}, page)
+check(code == 200 and body["ok"] and mon.status.calls[-1] == ("stop", None), "Stop Ollama from the page (2.14.0)")
+n = len(mon.status.calls)
+code, _ = post({"action": "stop"}, dict(page, Origin="https://example.com"))
+check(code == 403 and len(mon.status.calls) == n, "Stop from another site: refused")
 httpd.shutdown()
 
 print("== the page")
@@ -238,7 +301,7 @@ with open(os.path.join(ROOT, "world_monitor", "ai.js"), encoding="utf-8") as f:
     js = f.read()
 check("'/api/ai/model'" in js and "'X-World-Monitor': 'ai'" in js, "ai.js sends Load / Unload with the page's header")
 check('data-ai="unload"' in js and 'data-ai="load"' in js, "an Unload button per loaded model and a Load button")
-check('data-ai="start"' in js and "action: 'start'" in js, "a Start Ollama button (2.13.0)")
+check('data-ai="start"' in js and 'data-ai="stop"' in js, "a Start Ollama button (2.13.0) and a Stop Ollama button (2.14.0)")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
