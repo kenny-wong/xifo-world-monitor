@@ -360,7 +360,7 @@ function drawAreaMap(zone, areaName, opts) {
 
   // (the picture is put in once per area and map; each refresh changes only the dots, so it never flickers)
   const pic = $('#am-pic');
-  const key = `${zone}:${m ? m.file : d ? 'none' : 'wait'}`;
+  const key = `${zone}:${m ? `${m.file}:${d.map_v}` : d ? 'none' : 'wait'}`;
   if (AREA.key !== key || !pic.firstChild) {
     AREA.key = key;
     if (!d) pic.innerHTML = '<p class="am-empty">Loading the map...</p>';
@@ -370,7 +370,7 @@ function drawAreaMap(zone, areaName, opts) {
       // may have it already), then the full one (2048 x 2048 from an HD map pack) as soon as it has come: the panel
       // is wider than 512 pixels, so the small one alone looked blurred
       pic.innerHTML = `<div class="am-box nm-mapbox" title="Scroll to zoom, drag to move, double-click for the whole map">`
-        + `<img src="/api/map?file=${m.file}&size=512" data-file="${m.file}" alt="" width="512" height="512"><svg viewBox="0 0 512 512"></svg>`
+        + `<img src="${mapSrc(m.file, true, d.map_v)}" data-file="${m.file}" alt="" width="512" height="512"><svg viewBox="0 0 512 512"></svg>`
         + '<div class="nm-zoombar"><button type="button" data-zoom="out" title="Zoom out" aria-label="Zoom out">&minus;</button>'
         + '<span class="nm-zoom-level"></span><button type="button" data-zoom="in" title="Zoom in" aria-label="Zoom in">+</button>'
         + '<button type="button" data-zoom="reset" title="The whole map">Reset</button></div></div>';
@@ -380,7 +380,7 @@ function drawAreaMap(zone, areaName, opts) {
         const shown = pic.querySelector('img');
         if (shown && shown.dataset.file === String(m.file)) shown.src = full.src;
       };
-      full.src = `/api/map?file=${m.file}`;
+      full.src = mapSrc(m.file, false, d.map_v);
     }
     const svg = pic.querySelector('svg');
     if (svg && opts.onPickBot) svg.onclick = (e) => { const c = e.target.closest('.am-bot'); if (c) opts.onPickBot(Number(c.dataset.id)); };
@@ -411,8 +411,12 @@ function drawAreaMap(zone, areaName, opts) {
   AREA_PAINT();
 }
 
+// (2.20.2) a map picture's address, as nms.js mapUrl: small for the 512 copy, and v the mark of the HD packs in use
+// (/api/world and /api/area map_v), so the browser's day-long copy of a picture goes when a pack changes. DOM-free.
+export const mapSrc = (file, small, v) => `/api/map?file=${file}${small ? '&size=512' : ''}&v=${encodeURIComponent(v ?? 'game')}`;
+
 // The mini map: the game's own world map when the FFXI client has it (worldFile, as on the NMs tab), else a sketch.
-function drawMap(zones, place, onPick, worldFile) {
+function drawMap(zones, place, onPick, worldFile, mapV) {
   const box = $('#minimap');
   box.innerHTML = '';
   const real = worldFile != null;
@@ -423,7 +427,7 @@ function drawMap(zones, place, onPick, worldFile) {
   const svg = el('svg', { viewBox: real ? '0 0 512 512' : '0 0 360 220', class: `mapsvg${real ? ' real' : ''}`, role: 'img',
     'aria-label': 'Mini map: bot players by region' }, box);
   if (real) {
-    el('image', { href: `/api/map?file=${worldFile}`, x: 0, y: 0, width: 512, height: 512 }, svg);
+    el('image', { href: mapSrc(worldFile, false, mapV), x: 0, y: 0, width: 512, height: 512 }, svg);
     el('rect', { x: 190, y: 430, width: 250, height: 74, rx: 6, class: 'm-inset' }, svg);
     el('text', { x: 196, y: 441, class: 'm-group' }, svg).textContent = 'Aht Urhgan (far to the west, off this map)';
   } else {
@@ -525,7 +529,7 @@ const follow = { region: null, on: false };
 // opts: onPickBot(id) for a dot on the area map, kindLabel(kind) for its activity names, job (the bot list's job
 // filter) and onPickJob(job) for a job in Who is here
 export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null, opts = {}) {
-  drawMap(zones, view.place, onPickPlace, worldFile);
+  drawMap(zones, view.place, onPickPlace, worldFile, opts.mapV);
   // (2.18.0) an area picked in the table: its own map with every bot at its spot (2.18.1: in its own panel)
   const open = view.zone != null ? zones.find((z) => z.zone === view.zone) : null;
   if (open) drawAreaMap(view.zone, open.area, { ...opts, onClose: () => onPickZone(view.zone) });

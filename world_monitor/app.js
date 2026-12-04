@@ -153,7 +153,8 @@ function drawAreas(zones) {
     (place) => { view.place = place; view.zone = null; saveView(); drawAll(); },
     (zone) => { view.zone = view.zone === zone ? null : zone; view.place = null; saveView(); drawAll(); },
     world.world_file ?? null,
-    { onPickBot: (id) => { view.selected = id; saveView(); drawAll(); drawDetail(); }, // (2.18.0) a dot on the area map
+    { mapV: world.map_v, // (2.20.2) the HD packs' mark for the picture addresses
+      onPickBot: (id) => { view.selected = id; saveView(); drawAll(); drawDetail(); }, // (2.18.0) a dot on the area map
       kindLabel: (k) => kindOf(k).label,
       // (2.20.0) a job in the area's Who is here filters the bot list by it (again: every job)
       job: view.job, onPickJob: (job) => { view.job = view.job === job ? '' : job; saveView(); drawAll(); } });
@@ -299,7 +300,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.20.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.20.2';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {

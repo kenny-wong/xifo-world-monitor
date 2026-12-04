@@ -566,7 +566,7 @@ function drawWorld(list) {
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', "NMs by region of Vana'diel");
   let html = real
-    ? `<image href="/api/map?file=${S.cat.world_file}" x="0" y="0" width="512" height="512"/>`
+    ? `<image href="${mapUrl(S.cat.world_file, false)}" x="0" y="0" width="512" height="512"/>`
       + '<rect x="190" y="430" width="250" height="74" rx="6" class="w-inset"/><text x="196" y="441" class="w-note">Aht Urhgan (far to the west, off this map)</text>'
     : '<rect x="0" y="0" width="360" height="244" class="w-sea"/>';
   const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)

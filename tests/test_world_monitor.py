@@ -204,6 +204,16 @@ check(w["server"]["up"] is True and w["db_ok"] is True, "/api/world says the ser
 check(w["totals"]["online_max"] == 1000 and w["totals"]["online_target"] == int(w["totals"]["roster"] * 0.9 + 0.5) == 4,
       "(2026-12-03) the Online tile: the setting, and the 90% of the roster the server aims for when that is less")
 check(w["world_file"] is None, "no FFXI client here: no world map picture (the Areas map is the sketch)")
+check(w["map_v"] == "game", "(2.20.2) no FFXI client here: the HD packs' mark for the picture addresses is \"game\"")
+class _PackMaps:
+    def available(self):
+        return True
+
+    def version(self):
+        return "9b4b624b"
+
+check(wm.Monitor.map_version(type("M", (), {"maps": _PackMaps()})()) == "9b4b624b",
+      "  with packs: their mark (maps.version()), the one the NMs tab uses too")
 mon.status.up = False
 w = json.loads(get("/api/world")[2])
 check(w["server"]["up"] is False and w["live"]["ok"] is False and w["live"].get("stopped") is True,
@@ -232,6 +242,7 @@ check(a["zone"] == 103 and [b["name"] for b in a["bots"]] == ["Ayame"] and [p["n
       and a["maps_ok"] is False and a["maps"] == [] and "c" not in a["bots"][0] and set(a["bots"][0]) <= {
           "id", "name", "lvl", "job", "sub", "kind", "doing", "hpp", "map", "c", "grid"},
       "(2.18.0) /api/area: the area's online bots and players (no FFXI client here: no maps, so no spots): %s" % a)
+check(a["map_v"] == "game", "(2.20.2) /api/area carries the HD packs' mark for its picture addresses")
 check(get("/api/area?zone=x")[0] == 400, "  a zone that is not a number is refused")
 code, body = get("/api/ai")[0], get("/api/ai")[2]
 check(code == 200 and json.loads(body)["models"][0]["name"] == "gemma4:12b", "/api/ai: the local AI")
@@ -267,6 +278,7 @@ const s = [{ t: 100, v: 300 }, { t: 130, v: 320 }, { t: 160, v: 390 }];
 console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430), one: page.rateOf([{ t: 1, v: 5 }], 1),
   down: page.rateOf([{ t: 0, v: 50 }, { t: 60, v: 45 }, { t: 120, v: 40 }], 120), brief: page.rateOf([{ t: 10, v: 50 }, { t: 15, v: 40 }], 15),
   none: page.rateOf([], 5),
+  src: [page.mapSrc(5316, true, '9b4b624b'), page.mapSrc(5312, false, 'a b'), page.mapSrc(1, false)],
   pos: page.WORLD_POS.Ronfaure, short: page.SHORT['West Aht Urhgan'], hasAllSketch: Object.keys(page.POS).every((k) => page.WORLD_POS[k]),
   lands: ['Ronfaure', 'Zulkheim', 'Movalpolos', "Li'Telor", 'Valdeaunia', 'Tavnazia', 'West Aht Urhgan', 'Dynamis'].map(page.landOf),
   cls: [page.landClass('Jeuno'), page.landClass('Kuzotz'), page.landClass('Arrapago')],
@@ -296,6 +308,8 @@ console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430
               and o["one"] == {"rate": 0, "span": 0} and o["down"] == {"rate": -5, "span": 120}
               and o["brief"] == {"rate": 0, "span": 5} and o["none"] == {"rate": 0, "span": 0},
               "rateOf: the change per minute over the last 5 minutes, 0 under 30 s of samples: %s" % o)
+        check(o["src"] == ["/api/map?file=5316&size=512&v=9b4b624b", "/api/map?file=5312&v=a%20b", "/api/map?file=1&v=game"],
+              "(2.20.2) mapSrc: the Bots tab's picture addresses carry the HD packs' mark, as the NMs tab's: %s" % o["src"])
         check(o["pos"] == [146, 190] and o["short"] == "W. Aht Urhgan" and o["hasAllSketch"],
               "the world map's region places are shared (areas.js), with a place for every region of the sketch")
         check(o["lands"] == ["San d'Oria", "San d'Oria", "Bastok", "Windurst", "Jeuno", None, None, None]
