@@ -205,7 +205,9 @@ import world_monitor_update as update_info
 #         /api/regions), and region headings in both languages
 #   2.10.2 the kit is found in any folder beside this one that holds the launcher (no folder name needed); the README
 #         links XI: Forever Offline to its original project
-VERSION = "2.10.2"
+#   2.10.3 the tests pass with the kit as it is: the checks of the launcher's World monitor button and of a world's
+#         stop request run only when the kit has them
+VERSION = "2.10.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

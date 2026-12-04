@@ -258,41 +258,63 @@ print("== the launcher's button (launcher_core.start_world_monitor)")
 import socket  # noqa: E402
 import launcher_core as core  # noqa: E402
 
-proc, url = core.start_world_monitor(port=httpd.server_address[1])
-check(proc is None and url.endswith(":%d/" % httpd.server_address[1]), "already answering: nothing new is started")
-httpd.shutdown()
+import world_monitor_paths as wmp  # noqa: E402
 
-with socket.socket() as sock:
-    sock.bind(("127.0.0.1", 0))
-    free = sock.getsockname()[1]
-proc, url = core.start_world_monitor(port=free, wait=15)
-try:
-    check(proc is not None and core.port_open(free), "not running: world_monitor.py is started and answers")
-    with urllib.request.urlopen(url, timeout=5) as res:
-        check(b"XIFO World Monitor" in res.read(), "its page comes up")
-finally:
-    if proc is not None:
+if not os.path.exists(wmp.kit_file("config.json")):
+    httpd.shutdown()
+    print("  (no config.json in the kit, so the monitor cannot start: skipped)")
+elif not hasattr(core, "start_world_monitor"):
+    # A launcher without the World monitor button: this part checks that button, not the monitor itself.
+    httpd.shutdown()
+    print("  (this kit's launcher_core.py has no start_world_monitor: the button's checks skipped)")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        free = sock.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "world_monitor.py"), "--no-browser", "--port", str(free)],
+                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        end = time.time() + 15
+        while time.time() < end and not wm.port_answers(free):
+            time.sleep(0.2)
+        with urllib.request.urlopen("http://127.0.0.1:%d/" % free, timeout=5) as res:
+            check(b"XIFO World Monitor" in res.read(), "world_monitor.py started as the launcher would: its page comes up")
+    finally:
         proc.kill()
         proc.wait(timeout=10)
+else:
+    proc, url = core.start_world_monitor(port=httpd.server_address[1])
+    check(proc is None and url.endswith(":%d/" % httpd.server_address[1]), "already answering: nothing new is started")
+    httpd.shutdown()
 
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        free = sock.getsockname()[1]
+    proc, url = core.start_world_monitor(port=free, wait=15)
+    try:
+        check(proc is not None and core.port_open(free), "not running: world_monitor.py is started and answers")
+        with urllib.request.urlopen(url, timeout=5) as res:
+            check(b"XIFO World Monitor" in res.read(), "its page comes up")
+    finally:
+        if proc is not None:
+            proc.kill()
+            proc.wait(timeout=10)
 
-class DeadProc:
-    def poll(self):
-        return 1
+    class DeadProc:
+        def poll(self):
+            return 1
 
-    def kill(self):
-        pass
+        def kill(self):
+            pass
 
-
-dead_kit = os.path.join(tmp, "dead-kit")      # a kit that names this monitor in its config.json
-os.makedirs(dead_kit, exist_ok=True)
-with open(os.path.join(dead_kit, "config.json"), "w", encoding="utf-8") as f:
-    json.dump({"world_monitor_dir": ROOT}, f)
-try:
-    core.start_world_monitor(kit_dir=dead_kit, port=free, wait=2, popen=lambda *a, **k: DeadProc())
-    check(False, "a program that stops at once is reported")
-except RuntimeError as e:
-    check("world_monitor.log" in str(e), "a program that stops at once is reported, with where its log is")
+    dead_kit = os.path.join(tmp, "dead-kit")      # a kit that names this monitor in its config.json
+    os.makedirs(dead_kit, exist_ok=True)
+    with open(os.path.join(dead_kit, "config.json"), "w", encoding="utf-8") as f:
+        json.dump({"world_monitor_dir": ROOT}, f)
+    try:
+        core.start_world_monitor(kit_dir=dead_kit, port=free, wait=2, popen=lambda *a, **k: DeadProc())
+        check(False, "a program that stops at once is reported")
+    except RuntimeError as e:
+        check("world_monitor.log" in str(e), "a program that stops at once is reported, with where its log is")
 
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

@@ -193,17 +193,20 @@ try:
     if wmp.modules_kit():
         import types
         import world_monitor_control as ctl
-        check(ctl.world_takes_stop_requests() is True, "this kit's launcher_world.py takes them")
         real = sys.modules.get("launcher_world")
-        sys.modules["launcher_world"] = types.ModuleType("launcher_world")     # an older or plain kit's
+        newer = types.ModuleType("launcher_world")                              # a kit with the stop request
+        newer.STOP_REQUEST = ctl.STOP_REQUEST
+        sys.modules["launcher_world"] = newer
         try:
+            check(ctl.world_takes_stop_requests() is True, "a launcher_world.py with the stop request takes them")
+            sys.modules["launcher_world"] = types.ModuleType("launcher_world")  # an older or official kit's
             check(ctl.world_takes_stop_requests() is False, "an older kit's does not")
         finally:
             if real is None:
                 sys.modules.pop("launcher_world", None)
             else:
                 sys.modules["launcher_world"] = real
-        check("newer kit" in ctl.NO_STOP_REQUEST, "  and the page is told a newer kit takes them")
+        check("stop the world where it runs" in ctl.NO_STOP_REQUEST, "  and the page says how to stop it instead")
     else:
         print("  (no kit found: skipped)")
 

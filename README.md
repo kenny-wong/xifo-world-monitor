@@ -142,6 +142,8 @@ python tests/test_world_monitor_nms.py        # one file
 
 The tests need no running server. Some also check a real game server folder when it is given (or `XIFO_SERVER`), and a
 few use Node to test the page's DOM-free modules.
+They pass with the kit as it is. Checks of launcher parts a kit may not have (the launcher's World monitor button,
+a world's stop request) run only when the kit has them, and print a "skipped" line otherwise.
 
 ## License
 
