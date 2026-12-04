@@ -816,7 +816,8 @@ const out = z.zoomAt(in2, 0.1, 10, 10);
 const pan = z.panBy(in2, 1000, -50);
 console.log(JSON.stringify({ in2, corner, far: far.z, out, pan, proj: z.project(in2, [256, 256]), proj2: z.project(in2, [100, 50]),
   keep: z.project(z.zoomAt(in2, 1.7, 100, 300), [(100 - in2.x) / in2.z, (300 - in2.y) / in2.z]),
-  text: [z.zoomText(home), z.zoomText(z.zoomAt(home, 2.345, 0, 0))], css: z.pictureTransform(in2) }));
+  text: [z.zoomText(home), z.zoomText(z.zoomAt(home, 2.345, 0, 0))], css: z.pictureTransform(in2),
+  wheel: [z.wheelFactor(-100), z.wheelFactor(100), z.wheelFactor(-480), z.wheelFactor(-4, 1), z.wheelFactor(0)].map((f) => Math.round(f * 1000) / 1000) }));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "map-zoom.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -830,6 +831,8 @@ console.log(JSON.stringify({ in2, corner, far: far.z, out, pan, proj: z.project(
         check(o["pan"] == {"z": 2, "x": 0, "y": -306}, "panBy: the picture always covers the box: %s" % o["pan"])
         check(o["proj"] == [256, 256] and o["proj2"] == [-56, -156], "project: map pixels to box units in the view")
         check(o["keep"] == [100, 300], "zooming again keeps the map point under the pointer: %s" % o["keep"])
+        check(o["wheel"] == [1.127, 0.887, 1.127, 1.127, 1.0],
+              "wheelFactor: about 12%% a mouse notch, no more for a big or fast spin, lines counted as pixels (2.17.1): %s" % o["wheel"])
         check(o["text"] == ["1.0x", "2.3x"] and o["css"] == "translate(-50%, -50%) scale(2)", "zoom text and the picture's CSS: %s" % o)
 
 shutil.rmtree(tmp, ignore_errors=True)
