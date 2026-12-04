@@ -583,6 +583,7 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .view[hidden] { display: none; }
 .view > .panel:last-child { margin-bottom: 18px; }
 .tabs a { display: inline-flex; align-items: center; gap: 6px; }
+.ticon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .tdot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
 .tdot.warn { background: var(--warn); }
 .tdot[hidden] { display: none; }
