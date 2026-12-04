@@ -20,6 +20,7 @@ NM's drops they got. It is kept in <kit>/nm_checklist.json (not tracked by git, 
 keyed "<zone>:<name>" so it survives a new nm_data.json. The game and its database are never changed.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -688,6 +689,8 @@ class Nms:
         self.checklist_lock = threading.Lock()
         self.data, self.data_at = None, 0
         self.places = {}     # zone -> placements (cached: they need the map pictures)
+        self.places_key = None   # (2.11.1) what the kept placements were worked out from (places_signature)
+        self.places_lock = threading.Lock()
         self.db_retry_at = 0  # after a failed database read, the next try waits (a refused connect takes seconds)
         self.db_error = None
 
@@ -697,8 +700,81 @@ class Nms:
         except OSError:
             at = 0
         if self.data is None or at != self.data_at:
-            self.data, self.data_at, self.places = load_data(self.data_path), at, {}
+            self.data, self.data_at, self.places, self.places_key = load_data(self.data_path), at, {}, None
         return self.data
+
+    # (2.11.1) An area's placements take 0.3 s to work out (up to 3 s: every floor's picture is decoded and scored),
+    # 60 s for all of them, and a region's cards waited for all its areas: kept on disk beside the map pictures, so
+    # they are worked out once, not after every start. They depend only on the NM data, the map table and the client.
+    PLACES_FORMAT = 1
+
+    def places_path(self):
+        return os.path.join(self.maps.cache_dir, "places.json") if self.maps else None
+
+    def places_signature(self):
+        h = hashlib.sha1(b"%d|" % self.PLACES_FORMAT)
+        try:
+            with open(self.data_path, "rb") as f:
+                h.update(f.read())
+        except OSError:
+            h.update(b"-")
+        h.update(json.dumps(self.maps.table if self.maps else None, sort_keys=True, default=str).encode("utf-8"))
+        h.update(("|%s|%s" % (self.maps.game if self.maps else "", bool(self.maps and self.maps.available()))).encode("utf-8"))
+        return h.hexdigest()
+
+    def _load_places(self):
+        """The kept placements, when they were worked out from the same data (once per data change)."""
+        if self.places_key is not None:
+            return
+        self.places_key = self.places_signature()
+        try:
+            with open(self.places_path(), "r", encoding="utf-8") as f:
+                kept = json.load(f)
+        except (OSError, ValueError, TypeError):
+            return
+        if kept.get("key") == self.places_key:
+            self.places.update({int(z): v for z, v in (kept.get("zones") or {}).items()})
+
+    def _save_places(self):
+        path = self.places_path()
+        if not path:
+            return
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"key": self.places_key, "zones": {str(z): v for z, v in self.places.items()}}, f,
+                          separators=(",", ":"))
+            os.replace(path + ".tmp", path)
+        except OSError:
+            pass
+
+    def warm_places(self, pause=0.01):
+        """Works out every area's placements and makes its map pictures, once, in the background (at start). The
+        decoded pictures of each area are let go when it is done, so the whole world is never held in memory."""
+        if not (self.maps and self.maps.available()):
+            return 0
+        self._data()
+        with self.places_lock:
+            self._load_places()
+        zones = sorted({nm["zone"] for nm in self._data().get("nms") or []})
+        made = 0
+        for zone in zones:
+            had = set(self.maps.decoded)
+            if zone not in self.places:
+                self.area(zone, save=False)
+                made += 1
+            for m in self.maps.maps_of(zone):
+                self.maps.png(m["file"])
+            for key in set(self.maps.decoded) - had:
+                self.maps.decoded.pop(key, None)
+            if made and made % 20 == 0:
+                with self.places_lock:
+                    self._save_places()
+            time.sleep(pause)       # (lets the page's requests in between)
+        if made:
+            with self.places_lock:
+                self._save_places()
+        return made
 
     def catalogue(self):
         """Every NM with its words, without the spawn areas (the page asks for those per area)."""
@@ -870,11 +946,14 @@ class Nms:
             return None
         return photo_source(nms[i]["name"], paths.kit_file("logs", "world_monitor_photos.json"))
 
-    def area(self, zone):
+    def area(self, zone, save=True):
         """One area's maps and where each of its NMs spawns on them (pixels on the 512 x 512 picture)."""
         import world_monitor_maps as wm
         zone = int(zone)
         maps = self.maps.maps_of(zone) if self.maps else []
+        self._data()
+        with self.places_lock:
+            self._load_places()
         if zone not in self.places:
             out = []
             # (the floor of each spawn area from the pictures, then put right by the heights: wm.by_height)
@@ -894,5 +973,8 @@ class Nms:
                 out.append({"i": i, "id": sp["id"], "map": idx, "c": [round(cx, 1), round(cy, 1)],
                             "grid": wm.grid(cx, cy),
                             "poly": [[round(a, 1), round(b, 1)] for a, b in px] if sp.get("area") else None})
-            self.places[zone] = out
+            with self.places_lock:
+                self.places[zone] = out
+                if save:
+                    self._save_places()
         return {"zone": zone, "maps": maps, "spawns": self.places[zone]}
