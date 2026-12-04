@@ -30,11 +30,12 @@ export const panBy = (v, dx, dy) => clampView({ z: v.z, x: v.x + dx, y: v.y + dy
 // map pixels -> box units, rounded to a tenth
 export const project = (v, [px, py]) => [Math.round((px * v.z + v.x) * 10) / 10, Math.round((py * v.z + v.y) * 10) / 10];
 
-// (2.17.1) how much one wheel event zooms: about 12% a mouse notch (100 px), however big the event (a fast spin, or
-// a mouse that reports 240 a notch, was 20-40% a step and too fast); deltaMode 1 counts lines, 2 pages
+// (2.17.1, 2.17.2) how much one wheel event zooms: about 6% a mouse notch (100 px), however big the event (a fast
+// spin, or a mouse that reports 240 a notch, was 20-40% a step; 12% was still too fast); deltaMode 1 counts lines,
+// 2 pages
 export function wheelFactor(deltaY, deltaMode = 0) {
   const px = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 100 : deltaY;
-  return Math.exp(-Math.max(-100, Math.min(100, px)) * 0.0012);
+  return Math.exp(-Math.max(-100, Math.min(100, px)) * 0.0006);
 }
 
 export const zoomText =(v) => `${v.z < 10 ? v.z.toFixed(1) : Math.round(v.z)}x`;
@@ -101,7 +102,7 @@ export function attachZoom(holder, get, set) {
     e.stopPropagation();
     const v = get();
     if (b.dataset.zoom === 'reset') set(homeView());
-    else set(zoomAt(v, b.dataset.zoom === 'in' ? 1.5 : 1 / 1.5, BOX / 2, BOX / 2));
+    else set(zoomAt(v, b.dataset.zoom === 'in' ? 1.25 : 1 / 1.25, BOX / 2, BOX / 2));
   }, true);
   holder.addEventListener('dblclick', (e) => {
     if (!boxOf(e) || e.target.closest('.nm-zoombar')) return;
