@@ -203,7 +203,17 @@ def program_actions(programs, owner, db_up, busy=None, launcher=None):
         elif owner == "launcher" and launcher and key != "xi_map":
             row["why"] = "The launcher runs it with the game: use the launcher (PLAY / STOP)."
         elif owner == "launcher" and launcher:
-            row["can_start"], row["can_stop"] = not running and launcher.get("state") == "idle", running
+            # (2026-12-04, the user: "I cannot start the server now") a map server that stopped during a game (its
+            # watchdog, a crash) is started again by a launcher that says it can (map_restart), the game left running
+            mid_game = launcher.get("state") == "running" and bool(launcher.get("map_down"))
+            can_restart_map = mid_game and bool(launcher.get("map_restart"))
+            row["can_start"] = not running and (launcher.get("state") == "idle" or can_restart_map)
+            row["can_stop"] = running
+            if not running and not row["can_start"]:
+                row["why"] = ("The map server stopped during the game. This launcher cannot start it on its own: use "
+                              "its STOP, then PLAY." if mid_game else
+                              "The game is running from the launcher: close the game or use its STOP, then start "
+                              "the map.")
         else:
             row["can_start"], row["can_stop"] = not running, running
         out.append(row)
