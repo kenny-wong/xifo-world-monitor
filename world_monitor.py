@@ -244,7 +244,10 @@ import world_monitor_update as update_info
 #         XIPivot map pack such as Remapster (Ashita config/pivot/pivot.ini) they are its 2048 x 2048 ones (cards get a
 #         512 copy); the area map zooms with the mouse wheel (up to 8x), moves by dragging, and has - / + / Reset
 #         buttons; the dots and names keep their size while zoomed
-VERSION = "2.16.0"
+#   2.17.0 your floor on the NMs tab's maps uses your height too (user, 2026-12-04): the server add-on writes each real
+#         player's height (y) in world_status.json, and a floor the picture got wrong is put right by the heights of
+#         the area's NM spawns, as for the spawns themselves (maps.pick_floor). Needs the map server restarted once
+VERSION = "2.17.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -805,7 +808,9 @@ class Monitor:
     def placed_players(self, players):
         """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players)."""
         maps = getattr(self, "maps", None)
-        return maps_info.place_players(players, maps if maps is not None and maps.available() else None)
+        nms = getattr(self, "nms", None)    # (2.17.0) the floors' spawn heights put a player's floor right
+        return maps_info.place_players(players, maps if maps is not None and maps.available() else None,
+                                       nms.floor_heights if nms is not None else None)
 
     def world_file(self):
         """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""

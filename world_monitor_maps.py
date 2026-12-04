@@ -309,34 +309,49 @@ def by_height(spawns, gap=HEIGHT_GAP):
     for s, mp in zip(spawns, picks):
         if mp is not None and s.get("y") is not None:
             heights.setdefault(mp, []).append(s["y"])
-    known = {mp for mp, ys in heights.items() if len(ys) >= 3}  # (fewer cannot say which one is out of place)
-    heights = {mp: sorted(ys)[len(ys) // 2] for mp, ys in heights.items()}
-    out = []
-    for s, mp in zip(spawns, picks):
-        y = s.get("y")
-        if mp in known and y is not None and abs(y - heights[mp]) > gap:
-            fits = [m for m, score in s["scores"] if score >= 0 and (m not in heights or abs(heights[m] - y) <= gap)]
-            mp = fits[0] if fits else mp
-        out.append(mp)
-    return out
+    return [pick_floor(s["scores"], s.get("y"), heights, gap) for s in spawns]
 
 
-def place_players(players, maps):
+def pick_floor(scores, y, heights, gap=HEIGHT_GAP):
+    """The floor of one spot from the pictures' scores (best first, [(map, score)]) and its height y. heights: the
+    heights of the area's spawns by the floor the pictures put them on, {map: [y, ...]}. A floor's height is their
+    median; one known from three spawns or more can say the spot is out of place (more than gap above or below), and
+    then the spot goes on the best floor it fits whose height is within gap, or that has no spawns yet. (2.17.0)
+    Shared by the NM spawns (by_height) and the players (place_players). DOM-free (tested)."""
+    mp = scores[0][0] if scores else None
+    known = {m for m, ys in heights.items() if len(ys) >= 3}  # (fewer cannot say which one is out of place)
+    middle = {m: sorted(ys)[len(ys) // 2] for m, ys in heights.items() if ys}
+    if mp in known and y is not None and abs(y - middle[mp]) > gap:
+        fits = [m for m, score in scores if score >= 0 and (m not in middle or abs(middle[m] - y) <= gap)]
+        mp = fits[0] if fits else mp
+    return mp
+
+
+def place_players(players, maps, floors=None):
     """(2.15.0) The real players logged in, each with where it stands on its area's maps, for the NMs tab's "you" mark:
     a copy of each player with "map" (the floor, by Maps.scores), "c" ([px, py] on that 512 x 512 picture) and "grid"
-    ("G-8") when the area has a map the position falls on. players: the live file's [{"zone", "x", "z", ...}]; maps: a
-    Maps (or None without the client). A player it cannot place is kept as it was."""
+    ("G-8") when the area has a map the position falls on. players: the live file's [{"zone", "x", "y", "z", ...}];
+    maps: a Maps (or None without the client). (2.17.0) floors(zone): the heights of the area's NM spawns by floor,
+    {map: [y, ...]} (Nms.floor_heights), so a player's height puts right a floor the picture got wrong, as for the
+    spawns (pick_floor). A player it cannot place is kept as it was."""
     out = []
     for p in players or []:
         row = dict(p)
         out.append(row)
         if maps is None or p.get("zone") is None or p.get("x") is None or p.get("z") is None:
             continue
+        zone = int(p["zone"])
         try:
-            ranked = maps.scores(int(p["zone"]), [(p["x"], p["z"])])
+            ranked = maps.scores(zone, [(p["x"], p["z"])])
         except Exception:
             continue
-        m = next((mm for mm in maps.maps_of(int(p["zone"])) if ranked and mm["map"] == ranked[0][0]), None)
+        idx = ranked[0][0] if ranked else None
+        if idx is not None and p.get("y") is not None and floors is not None and len(ranked) > 1:
+            try:
+                idx = pick_floor(ranked, p["y"], floors(zone) or {})
+            except Exception:
+                pass
+        m = next((mm for mm in maps.maps_of(zone) if mm["map"] == idx), None)
         if m is None:
             continue
         px, py = to_pixel(m, p["x"], p["z"])
