@@ -340,7 +340,24 @@ const S = {
   animSig: '',
   clockOff: 0, // the monitor's clock minus this browser's, in seconds
   lastForce: 0, // when the countdown last asked for fresh data
+  players: [], // (2.15.0) the real players logged in, with their floor and spot (/api/world, from app.js)
 };
+
+// (2.15.0, user 2026-12-04) where you are: app.js hands over /api/world's players at each refresh, each with its zone
+// and, when the game's maps place it, "map" (the floor), "c" ([px, py] on the 512 picture) and "grid" ("G-8")
+export function setNmPlayers(list) {
+  S.players = Array.isArray(list) ? list : [];
+}
+
+// The players standing on map `map` of area `zone` with a spot to draw. DOM-free (tested).
+export function playersOn(players, zone, map) {
+  return (players || []).filter((p) => p.zone === zone && p.map === map && Array.isArray(p.c));
+}
+
+// What the "You" button says: "You: <area> G-8", or "<name>: ..." when more than one player is on. DOM-free (tested).
+export function youText(p, many, area) {
+  return `${many ? p.name : 'You'}: ${area}${p.grid ? ` ${p.grid}` : ''}`;
+}
 
 function store() {
   try {
@@ -522,6 +539,8 @@ function drawWorld(list) {
   if (!real) for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
   places.sort((a, b) => isCapital(b[0]) - isCapital(a[0])); // (cities first, under the other bubbles)
   let names = ''; // (2.12.0) the names, drawn after every mark so that no bubble or crest hides one
+  let rings = ''; // (2.15.0) the picked region's ring and your region's, drawn over every bubble
+  const youRegions = new Set(S.players.map((p) => regionOf(p.zone)));
   for (const [region, [x, y]] of places) {
     const t = byRegion[region] || { nms: 0, up: 0 };
     // (2.12.0) a nation's city is a crest in its colour, named after its nation
@@ -565,8 +584,26 @@ function drawWorld(list) {
     const label = real ? regionLabel(region, SHORT[region]) : region;
     names += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" class="w-name${capital ? ' w-nation' : ''}${sel}" text-anchor="${anchor}">${esc(label)}</text>`;
     html += '</g>';
+    // (2.15.0, user 2026-12-04) the region the small maps below belong to: a bold ring round its bubble, outside the
+    // up ring; and where you are: a gold dashed ring further out with "you" over it
+    const out = r + (capital ? 0.25 * r : 0);
+    if (sel) {
+      const rs = (out + 5 * k).toFixed(1);
+      rings += `<circle cx="${x}" cy="${y}" r="${rs}" class="w-sel-halo"/><circle cx="${x}" cy="${y}" r="${rs}" class="w-sel-ring"/>`;
+    }
+    if (youRegions.has(region)) {
+      // (a gold tag at the ring's upper right: region names sit under the bubbles)
+      const ry = out + 9 * k;
+      const w = 22 * k;
+      const h = 10 * k;
+      const tx = x + ry * 0.72;
+      const ty = y - ry * 0.72;
+      rings += `<circle cx="${x}" cy="${y}" r="${ry.toFixed(1)}" class="w-you-halo"/><circle cx="${x}" cy="${y}" r="${ry.toFixed(1)}" class="w-you"/>`
+        + `<rect x="${(tx - w / 2).toFixed(1)}" y="${(ty - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h / 2).toFixed(1)}" class="w-you-pill"/>`
+        + `<text x="${tx.toFixed(1)}" y="${(ty + h * 0.3).toFixed(1)}" class="w-you-tag" style="font-size: ${(7 * k).toFixed(1)}px">YOU</text>`;
+    }
   }
-  html += `<g class="w-names" aria-hidden="true">${names}</g>`;
+  html += `<g class="w-rings" aria-hidden="true">${rings}</g><g class="w-names" aria-hidden="true">${names}</g>`;
   svg.innerHTML = html;
   $('#nm-worldmap').replaceChildren(svg);
   // the changed counts roll from the old number to the new one (not when the user asked for less motion)
@@ -691,12 +728,15 @@ async function drawRegion(list) {
     const beaten = beatenCount(zones[z], S.checklist);
     const a = S.areas[z];
     const m = a?.maps?.[0];
+    // (2.15.0) you are in this area: "you" on its card, and a gold mark on its small map when you are on that floor
+    const you = S.players.some((p) => p.zone === z);
+    const youDots = m ? playersOn(S.players, z, m.map).map((p) => `<circle cx="${p.c[0]}" cy="${p.c[1]}" r="16" class="you-dot"/>`).join('') : '';
     const thumb = S.cat.maps_ok && m
-      ? `<img src="/api/map?file=${m.file}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(z, a, zones[z], 9)}</svg>`
+      ? `<img src="/api/map?file=${m.file}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(z, a, zones[z], 9)}${youDots}</svg>`
       : '<span class="muted">no map</span>';
-    return `<button class="nm-card${z === S.zone ? ' sel' : ''}" data-zone="${z}">
+    return `<button class="nm-card${z === S.zone ? ' sel' : ''}${you ? ' you-here' : ''}" data-zone="${z}">
       <div class="nm-thumb">${thumb}</div>
-      <span class="nm-card-name">${zoneHtml(z)}</span>
+      <span class="nm-card-name">${you ? '<span class="you" title="You are here">you</span> ' : ''}${zoneHtml(z)}</span>
       <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${up ? `, <b class="s-up">${up} up</b>` : ''}</span>
       ${beaten ? `<span class="nm-card-done${beaten === zones[z].length ? ' all' : ''}">&#10003; ${beaten}/${zones[z].length} beaten</span>` : ''}</button>`;
   }).join('');
@@ -728,7 +768,8 @@ async function drawArea(list) {
   if (a.zone !== z && S.cat.maps_ok) return;
   if (!a.maps.some((m) => m.map === S.map)) S.map = a.maps[0]?.map ?? 0;
   $('#nm-floors').innerHTML = a.maps.length > 1
-    ? a.maps.map((m, k) => `<button data-map="${m.map}" class="${m.map === S.map ? 'on' : ''}">Map ${k + 1}</button>`).join('') : '';
+    ? a.maps.map((m, k) => `<button data-map="${m.map}" class="${m.map === S.map ? 'on' : ''}">Map ${k + 1}`
+      + `${S.players.some((p) => p.zone === z && p.map === m.map) ? ' <span class="you" title="You are on this map">you</span>' : ''}</button>`).join('') : '';
 
   const spawnsOf = {};
   for (const sp of a.spawns) (spawnsOf[sp.i] = spawnsOf[sp.i] || []).push(sp);
@@ -756,7 +797,10 @@ async function drawArea(list) {
     // (the selected NM's name is placed first, so it keeps the best spot)
     shown.sort((p, q) => (q.i === S.sel) - (p.i === S.sel));
     const labelOf = (i) => `${isBeaten(entryOf(S.cat.nms[i])) ? '✓ ' : ''}${S.cat.nms[i].name}`;
-    const labels = placeLabels(shown.map((sp) => ({ x: sp.c[0], y: sp.c[1], text: labelOf(sp.i), big: sp.i === S.sel })));
+    const yous = playersOn(S.players, z, m.map);
+    const youName = (p) => (S.players.length > 1 ? p.name : 'You');
+    const youBoxes = yous.map((p) => ({ x: p.c[0] - 12, y: p.c[1] - 26, w: Math.max(24, youName(p).length * 7.5 + 4), h: 38 }));
+    const labels = placeLabels(shown.map((sp) => ({ x: sp.c[0], y: sp.c[1], text: labelOf(sp.i), big: sp.i === S.sel })), 512, 6.6, 13, youBoxes);
     // where each up NM stands now (the live position, on the map its spawn area is on), and the spawn dot it stands
     // on, if any: that dot gets a ring instead of a diamond on top of it
     const now = {};
@@ -785,6 +829,13 @@ async function drawArea(list) {
       if (!w || w.on) continue;
       marks += `<g class="now" data-i="${n.i}"><path d="M ${w.px} ${w.py - 9} L ${w.px + 7} ${w.py} L ${w.px} ${w.py + 9} L ${w.px - 7} ${w.py} Z" class="diamond"/>`
         + `<title>${esc(n.name)} is here now (${w.hpp}% HP)</title></g>`;
+    }
+    // (2.15.0) you: a gold dot with a pulsing ring and your name, on top of everything (clicks go through to the NMs)
+    for (const p of yous) {
+      const [x, y] = p.c;
+      marks += `<g class="you-mark"><circle cx="${x}" cy="${y}" r="12" class="you-pulse"/><circle cx="${x}" cy="${y}" r="6.5" class="you-dot"/>`
+        + `<text x="${x}" y="${y - 12}" class="you-label">${esc(youName(p))}</text>`
+        + `<title>${esc(p.name)} is here${p.grid ? ` (${p.grid})` : ''}</title></g>`;
     }
     const img = $('#nm-map img');
     if (img && img.dataset.file === String(m.file)) {
@@ -977,8 +1028,22 @@ function drawDetail(spawnsOf = {}) {
 }
 
 // ------------------------------------------------------------------ drawing and asking
+// (2.15.0) "You: La Theine Plateau G-8" beside the search: opens your area on your floor
+function drawYou() {
+  const el = $('#nm-you');
+  const many = S.players.length > 1;
+  el.hidden = !S.players.length;
+  const html = S.players.map((p, k) => `<button class="nm-you-btn" data-k="${k}" title="Show ${esc(p.name)}'s area and where ${many ? 'they are' : 'you are'} on its map">`
+    + `<span class="nm-you-dot" aria-hidden="true"></span>${esc(youText(p, many, zoneName(p.zone)))}</button>`).join('');
+  if (el.dataset.drawn !== html) {
+    el.innerHTML = html;
+    el.dataset.drawn = html;
+  }
+}
+
 async function drawAll() {
   if (!S.cat) return;
+  drawYou();
   const list = shown();
   drawTiles(list);
   drawLive();
@@ -1153,6 +1218,19 @@ export function setupNms() {
     const i = t.dataset.i != null ? Number(t.dataset.i) : null;
     if (i != null && S.cat.maps_ok) await area(z);
     pickZone(z, i);
+  });
+  $('#nm-you').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-k]');
+    const p = b && S.players[Number(b.dataset.k)];
+    if (!p || !S.cat) return;
+    S.q = '';
+    $('#nm-q').value = '';
+    if (S.cat.maps_ok) await area(p.zone).catch(() => null);
+    pickZone(p.zone);
+    if (p.map != null && p.map !== S.map) {
+      S.map = p.map;
+      drawAll();
+    }
   });
   $('#nm-floors').addEventListener('click', (e) => {
     const b = e.target.closest('[data-map]');

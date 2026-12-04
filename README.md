@@ -26,7 +26,8 @@ follows their lives: levels, ranks, linkshells and deaths.
 Every notorious monster on Vana'diel's map and on each area's own map (your game client's pictures), filtered by
 expansion and by how it spawns. For each NM: its level, family, drops and steal, how it spawns, and live from the game
 whether it is up, its HP, its respawn timer and its lottery cooldown. The NM log lists spawns, kills (and who killed
-them), despawns and placeholder rolls. Keep your own checklist of beaten NMs and drops.
+them), despawns and placeholder rolls. Keep your own checklist of beaten NMs and drops. While you are logged in, the
+maps show where you are: your region, your area's card and a "You" mark at your spot on the area's map.
 
 ### Server
 
@@ -60,7 +61,7 @@ The monitor works with a plain XI: Forever Offline server. Its live data comes f
 | Bots from the database (online, levels, jobs, gil, last area), news | yes | yes |
 | NM list, maps, drops, saved NM timers, your checklist | yes | yes |
 | Commands, server programs and performance, local AI | yes | yes |
-| Live NM state (up, HP, place, respawn, cooldown) and the NM log | no | yes |
+| Live NM state (up, HP, place, respawn, cooldown) and the NM log, where you are on the NM maps | no | yes |
 | Live bots: positions on the map, HP/MP, level, party, what each is doing | no | yes |
 
 When a feed is missing, the tab that needs it says why. `python tools/install_server_addon.py <server> --status`
