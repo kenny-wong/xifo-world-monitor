@@ -217,7 +217,10 @@ import world_monitor_update as update_info
 #         locked; PowerShell now gets no pipes and leaves the pid in a file
 #   2.10.7 the Commands tab opens at once: the command list is read in the background when the monitor starts, and
 #         the server's git history is read with its git commands side by side (0.6 s, was 2.3 s; 3.7 s for the tab)
-VERSION = "2.10.7"
+#   2.10.8 the NMs tab opens faster: its list, checklist, states and log are asked side by side, the NM list and the
+#         expansion logos are made in the background at start, the logos are kept on disk beside the map pictures,
+#         and the list checks the world map's kept PNG instead of decoding the map
+VERSION = "2.10.8"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -801,6 +804,17 @@ class Monitor:
         except Exception as e:
             print("[world monitor] reading the commands ahead failed: %s" % e, file=sys.stderr)
 
+    def warm_nms(self):
+        """(2.10.8) Makes the NM list and the expansion logos once in the background at start, so the NMs tab opens
+        at once (its first open took over a second)."""
+        try:
+            self.nms.catalogue()
+            for key in maps_info.LOGOS:
+                self.maps.logo(key, "ja")
+                self.maps.logo(key, "en")
+        except Exception as e:
+            print("[world monitor] making the NM list ahead failed: %s" % e, file=sys.stderr)
+
     def commands(self):
         """Every command of the server (world_monitor_commands.py) and your characters' GM levels."""
         if self.commands_cache is None or time.time() - self.commands_at > COMMANDS_CACHE_S:
@@ -1117,6 +1131,7 @@ def main(argv=None):
     monitor.perf.start()
     monitor.status.start()
     threading.Thread(target=monitor.warm_commands, daemon=True).start()    # (2.10.7) the Commands tab ready to open
+    threading.Thread(target=monitor.warm_nms, daemon=True).start()         # (2.10.8) and the NMs tab
     url = "http://127.0.0.1:%d/" % args.port
     print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
     if not args.no_browser:
