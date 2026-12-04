@@ -110,24 +110,36 @@ function onlineTileHtml(t, now) {
   return `${fmt(t.online)}${of}${arrow}`;
 }
 
+// (2026-12-04) a small line icon per Bots tile, top right, tinted per tile in style.css (.t-icon.ic-<key>)
+const TILE_ICONS = {
+  roster: '<rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/>',
+  online: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  hunt: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.2"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>',
+  town: '<path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>',
+  craft: '<path d="M13.5 4.5l6 6-2.5 2.5-6-6z"/><path d="M12.2 10.8L4.6 18.4a1.5 1.5 0 0 0 2.1 2.1l7.6-7.6"/>',
+  fight: '<path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/>',
+  party: '<path d="M5.5 21V3.5"/><path d="M5.5 4h12l-2.5 4.5 2.5 4.5h-12"/>',
+  level: '<path d="M6.5 12.5l5.5-5.5 5.5 5.5M6.5 18.5l5.5-5.5 5.5 5.5"/>',
+};
+
 function drawTiles(t, now) {
   const k = t.kinds || {};
   const busy = Object.entries(k).filter(([n]) => !['hunt', 'party hunt', 'town', 'idle', 'your party', 'online'].includes(n)).reduce((a, [, v]) => a + v, 0);
   const tiles = [
-    ['Roster', fmt(t.roster), t.retired ? `${fmt(t.retired)} retired` : 'bot characters'],
+    ['roster', 'Roster', fmt(t.roster), t.retired ? `${fmt(t.retired)} retired` : 'bot characters'],
     // (the setting is the launcher's Rates tab "bots online"; the server aims for 90% of the roster when that is less)
-    ['Online', '', t.online_max == null ? (t.roster ? `${Math.round((100 * t.online) / t.roster)}% of the roster` : '')
+    ['online', 'Online', '', t.online_max == null ? (t.roster ? `${Math.round((100 * t.online) / t.roster)}% of the roster` : '')
       : t.online_target != null && t.online_target < t.online_max ? `setting ${fmt(t.online_max)}; aims for ${fmt(t.online_target)} now (90% of the roster)`
         : (t.roster ? `${Math.round((100 * t.online) / t.roster)}% of the roster; at most ${fmt(t.online_max)} (setting)` : ''), onlineTileHtml(t, now)],
-    ['Hunting', fmt((k.hunt || 0) + (k['party hunt'] || 0)), `${fmt(k['party hunt'] || 0)} in bot parties`],
-    ['In town', fmt((k.town || 0) + (k.idle || 0)), ''],
-    ['Crafting / other', fmt(busy), 'craft, gather, fish, AH, quests'],
-    ['Fighting now', fmt(t.fighting), ''],
-    ['In your party', fmt(k['your party'] || 0), `${fmt(t.players)} real player${t.players === 1 ? '' : 's'} on`],
-    ['Average level', t.avg_lvl || '-', `online bots; highest ${t.max_lvl || '-'}`],
+    ['hunt', 'Hunting', fmt((k.hunt || 0) + (k['party hunt'] || 0)), `${fmt(k['party hunt'] || 0)} in bot parties`],
+    ['town', 'In town', fmt((k.town || 0) + (k.idle || 0)), ''],
+    ['craft', 'Crafting / other', fmt(busy), 'craft, gather, fish, AH, quests'],
+    ['fight', 'Fighting now', fmt(t.fighting), ''],
+    ['party', 'In your party', fmt(k['your party'] || 0), `${fmt(t.players)} real player${t.players === 1 ? '' : 's'} on`],
+    ['level', 'Average level', t.avg_lvl || '-', `online bots; highest ${t.max_lvl || '-'}`],
   ];
-  $('#tiles').innerHTML = tiles.map(([label, value, note, html]) =>
-    `<div class="tile"><span class="t-label">${esc(label)}</span><span class="t-value">${html ?? esc(value)}</span><span class="t-note">${esc(note)}</span></div>`).join('');
+  $('#tiles').innerHTML = tiles.map(([icon, label, value, note, html]) =>
+    `<div class="tile has-icon"><svg class="t-icon ic-${icon}" viewBox="0 0 24 24" aria-hidden="true">${TILE_ICONS[icon]}</svg><span class="t-label">${esc(label)}</span><span class="t-value">${html ?? esc(value)}</span><span class="t-note">${esc(note)}</span></div>`).join('');
 }
 
 // ------------------------------------------------------------------ areas (mini map and the grouped table: areas.js)
@@ -278,7 +290,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.17.7';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.17.8';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
