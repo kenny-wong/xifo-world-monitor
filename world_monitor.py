@@ -285,7 +285,9 @@ import world_monitor_update as update_info
 #          its full height)
 #   2.20.1 the Online tile's arrow is the change per minute over the last 5 minutes (it was the change over the last
 #          minute) (user, 2026-12-04)
-VERSION = "2.20.1"
+#   2.20.2 the Bots tab's map pictures carry the HD packs' mark in their addresses, as the NMs tab's, so a pack
+#          added or taken off shows at once instead of after the browser's day-long copy (user, 2026-12-04)
+VERSION = "2.20.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -826,7 +828,7 @@ class Monitor:
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": self.placed_players(live.get("players") or [] if live.get("ok") else []), "now": int(time.time()),
-                "world_file": self.world_file(), "features": self.features(), "addon": self.addon_state()}
+                "world_file": self.world_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state()}
 
     def placed_players(self, players):
         """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players)."""
@@ -848,7 +850,14 @@ class Monitor:
         keep = ("id", "name", "lvl", "job", "sub", "kind", "doing", "hpp", "map", "c", "grid")
         return {"zone": zone, "maps_ok": ok, "maps": maps.maps_of(zone) if ok else [],
                 "bots": [{k: b[k] for k in keep if k in b} for b in self.placed_players(here)],
-                "players": [p for p in w["players"] if p.get("zone") == zone]}
+                "players": [p for p in w["players"] if p.get("zone") == zone], "map_v": w["map_v"]}
+
+    def map_version(self):
+        """(2.20.2) The mark of the HD map packs in use (maps.version(), "game" without packs or the client): the Bots
+        tab puts it in its picture addresses as the NMs tab does, so a pack added or taken off is not hidden by a
+        picture the browser kept for a day."""
+        maps = getattr(self, "maps", None)
+        return maps.version() if maps is not None and maps.available() and hasattr(maps, "version") else "game"
 
     def world_file(self):
         """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""
