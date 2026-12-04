@@ -370,6 +370,25 @@ const S = {
 // and, when the game's maps place it, "map" (the floor), "c" ([px, py] on the 512 picture) and "grid" ("G-8")
 export function setNmPlayers(list) {
   S.players = Array.isArray(list) ? list : [];
+  openYourArea();
+}
+
+// (2.21.0, user: "by default show the mini map of where user in") the first time the page knows the NM list and where
+// you are, the NMs tab opens your area on your floor (as the You button does), unless a link named an area or you
+// picked one already on this visit
+async function openYourArea() {
+  if (S.youOpened || !S.cat || !S.players.length) return;
+  S.youOpened = true;
+  if (linked.get('nmzone') || S.picked) return;
+  const p = S.players[0];
+  if (S.cat.maps_ok) await area(p.zone).catch(() => null);
+  if (S.picked) return;
+  pickZone(p.zone);
+  S.picked = false; // (this one was not your pick)
+  if (p.map != null && p.map !== S.map) {
+    S.map = p.map;
+    drawAll();
+  }
 }
 
 // The players standing on map `map` of area `zone` with a spot to draw. DOM-free (tested).
@@ -1241,6 +1260,7 @@ export async function refreshNms() {
       if (S.zone != null) S.region = regionOf(S.zone);
       if (S.linkedNm) S.sel = S.cat.nms.find((n) => n.zone === S.zone && n.name === S.linkedNm)?.i ?? null;
       if (!S.exps.size) S.cat.expansions.filter((e) => e.on).forEach((e) => S.exps.add(e.id));
+      openYourArea();
     }
     if (!S.cat) return;
     if (live.status !== 'fulfilled') throw live.reason;
@@ -1265,6 +1285,7 @@ export async function refreshNms() {
 }
 
 function pickZone(z, i = null) {
+  S.picked = true;
   S.zone = z;
   S.region = regionOf(z);
   S.sel = i;

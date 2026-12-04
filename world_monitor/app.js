@@ -154,6 +154,7 @@ function drawAreas(zones) {
     (zone) => { view.zone = view.zone === zone ? null : zone; view.place = null; saveView(); drawAll(); },
     world.world_file ?? null,
     { mapV: world.map_v, // (2.20.2) the HD packs' mark for the picture addresses
+      myZone: world.players?.[0]?.zone ?? null, // (2.21.0) your area: its map shows when no area is picked
       onPickBot: (id) => { view.selected = id; saveView(); drawAll(); drawDetail(); }, // (2.18.0) a dot on the area map
       kindLabel: (k) => kindOf(k).label,
       // (2.20.0) a job in the area's Who is here filters the bot list by it (again: every job)
@@ -300,7 +301,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.20.2';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.21.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {

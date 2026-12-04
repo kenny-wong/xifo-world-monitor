@@ -287,7 +287,10 @@ import world_monitor_update as update_info
 #          minute) (user, 2026-12-04)
 #   2.20.2 the Bots tab's map pictures carry the HD packs' mark in their addresses, as the NMs tab's, so a pack
 #          added or taken off shows at once instead of after the browser's day-long copy (user, 2026-12-04)
-VERSION = "2.20.2"
+#   2.21.0 your own area by default (user, 2026-12-04): with no area picked, the Bots tab shows the map of the area
+#          you are in (tagged "your area", not filtering the bot list); the NMs tab opens on your area when the page
+#          loads, unless a link names an area
+VERSION = "2.21.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
