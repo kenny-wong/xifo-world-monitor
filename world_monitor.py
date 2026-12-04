@@ -249,7 +249,8 @@ import world_monitor_update as update_info
 #         the area's NM spawns, as for the spawns themselves (maps.pick_floor). Needs the map server restarted once
 #   2.17.1 the area map's zoom (user, 2026-12-04): dragging or scrolling on it no longer selects the NM names, and a
 #         wheel notch zooms about 12% (it was 20-40% a step, too fast to control)
-VERSION = "2.17.1"
+#   2.17.2 the area map zooms slower still (user, 2026-12-04): about 6% a wheel notch, 1.25x for the - / + buttons
+VERSION = "2.17.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

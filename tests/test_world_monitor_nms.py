@@ -831,8 +831,8 @@ console.log(JSON.stringify({ in2, corner, far: far.z, out, pan, proj: z.project(
         check(o["pan"] == {"z": 2, "x": 0, "y": -306}, "panBy: the picture always covers the box: %s" % o["pan"])
         check(o["proj"] == [256, 256] and o["proj2"] == [-56, -156], "project: map pixels to box units in the view")
         check(o["keep"] == [100, 300], "zooming again keeps the map point under the pointer: %s" % o["keep"])
-        check(o["wheel"] == [1.127, 0.887, 1.127, 1.127, 1.0],
-              "wheelFactor: about 12%% a mouse notch, no more for a big or fast spin, lines counted as pixels (2.17.1): %s" % o["wheel"])
+        check(o["wheel"] == [1.062, 0.942, 1.062, 1.062, 1.0],
+              "wheelFactor: about 6%% a mouse notch, no more for a big or fast spin, lines counted as pixels (2.17.2): %s" % o["wheel"])
         check(o["text"] == ["1.0x", "2.3x"] and o["css"] == "translate(-50%, -50%) scale(2)", "zoom text and the picture's CSS: %s" % o)
 
 shutil.rmtree(tmp, ignore_errors=True)
