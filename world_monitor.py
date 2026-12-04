@@ -275,7 +275,9 @@ import world_monitor_update as update_info
 #   2.19.1 (user, 2026-12-04) the Bots tab's area map is a panel of its own above the bot list (the world map stays,
 #          without the bot dots), with the bots on the shown floor by activity; the small map pictures are averaged
 #          down, so the HD maps' parchment grain no longer turns into dark specks (maps decode_dxt3_small, shrink)
-VERSION = "2.19.1"
+#   2.19.2 the Bots tab's area map loads the full map picture (2048 from an HD pack) after the small one: the panel is
+#          wider than 512 pixels, so the small one alone looked blurred (user, 2026-12-04)
+VERSION = "2.19.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

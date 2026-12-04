@@ -282,7 +282,18 @@ function drawAreaMap(zone, areaName, opts) {
     AREA.key = key;
     if (!d) pic.innerHTML = '<p class="am-empty">Loading the map...</p>';
     else if (!m) pic.innerHTML = `<p class="am-empty">${d.maps_ok ? 'The game has no map of this area.' : 'Area maps need the FFXI client folder (ffxi_client_dir in the kit config).'}</p>`;
-    else pic.innerHTML = `<div class="am-box"><img src="/api/map?file=${m.file}&size=512" alt="" width="512" height="512"><svg viewBox="0 0 512 512"></svg></div>`;
+    else {
+      // (2.19.2, user: "why the mini map quality look bad") the small picture first (quick, and the NMs tab's cards
+      // may have it already), then the full one (2048 x 2048 from an HD map pack) as soon as it has come: the panel
+      // is wider than 512 pixels, so the small one alone looked blurred
+      pic.innerHTML = `<div class="am-box"><img src="/api/map?file=${m.file}&size=512" data-file="${m.file}" alt="" width="512" height="512"><svg viewBox="0 0 512 512"></svg></div>`;
+      const full = new Image();
+      full.onload = () => {
+        const shown = pic.querySelector('img');
+        if (shown && shown.dataset.file === String(m.file)) shown.src = full.src;
+      };
+      full.src = `/api/map?file=${m.file}`;
+    }
     const svg = pic.querySelector('svg');
     if (svg && opts.onPickBot) svg.onclick = (e) => { const c = e.target.closest('.am-bot'); if (c) opts.onPickBot(Number(c.dataset.id)); };
   }
