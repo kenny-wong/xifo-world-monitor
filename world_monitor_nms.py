@@ -948,6 +948,24 @@ class Nms:
             return None
         return photo_source(nms[i]["name"], paths.kit_file("logs", "world_monitor_photos.json"))
 
+    def floor_heights(self, zone):
+        """(2.17.0) The heights of an area's NM spawns by the floor the pictures put them on: {map: [y, ...]}, for
+        placing a player on its floor (world_monitor_maps.place_players). Empty for an area without NMs or maps."""
+        if not self.maps or len(self.maps.maps_of(int(zone))) < 2:
+            return {}
+        places = self.area(int(zone))["spawns"]
+        ys = {}
+        for i, nm in enumerate(self._data().get("nms") or []):
+            if nm["zone"] == int(zone):
+                for sp in nm.get("spawn") or []:
+                    ys[(i, sp["id"])] = sp.get("y")
+        out = {}
+        for pl in places:
+            y = ys.get((pl["i"], pl["id"]))
+            if pl.get("map") is not None and y is not None:
+                out.setdefault(pl["map"], []).append(y)
+        return out
+
     def area(self, zone, save=True):
         """One area's maps and where each of its NMs spawns on them (pixels on the 512 x 512 picture)."""
         import world_monitor_maps as wm

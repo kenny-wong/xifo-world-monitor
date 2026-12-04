@@ -207,6 +207,25 @@ check("map" not in pl[1] and "map" not in pl[2] and pl[2] == {"name": "Old", "zo
 check(maps.place_players([{"zone": 2, "x": 600, "z": -100}], None) == [{"zone": 2, "x": 600, "z": -100}], "no client: the players unchanged")
 src = [{"zone": 100, "x": -460, "z": -277}]
 check(maps.place_players(src, mp)[0]["c"] == [220.0, 303.4] and "map" not in src[0], "one map: that map; the live rows are not changed")
+# (2.17.0) the player's height puts right a floor the picture got wrong, by the heights of the area's NM spawns
+check(maps.pick_floor([(1, 9.0), (16, 2.0)], -20, {1: [-58, -60, -57], 16: [-20, -21, -19]}) == 16,
+      "pick_floor: a spot far from its picture floor's height goes on the floor whose height it fits")
+check(maps.pick_floor([(1, 9.0), (16, 2.0)], -58, {1: [-58, -60, -57], 16: [-20, -21, -19]}) == 1, "pick_floor: a spot at its floor's height stays")
+check(maps.pick_floor([(1, 9.0), (16, 2.0)], -20, {1: [-58, -60], 16: [-20]}) == 1, "pick_floor: under three spawns a floor's height cannot say")
+check(maps.pick_floor([(1, 9.0), (16, -0.5)], -20, {1: [-58, -60, -57]}) == 1, "pick_floor: a floor the spot is only on the frame of is never taken")
+check(maps.pick_floor([], -20, {}) is None and maps.pick_floor([(3, 1.0)], None, {3: [0, 0, 0]}) == 3, "pick_floor: no floor, no height")
+# zone 2: the picture puts x = 600 on floor 1 (as above); floor 1's spawns are 40 yalms lower, floor 0's at the player's height
+asked = []
+floors = lambda z: asked.append(z) or {0: [-5, -6, -4], 1: [-45, -44, -46]}
+check(maps.place_players([{"zone": 2, "x": 600, "z": -100, "y": -5}], mp, floors)[0]["map"] == 0 and asked == [2],
+      "a player's height moves them to the floor whose spawns are at that height")
+check(maps.place_players([{"zone": 2, "x": 600, "z": -100, "y": -45}], mp, floors)[0]["map"] == 1, "at the picture floor's height: kept")
+check(maps.place_players([{"zone": 2, "x": 600, "z": -100}], mp, floors)[0]["map"] == 1, "no height (an older add-on): the picture's floor")
+asked.clear()
+check(maps.place_players([{"zone": 100, "x": -460, "z": -277, "y": 99}], mp, floors)[0]["map"] == 0 and asked == [],
+      "one map: no heights asked for")
+bad = lambda z: 1 / 0
+check(maps.place_players([{"zone": 2, "x": 600, "z": -100, "y": -5}], mp, bad)[0]["map"] == 1, "heights that fail: the picture's floor")
 
 # ----------------------------------------------------------------- settings and words
 print("== settings and how NMs spawn")
@@ -510,6 +529,8 @@ except urllib.error.HTTPError as e:
 _, _, body = get("/api/nms/area?zone=2")
 ar = json.loads(body)
 check(ar["spawns"][0]["map"] == 1 and ar["spawns"][0]["poly"] is None, "/api/nms/area: a fixed spot placed on its floor")
+check(mon.nms.floor_heights(2) == {1: [0]} and mon.nms.floor_heights(100) == {} and mon.nms.floor_heights(55) == {},
+      "floor_heights: the spawn heights by floor; none for an area with one map or no NMs (2.17.0)")
 # (2.11.1) placements are kept on disk: a fresh start reads them back instead of decoding and scoring the floors
 places_file = os.path.join(tmp, "cache", "places.json")
 check(os.path.isfile(places_file) and "2" in json.load(open(places_file, encoding="utf-8"))["zones"],
