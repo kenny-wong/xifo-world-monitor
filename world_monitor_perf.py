@@ -144,10 +144,51 @@ def parse_tasklist(text):
     return out
 
 
+def _toolhelp_processes():
+    """[(name in lower case, pid)] from a Toolhelp snapshot of this PC's processes, or None when Windows refuses one.
+    (2.10.5) A few milliseconds, where starting tasklist took 0.6 to 2 s on this PC."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):      # PROCESSENTRY32W
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD),
+                    ("szExeFile", wintypes.WCHAR * 260)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+    k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)     # TH32CS_SNAPPROCESS
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return None
+    try:
+        entry = Entry()
+        entry.dwSize = ctypes.sizeof(Entry)
+        out = []
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            out.append((entry.szExeFile.lower(), int(entry.th32ProcessID)))
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+        return out or None
+    finally:
+        k32.CloseHandle(snap)
+
+
 def list_processes():
     """[(name, pid)] of every process on this PC (names in lower case: "xi_map.exe" on Windows, "xi_map" on Linux),
-    or None when the list could not be read."""
+    or None when the list could not be read. Windows: a Toolhelp snapshot, tasklist if that fails."""
     if IS_WINDOWS:
+        try:
+            found = _toolhelp_processes()
+        except Exception:       # (an unexpected ctypes failure: the slow way still works)
+            found = None
+        if found is not None:
+            return found
         try:
             out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace",
                                  timeout=10, creationflags=NO_WINDOW)
@@ -171,13 +212,7 @@ def list_processes():
 
 def find_map_pid():
     if IS_WINDOWS:
-        try:
-            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq xi_map.exe", "/FO", "CSV", "/NH"],
-                                 capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW).stdout
-        except (OSError, subprocess.SubprocessError):
-            return None
-        m = re.search(r'"xi_map\.exe","(\d+)"', out, re.I)
-        return int(m.group(1)) if m else None
+        return next((pid for name, pid in list_processes() or [] if name == "xi_map.exe"), None)
     for name in os.listdir("/proc"):
         if name.isdigit():
             try:

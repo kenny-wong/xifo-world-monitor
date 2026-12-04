@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import urllib.request
 from http.server import ThreadingHTTPServer
 
@@ -156,6 +157,24 @@ try:
     check("programs" in ps.report() and len(ps.report()["programs"]) == 6, "the report carries the table")
 finally:
     perf.process_times, perf.process_started = orig_times, orig_started
+
+print("== this PC's process list (2.10.5)")
+t0 = time.time()
+procs = perf.list_processes()
+took = time.time() - t0
+me = os.path.basename(sys.executable).lower()
+check(procs is not None and (me, os.getpid()) in procs, "this test's own process is in the list, its name in lower case")
+check(took < 0.5, "read in under half a second (tasklist took 0.6 to 2 s); took %.3f s" % took)
+if perf.IS_WINDOWS:
+    snap = perf._toolhelp_processes()
+    check(snap is not None and (me, os.getpid()) in snap, "on Windows from a Toolhelp snapshot")
+    orig_toolhelp = perf._toolhelp_processes
+    perf._toolhelp_processes = lambda: None
+    try:
+        slow = perf.list_processes()
+        check(slow is not None and (me, os.getpid()) in slow, "no snapshot: tasklist still gives the list")
+    finally:
+        perf._toolhelp_processes = orig_toolhelp
 
 print("== the real map server (only when it is running)")
 pid = perf.find_map_pid()
