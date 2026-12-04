@@ -7,6 +7,7 @@
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
 import { POS, WORLD_POS, SHORT, NATION_TITLE, isCapital, landClass, nameAt, landOf, landsSvg, nationLegend, shieldPath, regionOf as gameRegionOf } from './areas.js';
 import { featureMissing } from './monitor-state.js';
+import { attachZoom, homeView, pictureTransform, project, zoomText } from './map-zoom.js';
 import { areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -732,7 +733,7 @@ async function drawRegion(list) {
     const you = S.players.some((p) => p.zone === z);
     const youDots = m ? playersOn(S.players, z, m.map).map((p) => `<circle cx="${p.c[0]}" cy="${p.c[1]}" r="16" class="you-dot"/>`).join('') : '';
     const thumb = S.cat.maps_ok && m
-      ? `<img src="/api/map?file=${m.file}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(z, a, zones[z], 9)}${youDots}</svg>`
+      ? `<img src="${mapUrl(m.file, true)}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(z, a, zones[z], 9)}${youDots}</svg>`
       : '<span class="muted">no map</span>';
     return `<button class="nm-card${z === S.zone ? ' sel' : ''}${you ? ' you-here' : ''}" data-zone="${z}">
       <div class="nm-thumb">${thumb}</div>
@@ -747,6 +748,22 @@ async function drawRegion(list) {
 }
 
 // ------------------------------------------------------------------ the area: its map and its NMs
+// (2.16.0) the area map's zoom (map-zoom.js), back to the whole map when another picture is shown; mapPaint draws
+// the marks again for the current view
+const VIEW = { file: null, ...homeView() };
+let mapPaint = null;
+let paintAsked = false;
+function setView(v) {
+  Object.assign(VIEW, v);
+  if (paintAsked) return;
+  paintAsked = true;
+  requestAnimationFrame(() => { paintAsked = false; mapPaint?.(); });
+}
+
+// a map picture's address: the one the game shows (an HD pack's when one has it), small for the cards; map_v changes
+// with the packs, so the browser does not keep showing an older picture
+export const mapUrl = (file, small, v = S.cat?.map_v) => `/api/map?file=${file}${small ? '&size=512' : ''}&v=${encodeURIComponent(v ?? 'game')}`;
+
 async function drawArea(list) {
   const z = S.zone;
   if (z == null) {
@@ -791,16 +808,12 @@ async function drawArea(list) {
     $('#nm-map').innerHTML = `<p class="empty">${S.cat.maps_ok ? 'The game has no map of this area.' : 'Map pictures need the FFXI client folder (ffxi_client_dir in the kit config).'}</p>`;
   } else {
     const keep = new Set(here.map((n) => n.i));
-    let shapes = '';
-    let marks = '';
     const shown = a.spawns.filter((sp) => sp.map === m.map && keep.has(sp.i));
     // (the selected NM's name is placed first, so it keeps the best spot)
     shown.sort((p, q) => (q.i === S.sel) - (p.i === S.sel));
     const labelOf = (i) => `${isBeaten(entryOf(S.cat.nms[i])) ? '✓ ' : ''}${S.cat.nms[i].name}`;
     const yous = playersOn(S.players, z, m.map);
     const youName = (p) => (S.players.length > 1 ? p.name : 'You');
-    const youBoxes = yous.map((p) => ({ x: p.c[0] - 12, y: p.c[1] - 26, w: Math.max(24, youName(p).length * 7.5 + 4), h: 38 }));
-    const labels = placeLabels(shown.map((sp) => ({ x: sp.c[0], y: sp.c[1], text: labelOf(sp.i), big: sp.i === S.sel })), 512, 6.6, 13, youBoxes);
     // where each up NM stands now (the live position, on the map its spawn area is on), and the spawn dot it stands
     // on, if any: that dot gets a ring instead of a diamond on top of it
     const now = {};
@@ -811,39 +824,70 @@ async function drawArea(list) {
       const py = (-st.z * m.scale) / 5 - m.offY;
       now[n.i] = { px, py, hpp: st.hpp, on: onSpawnDot(px, py, shown.filter((sp) => sp.i === n.i).map((sp) => sp.c)) };
     }
-    shown.forEach((sp, k) => {
-      const n = S.cat.nms[sp.i];
-      const st = stateText(stateOf(sp.i), n.kind);
-      const sel = sp.i === S.sel ? ' sel' : '';
-      const lb = labels[k];
-      if (sp.poly) shapes += `<polygon points="${sp.poly.map((p) => p.join(',')).join(' ')}" class="area ${st.cls}${sel}" data-i="${sp.i}"/>`;
-      marks += `<g class="mark ${st.cls}${sel}${isBeaten(entryOf(n)) ? ' beaten' : ''}" data-i="${sp.i}">`
-        + (lb.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
-        + (now[sp.i]?.on === sp.c ? `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 10.5 : 8.5}" class="here"/><title>${esc(n.name)} is here now (${now[sp.i].hpp}% HP)</title>` : '')
-        + `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${sel ? 7 : 5}" class="dot"/>`
-        + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(labelOf(sp.i))}</text></g>`;
-    });
-    // an up NM away from its spawn dots: a diamond where it stands
-    for (const n of here) {
-      const w = now[n.i];
-      if (!w || w.on) continue;
-      marks += `<g class="now" data-i="${n.i}"><path d="M ${w.px} ${w.py - 9} L ${w.px + 7} ${w.py} L ${w.px} ${w.py + 9} L ${w.px - 7} ${w.py} Z" class="diamond"/>`
-        + `<title>${esc(n.name)} is here now (${w.hpp}% HP)</title></g>`;
-    }
-    // (2.15.0) you: a gold dot with a pulsing ring and your name, on top of everything (clicks go through to the NMs)
-    for (const p of yous) {
-      const [x, y] = p.c;
-      marks += `<g class="you-mark"><circle cx="${x}" cy="${y}" r="12" class="you-pulse"/><circle cx="${x}" cy="${y}" r="6.5" class="you-dot"/>`
-        + `<text x="${x}" y="${y - 12}" class="you-label">${esc(youName(p))}</text>`
-        + `<title>${esc(p.name)} is here${p.grid ? ` (${p.grid})` : ''}</title></g>`;
-    }
+    if (VIEW.file !== m.file) Object.assign(VIEW, homeView(), { file: m.file });
+    // (2.16.0) the marks are drawn at their places in the zoomed view (map-zoom.js), at their usual size on screen,
+    // and drawn again each time the view changes
+    const paint = () => {
+      const P = (c) => project(VIEW, c);
+      const youBoxes = yous.map((p) => { const [x, y] = P(p.c); return { x: x - 12, y: y - 26, w: Math.max(24, youName(p).length * 7.5 + 4), h: 38 }; });
+      const labels = placeLabels(shown.map((sp) => { const [x, y] = P(sp.c); return { x, y, text: labelOf(sp.i), big: sp.i === S.sel }; }), 512, 6.6, 13, youBoxes);
+      let shapes = '';
+      let marks = '';
+      shown.forEach((sp, k) => {
+        const n = S.cat.nms[sp.i];
+        const st = stateText(stateOf(sp.i), n.kind);
+        const sel = sp.i === S.sel ? ' sel' : '';
+        const lb = labels[k];
+        const [cx, cy] = P(sp.c);
+        if (sp.poly) shapes += `<polygon points="${sp.poly.map((pt) => P(pt).join(',')).join(' ')}" class="area ${st.cls}${sel}" data-i="${sp.i}"/>`;
+        marks += `<g class="mark ${st.cls}${sel}${isBeaten(entryOf(n)) ? ' beaten' : ''}" data-i="${sp.i}">`
+          + (lb.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
+          + (now[sp.i]?.on === sp.c ? `<circle cx="${cx}" cy="${cy}" r="${sel ? 10.5 : 8.5}" class="here"/><title>${esc(n.name)} is here now (${now[sp.i].hpp}% HP)</title>` : '')
+          + `<circle cx="${cx}" cy="${cy}" r="${sel ? 7 : 5}" class="dot"/>`
+          + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(labelOf(sp.i))}</text></g>`;
+      });
+      // an up NM away from its spawn dots: a diamond where it stands
+      for (const n of here) {
+        const w = now[n.i];
+        if (!w || w.on) continue;
+        const [x, y] = P([w.px, w.py]);
+        marks += `<g class="now" data-i="${n.i}"><path d="M ${x} ${y - 9} L ${x + 7} ${y} L ${x} ${y + 9} L ${x - 7} ${y} Z" class="diamond"/>`
+          + `<title>${esc(n.name)} is here now (${w.hpp}% HP)</title></g>`;
+      }
+      // (2.15.0) you: a gold dot with a pulsing ring and your name, on top of everything (clicks go through to the NMs)
+      for (const p of yous) {
+        const [x, y] = P(p.c);
+        marks += `<g class="you-mark"><circle cx="${x}" cy="${y}" r="12" class="you-pulse"/><circle cx="${x}" cy="${y}" r="6.5" class="you-dot"/>`
+          + `<text x="${x}" y="${y - 12}" class="you-label">${esc(youName(p))}</text>`
+          + `<title>${esc(p.name)} is here${p.grid ? ` (${p.grid})` : ''}</title></g>`;
+      }
+      const box = $('#nm-map .nm-mapbox');
+      if (!box) return;
+      box.querySelector('svg').innerHTML = shapes + marks;
+      box.querySelector('img').style.transform = pictureTransform(VIEW);
+      box.classList.toggle('zoomed', VIEW.z > 1);
+      box.querySelector('.nm-zoom-level').textContent = zoomText(VIEW);
+    };
     const img = $('#nm-map img');
-    if (img && img.dataset.file === String(m.file)) {
-      $('#nm-map svg').innerHTML = shapes + marks; // (the same picture: only the marks change)
-    } else {
-      $('#nm-map').innerHTML = `<div class="nm-mapbox"><img src="/api/map?file=${m.file}" data-file="${m.file}" alt="Map of ${esc(zoneName(z))}">`
-        + `<svg viewBox="0 0 512 512" role="img" aria-label="NM spawn areas">${shapes}${marks}</svg></div>`;
+    if (!img || img.dataset.file !== String(m.file) || img.dataset.v !== String(S.cat.map_v)) {
+      // (2.16.0) the small picture first (the area's card already loaded it), then the full one (from an HD map pack,
+      // 2048 x 2048 with Remapster) when it has come
+      $('#nm-map').innerHTML = `<div class="nm-mapbox" title="Scroll to zoom, drag to move, double-click for the whole map">`
+        + `<img src="${mapUrl(m.file, true)}" data-file="${m.file}" data-v="${esc(S.cat.map_v)}" alt="Map of ${esc(zoneName(z))}">`
+        + '<svg viewBox="0 0 512 512" role="img" aria-label="NM spawn areas"></svg>'
+        + '<div class="nm-zoombar"><button type="button" data-zoom="out" title="Zoom out" aria-label="Zoom out">&minus;</button>'
+        + '<span class="nm-zoom-level"></span><button type="button" data-zoom="in" title="Zoom in" aria-label="Zoom in">+</button>'
+        + '<button type="button" data-zoom="reset" title="The whole map">Reset</button></div></div>';
+      const full = new Image();
+      const file = String(m.file);
+      full.onload = () => {
+        const shown = $('#nm-map img');
+        if (shown && shown.dataset.file === file) shown.src = full.src;
+      };
+      full.src = mapUrl(m.file, false);
     }
+    mapPaint = paint;
+    paint();
   }
   drawDetail(spawnsOf);
 }
@@ -1248,6 +1292,7 @@ export function setupNms() {
     if (S.sel != null && sp && sp.map !== S.map) S.map = sp.map;
     drawAll();
   };
+  attachZoom($('#nm-map'), () => VIEW, setView);
   $('#nm-map').addEventListener('click', select);
   $('#nm-table tbody').addEventListener('click', select);
   // the NM log: which kinds of event to show, and an NM's name opens it on its map

@@ -240,7 +240,11 @@ import world_monitor_update as update_info
 #         area map at your spot (on your floor; the floor button says "you"), with a "You: <area> G-8" button that
 #         opens your area. Your floor and spot come from the live file's position and the game's maps (place_players)
 #         The region the small maps belong to has a bold ring on the world map (its thin outline was hard to see)
-VERSION = "2.15.0"
+#   2.16.0 HD area maps and zoom (user, 2026-12-04): the NMs tab's maps are the pictures the game shows, so with an
+#         XIPivot map pack such as Remapster (Ashita config/pivot/pivot.ini) they are its 2048 x 2048 ones (cards get a
+#         512 copy); the area map zooms with the mouse wheel (up to 8x), moves by dragging, and has - / + / Reset
+#         buttons; the dots and names keep their size while zoomed
+VERSION = "2.16.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -722,7 +726,9 @@ class Monitor:
         self.updater = update_info.Updater(VERSION)  # (2.6.0) newer versions on GitHub, and updating to one
         self.status = ai_info.Status(paths.kit_dir())
         self.activity = ollama_log.Activity(paths.kit_dir())
-        self.maps = maps_info.Maps(cfg.get("ffxi_client_dir") or "")
+        # (2.16.0) HD map packs the game loads through XIPivot (the Remapster maps) are what the page shows too
+        self.maps = maps_info.Maps(cfg.get("ffxi_client_dir") or "",
+                                   overlays=maps_info.pivot_overlays(cfg.get("ashita_dir") or ""))
         self.nms = nms_info.Nms(self.paths["server"], self.db, self.maps)
         self.nms.items = items_info.Items(cfg.get("ffxi_client_dir") or "")
         # (2026-12-03) the database row of the Server tab is the process on the database port the game uses (this PC
@@ -983,7 +989,11 @@ def make_handler(monitor):
                     if url.path == "/api/nms/area":
                         return self.send(200, monitor.nms.area(key))
                     known = {m["file"] for maps in monitor.maps.table.values() for m in maps} | {maps_info.WORLD_FILE}
-                    data = monitor.maps.png(key) if key in known else None
+                    # (2.16.0) the picture the game shows (an HD pack's when one has it); size=512 for the small maps
+                    size = (q.get("size") or [""])[0]
+                    if size not in ("", str(maps_info.Maps.SMALL)):
+                        return self.send(400, {"error": "size can only be %d" % maps_info.Maps.SMALL})
+                    data = monitor.maps.shown_png(key, int(size) if size else None) if key in known else None
                     if data is None:
                         return self.send(404, b"no such map", "text/plain; charset=utf-8")
                     return self.send(200, data, "image/png", "max-age=86400")
