@@ -215,7 +215,9 @@ import world_monitor_update as update_info
 #   2.10.6 starting one game server from the Server tab no longer stays on "Starting..." for ever: the started server
 #         held the pipe the monitor read PowerShell's answer from, so the start never ended and every button stayed
 #         locked; PowerShell now gets no pipes and leaves the pid in a file
-VERSION = "2.10.6"
+#   2.10.7 the Commands tab opens at once: the command list is read in the background when the monitor starts, and
+#         the server's git history is read with its git commands side by side (0.6 s, was 2.3 s; 3.7 s for the tab)
+VERSION = "2.10.7"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -791,6 +793,14 @@ class Monitor:
         row["story"] = [{"t": t, "text": text} for t, text in reversed(story)]
         return row
 
+    def warm_commands(self):
+        """(2.10.7) Reads the command list once in the background at start, so the Commands tab opens at once (the
+        server's git history and its command files took about 3.7 s the first time)."""
+        try:
+            self.commands()
+        except Exception as e:
+            print("[world monitor] reading the commands ahead failed: %s" % e, file=sys.stderr)
+
     def commands(self):
         """Every command of the server (world_monitor_commands.py) and your characters' GM levels."""
         if self.commands_cache is None or time.time() - self.commands_at > COMMANDS_CACHE_S:
@@ -1106,6 +1116,7 @@ def main(argv=None):
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)
     monitor.perf.start()
     monitor.status.start()
+    threading.Thread(target=monitor.warm_commands, daemon=True).start()    # (2.10.7) the Commands tab ready to open
     url = "http://127.0.0.1:%d/" % args.port
     print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
     if not args.no_browser:

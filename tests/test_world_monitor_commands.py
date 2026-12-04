@@ -232,6 +232,20 @@ check(wmc.read_commands(repo, {"origins": {"zone": "phoenix"}})["commands"][0] i
       and {c["name"]: c for c in wmc.read_commands(repo, {"origins": {"zone": "phoenix"}})["commands"]}["zone"]["origin"] == "phoenix",
       "the notes file can correct an origin by hand")
 check(wmc.git_history(server) is None, "a folder without git: no history")
+# (2.10.7) the page and the start's read-ahead asking at once: git is read once, both get the same history
+wmc._HISTORY_CACHE.clear()
+reads, orig_read = [], wmc._read_history
+wmc._read_history = lambda s: reads.append(s) or orig_read(s)
+try:
+    got = []
+    askers = [threading.Thread(target=lambda: got.append(wmc.git_history(repo))) for _ in range(3)]
+    for t in askers:
+        t.start()
+    for t in askers:
+        t.join()
+    check(len(reads) == 1 and len(got) == 3 and all(h == hist for h in got), "three askers at once: one reading, the same answer")
+finally:
+    wmc._read_history = orig_read
 
 print("== the notes file")
 real_notes = wmc.load_notes()
