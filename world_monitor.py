@@ -257,7 +257,11 @@ import world_monitor_update as update_info
 #         it instead of being placed again at every move (they jumped about), and a drag ends when the button is let
 #         go outside the page too; the wheel zooms about 17% a notch (9% was too slow). Also in this version
 #         (6cc25da): the Server tab's Map Start works for a map server that stopped during a game
-VERSION = "2.17.4"
+#   2.17.5 no more flashing windows and fewer Restart offers (user, 2026-12-04): the Commands page's git calls start
+#         without a console window (the monitor runs under pythonw, so each one flashed a terminal), and Restart
+#         monitor is offered only when the VERSION on disk differs from the running one, not whenever a program file
+#         is saved (it showed again and again while a file was being edited)
+VERSION = "2.17.5"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -515,31 +519,16 @@ def summarize(rows, live, zone_names=None):
 
 
 # ---------------------------------------------------------------- the program itself
-def files_state(started=None, folder=None):
-    """What is on disk now: the VERSION written in world_monitor.py and the world_monitor*.py files saved after this
-    copy started (the running program does not have them yet). The page's files are read fresh on every request, so
-    only the program files need a restart."""
-    started = STARTED if started is None else started
-    folder = folder or HERE
-    version, changed = None, []
+def files_state(folder=None):
+    """What is on disk now: the VERSION written in world_monitor.py. The page offers a restart only when it differs
+    from the running one (2.17.5: not when a program file is merely saved, which happens over and over while it is
+    being edited). The page's files are read fresh on every request, so only the program needs a restart."""
     try:
-        names = sorted(os.listdir(folder))
+        with open(os.path.join(folder or HERE, "world_monitor.py"), "r", encoding="utf-8") as f:
+            found = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M)
     except OSError:
-        names = []
-    for name in names:
-        if not (name.startswith("world_monitor") and name.endswith(".py")):
-            continue
-        path = os.path.join(folder, name)
-        try:
-            if os.path.getmtime(path) > started + 1:
-                changed.append(name)
-            if name == "world_monitor.py":
-                with open(path, "r", encoding="utf-8") as f:
-                    found = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M)
-                version = found.group(1) if found else None
-        except OSError:
-            pass
-    return {"version": version, "changed": changed}
+        found = None
+    return {"version": found.group(1) if found else None}
 
 
 def page_allowed(headers, port, what):
