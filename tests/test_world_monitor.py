@@ -227,6 +227,12 @@ with open(live_path, "w", encoding="utf-8") as f:
     json.dump(dict(live, time=int(time.time())), f)
 w = json.loads(get("/api/world")[2])
 check(w["live"]["ok"] is True and not w["live"].get("asleep"), "  and with bots online again: live")
+a = json.loads(get("/api/area?zone=103")[2])
+check(a["zone"] == 103 and [b["name"] for b in a["bots"]] == ["Ayame"] and [p["name"] for p in a["players"]] == ["Kurami"]
+      and a["maps_ok"] is False and a["maps"] == [] and "c" not in a["bots"][0] and set(a["bots"][0]) <= {
+          "id", "name", "lvl", "job", "sub", "kind", "doing", "hpp", "map", "c", "grid"},
+      "(2.18.0) /api/area: the area's online bots and players (no FFXI client here: no maps, so no spots): %s" % a)
+check(get("/api/area?zone=x")[0] == 400, "  a zone that is not a number is refused")
 code, body = get("/api/ai")[0], get("/api/ai")[2]
 check(code == 200 and json.loads(body)["models"][0]["name"] == "gemma4:12b", "/api/ai: the local AI")
 code, _, body = get("/api/bot?id=16000001")
@@ -270,7 +276,12 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
   titles: page.MAP_NATIONS.every((n) => page.NATION_TITLE[n]),
   shield: page.shieldPath(100, 100, 10),
   names: [page.nameAt("San d'Oria", 100, 100, 10, 1), page.nameAt('Gustaberg', 100, 100, 10, 1)],
-  tint: page.landsSvg({ Bastok: [5, 6] }, 30), legend: page.nationLegend() }));
+  tint: page.landsSvg({ Bastok: [5, 6] }, 30), legend: page.nationLegend(),
+  spots: page.dotSpots(40, 10, 4), nodots: page.dotSpots(0, 10, 4),
+  floors: [page.firstFloor([{ map: 0 }, { map: 1 }], [{ map: 1 }, { map: 1 }, { map: 0 }], []),
+    page.firstFloor([{ map: 0 }, { map: 1 }], [{ map: 1 }], [{ map: 0 }]), page.firstFloor([], [], []),
+    page.firstFloor([{ map: 2 }], [], [{ map: 5 }])],
+  colors: [page.KIND_COLOR.hunt, page.KIND_COLOR['party hunt'], page.KIND_COLOR.fish] }));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "areas.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -296,6 +307,13 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
         check(o["names"] == [[100, 85, "middle"], None], "nameAt: San d'Oria's name above its crest, the others below: %s" % o["names"])
         check(o["legend"].count('class="swatch') == 5 and "Grand Duchy of Jeuno" in o["legend"],
               "the nation legend: four nations and the other regions")
+        dist = [(x * x + y * y) ** 0.5 for x, y in o["spots"]]
+        near = min(((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5 for i, (ax, ay) in enumerate(o["spots"]) for bx, by in o["spots"][i + 1:])
+        check(len(o["spots"]) == 40 and o["nodots"] == [] and min(dist) > 10 and near > 2.5 and max(dist) < 30,
+              "(2.18.0) dotSpots: a dot per bot round the bubble, outside it, none on another, the cluster kept small: %s" % [min(dist), near, max(dist)])
+        check(o["floors"] == [1, 0, None, 2],
+              "(2.18.0) firstFloor: the area map opens on your floor, else the one with the most bots, else the first: %s" % o["floors"])
+        check(o["colors"] == ["--hunt", "--party", "--craft"], "(2.18.0) bot dots in the colours of the activity bars")
     js2 = os.path.join(tmp, "check_perf.mjs")
     with open(js2, "w", encoding="utf-8") as f:
         f.write("""globalThis.localStorage = { getItem: () => null, setItem() {} };
