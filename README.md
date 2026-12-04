@@ -15,19 +15,27 @@ open it.
 
 ### Bots
 
-Who is online, by nation, region and area, on a map of Vana'diel. Each bot shows its level, jobs, HP, gil and what it
-is doing: hunting, in a bot party, on a quest, crafting, fishing, at the auction house, or in your party. A news feed
-follows their lives: levels, ranks, linkshells and deaths.
+Who is online, by nation, region and area, on a map of Vana'diel. San d'Oria, Bastok, Windurst and Jeuno each tint
+their lands and regions, with each city drawn as its nation's crest. Each bot shows its level, jobs, HP, gil and what
+it is doing: hunting, in a bot party, on a quest, crafting, fishing, at the auction house, or in your party. A news
+feed follows their lives: levels, ranks, linkshells and deaths. While nobody plays, the tab shows the database
+instead: every bot's level, jobs and last area.
 
 ### NMs
 
-![NMs tab: every notorious monster on the world map and on each area's own map, with the live NM log](docs/screenshots/nms.png)
+![NMs tab: the world map by nation, Yhoator Jungle's area map with its NMs, one NM's details and the live NM log](docs/screenshots/nms.png)
 
-Every notorious monster on Vana'diel's map and on each area's own map (your game client's pictures), filtered by
-expansion and by how it spawns. For each NM: its level, family, drops and steal, how it spawns, and live from the game
-whether it is up, its HP, its respawn timer and its lottery cooldown. The NM log lists spawns, kills (and who killed
-them), despawns and placeholder rolls. Keep your own checklist of beaten NMs and drops. While you are logged in, the
-maps show where you are: your region, your area's card and a "You" mark at your spot on the area's map.
+Every notorious monster on Vana'diel's map and on each area's own map, filtered by expansion and by how it spawns.
+For each NM: its level, family, drops and steal, how it spawns, and live from the game whether it is up, its HP, its
+respawn timer and its lottery cooldown. The NM log lists spawns, kills (and who killed them), despawns and
+placeholder rolls, and says why an NM left or how it came. Keep your own checklist of beaten NMs and drops.
+
+- **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as
+  Remapster's 2048 x 2048 maps, they are the pack's maps, the same as the game's map screen.
+- **Zoom and drag.** The area map zooms with the mouse wheel (up to 8x) or the - / + buttons and moves by dragging;
+  NM marks and names keep their size.
+- **Where you are.** While you are logged in, the maps show your region, your area's card and a "You" mark at your
+  spot on the area's map, on the right floor (worked out from your height in many-floored areas).
 
 ### Server
 
@@ -44,12 +52,18 @@ The **EN / JA** button in the top bar chooses which language game names come fir
 the expansion logos are shown in both (the maps' region labels in the chosen language), for players who read English but play the Japanese client, or the other way round.
 The page's own words stay English. NM names stay English: the client keeps monster names in its own language only.
 
-### Local AI and Commands
+### Local AI
 
-- **Local AI:** Ollama, its models and their memory use on your graphics card, every AI answer while you played (who
-  asked, how long it took, reading and writing speed), and your squad's party chat. Load any installed model ahead
-  of play, or unload one to free its graphics memory.
-- **Commands:** every `!` command of the server by GM level, where it comes from (LSB, Phoenix, XIFO) and how to use it.
+![Local AI tab: Ollama running with its loaded model, graphics card memory, and every AI answer over time](docs/screenshots/ai.png)
+
+Ollama, its models and their memory use on your graphics card, every AI answer while you played (who asked, how long
+it took, reading and writing speed), and your squad's party chat. **Start Ollama** and **Stop Ollama** buttons, a
+**Load** picker to load any installed model ahead of play, and **Unload** to free a model's graphics memory.
+
+### Commands
+
+Every `!` command of the server by GM level, where it comes from (LSB, Phoenix, XIFO) and how to use it. Pick one of
+your characters to see what it can use.
 
 ## A plain XIFO server and the add-on
 
