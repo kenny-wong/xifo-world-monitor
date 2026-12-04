@@ -293,7 +293,8 @@ import world_monitor_update as update_info
 #   2.22.0 panel sizes the user dragged into place on a sample of the Bots and NMs tabs (2026-12-04, a 2844 x 1412
 #          window), kept as shares of the window: Bots areas / area map / right column, NMs world map / area map /
 #          picked NM
-VERSION = "2.22.0"
+#   2.22.1 the NMs tab's region mini maps sized so at least 8 show without scrolling (user, 2026-12-04)
+VERSION = "2.22.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
