@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -27,6 +28,8 @@ sys.path.insert(0, ROOT)
 import world_monitor_paths as wmp  # noqa: E402  (finds the kit: launcher_core, launcher_world, config.json)
 import world_monitor as wm  # noqa: E402
 import launcher_core as core  # noqa: E402
+
+HAS_BUTTON = hasattr(core, "stop_world_monitor")   # the launcher's World monitor button (not in every kit)
 
 os.environ["XIFO_WM_NO_ADDON"] = "1"   # real starts of the monitor leave the game server's add-on alone
 passed = failed = 0
@@ -189,53 +192,57 @@ else:
         first.kill()
     check(first.returncode == 0, "the old copy ended by itself (%s)" % first.returncode)
 
-    print("== launcher_core.stop_world_monitor stops the copy that took over")
-    core.stop_world_monitor(first, port=port)
-    end = time.time() + 10
-    while time.time() < end and wm.port_answers(port):
-        time.sleep(0.3)
-    check(not wm.port_answers(port), "nothing answers on the port after the launcher's stop")
+    if HAS_BUTTON:
+        print("== launcher_core.stop_world_monitor stops the copy that took over")
+        core.stop_world_monitor(first, port=port)
+        end = time.time() + 10
+        while time.time() < end and wm.port_answers(port):
+            time.sleep(0.3)
+        check(not wm.port_answers(port), "nothing answers on the port after the launcher's stop")
+    else:
+        after_pid = int((after or {}).get("pid") or 0)
+        if after_pid:
+            os.kill(after_pid, signal.SIGTERM)
 
 print("== the page's own version (for a program too old to say)")
 with open(os.path.join(ROOT, "world_monitor", "app.js"), "r", encoding="utf-8") as f:
     found = re.search(r"const PAGE_VERSION = '([^']+)'", f.read())
 check(found and found.group(1) == wm.VERSION, "app.js PAGE_VERSION equals world_monitor.py VERSION (%s)" % (found and found.group(1)))
 
-print("== stop_world_monitor (stand-ins)")
+if not HAS_BUTTON:
+    print("== stop_world_monitor: this kit's launcher_core.py has no World monitor button, skipped")
+else:
+    print("== stop_world_monitor (stand-ins)")
 
+    class Proc:
+        pid = 100
 
-class Proc:
-    pid = 100
+        def __init__(self):
+            self.killed = False
 
-    def __init__(self):
-        self.killed = False
+        def kill(self):
+            self.killed = True
 
-    def kill(self):
-        self.killed = True
+        def wait(self, timeout=None):
+            return 0
 
-    def wait(self, timeout=None):
-        return 0
+    killed = []
+    p = Proc()
+    core.stop_world_monitor(p, read=lambda: {"pid": 200}, kill=killed.append)
+    check(p.killed and killed == [200], "the started process and the copy on the port (%s)" % killed)
+    killed = []
+    core.stop_world_monitor(Proc(), read=lambda: {"pid": 100}, kill=killed.append)
+    check(killed == [], "the port's copy is the started one: stopped once")
+    killed = []
+    core.stop_world_monitor(None, read=lambda: {"pid": 200}, kill=killed.append)
+    check(killed == [], "not started by the launcher: left alone")
 
+    def down():
+        raise OSError("refused")
 
-killed = []
-p = Proc()
-core.stop_world_monitor(p, read=lambda: {"pid": 200}, kill=killed.append)
-check(p.killed and killed == [200], "the started process and the copy on the port (%s)" % killed)
-killed = []
-core.stop_world_monitor(Proc(), read=lambda: {"pid": 100}, kill=killed.append)
-check(killed == [], "the port's copy is the started one: stopped once")
-killed = []
-core.stop_world_monitor(None, read=lambda: {"pid": 200}, kill=killed.append)
-check(killed == [], "not started by the launcher: left alone")
-
-
-def down():
-    raise OSError("refused")
-
-
-killed = []
-core.stop_world_monitor(Proc(), read=down, kill=killed.append)
-check(killed == [], "nothing on the port: nothing more to stop")
+    killed = []
+    core.stop_world_monitor(Proc(), read=down, kill=killed.append)
+    check(killed == [], "nothing on the port: nothing more to stop")
 
 print("== monitor-state.js (Node)")
 node = shutil.which("node")

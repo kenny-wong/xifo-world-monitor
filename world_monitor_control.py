@@ -41,8 +41,8 @@ STOP_REQUEST = "world-stop.request"
 NOT_STOPPED = ("%s did not stop. It was most likely started by the launcher window with administrator rights, which this "
                "page cannot stop: restart it from the launcher (PLAY restarts the map server when its files changed), "
                "or close the launcher.")
-NO_STOP_REQUEST = ("This kit's launcher_world.py does not take stop requests (a newer kit does): stop the world where "
-                   "it runs (Ctrl+C, or its service).")
+NO_STOP_REQUEST = ("This kit's launcher_world.py does not take stop requests: stop the world where it runs (Ctrl+C, or "
+                   "its service).")
 WORLD_FRESH_S = 90                              # a running world writes its state every half minute
 
 
@@ -239,7 +239,7 @@ def pid_alive(pid):
 
 
 def world_takes_stop_requests():
-    """True when the kit's launcher_world.py watches its stop request file (newer kits); a
+    """True when the kit's launcher_world.py watches its stop request file; a
     world started by an older or plain kit would never see it, and Stop / Restart would only wait."""
     try:
         import launcher_world

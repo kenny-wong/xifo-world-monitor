@@ -25,6 +25,10 @@ import launcher_world  # noqa: E402
 import world_monitor as wm  # noqa: E402
 import world_monitor_control as ctl  # noqa: E402
 
+# The installed kit decides whether a running world takes stop requests (an official kit's does not). The checks
+# below are of the monitor, so they stand in a world that does, and check the other answer on its own.
+ctl.world_takes_stop_requests = lambda: True
+
 passed = failed = 0
 
 
@@ -121,6 +125,12 @@ try:
           "Stop with a world running: its stop request is written, no program is stopped by hand")
     rep = c.report({"programs": ALL})
     check(rep["owner"] == "world" and rep["log"] and rep["message"].startswith("Asked the world to stop"), "the report says so")
+    os.remove(request)
+    ctl.world_takes_stop_requests = lambda: False
+    r = c.stop({"programs": ALL})
+    check(not r["ok"] and r["error"] == ctl.NO_STOP_REQUEST and not os.path.exists(request) and killed == [],
+          "a world whose kit takes no stop requests: nothing is written or stopped, the page is told why")
+    ctl.world_takes_stop_requests = lambda: True
 finally:
     ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill = orig
 
@@ -333,27 +343,28 @@ try:
 finally:
     ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill, ctl.port_open, ctl.SERVER_GAP_S = orig
 
-print("== launcher_world.py stop")
-kit2 = os.path.join(tmp, "kit2")
-os.makedirs(os.path.join(kit2, "logs"))
-check(launcher_world.ask_to_stop(kit2, wait=1, sleep=lambda s: None) == 1, "no world running: says so (1)")
-with open(os.path.join(kit2, "logs", launcher_world.STATUS_FILE), "w") as f:
-    json.dump({"state": "running"}, f)
-naps = []
+if not hasattr(launcher_world, "ask_to_stop"):
+    print("== launcher_world.py stop: not in this kit, skipped")
+else:
+    print("== launcher_world.py stop")
+    kit2 = os.path.join(tmp, "kit2")
+    os.makedirs(os.path.join(kit2, "logs"))
+    check(launcher_world.ask_to_stop(kit2, wait=1, sleep=lambda s: None) == 1, "no world running: says so (1)")
+    with open(os.path.join(kit2, "logs", launcher_world.STATUS_FILE), "w") as f:
+        json.dump({"state": "running"}, f)
+    naps = []
 
+    def nap(_s):
+        naps.append(1)
+        if len(naps) == 2:      # the world sees the request and stops
+            os.remove(os.path.join(kit2, "logs", launcher_world.STOP_REQUEST))
+            with open(os.path.join(kit2, "logs", launcher_world.STATUS_FILE), "w") as f:
+                json.dump({"state": "stopped"}, f)
 
-def nap(_s):
-    naps.append(1)
-    if len(naps) == 2:      # the world sees the request and stops
-        os.remove(os.path.join(kit2, "logs", launcher_world.STOP_REQUEST))
-        with open(os.path.join(kit2, "logs", launcher_world.STATUS_FILE), "w") as f:
-            json.dump({"state": "stopped"}, f)
-
-
-check(launcher_world.ask_to_stop(kit2, wait=30, sleep=nap) == 0 and len(naps) == 2,
-      "a running world: the request is written and it waits until the world says it stopped (0)")
-check(launcher_world.STOP_REQUEST == ctl.STOP_REQUEST and launcher_world.STATUS_FILE == ctl.STATUS_FILE,
-      "the World monitor and the world use the same files")
+    check(launcher_world.ask_to_stop(kit2, wait=30, sleep=nap) == 0 and len(naps) == 2,
+          "a running world: the request is written and it waits until the world says it stopped (0)")
+    check(launcher_world.STOP_REQUEST == ctl.STOP_REQUEST and launcher_world.STATUS_FILE == ctl.STATUS_FILE,
+          "the World monitor and the world use the same files")
 
 print("== the routes (only this page may start or stop)")
 
