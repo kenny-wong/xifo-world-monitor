@@ -11,12 +11,15 @@ so everything is read by a background thread every few seconds and the page gets
 
 (2.11.0) The Local AI tab's Load and Unload buttons ask Ollama to load an installed model or drop a loaded one
 (load_model / unload_model, Status.act): the same requests Ollama's own "ollama run" and "ollama stop" send.
-(2.13.0) Its Start Ollama button starts `ollama serve` when Ollama is not running (Status.start_ollama). Nothing else is
-started or stopped here.
+(2.13.0) Its Start Ollama button starts `ollama serve` when Ollama is not running (Status.start_ollama), and (2.14.0)
+its Stop Ollama button stops the Ollama answering at the page's address (Status.stop_ollama). Nothing else is started
+or stopped here.
 """
 import json
 import os
+import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -35,6 +38,8 @@ LOAD_TIMEOUT_S = 600        # loading a big model from a slow disk can take minu
 UNLOAD_TIMEOUT_S = 30
 START_WAIT_S = 20           # (2.13.0) how long Start Ollama waits for it to answer (a first start can be slow)
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "0.0.0.0")
+STOP_WAIT_S = 15            # (2.14.0) how long Stop Ollama waits for it to stop answering
+TRAY_APP = "ollama app.exe"  # Ollama's Windows tray app: it starts the server again when the server alone is stopped
 
 
 # ---------------------------------------------------------------- the numbers (DOM-free, tested)
@@ -247,6 +252,81 @@ def find_ollama(kit=None):
     return next((g for g in guesses if g and os.path.isfile(g)), None)
 
 
+def parse_listeners(text, port):
+    """(2.14.0) The pids listening on a TCP port, from `netstat -ano -p TCP` (Windows) or `ss -ltnpH` (Linux) output."""
+    pids = []
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[0].upper() == "TCP" and parts[3].upper() == "LISTENING":
+            if parts[1].rsplit(":", 1)[-1] == str(port) and parts[4].isdigit():
+                pids.append(int(parts[4]))
+        elif len(parts) >= 4 and parts[0] == "LISTEN" and parts[3].rsplit(":", 1)[-1] == str(port):
+            pids += [int(p) for p in re.findall(r"pid=(\d+)", line)]
+    return sorted(set(pids))
+
+
+def listeners(port):
+    """The pids listening on a TCP port of this PC ([] when it cannot be read)."""
+    cmd = ["netstat", "-ano", "-p", "TCP"] if perf.IS_WINDOWS else ["ss", "-ltnpH"]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=10,
+                             creationflags=perf.NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_listeners(out.stdout or "", port)
+
+
+def processes_with_parents():
+    """[(name, pid, parent pid)] of this PC's processes ([] when they cannot be read)."""
+    if perf.IS_WINDOWS:
+        try:
+            return perf._toolhelp_processes(parents=True) or []
+        except Exception:
+            return []
+    out = []
+    for name in os.listdir("/proc") if os.path.isdir("/proc") else []:
+        if name.isdigit():
+            try:
+                with open("/proc/%s/stat" % name) as f:
+                    stat = f.read()
+                comm = stat[stat.index("(") + 1:stat.rindex(")")].lower()
+                out.append((comm, int(name), int(stat[stat.rindex(")") + 2:].split()[1])))
+            except (OSError, ValueError, IndexError):
+                continue
+    return out
+
+
+def ollama_to_stop(port, procs, listening):
+    """(2.14.0) The processes Stop Ollama stops: the Ollama server listening on the port and, when Ollama's tray app
+    started it, the tray app too (it would start the server again). [] when what listens there is not Ollama: then
+    nothing is stopped. Its model runners go with it (stopped as its process tree)."""
+    by_pid = {pid: (name, parent) for name, pid, parent in procs}
+    out = []
+    for pid in listening:
+        name, parent = by_pid.get(pid, ("", 0))
+        if not name.startswith("ollama"):
+            continue
+        out.append(pid)
+        if by_pid.get(parent, ("", 0))[0] == TRAY_APP:
+            out.append(parent)
+    return out
+
+
+def kill_tree(pid):
+    """Stops a process and the processes it started (Windows: taskkill /T; Linux: its process group, else itself)."""
+    if perf.IS_WINDOWS:
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=15,
+                       creationflags=perf.NO_WINDOW)
+        return
+    try:
+        if os.getpgid(pid) == pid:
+            os.killpg(pid, signal.SIGTERM)
+        else:
+            os.kill(pid, signal.SIGTERM)
+    except OSError:
+        pass
+
+
 def autostart_on():
     """True when Ollama's Windows Startup shortcut is there (Ollama then runs from login, not only with the game)."""
     if not perf.IS_WINDOWS:
@@ -258,7 +338,7 @@ def autostart_on():
 class Status:
     """The server's programs and the local AI, read at most every CACHE_S seconds."""
 
-    def __init__(self, kit, get=None, post=None, find=None, spawn=None):
+    def __init__(self, kit, get=None, post=None, find=None, spawn=None, kill=None, listening=None, procs=None):
         self.kit = kit
         self.lock = threading.Lock()
         self.cache, self.cache_at = None, 0
@@ -267,6 +347,10 @@ class Status:
         self.find = find or find_ollama     # (2.13.0) Start Ollama: where it is installed, and how it is started
         self.spawn = spawn
         self.starting = False
+        self.kill = kill or kill_tree       # (2.14.0) Stop Ollama: who listens on its port, and how it is stopped
+        self.listening = listening or listeners
+        self.procs = procs or processes_with_parents
+        self.stopping = False
 
     def refresh(self):
         processes = perf.list_processes()
@@ -382,13 +466,58 @@ class Status:
             except Exception:
                 pass
 
+    def stop_ollama(self, wait=STOP_WAIT_S):
+        """(2.14.0) Stops the Ollama answering at this page's address (and its model runners, and its tray app when that
+        started it), not any other Ollama on this PC. Waits until it no longer answers: {"ok": True, "seconds"}, or
+        {"ok": False, "error"}. Not while a model is loading or Ollama is starting."""
+        url = ollama_url(self.kit)
+        try:
+            self.get(url + "/api/version")
+        except Exception:
+            return {"ok": False, "error": "Ollama is not running"}
+        parsed = urlparse(url)
+        if (parsed.hostname or "") not in LOCAL_HOSTS:
+            return {"ok": False, "error": "Ollama is set to %s (squad-chat/config.json), not this PC: stop it there" % url}
+        with self.lock:
+            if self.starting:
+                return {"ok": False, "error": "Ollama is starting: wait for it, then stop it"}
+            if any(act == "load" for act in self.busy.values()):
+                return {"ok": False, "error": "a model is loading: wait for it, or it fails half way"}
+            if self.stopping:
+                return {"ok": False, "error": "Ollama is already stopping"}
+            self.stopping = True
+        started = time.time()
+        try:
+            port = parsed.port or 11434
+            pids = ollama_to_stop(port, self.procs(), self.listening(port))
+            if not pids:
+                return {"ok": False, "error": "the program answering on port %d is not Ollama: nothing was stopped" % port}
+            for pid in pids:
+                self.kill(pid)
+            while time.time() - started < wait:
+                try:
+                    self.get(url + "/api/version")
+                    time.sleep(0.5)
+                except Exception:
+                    return {"ok": True, "seconds": round(time.time() - started, 1)}
+            return {"ok": False, "error": "Ollama still answers after %d s" % wait}
+        except Exception as e:
+            return {"ok": False, "error": "Ollama was not stopped: %s" % e}
+        finally:
+            with self.lock:
+                self.stopping = False
+            try:
+                self.refresh()
+            except Exception:
+                pass
+
     def _ai(self, processes):
         url = ollama_url(self.kit)
         with self.lock:
             busy = dict(self.busy)
         out = {"url": url, "running": False, "version": None, "models": [], "installed": [], "busy": busy,
                "keep_alive": KEEP_ALIVE, "processes": 0, "ram_mb": 0, "gpus": nvidia_smi(), "autostart": autostart_on(),
-               "starting": self.starting, "installed_exe": bool(self.find(self.kit))}
+               "starting": self.starting, "stopping": self.stopping, "installed_exe": bool(self.find(self.kit))}
         pids = ollama_pids(processes)
         out["processes"] = len(pids)
         for pid in pids:

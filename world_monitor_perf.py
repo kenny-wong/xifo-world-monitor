@@ -144,9 +144,10 @@ def parse_tasklist(text):
     return out
 
 
-def _toolhelp_processes():
+def _toolhelp_processes(parents=False):
     """[(name in lower case, pid)] from a Toolhelp snapshot of this PC's processes, or None when Windows refuses one.
-    (2.10.5) A few milliseconds, where starting tasklist took 0.6 to 2 s on this PC."""
+    (2.10.5) A few milliseconds, where starting tasklist took 0.6 to 2 s on this PC. parents: [(name, pid, parent pid)]
+    (2.14.0, Stop Ollama finds Ollama's tray app, which starts its server again when the server alone is stopped)."""
     import ctypes
     from ctypes import wintypes
 
@@ -172,7 +173,8 @@ def _toolhelp_processes():
         out = []
         ok = k32.Process32FirstW(snap, ctypes.byref(entry))
         while ok:
-            out.append((entry.szExeFile.lower(), int(entry.th32ProcessID)))
+            row = (entry.szExeFile.lower(), int(entry.th32ProcessID))
+            out.append(row + (int(entry.th32ParentProcessID),) if parents else row)
             ok = k32.Process32NextW(snap, ctypes.byref(entry))
         return out or None
     finally:
