@@ -250,7 +250,9 @@ import world_monitor_update as update_info
 #   2.17.1 the area map's zoom (user, 2026-12-04): dragging or scrolling on it no longer selects the NM names, and a
 #         wheel notch zooms about 12% (it was 20-40% a step, too fast to control)
 #   2.17.2 the area map zooms slower still (user, 2026-12-04): about 6% a wheel notch, 1.25x for the - / + buttons
-VERSION = "2.17.2"
+#   2.17.3 dragging a zoomed area map moves it at half the mouse's speed (user, 2026-12-04: under the pointer was too fast)
+#         and the wheel zooms about 9% a notch (6% was a bit slow)
+VERSION = "2.17.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
