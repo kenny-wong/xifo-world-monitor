@@ -71,6 +71,20 @@ h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .t-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 .t-value { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 2px 0; }
 .t-note { color: var(--muted); font-size: 11px; min-height: 15px; }
+/* (2026-12-04) the Bots tiles' icons: a tinted rounded badge top right, in the colour of the matching activity bar */
+.tile.has-icon { position: relative; }
+.tile.has-icon .t-label, .tile.has-icon .t-value { padding-right: 38px; }
+.t-icon { position: absolute; top: 10px; right: 12px; width: 30px; height: 30px; padding: 6px; box-sizing: border-box;
+  border-radius: 8px; fill: none; stroke: var(--c, var(--muted)); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+  background: color-mix(in srgb, var(--c, var(--muted)) 15%, transparent); }
+.ic-roster { --c: var(--muted); }
+.ic-online { --c: var(--on); }
+.ic-hunt { --c: var(--hunt); }
+.ic-town { --c: var(--town); }
+.ic-craft { --c: var(--craft); }
+.ic-fight { --c: var(--party); }
+.ic-party { --c: var(--you); }
+.ic-level { --c: var(--market); }
 
 /* layout */
 .layout {
@@ -582,8 +596,10 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .view[hidden] { display: none; }
 .view > .panel:last-child { margin-bottom: 18px; }
-.tabs a { display: inline-flex; align-items: center; gap: 6px; }
-.ticon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+/* (2026-12-04, user: "the title tab could be big") bigger page tabs: text, padding and icons */
+.tabs a { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; padding: 7px 16px; border-radius: 7px; }
+.tabs { border-radius: 10px; padding: 3px; }
+.ticon { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .tdot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
 .tdot.warn { background: var(--warn); }
 .tdot[hidden] { display: none; }

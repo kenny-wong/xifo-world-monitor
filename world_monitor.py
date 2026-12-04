@@ -263,7 +263,8 @@ import world_monitor_update as update_info
 #         is saved (it showed again and again while a file was being edited)
 #   2.17.6 the area map zooms 30% faster (user, 2026-12-04): about 23% a wheel notch (17% was still slow)
 #   2.17.7 a small line icon before each page tab's name (Bots, NMs, Local AI, Server, Commands), in the tab's colour
-VERSION = "2.17.7"
+#   2.17.8 an icon on each Bots tile (Roster, Online, Hunting, ...), tinted like the matching activity bar
+VERSION = "2.17.8"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
