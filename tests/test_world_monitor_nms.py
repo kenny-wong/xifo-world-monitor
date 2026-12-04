@@ -451,6 +451,36 @@ except urllib.error.HTTPError as e:
 _, _, body = get("/api/nms/area?zone=2")
 ar = json.loads(body)
 check(ar["spawns"][0]["map"] == 1 and ar["spawns"][0]["poly"] is None, "/api/nms/area: a fixed spot placed on its floor")
+# (2.11.1) placements are kept on disk: a fresh start reads them back instead of decoding and scoring the floors
+places_file = os.path.join(tmp, "cache", "places.json")
+check(os.path.isfile(places_file) and "2" in json.load(open(places_file, encoding="utf-8"))["zones"],
+      "the area's placements are kept in the cache folder")
+again = nms.Nms(server, None, mp, data_path=data_file, checklist_path=checklist_file)
+orig_scores = mp.scores
+mp.scores = lambda *a: (_ for _ in ()).throw(AssertionError("worked out again"))
+try:
+    check(again.area(2) == ar, "a fresh start takes the kept placements, nothing worked out again")
+finally:
+    mp.scores = orig_scores
+with open(places_file, encoding="utf-8") as f:
+    kept = json.load(f)
+kept["key"] = "made from other data"
+with open(places_file, "w", encoding="utf-8") as f:
+    json.dump(kept, f)
+worked = []
+mp.scores = lambda *a: worked.append(1) or orig_scores(*a)
+try:
+    other = nms.Nms(server, None, mp, data_path=data_file, checklist_path=checklist_file)
+    check(other.area(2) == ar and worked, "placements kept from other data are worked out again")
+finally:
+    mp.scores = orig_scores
+warm = nms.Nms(server, None, mp, data_path=data_file, checklist_path=checklist_file)
+warm.places_key = None
+os.remove(places_file)
+mp.decoded.clear()      # (the pictures decoded above: only the run's own are let go)
+n_warm = warm.warm_places(pause=0)
+check(n_warm >= 1 and os.path.isfile(places_file) and not mp.decoded,
+      "the start's background run works out every area, keeps them, and lets go of the decoded pictures")
 status, ctype, body = get("/api/map?file=%d" % (0x14C0 + 377))
 check(status == 200 and ctype == "image/png" and body.startswith(b"\x89PNG"), "/api/map: the picture as a PNG")
 try:

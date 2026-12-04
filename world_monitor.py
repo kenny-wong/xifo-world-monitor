@@ -222,7 +222,10 @@ import world_monitor_update as update_info
 #         and the list checks the world map's kept PNG instead of decoding the map
 #   2.11.0 the Local AI tab loads and unloads models: an Unload button on each loaded model, and a Load picker of the
 #         models installed in Ollama (kept 30 min after its last use, as after a chat in the game); POST /api/ai/model
-VERSION = "2.11.0"
+#   2.11.1 clicking a region on the NMs tab's world map shows its areas' small maps at once: where each NM spawns on an
+#         area's floors (0.3 to 3 s an area to work out) is kept on disk beside the map pictures, and worked out for
+#         every area once in the background at start, with the map pictures, instead of again after every start
+VERSION = "2.11.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -814,6 +817,7 @@ class Monitor:
             for key in maps_info.LOGOS:
                 self.maps.logo(key, "ja")
                 self.maps.logo(key, "en")
+            self.nms.warm_places()      # (2.11.1) every area's NM placements and map pictures, once (then from disk)
         except Exception as e:
             print("[world monitor] making the NM list ahead failed: %s" % e, file=sys.stderr)
 
