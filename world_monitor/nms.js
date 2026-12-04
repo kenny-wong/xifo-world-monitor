@@ -751,13 +751,27 @@ async function drawRegion(list) {
 // (2.16.0) the area map's zoom (map-zoom.js), back to the whole map when another picture is shown; mapPaint draws
 // the marks again for the current view
 const VIEW = { file: null, ...homeView() };
+const PAINTED = homeView(); // the view the marks were last drawn for
 let mapPaint = null;
 let paintAsked = false;
-function setView(v) {
+let sliding = false;
+// (2.17.4) while a drag goes on, the picture and the drawn marks only slide (no names placed again at every move,
+// which made them jump about); the drag's end draws them again
+function setView(v, moving = false) {
   Object.assign(VIEW, v);
+  sliding = moving && VIEW.z === PAINTED.z;
   if (paintAsked) return;
   paintAsked = true;
-  requestAnimationFrame(() => { paintAsked = false; mapPaint?.(); });
+  requestAnimationFrame(() => {
+    paintAsked = false;
+    const box = $('#nm-map .nm-mapbox');
+    if (sliding && box) {
+      box.querySelector('img').style.transform = pictureTransform(VIEW);
+      box.querySelector('svg').style.transform = `translate(${((VIEW.x - PAINTED.x) / 512) * 100}%, ${((VIEW.y - PAINTED.y) / 512) * 100}%)`;
+    } else {
+      mapPaint?.();
+    }
+  });
 }
 
 // a map picture's address: the one the game shows (an HD pack's when one has it), small for the cards; map_v changes
@@ -863,7 +877,10 @@ async function drawArea(list) {
       }
       const box = $('#nm-map .nm-mapbox');
       if (!box) return;
-      box.querySelector('svg').innerHTML = shapes + marks;
+      const svg = box.querySelector('svg');
+      svg.innerHTML = shapes + marks;
+      svg.style.transform = '';
+      Object.assign(PAINTED, { z: VIEW.z, x: VIEW.x, y: VIEW.y });
       box.querySelector('img').style.transform = pictureTransform(VIEW);
       box.classList.toggle('zoomed', VIEW.z > 1);
       box.querySelector('.nm-zoom-level').textContent = zoomText(VIEW);

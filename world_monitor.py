@@ -252,7 +252,12 @@ import world_monitor_update as update_info
 #   2.17.2 the area map zooms slower still (user, 2026-12-04): about 6% a wheel notch, 1.25x for the - / + buttons
 #   2.17.3 dragging a zoomed area map moves it at half the mouse's speed (user, 2026-12-04: under the pointer was too fast)
 #         and the wheel zooms about 9% a notch (6% was a bit slow)
-VERSION = "2.17.3"
+#   2.17.4 the area map's drag is under control (user, 2026-12-04): it added each mouse move on top of the last, so the
+#         map ran away faster the longer it was dragged; now the map stays under the pointer, the NM names slide with
+#         it instead of being placed again at every move (they jumped about), and a drag ends when the button is let
+#         go outside the page too; the wheel zooms about 17% a notch (9% was too slow). Also in this version
+#         (6cc25da): the Server tab's Map Start works for a map server that stopped during a game
+VERSION = "2.17.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

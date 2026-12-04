@@ -6,8 +6,10 @@
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 8;
-// (2.17.3) a drag moves the map this much of the way the mouse goes (1 = under the pointer; that was too fast)
-export const DRAG_SPEED = 0.5;
+// (2.17.3, 2.17.4) a drag moves the map this much of the way the mouse goes: 1, the map stays under the pointer.
+// (Up to 2.17.3 the drag added each move on top of the last, so the map ran away faster the longer it was dragged,
+// whatever this was: that, not this speed, was what felt too fast.)
+export const DRAG_SPEED = 1;
 const BOX = 512;
 
 export const homeView = () => ({ z: 1, x: 0, y: 0 });
@@ -32,12 +34,11 @@ export const panBy = (v, dx, dy) => clampView({ z: v.z, x: v.x + dx, y: v.y + dy
 // map pixels -> box units, rounded to a tenth
 export const project = (v, [px, py]) => [Math.round((px * v.z + v.x) * 10) / 10, Math.round((py * v.z + v.y) * 10) / 10];
 
-// (2.17.1-2.17.3) how much one wheel event zooms: about 9% a mouse notch (100 px), however big the event (a fast
-// spin, or a mouse that reports 240 a notch, was 20-40% a step; 12% was still too fast, 6% a bit slow); deltaMode 1
-// counts lines, 2 pages
+// (2.17.1-2.17.4) how much one wheel event zooms: about 17% a mouse notch (100 px), however big the event (a
+// mouse that reports 240 a notch was 40% a step; 6% and 9% were too slow); deltaMode 1 counts lines, 2 pages
 export function wheelFactor(deltaY, deltaMode = 0) {
   const px = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 100 : deltaY;
-  return Math.exp(-Math.max(-100, Math.min(100, px)) * 0.0009);
+  return Math.exp(-Math.max(-100, Math.min(100, px)) * 0.0016);
 }
 
 export const zoomText =(v) => `${v.z < 10 ? v.z.toFixed(1) : Math.round(v.z)}x`;
@@ -46,8 +47,9 @@ export const zoomText =(v) => `${v.z < 10 ? v.z.toFixed(1) : Math.round(v.z)}x`;
 export const pictureTransform = (v) => `translate(${(v.x / BOX) * 100}%, ${(v.y / BOX) * 100}%) scale(${v.z})`;
 
 // The page part. holder: the element that holds the map box (it stays; the box inside is replaced when the picture
-// changes). get() / set(view) read and change the view; set() draws again. Wheel zooms at the pointer, a drag moves
-// a zoomed map (the click that ends a drag does not pick an NM), a double click goes back to the whole map.
+// changes). get() / set(view, moving) read and change the view; set() draws again (moving: a drag is going on, so
+// only slide what is drawn; the names are placed again when it ends). Wheel zooms at the pointer, a drag moves a
+// zoomed map (the click that ends a drag does not pick an NM), a double click goes back to the whole map.
 export function attachZoom(holder, get, set) {
   const boxOf = (e) => e.target.closest?.('.nm-mapbox');
   const unitsOf = (box, e) => {
@@ -69,10 +71,11 @@ export function attachZoom(holder, get, set) {
     if (!box || e.button !== 0 || e.target.closest('.nm-zoombar')) return;
     e.preventDefault();   // (2.17.1) a press on the map never starts selecting the NM names (the click still comes)
     if (get().z <= 1) return;
-    drag ={ id: e.pointerId, box, sx: e.clientX, sy: e.clientY, start: get(), moved: false };
+    drag = { id: e.pointerId, box, sx: e.clientX, sy: e.clientY, start: { ...get() }, moved: false }; // (2.17.4) a copy: get() is the live view
   });
   holder.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    if (!(e.buttons & 1)) { end(e); return; }   // (2.17.4) the button was let go where we did not hear it
     const dx = e.clientX - drag.sx;
     const dy = e.clientY - drag.sy;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
@@ -82,14 +85,17 @@ export function attachZoom(holder, get, set) {
       drag.box.classList.add('dragging');
     }
     const [, , per] = unitsOf(drag.box, e);
-    set(panBy(drag.start, dx * per * DRAG_SPEED, dy * per * DRAG_SPEED));
+    set(panBy(drag.start, dx * per * DRAG_SPEED, dy * per * DRAG_SPEED), true);
   });
-  const end = (e) => {
+  function end(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    if (drag.moved) swallowClick = true;
+    if (drag.moved) {
+      swallowClick = true;
+      set(get());               // (the names placed again for where the map ended up)
+    }
     drag.box.classList.remove('dragging');
     drag = null;
-  };
+  }
   holder.addEventListener('pointerup', end);
   holder.addEventListener('pointercancel', end);
   holder.addEventListener('click', (e) => {

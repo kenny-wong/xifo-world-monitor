@@ -814,10 +814,26 @@ const corner = z.zoomAt(home, 2, 0, 0);
 const far = z.zoomAt(home, 100, 100, 100);
 const out = z.zoomAt(in2, 0.1, 10, 10);
 const pan = z.panBy(in2, 1000, -50);
+// (2.17.4) a drag in ten steps with stand-ins for the page: the map ends where the mouse went, not further
+const on = {};
+const box = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 512, height: 512 }), setPointerCapture() {},
+  classList: { add() {}, remove() {} } };
+const target = { closest: (sel) => (sel === '.nm-mapbox' ? box : null) };
+const live = { ...in2 };
+const sets = [];
+z.attachZoom({ addEventListener: (type, fn) => { on[type] = fn; } }, () => live, (v, moving) => { Object.assign(live, v); sets.push(!!moving); });
+const ev = (x, buttons) => ({ target, pointerId: 1, button: 0, buttons, clientX: x, clientY: 100, preventDefault() {} });
+on.pointerdown(ev(200, 1));
+for (let k = 1; k <= 10; k += 1) on.pointermove(ev(200 + k * 10, 1));
+const dragged = live.x - in2.x;
+on.pointerup(ev(300, 0));
+const ended = sets.length;
+on.pointermove(ev(400, 0));
 console.log(JSON.stringify({ in2, corner, far: far.z, out, pan, proj: z.project(in2, [256, 256]), proj2: z.project(in2, [100, 50]),
   keep: z.project(z.zoomAt(in2, 1.7, 100, 300), [(100 - in2.x) / in2.z, (300 - in2.y) / in2.z]),
   text: [z.zoomText(home), z.zoomText(z.zoomAt(home, 2.345, 0, 0))], css: z.pictureTransform(in2),
-  wheel: [z.wheelFactor(-100), z.wheelFactor(100), z.wheelFactor(-480), z.wheelFactor(-4, 1), z.wheelFactor(0)].map((f) => Math.round(f * 1000) / 1000), drag: z.DRAG_SPEED }));
+  wheel: [z.wheelFactor(-100), z.wheelFactor(100), z.wheelFactor(-480), z.wheelFactor(-4, 1), z.wheelFactor(0)].map((f) => Math.round(f * 1000) / 1000), drag: z.DRAG_SPEED,
+  dragged, moving: sets.slice(0, 10).every(Boolean) && sets[10] === false, after: sets.length - ended }));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "map-zoom.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -831,9 +847,12 @@ console.log(JSON.stringify({ in2, corner, far: far.z, out, pan, proj: z.project(
         check(o["pan"] == {"z": 2, "x": 0, "y": -306}, "panBy: the picture always covers the box: %s" % o["pan"])
         check(o["proj"] == [256, 256] and o["proj2"] == [-56, -156], "project: map pixels to box units in the view")
         check(o["keep"] == [100, 300], "zooming again keeps the map point under the pointer: %s" % o["keep"])
-        check(o["wheel"] == [1.094, 0.914, 1.094, 1.094, 1.0],
-              "wheelFactor: about 9%% a mouse notch, no more for a big or fast spin, lines counted as pixels (2.17.3): %s" % o["wheel"])
-        check(o["drag"] == 0.5, "a drag moves the map at half the mouse's speed (2.17.3)")
+        check(o["wheel"] == [1.174, 0.852, 1.174, 1.174, 1.0],
+              "wheelFactor: about 17%% a mouse notch, no more for a big or fast spin, lines counted as pixels (2.17.4): %s" % o["wheel"])
+        check(o["drag"] == 1, "a drag keeps the map under the pointer (2.17.4)")
+        check(o["dragged"] == 100, "a 100 px drag in ten steps moves the map 100 px, not more each step (2.17.4): %s" % o["dragged"])
+        check(o["moving"] and o["after"] == 0,
+              "while dragging the marks only slide, the end draws them again, a move after it moves nothing: %s" % o)
         check(o["text"] == ["1.0x", "2.3x"] and o["css"] == "translate(-50%, -50%) scale(2)", "zoom text and the picture's CSS: %s" % o)
 
 shutil.rmtree(tmp, ignore_errors=True)
