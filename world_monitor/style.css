@@ -895,3 +895,36 @@ td.added { white-space: nowrap; }
             border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--fg, #e6e8ee); cursor: pointer; }
 .lang-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .alt { color: var(--muted); font-size: .88em; font-weight: 400; }
+
+/* (2.15.0) the picked region on the NMs world map, and where you are (gold: the "you" colour of the Bots map) */
+.w-rings { pointer-events: none; }
+.w-sel-halo { fill: none; stroke: var(--panel); stroke-width: 5.5; }
+.w-sel-ring { fill: none; stroke: var(--text); stroke-width: 2.5; }
+.nm-worldsvg.real .w-sel-halo { stroke: rgba(250, 238, 205, .95); stroke-width: 6.5; }
+.nm-worldsvg.real .w-sel-ring { stroke: #120c02; stroke-width: 3; }
+.w-you-halo { fill: none; stroke: #1b1608; stroke-width: 4; stroke-opacity: .55; }
+.w-you { fill: none; stroke: #f2c94c; stroke-width: 2.4; stroke-dasharray: 5 3; animation: w-you-turn 6s linear infinite; }
+.w-you-pill { fill: #f2c94c; stroke: #1b1608; stroke-width: 1.2; }
+.w-you-tag { font-weight: 800; text-anchor: middle; fill: #1b1608; letter-spacing: .04em; }
+@keyframes w-you-turn { to { stroke-dashoffset: -32; } }
+
+.nm-card.you-here { border-color: rgba(217, 180, 90, .7); }
+.nm-card.sel.you-here { border-color: var(--accent); }
+.nm-card .you { margin-left: 0; vertical-align: 1px; }
+.nm-thumb .you-dot, .nm-mapbox svg .you-dot { fill: #f2c94c; stroke: #1b1608; stroke-width: 2.5; }
+.nm-mapbox svg .you-mark { pointer-events: none; }
+.nm-mapbox svg .you-pulse { fill: rgba(242, 201, 76, .35); stroke: #b8860b; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: you-pulse 1.8s ease-out infinite; }
+.nm-mapbox svg .you-label { font-size: 12px; font-weight: 800; text-anchor: middle; fill: #5a3d00; paint-order: stroke; stroke: rgba(255, 246, 214, .95); stroke-width: 3.5px; }
+@keyframes you-pulse { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+#nm-floors .you { margin-left: 5px; }
+
+.nm-you { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.nm-you[hidden] { display: none; }
+.nm-you-btn { display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 12px; font-weight: 600; padding: 3px 11px 3px 9px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(217, 180, 90, .12); color: var(--accent); cursor: pointer; white-space: nowrap; }
+.nm-you-btn:hover { background: rgba(217, 180, 90, .24); }
+.nm-you-dot { width: 8px; height: 8px; border-radius: 50%; background: #f2c94c; box-shadow: 0 0 0 2px rgba(242, 201, 76, .35); }
+
+@media (prefers-reduced-motion: reduce) {
+  .w-you { animation: none; }
+  .nm-mapbox svg .you-pulse { animation: none; opacity: .6; }
+}

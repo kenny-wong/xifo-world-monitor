@@ -148,6 +148,15 @@ check(fl == [1, 1, 1, 16, 16, 16, 16, 16, 17, 17], "a spawn far from its floor's
 fl = maps.by_height([S(-58, 1), S(-60, 1), S(0, 1, 16), S(-30, 16), S(-31, 16), S(-30, 16), {"y": None, "scores": [(1, 5.0)]}, {"y": 3, "scores": []}])
 check(fl == [1, 1, 1, 16, 16, 16, 1, None], "no floor fits better: kept; no height: the picture's choice; on no map: None: %s" % fl)
 check(maps.by_height([S(-58, 1, 16), S(0, 1, 16)]) == [1, 1], "a floor's height is the median, so with two spawns neither is out of place")
+# (2.15.0) the real players placed on their area's maps for the NMs tab's "you" mark
+pl = maps.place_players([{"name": "Kenny", "zone": 2, "x": 600, "z": -100}, {"name": "Off", "zone": 2, "x": 9000, "z": 9000},
+                         {"name": "Old", "zone": 2}], mp)
+check(pl[0]["map"] == 1 and pl[0]["c"] == [392.0, list(maps.to_pixel(mp.maps_of(2)[1], 600, -100))[1]] and pl[0]["grid"],
+      "a player is put on the floor its spot is drawn on, with its pixel and grid square: %s" % pl[0])
+check("map" not in pl[1] and "map" not in pl[2] and pl[2] == {"name": "Old", "zone": 2}, "a player off every map, or with no spot, is kept as it was")
+check(maps.place_players([{"zone": 2, "x": 600, "z": -100}], None) == [{"zone": 2, "x": 600, "z": -100}], "no client: the players unchanged")
+src = [{"zone": 100, "x": -460, "z": -277}]
+check(maps.place_players(src, mp)[0]["c"] == [220.0, 303.4] and "map" not in src[0], "one map: that map; the live rows are not changed")
 
 # ----------------------------------------------------------------- settings and words
 print("== settings and how NMs spawn")
@@ -621,6 +630,8 @@ const out = {
     { R: { up: 2, nms: 3 }, S: { up: 0, nms: 2 }, T: { up: 0, nms: 1 }, U: { up: 1, nms: 1 } })],
   nextIn: [page.nextUpdateIn({ ok: true, time: 100, every: 10 }, 104), page.nextUpdateIn({ ok: true, time: 100, every: 10 }, 112),
     page.nextUpdateIn({ ok: true, time: 100 }, 140), page.nextUpdateIn({ ok: false }, 100), page.nextUpdateIn(null, 100)],
+  you: [page.playersOn([{ zone: 1, map: 0, c: [1, 2] }, { zone: 1, map: 1, c: [3, 4] }, { zone: 2, map: 0, c: [5, 6] }, { zone: 1, map: 0 }], 1, 0).length,
+    page.youText({ name: 'Kenny', grid: 'G-8' }, false, 'La Theine Plateau'), page.youText({ name: 'Kenny', grid: '' }, true, 'Ghelsba')],
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
 };
 console.log(JSON.stringify(out));
@@ -655,6 +666,7 @@ console.log(JSON.stringify(out));
         check([b["text"] for b in bt] == ["4/45", "45", "1/61"], "world map bubble: up / all, or all when none is up: %s" % bt)
         check(bt[0]["font"] == 9.5 and bt[2]["font"] < 9.5, "world map bubble: the text shrinks only to fit a small bubble: %s" % bt)
         check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
+        check(o["you"] == [1, "You: La Theine Plateau G-8", "Kenny: Ghelsba"], "where you are: the players on a map with a spot, the You button: %s" % o["you"])
         ev = o["evView"]
         check([v["label"] for v in ev] == ["Spawned", "Killed", "Killed", "Killed", "Despawned", "Despawned", "Placeholder", "Placeholder", "Placeholder", "Placeholder"]
               and ev[0]["text"] == "level 51" and ev[1]["text"] == "by Kenny" and ev[2]["text"] == "by Botty (a bot)"

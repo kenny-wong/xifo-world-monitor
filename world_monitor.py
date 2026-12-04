@@ -235,7 +235,12 @@ import world_monitor_update as update_info
 #   2.14.0 and a Stop Ollama button while it runs: it stops the Ollama answering at the page's address (with its model
 #         runners, and its tray app when that started it, which would start it again), never another program or
 #         another Ollama on this PC, and waits until it no longer answers; not while a model is loading
-VERSION = "2.14.0"
+#   2.15.0 the NMs tab shows where you are when you are logged in (user, 2026-12-04): a dashed gold ring round your
+#         region on the world map, "you" on your area's card with a mark on its small map, and a gold "You" mark on the
+#         area map at your spot (on your floor; the floor button says "you"), with a "You: <area> G-8" button that
+#         opens your area. Your floor and spot come from the live file's position and the game's maps (place_players)
+#         The region the small maps belong to has a bold ring on the world map (its thin outline was hard to see)
+VERSION = "2.15.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -788,8 +793,13 @@ class Monitor:
         live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped", "asleep", "basic")}
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
-                "players": live.get("players") or [] if live.get("ok") else [], "now": int(time.time()),
+                "players": self.placed_players(live.get("players") or [] if live.get("ok") else []), "now": int(time.time()),
                 "world_file": self.world_file(), "features": self.features(), "addon": self.addon_state()}
+
+    def placed_players(self, players):
+        """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players)."""
+        maps = getattr(self, "maps", None)
+        return maps_info.place_players(players, maps if maps is not None and maps.available() else None)
 
     def world_file(self):
         """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""

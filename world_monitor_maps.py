@@ -264,6 +264,29 @@ def by_height(spawns, gap=HEIGHT_GAP):
     return out
 
 
+def place_players(players, maps):
+    """(2.15.0) The real players logged in, each with where it stands on its area's maps, for the NMs tab's "you" mark:
+    a copy of each player with "map" (the floor, by Maps.scores), "c" ([px, py] on that 512 x 512 picture) and "grid"
+    ("G-8") when the area has a map the position falls on. players: the live file's [{"zone", "x", "z", ...}]; maps: a
+    Maps (or None without the client). A player it cannot place is kept as it was."""
+    out = []
+    for p in players or []:
+        row = dict(p)
+        out.append(row)
+        if maps is None or p.get("zone") is None or p.get("x") is None or p.get("z") is None:
+            continue
+        try:
+            ranked = maps.scores(int(p["zone"]), [(p["x"], p["z"])])
+        except Exception:
+            continue
+        m = next((mm for mm in maps.maps_of(int(p["zone"])) if ranked and mm["map"] == ranked[0][0]), None)
+        if m is None:
+            continue
+        px, py = to_pixel(m, p["x"], p["z"])
+        row.update({"map": m["map"], "c": [round(px, 1), round(py, 1)], "grid": grid(px, py)})
+    return out
+
+
 def grid(px, py):
     """The map's grid square of a pixel, as the game names it ("G-8")."""
     col = int((px - 16) // 32)

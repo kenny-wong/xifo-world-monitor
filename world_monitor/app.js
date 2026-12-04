@@ -4,7 +4,7 @@ import { refreshPerf, setupPerf } from './perf.js';
 import { refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
-import { clock, refreshNms, setupNms } from './nms.js';
+import { clock, refreshNms, setNmPlayers, setupNms } from './nms.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel, trendOf } from './areas.js';
 import { featureMissing } from './monitor-state.js';
 import { drawHeader, setupHeader } from './header.js';
@@ -278,7 +278,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.14.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.15.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -320,8 +320,10 @@ async function refresh() {
   try {
     const res = await fetch('/api/world');
     world = await res.json();
+    setNmPlayers(world.players);
     drawAll();
   } catch {
+    setNmPlayers([]);
     drawHeader(null);
   }
   refreshTab();
