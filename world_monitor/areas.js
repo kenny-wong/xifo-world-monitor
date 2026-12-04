@@ -322,7 +322,7 @@ function drawAreaMap(zone, areaName, opts) {
   const placed = d ? d.bots.filter((b) => b.c) : [];
   const onMap = m ? placed.filter((b) => b.map === m.map) : [];
   const all = d ? d.bots.length : 0;
-  $('#am-name').textContent = areaName;
+  $('#am-name').innerHTML = `${esc(areaName)}${opts.mine ? ' <span class="you" title="Shown because you are here: pick an area in the table to see another">your area</span>' : ''}`;
   $('#am-note').textContent = !d ? 'Loading...'
     : `${fmt(onMap.length)} of ${fmt(all)} bot${all === 1 ? '' : 's'} on this map${all - placed.length ? `, ${all - placed.length} without a position` : ''}`;
   $('#am-close').onclick = opts.onClose;
@@ -526,13 +526,19 @@ export function rateOf(samples, now, windowS = 300) {
 // (2.17.9) the region picked on the map that the table follows: the rows are sorted by bots and move at each refresh,
 // so the table keeps the region's first row at its top until the user scrolls the table themselves
 const follow = { region: null, on: false };
+let mineClosed = null; // (2.21.0) the area whose "your area" map was closed (shown again once you are elsewhere)
 // opts: onPickBot(id) for a dot on the area map, kindLabel(kind) for its activity names, job (the bot list's job
 // filter) and onPickJob(job) for a job in Who is here
 export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null, opts = {}) {
   drawMap(zones, view.place, onPickPlace, worldFile, opts.mapV);
   // (2.18.0) an area picked in the table: its own map with every bot at its spot (2.18.1: in its own panel)
   const open = view.zone != null ? zones.find((z) => z.zone === view.zone) : null;
+  // (2.21.0, user: "by default show the mini map of where user in") nothing picked: your own area's map, without
+  // filtering the bot list. Its Close hides it until you go to another area.
+  const mine = !open && opts.myZone != null && opts.myZone !== mineClosed ? zones.find((z) => z.zone === opts.myZone) : null;
+  if (opts.myZone !== mineClosed) mineClosed = null;
   if (open) drawAreaMap(view.zone, open.area, { ...opts, onClose: () => onPickZone(view.zone) });
+  else if (mine) drawAreaMap(mine.zone, mine.area, { ...opts, mine: true, onClose: () => { mineClosed = mine.zone; showAreaColumn(false); } });
   else showAreaColumn(false);
   const rows = [];
   const region = view.place && view.place.startsWith('r:') ? view.place.slice(2) : null;
