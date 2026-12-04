@@ -24,8 +24,10 @@ function drawPrograms(d) {
       ? button(p, 'restart', 'Restart', '', p.can_stop, p.key === 'xi_map' ? 'Stop the map server and start it again (the database stays)' : `Stop ${p.key} and start it again`)
         + button(p, 'stop', 'Stop', 'danger', p.can_stop, `Stop ${p.key}`)
       : button(p, 'start', 'Start', 'go', p.can_start, p.key === 'xi_map' ? 'Start the map server (and the database first when it does not answer)' : `Start ${p.key}`);
+    // (2026-12-04) a stopped server that cannot be started says why on its card, not only in the button's tooltip
+    const why = !p.running && !p.can_start && p.why ? `<span class="muted srv-prog-why">${esc(p.why)}</span>` : '';
     return `<div class="srv-prog ${p.running ? 'on' : 'off'}"><span class="pg-dot"></span><span class="srv-prog-name"><b>${esc(p.label)}</b>`
-      + `<span class="muted">${esc(programState(p))}</span></span><span class="srv-prog-acts">${buttons}</span></div>`;
+      + `<span class="muted">${esc(programState(p))}</span>${why}</span><span class="srv-prog-acts">${buttons}</span></div>`;
   }).join('');
 }
 

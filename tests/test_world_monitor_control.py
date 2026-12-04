@@ -145,6 +145,18 @@ check(not w["xi_map"]["can_stop"] and not w["xi_search"]["can_start"] and "as a 
       "a world started as a whole: no single starts or stops (it would stop when one goes)")
 check(all(not r["can_start"] and r["why"] == "busy" for r in ctl.program_actions(NONE, None, False, busy="busy")), "while busy: none")
 
+print("== a map server that stopped during a game (2026-12-04)")
+FOUR = dict(ALL, xi_map=False)
+cards = lambda link: {r["key"]: r for r in ctl.program_actions(FOUR, "launcher", True, launcher=link)}
+m = cards({"state": "running", "map_down": True, "map_restart": 1})["xi_map"]
+check(m["can_start"] and not m["can_stop"], "a launcher that can start it again: the Map card's Start is on")
+m = cards({"state": "running", "map_down": True})["xi_map"]
+check(not m["can_start"] and "STOP, then PLAY" in m["why"], "an older launcher: Start is off and the card says why")
+m = cards({"state": "running", "map_down": False, "map_restart": 1})["xi_map"]
+check(not m["can_start"] and "game is running" in m["why"], "a game still starting its map: Start is off, with why")
+m = cards({"state": "idle", "map_restart": 1})["xi_map"]
+check(m["can_start"] and m["why"] == "", "the launcher idle: Start is on, as before")
+
 orig = (ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill, ctl.port_open)
 spawned, killed, db = [], [], {"up": False}
 ctl.launcher_lock_held = lambda: True
