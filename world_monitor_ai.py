@@ -10,8 +10,9 @@ so the VRAM shown is what Windows measures, with Ollama's figure beside it. Read
 so everything is read by a background thread every few seconds and the page gets the last reading.
 
 (2.11.0) The Local AI tab's Load and Unload buttons ask Ollama to load an installed model or drop a loaded one
-(load_model / unload_model, Status.act): the same requests Ollama's own "ollama run" and "ollama stop" send. Nothing
-else is started or stopped here.
+(load_model / unload_model, Status.act): the same requests Ollama's own "ollama run" and "ollama stop" send.
+(2.13.0) Its Start Ollama button starts `ollama serve` when Ollama is not running (Status.start_ollama). Nothing else is
+started or stopped here.
 """
 import json
 import os
@@ -21,6 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
 import world_monitor_perf as perf
 
@@ -31,6 +33,8 @@ MB = 1024 * 1024
 KEEP_ALIVE = "30m"          # a model loaded from the page stays as long as after a chat (the game's helpers ask "30m")
 LOAD_TIMEOUT_S = 600        # loading a big model from a slow disk can take minutes
 UNLOAD_TIMEOUT_S = 30
+START_WAIT_S = 20           # (2.13.0) how long Start Ollama waits for it to answer (a first start can be slow)
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "0.0.0.0")
 
 
 # ---------------------------------------------------------------- the numbers (DOM-free, tested)
@@ -230,6 +234,19 @@ def gpu_memory_by_pid():
     return found or None
 
 
+def find_ollama(kit=None):
+    """(2.13.0) ollama(.exe): on the PATH or where its installer puts it (the kit's ollama/bin on Linux), or None."""
+    found = shutil.which("ollama")
+    if found:
+        return found
+    if perf.IS_WINDOWS:
+        guesses = [os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe"),
+                   os.path.join(os.environ.get("ProgramFiles", ""), "Ollama", "ollama.exe")]
+    else:
+        guesses = [os.path.join(kit, "ollama", "bin", "ollama") if kit else "", "/usr/local/bin/ollama", "/usr/bin/ollama"]
+    return next((g for g in guesses if g and os.path.isfile(g)), None)
+
+
 def autostart_on():
     """True when Ollama's Windows Startup shortcut is there (Ollama then runs from login, not only with the game)."""
     if not perf.IS_WINDOWS:
@@ -241,12 +258,15 @@ def autostart_on():
 class Status:
     """The server's programs and the local AI, read at most every CACHE_S seconds."""
 
-    def __init__(self, kit, get=None, post=None):
+    def __init__(self, kit, get=None, post=None, find=None, spawn=None):
         self.kit = kit
         self.lock = threading.Lock()
         self.cache, self.cache_at = None, 0
         self.busy = {}              # model name -> "load" / "unload" while that request runs (shown on every open page)
         self.get, self.post = get or _get, post or _post
+        self.find = find or find_ollama     # (2.13.0) Start Ollama: where it is installed, and how it is started
+        self.spawn = spawn
+        self.starting = False
 
     def refresh(self):
         processes = perf.list_processes()
@@ -312,12 +332,63 @@ class Status:
             pass
         return result
 
+    def start_ollama(self, wait=START_WAIT_S):
+        """(2.13.0) Starts `ollama serve` on its own (it keeps running when this program or the launcher closes; the
+        launcher stops it when it closes, as an Ollama it started), its log in the kit's logs/ollama.log, where the
+        AI activity reads it. Waits until it answers: {"ok": True, "seconds"}, or {"ok": False, "error"}."""
+        url = ollama_url(self.kit)
+        try:
+            self.get(url + "/api/version")
+            return {"ok": False, "error": "Ollama is already running"}
+        except Exception:
+            pass
+        if (urlparse(url).hostname or "") not in LOCAL_HOSTS:
+            return {"ok": False, "error": "Ollama is set to %s (squad-chat/config.json), not this PC: start it there" % url}
+        exe = self.find(self.kit)
+        if not exe:
+            return {"ok": False, "error": "Ollama is not installed on this PC: get it from ollama.com"}
+        with self.lock:
+            if self.starting:
+                return {"ok": False, "error": "Ollama is already starting"}
+            self.starting = True
+        started = time.time()
+        try:
+            spawn = self.spawn
+            if spawn is None:
+                import world_monitor_control as control
+                spawn = control.spawn_detached
+            logs = os.path.join(self.kit, "logs") if self.kit else None
+            if logs:
+                os.makedirs(logs, exist_ok=True)
+            pid = spawn([exe, "serve"], os.path.dirname(exe),
+                        out=os.path.join(logs, "ollama-serve.out") if logs else None,
+                        err=os.path.join(logs, "ollama.log") if logs else None)
+            if pid is None:
+                return {"ok": False, "error": "Ollama did not start (%s)" % exe}
+            while time.time() - started < wait:
+                try:
+                    self.get(url + "/api/version")
+                    return {"ok": True, "seconds": round(time.time() - started, 1)}
+                except Exception:
+                    time.sleep(0.5)
+            return {"ok": False, "error": "Ollama started (pid %d) but did not answer within %d s: see logs/ollama.log" % (pid, wait)}
+        except Exception as e:
+            return {"ok": False, "error": "Ollama did not start: %s" % e}
+        finally:
+            with self.lock:
+                self.starting = False
+            try:
+                self.refresh()
+            except Exception:
+                pass
+
     def _ai(self, processes):
         url = ollama_url(self.kit)
         with self.lock:
             busy = dict(self.busy)
         out = {"url": url, "running": False, "version": None, "models": [], "installed": [], "busy": busy,
-               "keep_alive": KEEP_ALIVE, "processes": 0, "ram_mb": 0, "gpus": nvidia_smi(), "autostart": autostart_on()}
+               "keep_alive": KEEP_ALIVE, "processes": 0, "ram_mb": 0, "gpus": nvidia_smi(), "autostart": autostart_on(),
+               "starting": self.starting, "installed_exe": bool(self.find(self.kit))}
         pids = ollama_pids(processes)
         out["processes"] = len(pids)
         for pid in pids:

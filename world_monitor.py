@@ -229,7 +229,10 @@ import world_monitor_update as update_info
 #         their lands and colour their regions' bubbles, with the city drawn as the nation's crest (shown even when
 #         empty) and a legend; Tavnazia, Aht Urhgan and the rest stay neutral. The Bots tab's map is bigger (its column
 #         grows with the window, up to 760 px)
-VERSION = "2.12.0"
+#   2.13.0 the Local AI tab has a Start Ollama button while Ollama is not running: it starts `ollama serve` on its own
+#         (its log in the kit's logs/ollama.log, where the AI activity reads it) and waits until it answers; it says
+#         when Ollama is not installed, or is set to another PC; POST /api/ai/model {"action": "start"}
+VERSION = "2.13.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1073,9 +1076,10 @@ def make_handler(monitor):
                     action, name = body.get("action"), body.get("name")
                 except (ValueError, AttributeError):
                     return self.send(400, {"error": "bad request"})
-                if action not in ("load", "unload"):
-                    return self.send(400, {"error": "action must be load or unload"})
-                result = monitor.status.act(action, name)
+                if action not in ("load", "unload", "start"):
+                    return self.send(400, {"error": "action must be load, unload or start"})
+                # (2.13.0) start: Ollama itself, when it is not running
+                result = monitor.status.start_ollama() if action == "start" else monitor.status.act(action, name)
                 return self.send(200 if result.get("ok") else 409, result)
             if url.path == "/api/update":       # (2.6.0) {"action": "check" | "apply"}
                 if not page_allowed(self.headers, self.server.server_address[1], "update"):

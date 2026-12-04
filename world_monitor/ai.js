@@ -1,6 +1,7 @@
 // "Server and local AI" parts of the World monitor page: which server programs run and whether the database
 // answers (from /api/world, chips in the top bar), and the local AI (/api/ai): Ollama running or not, the models it holds in memory and
-// the RAM and VRAM they use, with Load / Unload buttons for its models (2.11.0, POST /api/ai/model). Plain DOM, no libraries.
+// the RAM and VRAM they use, with Load / Unload buttons for its models (2.11.0, POST /api/ai/model) and a Start Ollama
+// button when it is not running (2.13.0, the same route with action "start"). Plain DOM, no libraries.
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString();
@@ -68,7 +69,7 @@ function gpuBar(gpu, modelsVram) {
 
 // (2.11.0) Load / Unload: what this page is doing (busy: name -> 'load' | 'unload'), the model picked to load and the
 // last answer. The load bar is drawn again only when it changes, so the 5 s refresh does not close an open picker.
-const aiCtl = { pick: '', busy: {}, note: '', bad: false, bound: false, last: null };
+const aiCtl = { pick: '', busy: {}, note: '', bad: false, bound: false, last: null, starting: false, startNote: '', startBad: false };
 
 // The installed models that are not loaded, as picker choices: [name, label]
 export function loadChoices(a) {
@@ -125,6 +126,36 @@ async function modelAction(action, name) {
   refreshAi();
 }
 
+// (2.13.0) Start Ollama: `ollama serve`, waited for until it answers (up to 20 s)
+async function startOllama() {
+  if (aiCtl.starting) return;
+  aiCtl.starting = true;
+  aiCtl.startNote = '';
+  refreshAi();
+  let r;
+  try {
+    const res = await fetch('/api/ai/model', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-World-Monitor': 'ai' }, body: JSON.stringify({ action: 'start' }) });
+    r = await res.json();
+  } catch {
+    r = { ok: false, error: 'the World monitor did not answer' };
+  }
+  aiCtl.starting = false;
+  aiCtl.startBad = !r.ok;
+  aiCtl.startNote = r.ok ? `Ollama started${r.seconds != null ? ` in ${r.seconds} s` : ''}.` : `Ollama did not start: ${r.error || 'no answer'}`;
+  refreshAi();
+}
+
+// The "Ollama not running" line: its Start button, or why there is none
+export function startLine(a, starting = false) {
+  const busy = starting || a.starting;
+  const why = a.processes ? ' <span class="muted">(its programs are there but not answering yet)</span>' : '';
+  let act = '';
+  if (busy) act = ' <button type="button" class="btn small go" disabled>Starting...</button>';
+  else if (a.installed_exe) act = ' <button type="button" class="btn small go" data-ai="start" title="Start Ollama (ollama serve) on this PC">Start Ollama</button>';
+  else act = ' <span class="muted">Ollama is not installed on this PC (ollama.com)</span>';
+  return `<p class="sys-state off">Ollama not running${why}${act}</p>`;
+}
+
 function bindAi(box) {
   if (aiCtl.bound) return;
   aiCtl.bound = true;
@@ -132,6 +163,7 @@ function bindAi(box) {
     const b = e.target.closest('button[data-ai]');
     if (!b || b.disabled) return;
     if (b.dataset.ai === 'unload') modelAction('unload', b.dataset.name);
+    else if (b.dataset.ai === 'start') startOllama();
     else modelAction('load', aiCtl.pick);
   });
   box.addEventListener('change', (e) => {
@@ -152,9 +184,10 @@ function drawAi(a) {
   }
   bindAi(box);
   if (!box.querySelector('.ai-main')) box.innerHTML = '<div class="ai-main"></div><div class="ai-load"></div>';
-  const state = a.running
+  const startNote = aiCtl.startNote ? `<p class="srv-line${aiCtl.startBad ? ' ai-bad' : ''}">${esc(aiCtl.startNote)}</p>` : '';
+  const state = (a.running
     ? `<p class="sys-state on">Ollama running <span class="muted">${a.version ? `v${esc(a.version)}` : ''}</span></p>`
-    : `<p class="sys-state off">Ollama not running${a.processes ? ' <span class="muted">(its programs are there but not answering yet)</span>' : ''}</p>`;
+    : startLine(a, aiCtl.starting)) + startNote;
   const vramTotal = a.gpus.reduce((t, g) => t + g.total_mb, 0);
   // (2026-12-01) what Windows measures for Ollama's processes; Ollama's own figure can be far too low
   const measured = a.gpu_mb != null;

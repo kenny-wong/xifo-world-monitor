@@ -249,22 +249,23 @@ def world_takes_stop_requests():
     return getattr(launcher_world, "STOP_REQUEST", None) == STOP_REQUEST
 
 
-def spawn_detached(cmd, cwd, out=None):
+def spawn_detached(cmd, cwd, out=None, err=None):
     """Starts a program that outlives this one and is not in its process tree (the launcher stops the World monitor
     with its tree). Windows: through PowerShell's Start-Process, hidden (a console of its own keeps a game server's
-    input open, as the launcher's pipe does). out: a file for what it prints (its errors go to out + ".err").
-    Returns its pid, or None.
+    input open, as the launcher's pipe does). out: a file for what it prints (its errors go to out + ".err", or to err:
+    (2.13.0) Ollama writes its log to its error output). Returns its pid, or None.
     (2.10.6) PowerShell gets no pipes from us and writes the pid to a file: with a redirected output Start-Process
     lets the program inherit PowerShell's handles, so a game server held the pipe we read PowerShell's answer from,
     the read never ended, and the Server tab said "Starting the database and the map server..." for ever."""
     if os.name != "nt":
         log = open(out, "ab") if out else subprocess.DEVNULL
-        proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+        errors = open(err, "ab") if err else subprocess.STDOUT
+        proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=log, stderr=errors,
                                 start_new_session=True)
         return proc.pid
     quote = lambda s: "'%s'" % str(s).replace("'", "''")  # noqa: E731
     args = " -ArgumentList @(%s)" % ", ".join(quote('"%s"' % a if " " in a else a) for a in cmd[1:]) if len(cmd) > 1 else ""
-    redirect = " -RedirectStandardOutput %s -RedirectStandardError %s" % (quote(out), quote(out + ".err")) if out else ""
+    redirect = " -RedirectStandardOutput %s -RedirectStandardError %s" % (quote(out), quote(err or out + ".err")) if out else ""
     fd, pid_file = tempfile.mkstemp(prefix="world-monitor-start-", suffix=".txt")
     os.close(fd)
     script = "(Start-Process -FilePath %s%s -WorkingDirectory %s -WindowStyle Hidden%s -PassThru).Id | Set-Content -Encoding ascii -LiteralPath %s" % (
