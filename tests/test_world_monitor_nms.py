@@ -699,6 +699,7 @@ const out = {
     page.eventView({ e: 'spawn', lvl: 80 }, { kind: 'timed', has_how: true, yours: 'Once 1 min has passed, it comes out in sand storms. Leaves when it ends.' })],
   board: [page.boardSizes(1764, 719), page.boardSizes(1884, 849), page.boardSizes(1100, 600), page.boardSizes(1000, 900),
     page.boardSizes(2808, 1058)],
+  cards: [page.cardFit(631, 287, 36), page.cardFit(631, 287, 54), page.cardFit(631, 800, 36), page.cardFit(300, 100, 36)],
   pops: (() => {
     const pop = { t: 100, e: 'ph', i: 7, roll: 'pop', ph: 'Rock Lizard' };
     const late = { t: 200, e: 'spawn', i: 7 };
@@ -782,6 +783,10 @@ console.log(JSON.stringify(out));
               "(2.22.0) boardSizes: the user's sizes as shares of the board (world map 61.34 %% of the height, at most 31 "
               "%% of the width; area map 51.9 %% of the height), the NM list beside it at least 360 px (also while the picked "
               "NM's column is open on a wide board); the user's own board 2808 x 1058 gives their 649 / 549: %s" % o["board"])
+        check(o["cards"] == [{"cols": 5, "size": 104}, {"cols": 6, "size": 86}, {"cols": 4, "size": 139}, {"cols": 4, "size": 56}],
+              "(2.22.1) cardFit: 8 mini maps without scrolling, as big as the room allows (5 across rather than 4 for the "
+              "same size; 6 across when a beaten line makes the cards taller); a tall box keeps 4 across; too small a box "
+              "keeps 56 px maps and scrolls: %s" % o["cards"])
         check(o["pops"] == [True, False, False, False],
               "popsBySpawn: a placeholder pop goes with the NM's next spawn only, within 20 minutes: %s" % o["pops"])
         why = [v["text"] for v in o["evWhy"]]

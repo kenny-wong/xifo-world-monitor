@@ -817,6 +817,7 @@ async function drawRegion(list) {
   if (q) {
     $('#nm-region-title').textContent = `Found: ${list.length} NM${list.length === 1 ? '' : 's'}`;
     el.dataset.drawn = '';
+    el.style.gridTemplateColumns = ''; // (the mini maps' grid, 2.22.1)
     el.className = 'nm-found scroll';
     el.innerHTML = list.length ? `<table class="grid"><thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Added</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
       const st = stateText(stateOf(n.i), n.kind);
@@ -829,7 +830,7 @@ async function drawRegion(list) {
   const zones = {};
   for (const n of list) if (regionOf(n.zone) === S.region) (zones[n.zone] = zones[n.zone] || []).push(n);
   const ids = Object.keys(zones).map(Number).sort((a, b) => zoneName(a).localeCompare(zoneName(b)));
-  if (!ids.length) { el.innerHTML = '<p class="empty">No NMs here with these filters.</p>'; el.dataset.drawn = ''; return; }
+  if (!ids.length) { el.innerHTML = '<p class="empty">No NMs here with these filters.</p>'; el.dataset.drawn = ''; el.style.gridTemplateColumns = ''; return; }
   // (every area's spawn data first, so the cards are drawn once, pictures and all: no flicker at each refresh)
   if (S.cat.maps_ok) await Promise.all(ids.filter((z) => S.cat.zones[String(z)]?.maps).map((z) => area(z).catch(() => null)));
   const html = ids.map((z) => {
@@ -853,6 +854,7 @@ async function drawRegion(list) {
     el.innerHTML = html;
     el.dataset.drawn = html;
   }
+  fitRegionCards();
 }
 
 // ------------------------------------------------------------------ the area: its map and its NMs
@@ -1315,6 +1317,42 @@ export function boardSizes(boardW, boardH) {
   return { world, area };
 }
 
+// (2.22.1, user: "ensure 8 minimap no need to scroll") the region's mini maps: the number of columns and the map size
+// that show at least `want` cards without scrolling in a w x h box, the maps as big as that allows (more columns when
+// the size is the same, so the row is filled). chrome: a card's height besides its map (name, beaten line, padding,
+// border); a card is 14 px wider than its map. A box too small even for 56 px maps keeps 56 px ones and scrolls.
+// DOM-free (tested).
+export function cardFit(w, h, chrome, gap = 6, want = 8) {
+  let best = null;
+  for (let cols = 4; cols <= 10; cols++) {
+    const rows = Math.ceil(want / cols);
+    const size = Math.floor(Math.min((w - (cols - 1) * gap) / cols - 14, (h - (rows - 1) * gap) / rows - chrome));
+    if (!best || size >= best.size) best = { cols, size };
+  }
+  if (best.size < 56) return { cols: Math.max(1, Math.floor((w + gap) / (56 + 14 + gap))), size: 56 };
+  return best;
+}
+
+// The mini map cards sized by cardFit from the cards as drawn (whether any has a beaten line) and the room the region
+// panel has under the world map; the narrow layout (one panel under another) keeps the stylesheet's own grid.
+function fitRegionCards() {
+  const el = $('#nm-areas');
+  if (!el) return;
+  const cards = el.classList.contains('nm-cards') ? el.querySelectorAll('.nm-card') : [];
+  const col = $('.nm-col-world');
+  if (!cards.length || !col || getComputedStyle(col).display === 'contents' || el.closest('.view')?.hidden) {
+    el.style.gridTemplateColumns = '';
+    return;
+  }
+  const cs = getComputedStyle(el);
+  const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  let chrome = 0;
+  for (const c of cards) chrome = Math.max(chrome, c.offsetHeight - (c.querySelector('.nm-thumb')?.offsetHeight || 0));
+  const { cols, size } = cardFit(w, h, chrome, parseFloat(cs.rowGap) || 6);
+  el.style.gridTemplateColumns = `repeat(${cols}, ${size + 14}px)`;
+}
+
 function fitNmBoard() {
   const board = $('.nm-board');
   if (!board || board.closest('.view')?.hidden) return;
@@ -1326,11 +1364,13 @@ function fitNmBoard() {
   const view = board.closest('.view-nms');
   view.style.setProperty('--wm', `${world}px`);
   view.style.setProperty('--am', `${area}px`);
+  fitRegionCards();
 }
 
 export function setupNms() {
   window.addEventListener('wm-lang', () => { if (S.cat) drawAll(); }); // (2.10.0) EN / JA: draw again
   new ResizeObserver(fitNmBoard).observe($('.nm-board'));
+  new ResizeObserver(fitRegionCards).observe($('#nm-areas')); // (2.22.1) the region panel's room changes
   $('#nm-q').addEventListener('input', (e) => { S.q = e.target.value; drawAll(); });
   $('#nm-exps').addEventListener('click', (e) => {
     const b = e.target.closest('[data-exp]');
