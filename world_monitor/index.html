@@ -49,9 +49,10 @@
         <span class="hint">click a region, nation or area to filter</span>
       </div>
       <div id="minimap" class="minimap"></div>
-      <div class="legend" aria-label="Map colours">
-        <span><i class="swatch n-sandy"></i>San d'Oria</span><span><i class="swatch n-bastok"></i>Bastok</span>
-        <span><i class="swatch n-windy"></i>Windurst</span><span><i class="swatch n-other"></i>other regions</span>
+      <div id="minimap-legend" class="legend" aria-label="Map colours">
+        <span title="Kingdom of San d'Oria"><i class="swatch n-sandy"></i>San d'Oria</span><span title="Republic of Bastok"><i class="swatch n-bastok"></i>Bastok</span>
+        <span title="Federation of Windurst"><i class="swatch n-windy"></i>Windurst</span><span title="Grand Duchy of Jeuno"><i class="swatch n-jeuno"></i>Jeuno</span>
+        <span><i class="swatch n-other"></i>other regions</span>
         <span><i class="ring"></i>you</span>
       </div>
       <div class="scroll">
@@ -142,6 +143,7 @@
           </div>
           <span id="nm-next" class="nm-next off" role="timer" aria-live="off"></span></div>
         <div id="nm-worldmap" class="nm-worldmap"></div>
+        <div id="nm-nations" class="legend nm-nations" aria-label="Nation colours"></div>
       </section>
       <section class="panel nm-region">
         <div class="panel-head"><h2 id="nm-region-title">Region</h2><span class="hint">the game's own maps</span></div>

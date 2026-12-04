@@ -75,7 +75,7 @@ h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 /* layout */
 .layout {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(260px, 340px);
+  display: grid; grid-template-columns: clamp(340px, 30vw, 760px) minmax(0, 1fr) minmax(260px, 340px); /* (2.12.0) a bigger map */
   gap: 12px; padding: 12px 18px 18px;
 }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
@@ -242,7 +242,24 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 }
 
 /* ---------------- areas: mini map and nation groups ---------------- */
-:root { --sandy: #e76624; --bastok: #338ced; --windy: #00a888; --other: #5d667a; }
+:root { --sandy: #e76624; --bastok: #338ced; --windy: #00a888; --jeuno: #d9a7f0; --other: #5d667a; }
+/* (2.12.0) the nations' colours on both maps: slots 2, 1 and 3 of the validated dark palette for the three nations;
+   Jeuno is set apart from Bastok's blue by lightness as well as hue (all four pairs pass the colour-blind checks
+   on each surface): light lavender on the dark sketch, dark plum on the game's parchment map */
+.mapsvg.real, .real-map { --jeuno: #5e3a8c; }
+.n-jeuno .m-bubble { fill: var(--jeuno); }
+.swatch.n-jeuno { background: var(--jeuno); }
+.real-map .swatch.n-jeuno, .real-map .swatch.n-other { box-shadow: 0 0 0 1px rgba(230, 233, 239, .45); }
+.real-map .swatch.n-other { background: #4a3c24; } /* (the parchment map's dark brown bubbles) */
+.lands .land { opacity: .16; }
+.mapsvg.real .lands .land { opacity: .22; }
+.land.n-sandy { fill: var(--sandy); }
+.land.n-bastok { fill: var(--bastok); }
+.land.n-windy { fill: var(--windy); }
+.land.n-jeuno { fill: var(--jeuno); }
+.lands circle { pointer-events: none; }
+.m-nation { font-weight: 700; font-size: 9.5px; }
+.mapsvg.real .m-nation { font-size: 12px; }
 .minimap { padding: 6px 8px 0; border-bottom: 1px solid var(--line); }
 .mapsvg { display: block; width: 100%; height: auto; }
 .m-bubble { stroke: var(--panel); stroke-width: 1.5; }
@@ -253,7 +270,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .m-region.empty .m-bubble { fill: none; stroke: #3a4256; stroke-width: 1; }
 .m-region.sel .m-bubble { stroke: var(--accent); stroke-width: 2.5; }
 .m-you { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 2; }
-.m-label { fill: var(--text); font-size: 8.5px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+.m-label { pointer-events: none; fill: var(--text); font-size: 8.5px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
 .m-count { fill: #0d1015; font-size: 8.5px; font-weight: 700; pointer-events: none; }
 .m-note, .m-group { fill: var(--muted); font-size: 8px; }
 .m-group { font-style: italic; }
@@ -266,6 +283,13 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .mapsvg.real .m-bubble { stroke: #f6ead0; stroke-width: 1.4; }
 .mapsvg.real .n-other .m-bubble { fill: rgba(40, 30, 14, .72); }
 .mapsvg.real .m-region.empty .m-bubble { fill: rgba(40, 30, 14, .3); stroke: none; }
+.mapsvg.real .m-region.capital.empty .m-bubble { fill-opacity: .55; stroke: #f6ead0; stroke-width: 1.2; }
+.mapsvg.real .m-region.capital.empty.n-other .m-bubble { fill-opacity: 1; }
+.mapsvg.real .m-region.empty:not(.capital):not(.n-other) .m-bubble { fill-opacity: .45; }
+.mapsvg.real .m-region.empty.n-sandy .m-bubble { fill: var(--sandy); }
+.mapsvg.real .m-region.empty.n-bastok .m-bubble { fill: var(--bastok); }
+.mapsvg.real .m-region.empty.n-windy .m-bubble { fill: var(--windy); }
+.mapsvg.real .m-region.empty.n-jeuno .m-bubble { fill: var(--jeuno); }
 .mapsvg.real .m-region.sel .m-bubble { stroke: #2a1d08; stroke-width: 2.6; }
 .mapsvg.real .m-label { fill: #1f1608; font-size: 10.5px; font-weight: 700; stroke: rgba(246, 234, 208, .85); stroke-width: 3px; }
 .mapsvg.real .m-count { fill: #fff; font-size: 10.5px; paint-order: stroke; stroke: rgba(0, 0, 0, .45); stroke-width: 2px; }
@@ -683,13 +707,23 @@ button.ev-nm:hover, button.ev-nm:focus-visible { color: var(--accent); text-deco
 .w-region:focus { outline: none; }
 .w-region:focus .w-bubble, .w-region:hover .w-bubble { stroke: var(--text); }
 .w-bubble { fill: #3b4458; stroke: var(--panel); stroke-width: 1; }
-.w-region.sel .w-bubble { fill: var(--accent); stroke: var(--text); }
+.w-region.sel .w-bubble { stroke: var(--accent); stroke-width: 2.4; }
 .w-region.empty .w-bubble { fill: #262c3a; }
 .w-up { fill: none; stroke: var(--on); stroke-width: 2.2; stroke-linecap: round; }
+.w-up-halo { fill: none; stroke: var(--panel); stroke-width: 4.4; stroke-linecap: round; }
+/* (2.12.0) bubbles in their nation's colour */
+.w-region.n-sandy .w-bubble { fill: var(--sandy); }
+.w-region.n-bastok .w-bubble { fill: var(--bastok); }
+.w-region.n-windy .w-bubble { fill: var(--windy); }
+.w-region.n-jeuno .w-bubble { fill: var(--jeuno); }
+.w-region.empty:not(.n-other) .w-bubble { fill-opacity: .4; }
+.w-region.capital.empty .w-bubble { fill-opacity: .6; }
+.w-region:not(.n-other) .w-count { fill: #0d1015; }
+.w-nation { font-weight: 700; }
+.nm-nations { border: 0; border-top: 1px solid var(--line); padding: 5px 10px 7px; font-size: 10.5px; gap: 2px 10px; }
 .w-count { font-size: 7px; font-weight: 700; fill: var(--text); text-anchor: middle; pointer-events: none; }
-.w-region.sel .w-count { fill: #1b1608; }
 .w-name { font-size: 6.5px; fill: var(--muted); pointer-events: none; }
-.w-region.sel .w-name { fill: var(--text); font-weight: 600; }
+.w-name.sel { fill: var(--text); font-weight: 600; }
 .nm-legend { border: 0; font-size: 10.5px; gap: 2px 8px; padding: 0; flex: 1; min-width: 0; }
 .nm-world .panel-head { padding: 7px 10px; gap: 10px; }
 .nm-world .nm-next { flex: none; }
@@ -760,11 +794,18 @@ td.added { white-space: nowrap; }
 /* the world map on parchment: dark marks */
 .nm-worldsvg.real .w-bubble { fill: rgba(40, 30, 14, .72); stroke: #f6ead0; stroke-width: 1.2; }
 .nm-worldsvg.real .w-region.empty .w-bubble { fill: rgba(40, 30, 14, .3); }
-.nm-worldsvg.real .w-region.sel .w-bubble { fill: var(--accent); stroke: #2a1d08; stroke-width: 2; }
-.nm-worldsvg.real .w-count { font-size: 9.5px; fill: #fff7e4; }
-.nm-worldsvg.real .w-region.sel .w-count { fill: #1b1608; }
+.nm-worldsvg.real .w-region:not(.n-other) .w-bubble { stroke: #f6ead0; }
+.nm-worldsvg.real .w-region.n-sandy .w-bubble { fill: var(--sandy); }
+.nm-worldsvg.real .w-region.n-bastok .w-bubble { fill: var(--bastok); }
+.nm-worldsvg.real .w-region.n-windy .w-bubble { fill: var(--windy); }
+.nm-worldsvg.real .w-region.n-jeuno .w-bubble { fill: var(--jeuno); }
+.nm-worldsvg.real .w-region.sel .w-bubble { stroke: #1b1608; stroke-width: 3; }
+.nm-worldsvg.real .w-count { font-size: 9.5px; fill: #fff7e4; paint-order: stroke; stroke: rgba(0, 0, 0, .5); stroke-width: 2px; }
+.nm-worldsvg.real .w-region:not(.n-other) .w-count { fill: #fff; }
+.nm-worldsvg.real .w-up-halo { stroke: #f6ead0; stroke-width: 5.6; }
+.nm-worldsvg.real .w-nation { font-size: 11.5px; }
 .nm-worldsvg.real .w-name { font-size: 9.5px; font-weight: 700; fill: #2a1d08; paint-order: stroke; stroke: rgba(250, 238, 205, .85); stroke-width: 2.5px; }
-.nm-worldsvg.real .w-region.sel .w-name { fill: #000; }
+.nm-worldsvg.real .w-name.sel { fill: #000; }
 .nm-worldsvg.real .w-up { stroke: #1f9d5c; stroke-width: 3; }
 .nm-worldsvg .w-note { font-size: 9px; font-style: italic; fill: #6b5530; }
 .nm-worldsvg .w-inset { fill: rgba(250, 238, 205, .35); stroke: #8a6d3b; stroke-width: 1; stroke-dasharray: 4 3; }

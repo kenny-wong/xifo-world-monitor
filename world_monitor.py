@@ -225,7 +225,11 @@ import world_monitor_update as update_info
 #   2.11.1 clicking a region on the NMs tab's world map shows its areas' small maps at once: where each NM spawns on an
 #         area's floors (0.3 to 3 s an area to work out) is kept on disk beside the map pictures, and worked out for
 #         every area once in the background at start, with the map pictures, instead of again after every start
-VERSION = "2.11.1"
+#   2.12.0 both world maps colour regions by nation (user, 2026-12-04): San d'Oria, Bastok, Windurst and Jeuno each tint
+#         their lands and colour their regions' bubbles, with the city drawn as the nation's crest (shown even when
+#         empty) and a legend; Tavnazia, Aht Urhgan and the rest stay neutral. The Bots tab's map is bigger (its column
+#         grows with the window, up to 760 px)
+VERSION = "2.12.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

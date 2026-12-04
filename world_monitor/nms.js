@@ -5,7 +5,7 @@
 // /api/nms (every NM, asked once), /api/nms/live (states, every 5 s while the tab is open), /api/nms/events (the NM
 // log: spawns, kills, despawns, placeholder rolls, from the server's log/nm_events.jsonl), /api/nms/area (spawn
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
-import { POS, WORLD_POS, SHORT, regionOf as gameRegionOf } from './areas.js';
+import { POS, WORLD_POS, SHORT, NATION_TITLE, isCapital, landClass, nameAt, landOf, landsSvg, nationLegend, shieldPath, regionOf as gameRegionOf } from './areas.js';
 import { featureMissing } from './monitor-state.js';
 import { areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
 
@@ -513,30 +513,43 @@ function drawWorld(list) {
       + '<rect x="190" y="430" width="250" height="74" rx="6" class="w-inset"/><text x="196" y="441" class="w-note">Aht Urhgan (far to the west, off this map)</text>'
     : '<rect x="0" y="0" width="360" height="244" class="w-sea"/>';
   const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
+  // (2.12.0, user 2026-12-04) each nation's lands tinted in its colour, and its regions' bubbles in it (areas.js)
+  html += landsSvg(real ? WORLD_POS : POS, real ? 34 : 22);
+  const legend = $('#nm-nations');
+  if (!legend.childElementCount) legend.innerHTML = nationLegend();
+  legend.classList.toggle('real-map', real);
   const places = real ? Object.entries(WORLD_POS).filter(([r]) => !EXTRA_POS[r] || byRegion[r]) : Object.entries(POS);
   if (!real) for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
+  places.sort((a, b) => isCapital(b[0]) - isCapital(a[0])); // (cities first, under the other bubbles)
+  let names = ''; // (2.12.0) the names, drawn after every mark so that no bubble or crest hides one
   for (const [region, [x, y]] of places) {
     const t = byRegion[region] || { nms: 0, up: 0 };
-    const r = (t.nms ? 4 + 10 * Math.sqrt(t.nms / most) : 2.5) * k;
+    // (2.12.0) a nation's city is a crest in its colour, named after its nation
+    const capital = isCapital(region);
+    const r = Math.max(capital ? 7 : 0, t.nms ? 4 + 10 * Math.sqrt(t.nms / most) : 2.5) * k;
     const sel = region === S.region ? ' sel' : '';
-    html += `<g class="w-region${sel}${t.nms ? '' : ' empty'}" data-region="${esc(region)}" tabindex="0" role="button" aria-label="${esc(region)}: ${t.nms} NMs, ${t.up} up">`
-      + `<title>${esc(dualText(region, regionJa(region)))}: ${t.nms} NMs${t.up ? `, ${t.up} up now` : ''}</title>`
-      + `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="w-bubble"/>`;
+    const land = landOf(region);
+    html += `<g class="w-region ${landClass(region)}${capital ? ' capital' : ''}${sel}${t.nms ? '' : ' empty'}" data-region="${esc(region)}" tabindex="0" role="button" aria-label="${esc(region)}: ${t.nms} NMs, ${t.up} up">`
+      + `<title>${esc(dualText(region, regionJa(region)))}${land ? ` (${esc(NATION_TITLE[land])})` : ''}: ${t.nms} NMs${t.up ? `, ${t.up} up now` : ''}</title>`
+      + (capital ? `<path d="${shieldPath(x, y - 0.12 * r, r)}" class="w-bubble"/>` : `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="w-bubble"/>`);
     if (t.up) {
       const rr = r + 2.2 * k;
       // (all or nearly all up: a whole ring. An arc whose two ends almost meet has no settled centre, and the
       // browser drew it off to one side, as with "up now only" where every NM shown is up)
-      if (t.up / t.nms > 0.98) html += `<circle cx="${x}" cy="${y}" r="${rr.toFixed(1)}" class="w-up"/>`;
+      // (2.12.0) drawn twice, a light halo under the green, so it stands apart from Windurst's colour
+      let ring;
+      if (t.up / t.nms > 0.98) ring = (cls) => `<circle cx="${x}" cy="${y}" r="${rr.toFixed(1)}" class="${cls}"/>`;
       else {
         const a = (t.up / t.nms) * 2 * Math.PI;
         const x2 = x + rr * Math.sin(a);
         const y2 = y - rr * Math.cos(a);
-        html += `<path d="M ${x} ${(y - rr).toFixed(1)} A ${rr.toFixed(1)} ${rr.toFixed(1)} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" class="w-up"/>`;
+        ring = (cls) => `<path d="M ${x} ${(y - rr).toFixed(1)} A ${rr.toFixed(1)} ${rr.toFixed(1)} 0 ${a > Math.PI ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" class="${cls}"/>`;
       }
+      html += ring('w-up-halo') + ring('w-up');
     }
     if (t.nms) {
       const bt = bubbleText(t.up, t.nms, r, real ? 9.5 : 7);
-      html += `<text x="${x}" y="${(y + bt.font * 0.35).toFixed(1)}" class="w-count" style="font-size: ${bt.font}px">${bt.text}</text>`;
+      html += `<text x="${x}" y="${(y + (capital ? 0.25 * r : 0) + bt.font * 0.35).toFixed(1)}" class="w-count" style="font-size: ${bt.font}px">${bt.text}</text>`;
     }
     const anim = S.anims[region];
     if (anim) {
@@ -546,12 +559,14 @@ function drawWorld(list) {
         + `<text x="${x}" y="${(y - r - 3 * k).toFixed(1)}" class="w-delta ${way}" ${late}>${anim.d > 0 ? '+' : '−'}${Math.abs(anim.d)}</text>`;
     }
     // (names near the edges are anchored inwards, so they are never cut off)
-    const anchor = x < size * 0.14 ? 'start' : x > size * 0.86 ? 'end' : 'middle';
-    const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(size - 2, x + r) : x;
+    const edge = x < size * 0.14 ? 'start' : x > size * 0.86 ? 'end' : 'middle';
+    const [tx, ty, anchor] = (real && nameAt(region, x, y, r, k))
+      || [edge === 'start' ? Math.max(2, x - r) : edge === 'end' ? Math.min(size - 2, x + r) : x, y + r * (capital ? 1.1 : 1) + 8 * k, edge];
     const label = real ? regionLabel(region, SHORT[region]) : region;
-    html += `<text x="${tx.toFixed(1)}" y="${(y + r + 8 * k).toFixed(1)}" class="w-name" text-anchor="${anchor}">${esc(label)}</text>`;
+    names += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" class="w-name${capital ? ' w-nation' : ''}${sel}" text-anchor="${anchor}">${esc(label)}</text>`;
     html += '</g>';
   }
+  html += `<g class="w-names" aria-hidden="true">${names}</g>`;
   svg.innerHTML = html;
   $('#nm-worldmap').replaceChildren(svg);
   // the changed counts roll from the old number to the new one (not when the user asked for less motion)

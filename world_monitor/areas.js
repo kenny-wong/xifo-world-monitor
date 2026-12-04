@@ -43,6 +43,63 @@ export const WORLD_POS = {
 };
 export const SHORT = { 'West Aht Urhgan': 'W. Aht Urhgan', 'Mamool Ja Savagelands': 'Mamool Ja', 'Tavnazian Archipelago': 'Tavnazian Arch.' };
 
+// (2.12.0, user 2026-12-04: "based on the nation, use different color for the grouping of region") whose lands each
+// region counts as on the maps (both tabs): the three nations and Jeuno, each with its city and the regions around it,
+// as the game's own world map draws them (San d'Oria and Bastok on Quon, Windurst on Mindartia, Jeuno on the strait).
+// By where they lie and how they are reached: Zulkheim (La Theine, Valkurm, Konschtat) is San d'Oria's road south,
+// Movalpolos is under Bastok's mines, Aragoneu and Li'Telor are Mindartia's interior, and the frozen north (Fauregandi,
+// Valdeaunia) goes with Jeuno, which holds the line against the north. Tavnazia, Aht Urhgan and the places of no
+// region stay neutral. This is the maps' grouping only: the areas table keeps NATION_OF_REGION (city + starting region).
+export const NATION_LANDS = {
+  "San d'Oria": ["San d'Oria", 'Ronfaure', 'Norvallen', 'Zulkheim'],
+  Bastok: ['Bastok', 'Gustaberg', 'Movalpolos', 'Kuzotz', 'Vollbow'],
+  Windurst: ['Windurst', 'Sarutabaruta', 'Kolshushu', 'Aragoneu', "Li'Telor", 'Elshimo Lowlands', 'Elshimo Uplands'],
+  Jeuno: ['Jeuno', 'Derfland', 'Qufim Island', 'Fauregandi', 'Valdeaunia', "Tu'Lia"],
+};
+export const MAP_NATIONS = Object.keys(NATION_LANDS);
+export const NATION_TITLE = {
+  "San d'Oria": "Kingdom of San d'Oria", Bastok: 'Republic of Bastok', Windurst: 'Federation of Windurst', Jeuno: 'Grand Duchy of Jeuno',
+};
+const LAND_OF = Object.fromEntries(Object.entries(NATION_LANDS).flatMap(([n, rs]) => rs.map((r) => [r, n])));
+const LAND_CLASS = { "San d'Oria": 'n-sandy', Bastok: 'n-bastok', Windurst: 'n-windy', Jeuno: 'n-jeuno' };
+export const landOf = (region) => LAND_OF[region] || null;
+export const landClass = (region) => LAND_CLASS[landOf(region)] || 'n-other';
+export const isCapital = (region) => Object.hasOwn(NATION_LANDS, region);
+// Where a region's name goes on the game's world map when not centred below its mark: [x, y, text-anchor], or null.
+// San d'Oria's goes above its crest, as Ronfaure's bubble sits just below-left of it. (Gustaberg's stays below its
+// bubble, over the top of Bastok's crest: the names are drawn over every mark, and a crest's count sits low in it.)
+// (x, y): the mark's centre, r: its radius, k: the map's scale. DOM-free (tested).
+export function nameAt(region, x, y, r, k) {
+  if (region === "San d'Oria") return [x, y - 1.1 * r - 4 * k, 'middle'];
+  return null;
+}
+
+// A crest (heater shield) centred on (x, y), s = half its width: a nation's city on the maps. DOM-free (tested).
+export function shieldPath(x, y, s) {
+  const f = (v) => v.toFixed(1);
+  return `M${f(x - s)} ${f(y - s)} H${f(x + s)} V${f(y)} Q${f(x + s)} ${f(y + 0.8 * s)} ${f(x)} ${f(y + 1.25 * s)}`
+    + ` Q${f(x - s)} ${f(y + 0.8 * s)} ${f(x - s)} ${f(y)} Z`;
+}
+
+// The tint of each nation's lands under the bubbles: a circle of radius r round each of its regions (pos: region ->
+// [x, y]), one group per nation, so that its circles merge into one patch (the opacity is the group's, in style.css).
+export function landsSvg(pos, r) {
+  let out = '<g class="lands" aria-hidden="true">';
+  for (const [nation, regions] of Object.entries(NATION_LANDS)) {
+    out += `<g class="land ${LAND_CLASS[nation]}">`;
+    for (const region of regions) if (pos[region]) out += `<circle cx="${pos[region][0]}" cy="${pos[region][1]}" r="${r}"/>`;
+    out += '</g>';
+  }
+  return `${out}</g>`;
+}
+
+// The legend of the maps' nation colours (HTML). A box with the class "real-map" is beside the game's parchment map,
+// where Jeuno's colour is darker (style.css).
+export function nationLegend() {
+  return MAP_NATIONS.map((n) => `<span title="${NATION_TITLE[n]}"><i class="swatch ${LAND_CLASS[n]}"></i>${n}</span>`).join('')
+    + '<span><i class="swatch n-other"></i>other regions</span>';
+}
+
 export const regionOf = (zone) => REGION_OF[String(zone)] || 'Other';
 export const nationOf = (region) => NATION_OF_REGION[region] || null;
 // the starting regions sit just above-right of their city on the map: their names go above the bubble
@@ -141,39 +198,52 @@ function drawMap(zones, place, onPick, worldFile) {
     el('text', { x: 4, y: 216, class: 'm-note' }, svg).textContent = 'sketch, not to scale';
     el('text', { x: 10, y: 166, class: 'm-group' }, svg).textContent = 'Aht Urhgan';
   }
+  // (2.12.0) each nation's lands tinted in its colour under the bubbles
+  svg.insertAdjacentHTML('beforeend', landsSvg(pos, real ? 34 : 22));
+  box.closest('.panel')?.classList.toggle('real-map', real); // (its legend and table swatches in the map's colours)
 
   // empty regions first (small dots), then the busy ones on top, biggest last; on the real map the extra places
   // (Dynamis, Promyvion, sea routes, elsewhere) only when bots are there
   const names = Object.keys(pos).filter((n) => POS[n] || (real && totals[n]?.bots))
-    .sort((a, b) => (totals[a]?.bots || 0) - (totals[b]?.bots || 0));
+    .sort((a, b) => isCapital(b) - isCapital(a) || (totals[a]?.bots || 0) - (totals[b]?.bots || 0)); // (cities first: no crest hides a name)
+  // (2.12.0) the names in a layer of their own over every mark, so that no bubble or crest hides one
+  const labels = el('g', { class: 'm-labels', 'aria-hidden': 'true' });
   for (const name of names) {
     const [x, y] = pos[name];
     const t = totals[name];
     const bots = t ? t.bots : 0;
     const nation = nationOf(name);
-    const r = (bots ? 3 + 15 * Math.sqrt(bots / max) : 2.5) * k;
+    const capital = isCapital(name);
+    // (2.12.0) a nation's city is a crest in its colour, there even with no bots, and named after its nation
+    const r = Math.max(capital ? 7 : 0, bots ? 3 + 15 * Math.sqrt(bots / max) : 2.5) * k;
     const selected = place === `r:${name}` || (place === `g:${nation || name}`);
-    const g = el('g', { class: `m-region ${nation ? NATION_CLASS[nation] : 'n-other'} ${bots ? '' : 'empty'} ${selected ? 'sel' : ''}`, tabindex: bots ? 0 : -1 }, svg);
-    el('circle', { cx: x, cy: y, r, class: 'm-bubble' }, g);
+    const g = el('g', { class: `m-region ${landClass(name)} ${bots ? '' : 'empty'} ${capital ? 'capital' : ''} ${selected ? 'sel' : ''}`, tabindex: bots ? 0 : -1 }, svg);
+    if (capital) el('path', { d: shieldPath(x, y - 0.12 * r, r), class: 'm-bubble' }, g);
+    else el('circle', { cx: x, cy: y, r, class: 'm-bubble' }, g);
     if (t && t.players) el('circle', { cx: x, cy: y, r: r + 4 * k, class: 'm-you' }, g);
+    if (capital && !bots) {
+      const [tx, ty, anchor] = (real && nameAt(name, x, y, r, k)) || [x, y + r * 1.1 + 9 * k, 'middle'];
+      el('text', { x: tx, y: ty, class: 'm-label m-nation', 'text-anchor': anchor }, labels).textContent = regionLabel(name);
+    }
     if (bots) {
       if (real) {
         // (names near the edges are anchored inwards, so they are never cut off)
-        const anchor = x < 72 ? 'start' : x > 440 ? 'end' : 'middle';
-        const tx = anchor === 'start' ? Math.max(2, x - r) : anchor === 'end' ? Math.min(510, x + r) : x;
-        el('text', { x: tx, y: y + r + 9 * k, class: 'm-label', 'text-anchor': anchor }, g).textContent = regionLabel(name, SHORT[name]);
+        const edge = x < 72 ? 'start' : x > 440 ? 'end' : 'middle';
+        const [tx, ty, anchor] = nameAt(name, x, y, r, k)
+          || [edge === 'start' ? Math.max(2, x - r) : edge === 'end' ? Math.min(510, x + r) : x, y + r * (capital ? 1.1 : 1) + 9 * k, edge];
+        el('text', { x: tx, y: ty, class: `m-label${capital ? ' m-nation' : ''}`, 'text-anchor': anchor }, labels).textContent = regionLabel(name, SHORT[name]);
       } else {
-        const ly = LABEL_ABOVE.has(name) ? y - r - 4 : y + r + 9;
-        el('text', { x, y: ly, class: 'm-label', 'text-anchor': 'middle' }, g).textContent = name;
+        const ly = LABEL_ABOVE.has(name) && !capital ? y - r - 4 : y + r * (capital ? 1.1 : 1) + 9;
+        el('text', { x, y: ly, class: `m-label${capital ? ' m-nation' : ''}`, 'text-anchor': 'middle' }, labels).textContent = name;
       }
-      if (r >= 9 * k) el('text', { x, y: y + 3.5 * k, class: 'm-count', 'text-anchor': 'middle' }, g).textContent = fmt(bots);
+      if (r >= 9 * k) el('text', { x, y: y + (capital ? 0.25 * r : 0) + 3.5 * k, class: 'm-count', 'text-anchor': 'middle' }, g).textContent = fmt(bots);
     }
     // a hit target larger than the bubble
     const hit = el('circle', { cx: x, cy: y, r: Math.max(10 * k, r + 3), class: 'm-hit' }, g);
     hit.addEventListener('mousemove', (e) => {
       const areas = t ? t.areas.slice().sort((a, b) => b.bots - a.bots).slice(0, 5)
         .map((a) => `${esc(dualText(a.area, areaJa(a.zone)))}: ${fmt(a.bots)}${a.players ? ' (you)' : ''}`).join('<br>') : '';
-      showTip(`<b>${esc(name)}</b>${nation ? ` <span class="muted">(${esc(nation)})</span>` : ''}<br>${fmt(bots)} bots online${t && t.hunting ? `, ${fmt(t.hunting)} hunting` : ''}${t && t.bots ? `<br>average level ${(t.lvlSum / t.bots).toFixed(1)}` : ''}${t && t.crowd ? `<br>crowd ${fmt(t.crowd)}` : ''}${t && t.field ? `, ${t.field} field part${t.field === 1 ? 'y' : 'ies'}` : ''}${areas ? `<br><span class="muted">${areas}</span>` : ''}`, e.clientX, e.clientY);
+      showTip(`<b>${esc(name)}</b>${landOf(name) ? ` <span class="muted">(${esc(NATION_TITLE[landOf(name)])})</span>` : ''}<br>${fmt(bots)} bots online${t && t.hunting ? `, ${fmt(t.hunting)} hunting` : ''}${t && t.bots ? `<br>average level ${(t.lvlSum / t.bots).toFixed(1)}` : ''}${t && t.crowd ? `<br>crowd ${fmt(t.crowd)}` : ''}${t && t.field ? `, ${t.field} field part${t.field === 1 ? 'y' : 'ies'}` : ''}${areas ? `<br><span class="muted">${areas}</span>` : ''}`, e.clientX, e.clientY);
     });
     hit.addEventListener('mouseleave', hideTip);
     if (bots) {
@@ -182,6 +252,7 @@ function drawMap(zones, place, onPick, worldFile) {
       g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     }
   }
+  svg.appendChild(labels);
   const other = totals.Other;
   if (!real && other && other.bots) {
     el('text', { x: 356, y: 216, class: 'm-note', 'text-anchor': 'end' }, svg).textContent = `${fmt(other.bots)} elsewhere`;
@@ -202,7 +273,7 @@ export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null
   const rows = [];
   for (const g of groupRows(zones)) {
     const open = view.place === `g:${g.name}`;
-    const cls = g.nation ? NATION_CLASS[g.name] : 'n-other';
+    const cls = g.nation ? NATION_CLASS[g.name] : landClass(g.name); // (2.12.0) a region group in its nation's map colour
     rows.push(`<tr class="grp ${open ? 'sel' : ''}" data-place="g:${esc(g.name)}">
       <td><span class="swatch ${cls}"></span>${dual(g.name, regionJa(g.name))}${g.players ? ' <span class="you" title="You are here">you</span>' : ''}</td>
       <td class="num">${g.bots || ''}</td><td class="num">${g.hunting || ''}</td>
