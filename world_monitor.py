@@ -207,7 +207,10 @@ import world_monitor_update as update_info
 #         links XI: Forever Offline to its original project
 #   2.10.3 the tests pass with the kit as it is: the checks of the launcher's World monitor button and of a world's
 #         stop request run only when the kit has them
-VERSION = "2.10.3"
+#   2.10.4 the page no longer waits about 12 s on "Connecting..." while the database is stopped: before connecting the
+#         monitor checks that something answers on the database port (0.3 s at most), and after a failure it does not
+#         try again for 5 s (three readers each waited 2 x 3 s for the driver's connect timeout, one after another)
+VERSION = "2.10.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -215,6 +218,7 @@ PAGE_DIR = paths.PAGE_DIR
 DEFAULT_PORT = 8870
 BOT_ID_BASE = 16000000      # bot characters have ids from here (bots.cpp)
 ROSTER_CACHE_S = 10         # the database is read at most this often
+DB_RETRY_S = 5              # after the database did not answer, it is not tried again for this long
 COMMANDS_CACHE_S = 30       # the server's command files are read again at most this often
 LIVE_STALE_S = 20           # the live file is "stale" when older than this (the server writes every 5 s)
 HAND_OVER_WAIT_S = 20       # a restart waits this long for the new copy to answer before taking the port back
@@ -517,9 +521,9 @@ def child_cmd(port):
     return head + kit + ["--no-browser", "--port", str(port)]
 
 
-def port_answers(port, timeout=0.3):
+def port_answers(port, timeout=0.3, host="127.0.0.1"):
     try:
-        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+        with socket.create_connection((host, port), timeout=timeout):
             return True
     except OSError:
         return False
@@ -578,11 +582,32 @@ class Database:
         self.cache = None
         self.cache_at = 0
         self.zone_names = {}
+        self.failed = None      # (time, error) of the last connect that failed: no new try for DB_RETRY_S
 
     def problem(self, error):
         return db_problem(self.cfg, error)
 
     def _connect(self):
+        """Connect, failing at once while the database is down (2.10.4): the driver waits its whole connect timeout
+        for a port nobody listens on, and every reader (page, Server tab, perf sampler) waited for it in turn."""
+        if self.failed and time.time() - self.failed[0] < DB_RETRY_S:
+            raise self.failed[1]
+        c = self.cfg
+        try:
+            port = int(c.get("db_port", 3306))
+        except (TypeError, ValueError):
+            port = 3306
+        host = c.get("db_host", "127.0.0.1")
+        try:
+            if not port_answers(port, host=host):
+                raise ConnectionRefusedError("nothing answers on port %d" % port)
+            self._driver_connect()
+        except Exception as e:
+            self.failed = (time.time(), e)
+            raise
+        self.failed = None
+
+    def _driver_connect(self):
         import mariadb
         c = self.cfg
         self.conn = mariadb.connect(host=c.get("db_host", "127.0.0.1"), port=int(c.get("db_port", 3306)),
