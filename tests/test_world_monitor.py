@@ -264,8 +264,9 @@ else:
     with open(js, "w", encoding="utf-8") as f:
         f.write("""const page = await import(process.argv[2]);
 const s = [{ t: 100, v: 300 }, { t: 130, v: 320 }, { t: 160, v: 390 }];
-console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 190), one: page.trendOf([{ t: 1, v: 5 }], 1),
-  down: page.trendOf([{ t: 10, v: 50 }, { t: 15, v: 40 }], 15), none: page.trendOf([], 5),
+console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430), one: page.rateOf([{ t: 1, v: 5 }], 1),
+  down: page.rateOf([{ t: 0, v: 50 }, { t: 60, v: 45 }, { t: 120, v: 40 }], 120), brief: page.rateOf([{ t: 10, v: 50 }, { t: 15, v: 40 }], 15),
+  none: page.rateOf([], 5),
   pos: page.WORLD_POS.Ronfaure, short: page.SHORT['West Aht Urhgan'], hasAllSketch: Object.keys(page.POS).every((k) => page.WORLD_POS[k]),
   lands: ['Ronfaure', 'Zulkheim', 'Movalpolos', "Li'Telor", 'Valdeaunia', 'Tavnazia', 'West Aht Urhgan', 'Dynamis'].map(page.landOf),
   cls: [page.landClass('Jeuno'), page.landClass('Kuzotz'), page.landClass('Arrapago')],
@@ -291,8 +292,10 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
         check(False, "areas.js loads in Node: %s" % res.stderr.strip()[-300:])
     else:
         o = json.loads(res.stdout)
-        check(o["up"] == 90 and o["window"] == 70 and o["one"] == 0 and o["down"] == -10 and o["none"] == 0,
-              "trendOf: the change over the last minute, 0 with one sample or none: %s" % o)
+        check(o["up"] == {"rate": 90, "span": 60} and o["window"] == {"rate": 140, "span": 30}
+              and o["one"] == {"rate": 0, "span": 0} and o["down"] == {"rate": -5, "span": 120}
+              and o["brief"] == {"rate": 0, "span": 5} and o["none"] == {"rate": 0, "span": 0},
+              "rateOf: the change per minute over the last 5 minutes, 0 under 30 s of samples: %s" % o)
         check(o["pos"] == [146, 190] and o["short"] == "W. Aht Urhgan" and o["hasAllSketch"],
               "the world map's region places are shared (areas.js), with a place for every region of the sketch")
         check(o["lands"] == ["San d'Oria", "San d'Oria", "Bastok", "Windurst", "Jeuno", None, None, None]
