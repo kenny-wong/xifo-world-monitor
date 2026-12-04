@@ -97,6 +97,34 @@ h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .panel-head .hint { margin-left: auto; }
 .scroll { overflow: auto; flex: 1; min-height: 0; }
 .side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+/* (2.18.1) the middle column: the area map (while an area is picked) above the bot list */
+.mid { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+.mid > .bots { flex: 1; }
+.area-map[hidden] { display: none; }
+.area-map .panel-head { gap: 12px; }
+.area-map #am-note { margin-left: auto; }
+.am-body { display: flex; gap: 16px; padding: 10px 14px 12px; align-items: flex-start; }
+.am-pic { width: min(46vh, 520px, 100%); flex: none; }
+.am-side { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 10px; }
+.am-floors { display: flex; gap: 4px; flex-wrap: wrap; }
+.am-floors[hidden] { display: none; }
+.am-floors button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.am-floors button.on { border-color: var(--accent); color: var(--text); }
+.am-kinds { display: flex; flex-direction: column; gap: 2px; }
+.am-kind { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; font-size: 13px; }
+.am-kind[data-kind] { cursor: default; }
+.am-kind[data-kind]:hover { background: var(--panel-2); }
+.am-kind b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.am-sw { width: 11px; height: 11px; border-radius: 50%; flex: none; border: 1.5px solid #1b1608; }
+.am-sw-you { background: #f2c94c; box-shadow: 0 0 0 2px rgba(242, 201, 76, .35); }
+.am-box { position: relative; width: 100%; aspect-ratio: 1; border-radius: 6px; overflow: hidden; }
+.am-box img, .am-box svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.am-bot { stroke: #1b1608; stroke-width: 1.6; cursor: pointer; }
+.am-bot:hover { stroke: #fff; stroke-width: 2.4; }
+.am-box svg.picking .am-bot:not(.picked) { opacity: .2; }
+.am-box svg.picking .am-bot.picked { stroke: #fff; stroke-width: 2.2; }
+.am-empty { color: var(--muted); padding: 30px 10px; text-align: center; }
+@media (max-width: 760px) { .am-body { flex-direction: column; } .am-pic { width: 100%; } }
 .side .news { flex: 1; }
 .side .news .feed { overflow: auto; flex: 1; min-height: 0; }
 
@@ -283,27 +311,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .n-other .m-bubble { fill: var(--other); }
 .m-region.empty .m-bubble { fill: none; stroke: #3a4256; stroke-width: 1; }
 .m-region.sel .m-bubble { stroke: var(--accent); stroke-width: 2.5; }
-.m-rings { pointer-events: none; }
-/* (2.18.0) a dot per online bot round its region's bubble, in its activity's colour */
-.m-bots { pointer-events: none; }
-.m-bot { stroke: rgba(15, 18, 24, .75); stroke-width: .6; }
-/* (2.18.0) an area picked in the table: its own map with every bot at its spot, in the world map's place */
-.am-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0 6px; }
-.am-back { font: inherit; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
-.am-back:hover { border-color: var(--accent); color: var(--accent); }
-.am-name { font-size: 14px; }
-.am-note { font-size: 11px; margin-left: auto; }
-.am-floors { display: flex; gap: 4px; flex-wrap: wrap; padding-bottom: 6px; }
-.am-floors[hidden] { display: none; }
-.am-floors button { font: inherit; font-size: 12px; padding: 2px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
-.am-floors button.on { border-color: var(--accent); color: var(--text); }
-.am-box { position: relative; width: 100%; aspect-ratio: 1; border-radius: 4px; overflow: hidden; }
-.am-box img, .am-box svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.am-bot { stroke: #1b1608; stroke-width: 1.6; cursor: pointer; }
-.am-bot:hover { stroke: #fff; stroke-width: 2.4; }
-.am-empty { color: var(--muted); padding: 30px 10px; text-align: center; }
-.area-open #minimap-legend span:has(.swatch) { display: none; } /* (nation colours mean nothing on an area's map) */
- /* (2.17.9) your region's mark (the NMs tab's .w-you), clicks go to the bubble */
+.m-rings { pointer-events: none; } /* (2.17.9) your region's mark (the NMs tab's .w-you), clicks go to the bubble */
 .m-label { pointer-events: none; fill: var(--text); font-size: 8.5px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
 .m-count { fill: #0d1015; font-size: 8.5px; font-weight: 700; pointer-events: none; }
 .m-note, .m-group { fill: var(--muted); font-size: 8px; }
@@ -344,7 +352,6 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .swatch.n-bastok { background: var(--bastok); }
 .swatch.n-windy { background: var(--windy); }
 .swatch.n-other { background: var(--other); }
-.legend .bdot { display: inline-block; width: 12px; height: 6px; background: radial-gradient(circle at 2px 3px, var(--hunt) 2px, transparent 2.5px), radial-gradient(circle at 6px 3px, var(--town) 2px, transparent 2.5px), radial-gradient(circle at 10px 3px, var(--craft) 2px, transparent 2.5px); }
 .legend .ring { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 2px dashed #f2c94c; }
 
 #areas tr.grp td { background: var(--panel-2); font-weight: 600; border-bottom-color: var(--line); }

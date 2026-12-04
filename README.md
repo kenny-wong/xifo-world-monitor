@@ -16,9 +16,9 @@ open it.
 ### Bots
 
 Who is online, by nation, region and area, on a map of Vana'diel. San d'Oria, Bastok, Windurst and Jeuno each tint
-their lands and regions, with each city drawn as its nation's crest. Every online bot is a dot by its region, coloured
-by what it is doing, and your region has a gold ring. Pick an area to see its own game map with every bot (and you)
-where it really stands; click a dot to open that bot. Each bot shows its level, jobs, HP, gil and what
+their lands and regions, with each city drawn as its nation's crest, and your region has a gold ring. Pick an area to
+open its own game map beside the list, with every bot (and you) where it really stands, coloured by what it is doing;
+click a dot to open that bot. Each bot shows its level, jobs, HP, gil and what
 it is doing: hunting, in a bot party, on a quest, crafting, fishing, at the auction house, or in your party. A news
 feed follows their lives: levels, ranks, linkshells and deaths. While nobody plays, the tab shows the database
 instead: every bot's level, jobs and last area.

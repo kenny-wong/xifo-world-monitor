@@ -19,7 +19,9 @@ shows what the game shows: the picture comes from the first pack that has the fi
 is still worked out from the game's own pictures (their parchment colours are what by_height expects).
 """
 import hashlib
+import itertools
 import json
+import operator
 import os
 import re
 import struct
@@ -110,31 +112,39 @@ def _rgb565(c):
     return ((c >> 11) & 31) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31
 
 
+# (2.18.1) for a block's average colour: each byte of a DXT3 block's index word holds 4 pixels' shades (0 = colour 0,
+# 1 = colour 1, 2 = 2/3 colour 0 + 1/3 colour 1, 3 = 1/3 colour 0 + 2/3 colour 1). _W0[byte] is colour 0's weight
+# in thirds over those 4 pixels (colour 1's is 12 - that). _A[byte] adds the two 4-bit alphas of one alpha byte.
+_W0 = [sum((3, 0, 2, 1)[(b >> (2 * i)) & 3] for i in range(4)) for b in range(256)]
+_A = [(b & 15) + (b >> 4) for b in range(256)]
+
+
 def decode_dxt3_small(data, at, width, height, step):
-    """(2.16.0) DXT3 blocks -> RGBA bytes of every step-th pixel (step a multiple of 4): one pixel per block used,
-    without decoding the rest, so a 2048 picture's 512 copy takes a fraction of a second. Returns (w, h, rgba)."""
+    """(2.16.0) DXT3 blocks -> RGBA bytes of a picture step times smaller (step a multiple of 4), without decoding
+    each pixel. (2.18.1) Each output pixel is the average of its step x step square, worked out from the blocks' two
+    colours and how many pixels use each shade: picking one pixel per block turned the HD maps' fine parchment grain
+    into dark specks. Returns (w, h, rgba)."""
     bw, bh = max(1, width // 4), max(1, height // 4)
     skip = step // 4
     out = bytearray()
-    for by in range(0, bh, skip):
-        row = at + by * bw * 16
-        for bx in range(0, bw, skip):
-            o = row + bx * 16
-            c0, c1, bits = struct.unpack_from("<HHI", data, o + 8)
-            k = (bits >> 10) & 3                           # the block's pixel (1, 1)
-            if k == 0:
-                r, g, b = _rgb565(c0)
-            elif k == 1:
-                r, g, b = _rgb565(c1)
-            else:
-                (r0, g0, b0), (r1, g1, b1) = _rgb565(c0), _rgb565(c1)
-                if k == 2:
-                    r, g, b = (2 * r0 + r1) // 3, (2 * g0 + g1) // 3, (2 * b0 + b1) // 3
-                else:
-                    r, g, b = (r0 + 2 * r1) // 3, (g0 + 2 * g1) // 3, (b0 + 2 * b1) // 3
-            a = min(255, ((data[o + 2] >> 4) & 15) * 34)  # (the alpha of pixel (1, 1): byte 2, high half)
-            out += bytes((r, g, b, a))
-    return len(range(0, bw, skip)), len(range(0, bh, skip)), bytes(out)
+    for by in range(0, bh - skip + 1, skip):
+        for bx in range(0, bw - skip + 1, skip):
+            r = g = b = a = 0
+            for yy in range(by, by + skip):
+                row = at + yy * bw * 16
+                for xx in range(bx, bx + skip):
+                    o = row + xx * 16
+                    c0, c1 = struct.unpack_from("<HH", data, o + 8)
+                    w0 = _W0[data[o + 12]] + _W0[data[o + 13]] + _W0[data[o + 14]] + _W0[data[o + 15]]
+                    w1 = 48 - w0
+                    (r0, g0, b0), (r1, g1, b1) = _rgb565(c0), _rgb565(c1)
+                    r += r0 * w0 + r1 * w1
+                    g += g0 * w0 + g1 * w1
+                    b += b0 * w0 + b1 * w1
+                    a += sum(_A[v] for v in data[o:o + 8])
+            n = skip * skip
+            out += bytes((r // (48 * n), g // (48 * n), b // (48 * n), min(255, a * 34 // (16 * n))))
+    return len(range(0, bw - skip + 1, skip)), len(range(0, bh - skip + 1, skip)), bytes(out)
 
 
 def decode_dxt3(data, at, width, height):
@@ -174,15 +184,14 @@ def decode_map(data, step=1):
         raise ValueError("odd picture size %dx%d" % (width, height))
     at = HEADER_AT + 40
     if flag == 0xB1 and step > 1:
+        # (2.18.1) the whole picture, then averaged down (shrink), so no grain turns into specks
         palette = data[at:at + 1024]
         at += 1024
         colour = [bytes((palette[p * 4 + 2], palette[p * 4 + 1], palette[p * 4], min(255, palette[p * 4 + 3] * 2)))
                   for p in range(256)]
-        rows = []
-        for y in range(0, height, step):
-            row = data[at + (height - 1 - y) * width: at + (height - y) * width]
-            rows.append(b"".join(colour[p] for p in row[::step]))
-        return len(range(0, width, step)), len(rows), b"".join(rows)
+        rows = [b"".join(colour[p] for p in data[at + (height - 1 - y) * width: at + (height - y) * width])
+                for y in range(height)]
+        return shrink(width, height, b"".join(rows), step)
     if flag == 0xB1:
         palette = data[at:at + 1024]
         at += 1024
@@ -208,10 +217,24 @@ def decode_map(data, step=1):
 
 
 def shrink(width, height, rgba, step):
-    """Every step-th pixel of every step-th row of an RGBA picture -> (w, h, rgba)."""
-    px = memoryview(rgba).cast("I")
-    rows = [px[y * width:(y + 1) * width:step].tobytes() for y in range(0, height, step)]
-    return len(range(0, width, step)), len(rows), b"".join(rows)
+    """An RGBA picture step times smaller -> (w, h, rgba). (2.18.1) Each pixel is the average of its step x step
+    square (it was every step-th pixel, which left a fine grain as specks). Rows summed with map() at C speed."""
+    w, h = width // step, height // step
+    stride, used, n = width * 4, w * step * 4, step * step
+    rows = []
+    for oy in range(h):
+        acc = rgba[oy * step * stride:oy * step * stride + used]
+        for dy in range(1, step):
+            o = (oy * step + dy) * stride
+            acc = list(map(operator.add, acc, rgba[o:o + used]))
+        lanes = []
+        for c in range(4):
+            col = acc[c::step * 4]
+            for dx in range(1, step):
+                col = map(operator.add, col, acc[dx * 4 + c::step * 4])
+            lanes.append([v // n for v in col])
+        rows.append(bytes(itertools.chain.from_iterable(zip(*lanes))))
+    return w, h, b"".join(rows)
 
 
 def png(width, height, rgba):
@@ -500,7 +523,8 @@ class Maps:
         except OSError:
             return self.png(file_id)
         tag = hashlib.sha1(("%s|%d|%d" % (path, st.st_size, int(st.st_mtime))).encode("utf-8")).hexdigest()[:10]
-        name = "%d-%s%s.png" % (file_id, tag, "-%d" % size if size else "")
+        # (2.18.1 "a": the small copies are averaged now; the old point-sampled ones in the cache are not used)
+        name = "%d-%s%s.png" % (file_id, tag, "-%da" % size if size else "")
         if name in self.pngs:
             return self.pngs[name]
         with self.lock:

@@ -272,7 +272,10 @@ import world_monitor_update as update_info
 #   2.19.0 the NMs tab (user, 2026-12-04): full-size summary tiles with icons, and an Up now list beside the NM log
 #          (tabs): every NM up across all regions, grouped by region, the ones the filters hide dimmed, how long each
 #          has been up (from the NM log); the Up now tile opens it and says how many the filters hide
-VERSION = "2.19.0"
+#   2.19.1 (user, 2026-12-04) the Bots tab's area map is a panel of its own above the bot list (the world map stays,
+#          without the bot dots), with the bots on the shown floor by activity; the small map pictures are averaged
+#          down, so the HD maps' parchment grain no longer turns into dark specks (maps decode_dxt3_small, shrink)
+VERSION = "2.19.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

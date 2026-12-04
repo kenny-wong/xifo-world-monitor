@@ -277,11 +277,11 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
   shield: page.shieldPath(100, 100, 10),
   names: [page.nameAt("San d'Oria", 100, 100, 10, 1), page.nameAt('Gustaberg', 100, 100, 10, 1)],
   tint: page.landsSvg({ Bastok: [5, 6] }, 30), legend: page.nationLegend(),
-  spots: page.dotSpots(40, 10, 4), nodots: page.dotSpots(0, 10, 4),
   floors: [page.firstFloor([{ map: 0 }, { map: 1 }], [{ map: 1 }, { map: 1 }, { map: 0 }], []),
     page.firstFloor([{ map: 0 }, { map: 1 }], [{ map: 1 }], [{ map: 0 }]), page.firstFloor([], [], []),
     page.firstFloor([{ map: 2 }], [], [{ map: 5 }])],
-  colors: [page.KIND_COLOR.hunt, page.KIND_COLOR['party hunt'], page.KIND_COLOR.fish] }));
+  colors: [page.KIND_COLOR.hunt, page.KIND_COLOR['party hunt'], page.KIND_COLOR.fish],
+  spread: page.spreadDots([[100, 100], [101, 100], [100, 102], [300, 300], [100, 100]]) }));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "areas.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -307,13 +307,13 @@ console.log(JSON.stringify({ up: page.trendOf(s, 160), window: page.trendOf(s, 1
         check(o["names"] == [[100, 85, "middle"], None], "nameAt: San d'Oria's name above its crest, the others below: %s" % o["names"])
         check(o["legend"].count('class="swatch') == 5 and "Grand Duchy of Jeuno" in o["legend"],
               "the nation legend: four nations and the other regions")
-        dist = [(x * x + y * y) ** 0.5 for x, y in o["spots"]]
-        near = min(((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5 for i, (ax, ay) in enumerate(o["spots"]) for bx, by in o["spots"][i + 1:])
-        check(len(o["spots"]) == 40 and o["nodots"] == [] and min(dist) > 10 and near > 2.5 and max(dist) < 30,
-              "(2.18.0) dotSpots: a dot per bot round the bubble, outside it, none on another, the cluster kept small: %s" % [min(dist), near, max(dist)])
         check(o["floors"] == [1, 0, None, 2],
               "(2.18.0) firstFloor: the area map opens on your floor, else the one with the most bots, else the first: %s" % o["floors"])
-        check(o["colors"] == ["--hunt", "--party", "--craft"], "(2.18.0) bot dots in the colours of the activity bars")
+        check(o["colors"] == ["--hunt", "--party", "--craft"], "(2.18.0) the area map's bot dots in the colours of the activity bars")
+        sp = o["spread"]
+        apart = all(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 >= 5 for i, a in enumerate(sp[:3] + sp[4:]) for b in (sp[:3] + sp[4:])[i + 1:])
+        check(sp[0] == [100, 100] and sp[3] == [300, 300] and apart and all(abs(p[0] - 100) <= 10 and abs(p[1] - 100) <= 10 for p in sp[1:3] + sp[4:]),
+              "(2.19.1) spreadDots: bots on one spot fanned out round it, each with its own dot, a bot elsewhere kept: %s" % sp)
     js2 = os.path.join(tmp, "check_perf.mjs")
     with open(js2, "w", encoding="utf-8") as f:
         f.write("""globalThis.localStorage = { getItem: () => null, setItem() {} };

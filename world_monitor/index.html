@@ -55,7 +55,6 @@
         <span title="Federation of Windurst"><i class="swatch n-windy"></i>Windurst</span><span title="Grand Duchy of Jeuno"><i class="swatch n-jeuno"></i>Jeuno</span>
         <span><i class="swatch n-other"></i>other regions</span>
         <span><i class="ring"></i>you</span>
-        <span title="One dot per online bot, in the colour of what it is doing (the bars on the right). Click an area in the table for its own map with every bot at its spot"><i class="bdot"></i>bots</span>
       </div>
       <div class="scroll">
         <table id="areas" class="grid">
@@ -69,6 +68,23 @@
       </div>
     </section>
 
+    <div class="mid">
+    <!-- (2.18.1, user 2026-12-04: "the mini map should be shown in other section not replacing the world map") an
+         area picked in the Areas table: its own game map with every bot at its spot, above the bot list -->
+    <section id="area-map" class="panel area-map" hidden>
+      <div class="panel-head">
+        <h2>Area map <span id="am-name" class="muted"></span></h2>
+        <span id="am-note" class="hint"></span>
+        <button id="am-close" class="chip" type="button" title="Close the area map (and show every area's bots)">Close</button>
+      </div>
+      <div class="am-body">
+        <div id="am-pic" class="am-pic"></div>
+        <div class="am-side">
+          <div id="am-floors" class="am-floors" hidden></div>
+          <div id="am-kinds" class="am-kinds" aria-label="The bots on this map by what they are doing"></div>
+        </div>
+      </div>
+    </section>
     <section class="panel bots">
       <div class="panel-head toolbar">
         <h2>Bot players <span id="count" class="muted"></span></h2>
@@ -99,6 +115,7 @@
         </table>
       </div>
     </section>
+    </div>
 
     <section class="side">
       <div class="panel">
