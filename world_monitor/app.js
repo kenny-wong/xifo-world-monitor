@@ -5,7 +5,7 @@ import { refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
 import { clock, refreshNms, setNmPlayers, setupNms } from './nms.js';
-import { drawAreas as drawAreaPanel, inPlace, placeLabel, trendOf } from './areas.js';
+import { drawAreas as drawAreaPanel, inPlace, placeLabel, rateOf } from './areas.js';
 import { featureMissing } from './monitor-state.js';
 import { drawHeader, setupHeader } from './header.js';
 import { refreshControl, setupControl } from './server-control.js';
@@ -94,18 +94,23 @@ function drawLive(w) {
   notice.textContent = text;
 }
 
-// (2026-12-03) the bots online over the last two minutes, one sample per answer: the Online tile's arrow says
-// whether they are growing (green, up) or going down (red) over the last minute
+// (2026-12-03) the bots online over the last five minutes, one sample per answer: the Online tile's arrow says
+// how fast they are growing (green, up) or going down (red), per minute on average over those five minutes (2.20.1;
+// it was the change over the last minute)
 const onlineSamples = [];
 function onlineTileHtml(t, now) {
   if (now && (!onlineSamples.length || onlineSamples[onlineSamples.length - 1].t !== now)) {
     onlineSamples.push({ t: now, v: t.online });
-    while (onlineSamples.length && onlineSamples[0].t < now - 120) onlineSamples.shift();
+    while (onlineSamples.length && onlineSamples[0].t < now - 300) onlineSamples.shift();
   }
-  const d = trendOf(onlineSamples, now, 60);
-  const arrow = d > 0
-    ? `<span class="trend up" title="${fmt(d)} more online than a minute ago">&#9650;&#8239;${fmt(d)}</span>`
-    : d < 0 ? `<span class="trend down" title="${fmt(-d)} fewer online than a minute ago">&#9660;&#8239;${fmt(-d)}</span>` : '';
+  const { rate, span } = rateOf(onlineSamples, now, 300);
+  const shown = Math.abs(rate) < 9.95 ? Math.abs(rate).toFixed(1) : fmt(Math.round(Math.abs(rate)));
+  const mins = Math.round(span / 60);
+  const over = mins >= 5 ? 'the last 5 minutes' : mins >= 2 ? `the last ${mins} minutes (since the page opened)`
+    : `the last ${Math.round(span)} seconds (since the page opened)`;
+  const arrow = shown === '0.0' ? ''
+    : rate > 0 ? `<span class="trend up" title="About ${shown} more online each minute, on average over ${over}">&#9650;&#8239;${shown}/min</span>`
+      : `<span class="trend down" title="About ${shown} fewer online each minute, on average over ${over}">&#9660;&#8239;${shown}/min</span>`;
   const of = t.online_max != null ? `<span class="t-of"> / ${fmt(t.online_max)}</span>` : '';
   return `${fmt(t.online)}${of}${arrow}`;
 }
@@ -294,7 +299,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.20.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.20.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {

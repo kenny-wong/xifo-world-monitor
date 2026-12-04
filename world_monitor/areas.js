@@ -506,12 +506,16 @@ function drawMap(zones, place, onPick, worldFile) {
   }
 }
 
-// How much a count changed over the last `windowS` seconds: samples are { t, v } oldest first (the page keeps one
-// per answer of the World monitor). 0 with fewer than two samples in the window. DOM-free (tested).
-export function trendOf(samples, now, windowS = 60) {
+// (2.20.1) How fast a count changes, per minute, over the last `windowS` seconds: samples are { t, v } oldest first
+// (the page keeps one per answer of the World monitor). Returns { rate, span } with span the seconds the samples
+// cover (less than the window just after the page opens); rate 0 when they cover under 30 s, since one bot more in
+// one 5 s step would read as 12 a minute. DOM-free (tested).
+export function rateOf(samples, now, windowS = 300) {
   const recent = samples.filter((s) => s.t >= now - windowS && s.t <= now);
-  if (recent.length < 2) return 0;
-  return recent[recent.length - 1].v - recent[0].v;
+  if (recent.length < 2) return { rate: 0, span: 0 };
+  const span = recent[recent.length - 1].t - recent[0].t;
+  if (span < 30) return { rate: 0, span };
+  return { rate: ((recent[recent.length - 1].v - recent[0].v) * 60) / span, span };
 }
 
 // ------------------------------------------------------------------ the grouped table

@@ -283,7 +283,9 @@ import world_monitor_update as update_info
 #          NMs beside it, the Up now list / NM log under them, the picked NM in a closable column at the right); the
 #          Bots tab in four columns (a picked area's map and who is here in a column of their own, the bot list keeping
 #          its full height)
-VERSION = "2.20.0"
+#   2.20.1 the Online tile's arrow is the change per minute over the last 5 minutes (it was the change over the last
+#          minute) (user, 2026-12-04)
+VERSION = "2.20.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
