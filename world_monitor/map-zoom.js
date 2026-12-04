@@ -6,6 +6,8 @@
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 8;
+// (2.17.3) a drag moves the map this much of the way the mouse goes (1 = under the pointer; that was too fast)
+export const DRAG_SPEED = 0.5;
 const BOX = 512;
 
 export const homeView = () => ({ z: 1, x: 0, y: 0 });
@@ -30,12 +32,12 @@ export const panBy = (v, dx, dy) => clampView({ z: v.z, x: v.x + dx, y: v.y + dy
 // map pixels -> box units, rounded to a tenth
 export const project = (v, [px, py]) => [Math.round((px * v.z + v.x) * 10) / 10, Math.round((py * v.z + v.y) * 10) / 10];
 
-// (2.17.1, 2.17.2) how much one wheel event zooms: about 6% a mouse notch (100 px), however big the event (a fast
-// spin, or a mouse that reports 240 a notch, was 20-40% a step; 12% was still too fast); deltaMode 1 counts lines,
-// 2 pages
+// (2.17.1-2.17.3) how much one wheel event zooms: about 9% a mouse notch (100 px), however big the event (a fast
+// spin, or a mouse that reports 240 a notch, was 20-40% a step; 12% was still too fast, 6% a bit slow); deltaMode 1
+// counts lines, 2 pages
 export function wheelFactor(deltaY, deltaMode = 0) {
   const px = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 100 : deltaY;
-  return Math.exp(-Math.max(-100, Math.min(100, px)) * 0.0006);
+  return Math.exp(-Math.max(-100, Math.min(100, px)) * 0.0009);
 }
 
 export const zoomText =(v) => `${v.z < 10 ? v.z.toFixed(1) : Math.round(v.z)}x`;
@@ -80,7 +82,7 @@ export function attachZoom(holder, get, set) {
       drag.box.classList.add('dragging');
     }
     const [, , per] = unitsOf(drag.box, e);
-    set(panBy(drag.start, dx * per, dy * per));
+    set(panBy(drag.start, dx * per * DRAG_SPEED, dy * per * DRAG_SPEED));
   });
   const end = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
