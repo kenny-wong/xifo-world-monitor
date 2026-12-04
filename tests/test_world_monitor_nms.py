@@ -776,10 +776,11 @@ console.log(JSON.stringify(out));
                      "level 28: Appears at 03:00 and 15:00.", "called at the ???: a pot of honey", "level 9",
                      "level 80: Once 1 min has passed, it comes out in sand storms."],
               "eventView: how a spawn came about (timer, placeholder roll, its How words, ???, not known; How words before the timer): %s" % sp)
-        check(o["board"] == [{"world": 484, "area": 476}, {"world": 584, "area": 509}, {"world": 341, "area": 300},
-                             {"world": 303, "area": 293}],
-              "boardSizes: the square maps as wide as the board's height leaves room for (one row of mini maps, a few "
-              "NM rows), 31 / 27 %% of the width at most, the right column at least 380 px: %s" % o["board"])
+        check(o["board"] == [{"world": 484, "area": 378}, {"world": 584, "area": 382}, {"world": 341, "area": 307},
+                             {"world": 310, "area": 302}],
+              "(2.20.0) boardSizes: the world map as wide as the height leaves room for over a row of mini maps, the area "
+              "map at most 60 %% of the height, the NM list beside it at least 360 px (also while the picked NM's column "
+              "is open on a wide board): %s" % o["board"])
         check(o["pops"] == [True, False, False, False],
               "popsBySpawn: a placeholder pop goes with the NM's next spawn only, within 20 minutes: %s" % o["pops"])
         why = [v["text"] for v in o["evWhy"]]

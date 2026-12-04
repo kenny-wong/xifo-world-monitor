@@ -1109,9 +1109,15 @@ function drawDetail(spawnsOf = {}) {
   lastSpawnsOf = spawnsOf;
   const el = $('#nm-detail');
   const n = S.sel != null ? S.cat?.nms[S.sel] : null;
-  // (2.19.0) with no NM picked its panel shrinks to this line, and the Up now list / NM log below gets the column
-  el.closest('.nm-col-nm')?.classList.toggle('no-pick', !n || n.zone !== S.zone);
-  if (!n || n.zone !== S.zone) { el.innerHTML = '<p class="hint">Click an NM on the map or in the list for its details.</p>'; return; }
+  // (2.20.0) the picked NM's column opens only while an NM of the shown area is picked (its close button or Esc closes
+  // it); the map keeps its size, the middle column gets narrower
+  const open = !!n && n.zone === S.zone;
+  const pick = el.closest('.nm-pick');
+  if (pick.hidden === open) {
+    pick.hidden = !open;
+    $('.nm-board').classList.toggle('picking', open);
+  }
+  if (!open) { el.innerHTML = ''; delete el.dataset.nm; return; }
   const d = DETAILS[n.i];
   if (!d) loadDetail(n.i);
   const photo = PHOTOS[n.i];
@@ -1271,20 +1277,20 @@ function pickZone(z, i = null) {
   drawAll();
 }
 
-// (2026-12-03, layout B3) the world and area maps are square, so their columns are as wide as the board's height leaves
-// room for: the world map over at least one row of mini maps, the area map over a few NM rows, and the right-hand
-// column (picked NM, NM log) at least 380 px. boardW / boardH: the board's inner size. DOM-free (tested).
+// The world and area maps are square, so their sizes come from the board's size. The world map's column: as wide as
+// the height leaves room for over one row of mini maps. (2.20.0, layout A) the area map sits at the top of the middle
+// column with the NM list beside it: at most 60% of the height (the Up now list / NM log under it keeps the rest), and
+// small enough that the list keeps 360 px beside it while the picked NM's column is open. That column pushes the middle
+// only on a board 1564 px or wider (a window of 1600 px; narrower, it lies over the middle: style.css). boardW / boardH:
+// the board's inner size. DOM-free (tested).
 export function boardSizes(boardW, boardH) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   // the world panel (head 37 + map) over a gap and one full row of 4 mini maps (head, padding, picture, a text line)
-  let world = clamp(Math.min(boardW * 0.31, (boardH - 37 - 12 - 33 - 16 - 24 + 34 / 4) / 1.25), 300, 600);
-  let area = clamp(Math.min(boardW * 0.27, boardH - 37 - 16 - 12 - 150), 300, 560);     // head, padding, gap, NM rows
-  const room = boardW - 24 - 380;                                                      // two gaps, the right column
-  if (world + area > room) {
-    const k = room / (world + area);
-    world = Math.max(260, Math.round(world * k));
-    area = Math.max(260, Math.round(area * k));
-  }
+  const world = clamp(Math.min(boardW * 0.31, (boardH - 37 - 12 - 33 - 16 - 24 + 34 / 4) / 1.25), 300, 600);
+  let area = clamp(Math.min(boardH * 0.6 - 37 - 16, boardH - 37 - 16 - 12 - 200), 260, 620); // head, padding, gap, the feed
+  const pick = boardW >= 1564 ? clamp((boardW + 36) * 0.27, 460, 660) + 12 : 0;            // the picked NM's column, a gap
+  const room = boardW - world - 12 - pick - 16 - 360;                                       // a gap, the map's padding, the list
+  if (area > room) area = Math.max(240, room);
   return { world, area };
 }
 
@@ -1339,6 +1345,12 @@ export function setupNms() {
     return false;
   };
   $('#nm-detail').addEventListener('click', checklistClick);
+  // (2.20.0) closing the picked NM's column
+  const closePick = () => { S.sel = null; drawAll(); };
+  $('#nm-pick-close').addEventListener('click', closePick);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && S.sel != null && !$('.view-nms').hidden && !$('.nm-pick').hidden) closePick();
+  });
   // an item's details while the mouse is on it (drops and steal)
   $('#nm-detail').addEventListener('mousemove', showItemTip);
   $('#nm-detail').addEventListener('mouseleave', () => { $('#tip').hidden = true; });
