@@ -191,6 +191,7 @@ def settle(c):
 try:
     os.remove(os.path.join(kit, "logs", ctl.STATUS_FILE))
     c = ctl.Control(kit, players=lambda: 0, cfg={"server_dir": server_dir, "mariadb_dir": os.path.join(tmp, "mariadb"), "db_port": 3307})
+    c.list_procs = lambda: []       # (not this PC's real programs: a game server running here must not fail the checks)
     r = c.start_one("xi_map", {"programs": NONE})
     settle(c)
     check(r == {"ok": True} and started_db and started_db[0][0] == os.path.join(tmp, "mariadb"),

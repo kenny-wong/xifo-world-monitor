@@ -6,7 +6,7 @@
 that shows what is happening while you play: hundreds of bot adventurers and what each one is doing, every notorious
 monster and its timers, your server's programs and performance, the local AI, and every in-game command.
 
-![Bots tab: 390 bot players online, where they are on the map, and what each is doing](docs/screenshots/bots.png)
+![Bots tab: the bots online by region on the map of Vana'diel, Konschtat Highlands' own map with the bot hunting there, the bot list, what they are doing and the world news](docs/screenshots/bots.png)
 
 It runs on your own PC at `http://127.0.0.1:8870/` and refreshes itself every few seconds. Nothing outside this PC can
 open it.
@@ -16,20 +16,22 @@ open it.
 ### Bots
 
 Who is online, by nation, region and area, on a map of Vana'diel. San d'Oria, Bastok, Windurst and Jeuno each tint
-their lands and regions, with each city drawn as its nation's crest, and your region has a gold ring. Pick an area to
-open its own game map beside the list, with every bot (and you) where it really stands, coloured by what it is doing;
-click a dot to open that bot. Each bot shows its level, jobs, HP, gil and what
+their lands and regions, with each city drawn as its nation's crest, and your region has a gold ring. Aht Urhgan has
+a map of its own, east of the main one. The area you are in shows its own game map by default; pick another area to
+open its map in a column beside the list, with every bot (and you) where it really stands, coloured by what it is
+doing, and who is there by level and job; click a dot to open that bot. Each bot shows its level, jobs, HP, gil and what
 it is doing: hunting, in a bot party, on a quest, crafting, fishing, at the auction house, or in your party. A news
 feed follows their lives: levels, ranks, linkshells and deaths. While nobody plays, the tab shows the database
 instead: every bot's level, jobs and last area.
 
 ### NMs
 
-![NMs tab: the world map by nation, Yhoator Jungle's area map with its NMs, one NM's details and the live NM log](docs/screenshots/nms.png)
+![NMs tab: NMs up and to come on the map of Vana'diel, Gustav Tunnel's area map with its NMs and their placeholders, and every NM up now](docs/screenshots/nms.png)
 
 Every notorious monster on Vana'diel's map and on each area's own map, filtered by expansion and by how it spawns.
-For each NM: its level, family, drops and steal, how it spawns, and live from the game whether it is up, its HP, its
-respawn timer and its lottery cooldown. The NM log lists spawns, kills (and who killed them), drops, despawns and
+For each NM: its level, family, drops with the retail chance and yours, steal, how it spawns (a lottery NM's
+placeholder and when its roll comes), and live from the game whether it is up, its HP, its respawn timer and its
+lottery cooldown. The NM log lists spawns, kills (and who killed them), drops, despawns and
 placeholder rolls, and says why an NM left or how it came. Your checklist of beaten NMs and drops marks itself when
 you, your squad or your pet kill an NM, and each NM's card keeps its whole kill and drop history.
 
