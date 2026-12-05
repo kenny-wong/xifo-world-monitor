@@ -5,7 +5,7 @@
 // /api/nms (every NM, asked once), /api/nms/live (states, every 5 s while the tab is open), /api/nms/events (the NM
 // log: spawns, kills, despawns, placeholder rolls, from the server's log/nm_events.jsonl), /api/nms/area (spawn
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
-import { POS, WORLD_POS, SHORT, NATION_TITLE, isCapital, landClass, nameAt, landOf, landsSvg, nationLegend, shieldPath, regionOf as gameRegionOf } from './areas.js';
+import { POS, WORLD_POS, EAST_POS, EAST_SKETCH, SHORT, NATION_TITLE, isCapital, isEast, landClass, nameAt, landOf, landsSvg, nationLegend, shieldPath, sheetFor, sheetButton, bindSheetButtons, regionOf as gameRegionOf } from './areas.js';
 import { featureMissing } from './monitor-state.js';
 import { attachZoom, homeView, pictureTransform, project, zoomText } from './map-zoom.js';
 import { areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
@@ -339,6 +339,7 @@ const saved = (() => {
 const linked = new URLSearchParams(location.hash.slice(1));
 const S = {
   cat: null, live: null, loading: false,
+  sheet: null, // (2.25.0) the world map shown: 'main' (Vana'diel), 'east' (Aht Urhgan), null: where you are
   region: saved.region || "San d'Oria",
   zone: linked.get('nmzone') ? Number(linked.get('nmzone')) : (saved.zone ?? null),
   linkedNm: linked.get('nm') || null,
@@ -576,30 +577,34 @@ function drawWorld(list) {
   S.animSig = sig;
   for (const [region, d] of Object.entries(deltas)) S.anims[region] = { d, start: t0 };
   for (const [region, a] of Object.entries(S.anims)) if (t0 - a.start > ANIM_MS) delete S.anims[region];
-  const real = S.cat.world_file != null;
+  // (2.25.0, user 2026-12-05) two maps: Vana'diel, and Aht Urhgan's (east of Mindartia, the game's Near East map)
+  // behind the button at its east edge; S.sheet is the one picked (null: the one where you are)
+  const youRegions = new Set(S.players.map((p) => regionOf(p.zone)));
+  const east = sheetFor(S.sheet, youRegions) === 'east';
+  const real = (east ? S.cat.east_file : S.cat.world_file) != null;
   const size = real ? 512 : 360;
   const most = Math.max(1, ...Object.values(byRegion).map((t) => t.nms));
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', real ? '0 0 512 512' : '0 0 360 244');
-  svg.setAttribute('class', `mapsvg nm-worldsvg${real ? ' real' : ''}`);
+  svg.setAttribute('class', `mapsvg nm-worldsvg${real ? ' real' : ''}${east ? ' east' : ''}`);
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', "NMs by region of Vana'diel");
+  svg.setAttribute('aria-label', east ? 'NMs by region of Aht Urhgan' : "NMs by region of Vana'diel");
   let html = real
-    ? `<image href="${mapUrl(S.cat.world_file, false)}" x="0" y="0" width="512" height="512"/>`
-      + '<rect x="190" y="430" width="250" height="74" rx="6" class="w-inset"/><text x="196" y="441" class="w-note">Aht Urhgan (far to the west, off this map)</text>'
-    : '<rect x="0" y="0" width="360" height="244" class="w-sea"/>';
+    ? `<image href="${mapUrl(east ? S.cat.east_file : S.cat.world_file, false)}" x="0" y="0" width="512" height="512"/>`
+    : '<rect x="0" y="0" width="360" height="244" class="w-sea"/>'
+      + (east ? '<text x="356" y="236" class="w-note" text-anchor="end">Aht Urhgan (Near East), sketch</text>' : '');
   const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
   // (2.12.0, user 2026-12-04) each nation's lands tinted in its colour, and its regions' bubbles in it (areas.js)
-  html += landsSvg(real ? WORLD_POS : POS, real ? 34 : 22);
+  if (!east) html += landsSvg(real ? WORLD_POS : POS, real ? 34 : 22);
   const legend = $('#nm-nations');
   if (!legend.childElementCount) legend.innerHTML = nationLegend();
   legend.classList.toggle('real-map', real);
-  const places = real ? Object.entries(WORLD_POS).filter(([r]) => !EXTRA_POS[r] || byRegion[r]) : Object.entries(POS);
-  if (!real) for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
+  const places = east ? Object.entries(real ? EAST_POS : EAST_SKETCH)
+    : real ? Object.entries(WORLD_POS).filter(([r]) => !EXTRA_POS[r] || byRegion[r]) : Object.entries(POS);
+  if (!real && !east) for (const [region, at] of Object.entries(EXTRA_POS)) if (byRegion[region]) places.push([region, at]);
   places.sort((a, b) => isCapital(b[0]) - isCapital(a[0])); // (cities first, under the other bubbles)
   let names = ''; // (2.12.0) the names, drawn after every mark so that no bubble or crest hides one
   let rings = ''; // (2.15.0) the picked region's ring and your region's, drawn over every bubble
-  const youRegions = new Set(S.players.map((p) => regionOf(p.zone)));
   for (const [region, [x, y]] of places) {
     const t = byRegion[region] || { nms: 0, up: 0 };
     // (2.12.0) a nation's city is a crest in its colour, named after its nation
@@ -663,7 +668,15 @@ function drawWorld(list) {
     }
   }
   html += `<g class="w-rings" aria-hidden="true">${rings}</g><g class="w-names" aria-hidden="true">${names}</g>`;
+  // the button to the other map, with its NMs (and how many are up): Aht Urhgan's on the main map, the rest on its
+  const there = Object.entries(byRegion).filter(([r]) => isEast(r) !== east);
+  const thereNms = there.reduce((n, [, t]) => n + t.nms, 0);
+  const thereUp = there.reduce((n, [, t]) => n + t.up, 0);
+  html += sheetButton(east ? 'main' : 'east', { real, w: size, h: real ? 512 : 244,
+    note: thereNms ? `${fmt(thereNms)} NMs${thereUp ? `, ${fmt(thereUp)} up` : ''}` : '',
+    you: there.some(([r]) => youRegions.has(r)) });
   svg.innerHTML = html;
+  bindSheetButtons(svg, (to) => { S.sheet = to; drawAll(); });
   $('#nm-worldmap').replaceChildren(svg);
   // the changed counts roll from the old number to the new one (not when the user asked for less motion)
   if (!Object.keys(deltas).length || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;

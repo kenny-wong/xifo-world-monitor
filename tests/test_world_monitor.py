@@ -295,6 +295,15 @@ console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430
     page.firstFloor([{ map: 2 }], [], [{ map: 5 }])],
   colors: [page.KIND_COLOR.hunt, page.KIND_COLOR['party hunt'], page.KIND_COLOR.fish],
   spread: page.spreadDots([[100, 100], [101, 100], [100, 102], [300, 300], [100, 100]]),
+  east: { regions: page.EAST_REGIONS, sketch: page.EAST_REGIONS.every((r) => page.EAST_SKETCH[r]),
+    offMain: page.EAST_REGIONS.filter((r) => page.POS[r] || page.WORLD_POS[r]),
+    inside: Object.values(page.EAST_POS).every(([x, y]) => x > 20 && x < 492 && y > 20 && y < 492)
+      && Object.values(page.EAST_SKETCH).every(([x, y]) => x > 10 && x < 350 && y > 10 && y < 210),
+    is: [page.isEast('Halvung'), page.isEast('Ronfaure'), page.isEast('Tavnazia')],
+    sheet: [page.sheetFor(null, []), page.sheetFor(null, ['Arrapago']), page.sheetFor('main', ['Arrapago']),
+      page.sheetFor('east', ['Ronfaure']), page.sheetFor('junk', ['Ronfaure'])],
+    btnEast: page.sheetButton('east', { real: true, note: '12 bots', you: true }),
+    btnBack: page.sheetButton('main', { real: false, w: 360, h: 220 }) },
   who: [page.whoIsHere([{ lvl: 10, job: 'WAR' }, { lvl: 12, job: 'BLM' }, { lvl: 12, job: 'WAR' }, { lvl: 13, job: 'THF' }]),
     page.whoIsHere([{ lvl: 1, job: 'WAR' }, { lvl: 30, job: 'WAR' }]), page.whoIsHere([])] }));
 """)
@@ -310,6 +319,18 @@ console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430
               "rateOf: the change per minute over the last 5 minutes, 0 under 30 s of samples: %s" % o)
         check(o["src"] == ["/api/map?file=5316&size=512&v=9b4b624b", "/api/map?file=5312&v=a%20b", "/api/map?file=1&v=game"],
               "(2.20.2) mapSrc: the Bots tab's picture addresses carry the HD packs' mark, as the NMs tab's: %s" % o["src"])
+        e = o["east"]
+        check(sorted(e["regions"]) == ["Alzadaal", "Arrapago", "Halvung", "Mamool Ja Savagelands", "West Aht Urhgan"]
+              and e["sketch"] and e["offMain"] == [] and e["inside"] and e["is"] == [True, False, False],
+              "(2.25.0) Aht Urhgan's five regions are on their own map (game picture and sketch), not on Vana'diel's: %s" % e)
+        check(e["sheet"] == ["main", "east", "main", "east", "main"],
+              "(2.25.0) sheetFor: the map you picked, else the one where you are: %s" % e["sheet"])
+        be, bb = e["btnEast"], e["btnBack"]
+        check('data-sheet="east"' in be and "Aht Urhgan" in be and "12 bots" in be and "YOU" in be and 'role="button"' in be
+              and 'x="356"' in be and 'y="470"' in be,
+              "(2.25.0) the main map's button to Aht Urhgan sits at its east edge (bottom right), with its count and YOU: %s" % be)
+        check('data-sheet="main"' in bb and "Vana" in bb and 'x="3"' in bb and "YOU" not in bb,
+              "(2.25.0) Aht Urhgan's map has a button back to Vana'diel at its top left: %s" % bb)
         check(o["pos"] == [146, 190] and o["short"] == "W. Aht Urhgan" and o["hasAllSketch"],
               "the world map's region places are shared (areas.js), with a place for every region of the sketch")
         check(o["lands"] == ["San d'Oria", "San d'Oria", "Bastok", "Windurst", "Jeuno", None, None, None]

@@ -34,6 +34,10 @@ HERE = paths.HERE
 TABLE_FILE = os.path.join(HERE, "world_monitor", "map_table.json")
 PICTURE_BASE = {0: 0x14C0, 1: 0xD02F, 2: 0xD417}    # by category; any other category: 0x1592
 WORLD_FILE = 0x14C0      # "menumap conquest": the map of Vana'diel the Region Info menu shows (no names on it)
+# (2.25.0) the game's continent maps, found by scanning the DATs for "menumap" pictures that are not an area's
+# (2026-12-05): m_ex3_rg the Near East (Aradjiah: Aht Urhgan, east of Mindartia), m_ex4_rg the Middle Lands of the
+# past (Wings of the Goddess), m_ex5_rg Ulbuka (Adoulin). The page shows the Near East one as Aht Urhgan's map.
+EAST_FILE = 0xD0A8
 
 # The expansions' Japanese logos in the client: ROM/0/2.DAT holds textures "menu    xilogo" (the FINAL FANTASY XI
 # logo at the bottom), "ex1jp" (240 x 48 strips: Zilart, Promathia, Aht Urhgan, Altana, Stone), "ex2jp" (the
@@ -430,6 +434,7 @@ def pivot_overlays(ashita):
 
 class Maps:
     WORLD = WORLD_FILE
+    EAST = EAST_FILE
     SMALL = 512         # the size the page's small maps ask for
 
     def __init__(self, game_dir, cache_dir=None, table=None, overlays=None):

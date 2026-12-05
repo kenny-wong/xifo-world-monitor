@@ -360,6 +360,15 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .mapsvg.real .m-count { fill: #fff; font-size: 10.5px; paint-order: stroke; stroke: rgba(0, 0, 0, .45); stroke-width: 2px; }
 .mapsvg.real .m-group { fill: #4a3a1c; font-size: 10px; }
 .mapsvg.real .m-inset { fill: rgba(246, 234, 208, .35); stroke: #6b5530; stroke-width: 1; stroke-dasharray: 4 3; }
+/* (2.25.0) the button between the two world maps (Vana'diel and Aht Urhgan), on both tabs */
+.sheet-btn { cursor: pointer; outline: none; }
+.m-label.m-empty { opacity: .75; font-weight: 600; }
+.sheet-btn-bg { fill: rgba(30, 22, 10, .82); stroke: #e9c46a; stroke-width: 1.2; }
+.sheet-btn-text { fill: #f6ead0; font-weight: 700; }
+.sheet-btn-note { fill: #e9c46a; font-weight: 600; }
+.sheet-btn:hover .sheet-btn-bg, .sheet-btn:focus-visible .sheet-btn-bg { fill: rgba(60, 44, 18, .92); stroke-width: 2; }
+.sheet-btn:focus-visible .sheet-btn-bg { stroke: #fff; }
+.sheet-btn.you .sheet-btn-bg { stroke: var(--gold, #e9b949); stroke-width: 2; }
 .mapsvg.real .m-region:hover .m-bubble, .mapsvg.real .m-region:focus-visible .m-bubble { stroke: #000; stroke-width: 2.2; }
 /* the Online tile: "current / setting" and whether it is growing over the last minute */
 .t-of { color: var(--muted); font-size: 15px; font-weight: 600; }
