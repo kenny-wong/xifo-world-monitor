@@ -746,9 +746,10 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .nm-list-head .hint { margin-left: auto; }
 #nm-table td, #nm-table th { padding-top: 5px; padding-bottom: 5px; }
 /* while the picked NM's column is open the list is narrower: it drops the columns the NM's card repeats (Added, Retail,
-   Yours) */
-.nm-board.picking #nm-table th:nth-child(5), .nm-board.picking #nm-table td:nth-child(5),
-.nm-board.picking #nm-table th:nth-child(n+8), .nm-board.picking #nm-table td:nth-child(n+8) { display: none; }
+   Yours); (2.24.0) Placeholder, the 5th, stays */
+.nm-board.picking #nm-table th:nth-child(6), .nm-board.picking #nm-table td:nth-child(6),
+.nm-board.picking #nm-table th:nth-child(n+9), .nm-board.picking #nm-table td:nth-child(n+9) { display: none; }
+#nm-table td.ph { color: var(--muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .nm-log-panel { flex: 1 1 0; min-height: 200px; }
 .nm-pick { position: relative; min-width: 0; min-height: 0; }
 .nm-pick[hidden] { display: none; }
@@ -760,7 +761,7 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
   .nm-pick { position: absolute; top: 10px; right: 18px; bottom: 12px; width: min(var(--pw), 62%); z-index: 5;
     box-shadow: -12px 0 30px rgba(0, 0, 0, .45); }
   /* the list beside the map is narrow here: without the columns the NM's card repeats (Added, Retail, Yours) */
-  #nm-table th:nth-child(5), #nm-table td:nth-child(5), #nm-table th:nth-child(n+8), #nm-table td:nth-child(n+8) { display: none; }
+  #nm-table th:nth-child(6), #nm-table td:nth-child(6), #nm-table th:nth-child(n+9), #nm-table td:nth-child(n+9) { display: none; }
 }
 .nm-log-panel .panel-head { flex-wrap: wrap; }
 .nm-log { list-style: none; margin: 0; padding: 4px 0; }

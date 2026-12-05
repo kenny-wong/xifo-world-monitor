@@ -415,6 +415,7 @@ for folder, zid in enum.items():
 
     # slot lotteries
     slotInfo = {}
+    phLevels = {}   # NM template -> placeholder template -> [[lo, hi], ...] of its slot mates
     for sl in slots:
         members = (sl or {}).get("members") or {}
         for mid, md in members.items():
@@ -427,6 +428,10 @@ for folder, zid in enum.items():
                         pt = templateOfId.get(oid) or templateOfId.get(str(oid))
                         if pt and pt != templateOfId.get(mid):
                             phs.append(pt)
+                            # (2026-12-05) the slot mate's own level, for the NM card's Placeholder line
+                            lv = level_range([(oid, spawns.get(oid) or spawns.get(str(oid)) or {})])
+                            if lv:
+                                phLevels.setdefault(t, {}).setdefault(pt, []).append(lv)
                             if respawn_of(oid):
                                 waits.append(respawn_of(oid))
                 if t:
@@ -554,6 +559,14 @@ for folder, zid in enum.items():
         elif name in slotInfo or name in phCalls or "phList" in src or "lottery" in types:
             kind = "lottery"
             rec["time"] = {"slots": slotInfo.get(name, []), "calls": phCalls.get(name, [])}
+            # (2026-12-05) each placeholder's level: a slot mate's own, a script placeholder's from all its spawns
+            phLv = {p: [min(r[0] for r in rs), max(r[1] for r in rs)] for p, rs in phLevels.get(name, {}).items()}
+            for c in rec["time"]["calls"]:
+                lv = level_range(spawnOf.get(c["ph"], []))
+                if lv and c["ph"] not in phLv:
+                    phLv[c["ph"]] = lv
+            if phLv:
+                rec["ph_lvl"] = phLv
         elif popVar is not None:
             kind = "timed"
             rec["time"] = {"timer": popVar, "data": None, "first": None, "serverVar": True}
