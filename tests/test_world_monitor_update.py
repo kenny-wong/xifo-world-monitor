@@ -225,6 +225,12 @@ try:
     print("== release notes (tools/make_release.py)")
     sample = ('#   2.5.0 older\n#   2.6.0 updates from GitHub: a notice\n#         and one click\n#   2.6.1 later\nVERSION = "2.6.0"\n')
     check(make_release.version_and_notes(sample) == ("2.6.0", "updates from GitHub: a notice and one click"), "a version's lines")
+    sample2 = ('#   2.5.0 older\n#   2.5.1 a fix (user, 2026-12-04)\n#   2.6.0 updates (user, 2026-12-04: asked twice): a notice\n'
+               '#         and one click\n#   2.6.1 later\nVERSION = "2.6.0"\n')
+    check(make_release.version_and_notes(sample2, "2.5.0") == ("2.6.0", "- 2.6.0: updates (asked twice): a notice and one click\n- 2.5.1: a fix"),
+          "every version since the last release, newest first, without the list's (user, date) marks (2.17.6): %r"
+          % (make_release.version_and_notes(sample2, "2.5.0"),))
+    check(make_release.version_and_notes(sample2, "2.6.0")[1] == "", "nothing newer than the last release: no notes")
     with open(os.path.join(ROOT, "world_monitor.py"), encoding="utf-8") as f:
         version, notes = make_release.version_and_notes(f.read())
     bad = make_release.forbidden()

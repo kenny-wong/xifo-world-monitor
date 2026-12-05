@@ -40,22 +40,45 @@ def git(*args, check=True):
     return res.stdout.strip()
 
 
-def version_and_notes(text):
-    """(VERSION, its notes) from world_monitor.py: the '#   X.Y.Z ...' line of the version list and the lines under it."""
+def vtuple(v):
+    return tuple(int(n) for n in v.split("."))
+
+
+def public(note):
+    """(2.17.6) A note as players read it: the list's "(user, 2026-12-04)" markers left out, "(user, date: why)" -> "(why)"."""
+    note = re.sub(r"\s*\(user, \d{4}-\d\d-\d\d\)", "", note)
+    return re.sub(r"\(user, \d{4}-\d\d-\d\d: ", "(", note)
+
+
+def version_and_notes(text, since=None):
+    """(VERSION, its notes) from world_monitor.py: the '#   X.Y.Z ...' line of the version list and the lines under it.
+    (2.17.6) since: the last released version; then every version after it up to VERSION, newest first, one
+    "- X.Y.Z: notes" line each (a release that skips versions says what each of them brought)."""
     version = re.search(r'^VERSION = "([^"]+)"', text, re.M).group(1)
-    lines, taking = [], False
+    notes, current = {}, None
     for line in text.splitlines():
         m = re.match(r"#   (\d+\.\d+\.\d+) (.*)", line)
         if m:
-            taking = m.group(1) == version
-            if taking:
-                lines.append(m.group(2).strip())
+            current = m.group(1)
+            notes.setdefault(current, []).append(m.group(2).strip())
             continue
-        if taking and line.startswith("#         "):
-            lines.append(line[1:].strip())
-        elif taking:
-            taking = False
-    return version, " ".join(lines)
+        if current and line.startswith("#         "):
+            notes[current].append(line[1:].strip())
+        else:
+            current = None
+    if since is None:
+        return version, " ".join(notes.get(version, []))
+    shown = sorted((v for v in notes if vtuple(since) < vtuple(v) <= vtuple(version)), key=vtuple, reverse=True)
+    if version not in shown:
+        return version, ""
+    return version, "\n".join("- %s: %s" % (v, public(" ".join(notes[v]))) for v in shown)
+
+
+def last_release(version):
+    """The newest release tag below this version (vX.Y.Z), as X.Y.Z, or None."""
+    found = [t[1:] for t in git("tag", "-l", "v*").split() if re.match(r"^v\d+\.\d+\.\d+$", t)]
+    older = [v for v in found if vtuple(v) < vtuple(version)]
+    return max(older, key=vtuple) if older else None
 
 
 def token():
@@ -72,9 +95,13 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     with open(os.path.join(ROOT_DIR, "world_monitor.py"), encoding="utf-8") as f:
-        version, notes = version_and_notes(f.read())
+        text = f.read()
+    git("fetch", "-q", "--tags", "origin", check=False)
+    version, _ = version_and_notes(text)
+    since = last_release(version)
+    version, notes = version_and_notes(text, since)
     tag = "v%s" % version
-    print("tag:   %s\nnotes: %s" % (tag, notes or "(none in the version list)"))
+    print("tag:   %s (last release: %s)\nnotes:\n%s" % (tag, since or "none", notes or "(none in the version list)"))
     if not notes:
         raise SystemExit("write the version's line in world_monitor.py's version list first")
     bad = forbidden()
