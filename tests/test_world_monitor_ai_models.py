@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -224,6 +225,16 @@ st.listening = lambda port: [29660]
 st.kill = lambda pid: killed.append(pid)        # (it keeps answering)
 r = st.stop_ollama(wait=1)
 check(not r["ok"] and "still answers" in r["error"], "still answering after the wait: said so")
+olla.up = True
+# (2.26.1) Windows refused to stop it (an Ollama the launcher started as administrator): said at once, with why
+st.kill = lambda pid: killed.append(pid) or False
+began = time.time()
+r = st.stop_ollama()
+check(not r["ok"] and "administrator" in r["error"] and "launcher" in r["error"] and time.time() - began < 5,
+      "a refused stop: the reason at once, not after the whole wait")
+st.kill = lambda pid: (killed.append(pid), setattr(olla, "up", False)) and pid != 500
+r = st.stop_ollama()
+check(r["ok"], "the tray app refused but the server stopped: stopped")
 olla.up = True
 
 print("== POST /api/ai/model (only this page may use it)")

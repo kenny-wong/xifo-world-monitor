@@ -39,6 +39,10 @@ UNLOAD_TIMEOUT_S = 30
 START_WAIT_S = 20           # (2.13.0) how long Start Ollama waits for it to answer (a first start can be slow)
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "0.0.0.0")
 STOP_WAIT_S = 15            # (2.14.0) how long Stop Ollama waits for it to stop answering
+REFUSED_WAIT_S = 2          # (2.26.1) and how long when the system refused to stop one of its processes
+NOT_STOPPED_ADMIN = ("Ollama was not stopped: it runs as administrator (most likely the launcher started it, and the "
+                     "launcher runs as administrator), and this page cannot stop a program like that. Stop it from the "
+                     "launcher, or close the launcher.")
 TRAY_APP = "ollama app.exe"  # Ollama's Windows tray app: it starts the server again when the server alone is stopped
 
 
@@ -313,18 +317,23 @@ def ollama_to_stop(port, procs, listening):
 
 
 def kill_tree(pid):
-    """Stops a process and the processes it started (Windows: taskkill /T; Linux: its process group, else itself)."""
+    """Stops a process and the processes it started (Windows: taskkill /T; Linux: its process group, else itself).
+    (2.26.1) Returns False when the system refused (a process running as administrator, started by a launcher that
+    runs as administrator, cannot be stopped by this program), else True."""
     if perf.IS_WINDOWS:
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=15,
-                       creationflags=perf.NO_WINDOW)
-        return
+        done = subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=15,
+                              creationflags=perf.NO_WINDOW)
+        return done.returncode == 0
     try:
         if os.getpgid(pid) == pid:
             os.killpg(pid, signal.SIGTERM)
         else:
             os.kill(pid, signal.SIGTERM)
+    except PermissionError:
+        return False
     except OSError:
         pass
+    return True
 
 
 def autostart_on():
@@ -492,14 +501,19 @@ class Status:
             pids = ollama_to_stop(port, self.procs(), self.listening(port))
             if not pids:
                 return {"ok": False, "error": "the program answering on port %d is not Ollama: nothing was stopped" % port}
-            for pid in pids:
-                self.kill(pid)
+            # (2.26.1, the user: Ollama started by the launcher cannot be stopped here) a refused stop is said at once,
+            # with the reason, instead of "still answers" after the whole wait
+            refused = [pid for pid in pids if self.kill(pid) is False]
+            if refused:
+                wait = min(wait, REFUSED_WAIT_S)
             while time.time() - started < wait:
                 try:
                     self.get(url + "/api/version")
                     time.sleep(0.5)
                 except Exception:
                     return {"ok": True, "seconds": round(time.time() - started, 1)}
+            if refused:
+                return {"ok": False, "error": NOT_STOPPED_ADMIN}
             return {"ok": False, "error": "Ollama still answers after %d s" % wait}
         except Exception as e:
             return {"ok": False, "error": "Ollama was not stopped: %s" % e}
