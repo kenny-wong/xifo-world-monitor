@@ -302,7 +302,10 @@ import world_monitor_update as update_info
 #   2.25.0 Aht Urhgan lies east, not west: the Bots and NMs world maps show its regions on a map of their own (the
 #          game's Near East map, "menumap m_ex3_rg"), behind a button at the main map's east edge, with a button
 #          back (user, 2026-12-05)
-VERSION = "2.25.0"
+#   2.26.0 NM kills and drops: the add-on logs each item a kill puts in a treasure pool and whether a kill was yours
+#          (you, your squad, your pet); the monitor keeps every kill and drop in <kit>/nm_history.json, marks your
+#          checklist by itself, and each NM's card shows its history; drops in the NM log (user, 2026-12-05)
+VERSION = "2.26.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

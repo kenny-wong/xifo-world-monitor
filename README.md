@@ -29,8 +29,9 @@ instead: every bot's level, jobs and last area.
 
 Every notorious monster on Vana'diel's map and on each area's own map, filtered by expansion and by how it spawns.
 For each NM: its level, family, drops and steal, how it spawns, and live from the game whether it is up, its HP, its
-respawn timer and its lottery cooldown. The NM log lists spawns, kills (and who killed them), despawns and
-placeholder rolls, and says why an NM left or how it came. Keep your own checklist of beaten NMs and drops.
+respawn timer and its lottery cooldown. The NM log lists spawns, kills (and who killed them), drops, despawns and
+placeholder rolls, and says why an NM left or how it came. Your checklist of beaten NMs and drops marks itself when
+you, your squad or your pet kill an NM, and each NM's card keeps its whole kill and drop history.
 
 - **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as
   Remapster's 2048 x 2048 maps, they are the pack's maps, the same as the game's map screen.
@@ -112,7 +113,8 @@ python world_monitor.py --no-browser --port 8870 --kit C:\FFXISOLO
 Run the monitor on the PC where the game server runs: it reads the server's folder, its logs and its database there.
 
 **The kit** (the folder with XI: Forever Offline's launcher and its `config.json`). The monitor keeps its log, caches
-and your NM checklist there, and finds it by itself in this order:
+and your NM checklist and kill history (`nm_checklist.json`, `nm_history.json`) there, and finds it by itself in
+this order:
 
 1. `--kit`
 2. `XIFO_KIT`
@@ -133,7 +135,7 @@ afterwards so it loads. If `server_dir` is not a game server folder, the page sa
 The page tells you when a newer World monitor is out: a green notice at the top with what's new, **Update now** and
 **Later**. The monitor asks GitHub at most once a day. **Update now** downloads the new version, keeps the files it
 replaces in the kit's `logs/world_monitor_updates/`, restarts the monitor and reloads the page. Your NM checklist,
-logs and settings are not touched. A git checkout is only told: update it with `git pull`.
+kill history, logs and settings are not touched. A git checkout is only told: update it with `git pull`.
 
 When the server add-on is new or has changed, restart the map server once so it loads it (the map server reads its Lua
 only when it starts). The page says so until you do.

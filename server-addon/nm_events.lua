@@ -5,7 +5,12 @@
 -- Each event is one JSON line appended to log/nm_events.jsonl, written at once, whether the World monitor is open or
 -- not:
 --   {"t":time,"e":"spawn","id":mob id,"zone":zone id,"name":"Leaping_Lizzy","lvl":12,"x":-300,"z":150}
---   {"t":time,"e":"death","id":...,"zone":...,"name":...,"by":"Kenny","who":"you"}   who: you, bot, squad, pet, mob
+--   {"t":time,"e":"death","id":...,"zone":...,"name":...,"by":"Kenny","who":"you","mine":1}
+--      who: you, bot, squad, pet, mob; mine (2026-12-05): 1 when the killer is you, or your squad member or pet (its
+--      master is a player who is not a bot), else 0. The World monitor marks your checklist from it.
+--   {"t":time,"e":"drop","id":...,"zone":...,"name":...,"item":item id,"to":"Kenny","mine":1}
+--      (2026-12-05, kenny-wong: "on each NM can show history of kill and history of drop") one item the NM's kill put
+--      in a treasure pool (the TREASUREPOOL listener), to the player whose pool it is; mine as above
 --   {"t":time,"e":"despawn","id":...,"zone":...,"name":...}                            gone without being killed
 --      plus "up": seconds it was up, and "why" when the reason can be told (2026-12-03, kenny-wong: "Geyser Lizard ...
 --      gone without a kill. Still showing reason that not understood"):
@@ -16,7 +21,7 @@
 --   {"t":time,"e":"ph","id":placeholder id,"zone":...,"name":placeholder name,"nm":NM id,"nmname":...,"roll":...}
 --      roll: pop (the NM comes in its place), miss (no luck), cooldown (the NM's cooldown still runs), up (the NM is
 --      up already). Only placeholders xi.mob.phOnDespawn handles; a spawn slot's own lottery shows as the NM's spawn.
--- Spawn, death and despawn come from listeners put once on every NM nm_status.lua finds (the open world's NMs, not the
+-- Spawn, death, drop and despawn come from listeners put once on every NM nm_status.lua finds (the open world's NMs, not the
 -- ones a battlefield or instance makes later). When the file passes 1 MB it is renamed nm_events.jsonl.1 (the one
 -- before that is dropped), so the log never grows without end.
 -----------------------------------
@@ -109,7 +114,31 @@ function xi.nmEvents.write(fields)
     return true
 end
 
--- Puts the spawn, death and despawn listeners on every NM, once
+-- 1 when the entity is a player who is not a bot, or a squad member (trust) or pet whose master is one; else 0
+function xi.nmEvents.mine(entity)
+    if entity == nil then
+        return 0
+    end
+
+    local objType = entity:getObjType()
+    if objType == xi.objType.TRUST or objType == xi.objType.PET then
+        entity = entity:getMaster()
+        if entity == nil then
+            return 0
+        end
+
+        objType = entity:getObjType()
+    end
+
+    if objType ~= xi.objType.PC then
+        return 0
+    end
+
+    local okBot, isBot = pcall(BotIsBot, entity:getID())
+    return (okBot and isBot) and 0 or 1
+end
+
+-- Puts the spawn, death, drop and despawn listeners on every NM, once
 function xi.nmEvents.attach()
     if attached then
         return false
@@ -164,7 +193,13 @@ function xi.nmEvents.attach()
 
                 diedAt[nm:getID()] = now
                 xi.nmEvents.write({ { 't', now }, { 'e', 'death' }, { 'id', nm:getID() }, { 'zone', nm:getZoneID() },
-                    { 'name', nm:getName() }, { 'by', by }, { 'who', who } })
+                    { 'name', nm:getName() }, { 'by', by }, { 'who', who }, { 'mine', xi.nmEvents.mine(killer) } })
+            end)
+
+            mob:addListener('TREASUREPOOL', 'NM_EVENTS_DROP', function(nm, player, itemId)
+                xi.nmEvents.write({ { 't', GetSystemTime() }, { 'e', 'drop' }, { 'id', nm:getID() },
+                    { 'zone', nm:getZoneID() }, { 'name', nm:getName() }, { 'item', itemId },
+                    { 'to', player ~= nil and player:getName() or '' }, { 'mine', xi.nmEvents.mine(player) } })
             end)
 
             mob:addListener('DESPAWN', 'NM_EVENTS_DESPAWN', function(nm)

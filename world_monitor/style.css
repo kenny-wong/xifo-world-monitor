@@ -805,6 +805,15 @@ button.ev-nm:hover, button.ev-nm:focus-visible { color: var(--accent); text-deco
 .ev-death .ev-badge { background: rgba(208, 96, 94, .18); color: #f08b88; }
 .ev-pop .ev-badge { background: rgba(224, 164, 64, .2); color: var(--warn); }
 .ev-ph .ev-badge { background: rgba(139, 147, 167, .14); color: var(--muted); }
+.ev-drop .ev-badge { background: rgba(217, 180, 90, .18); color: var(--accent); }
+/* (2.26.0) an NM's kill and drop history on its card: two lists side by side, yours in the accent colour */
+.nm-history { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 18px; }
+.nm-history h5 { margin: 0 0 4px; font-size: 12px; color: var(--text); }
+.nm-history ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.nm-history li { display: grid; grid-template-columns: 128px 1fr; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.nm-history li time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.nm-history li.mine > span:first-of-type { color: var(--accent); }
+.nm-history li .iicon { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
 .ev.fresh { animation: ev-fresh 2.4s ease-out; }
 @keyframes ev-fresh { from { background: rgba(217, 180, 90, .22); } to { background: transparent; } }
 /* the countdown to the next map update, in the world map's header */
