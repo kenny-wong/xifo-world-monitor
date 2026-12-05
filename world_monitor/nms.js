@@ -921,10 +921,10 @@ async function drawArea(list) {
     const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
     const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : ''].filter(Boolean).join(' ');
     return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td>`
-      + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
+      + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="ph" title="${esc(phText(n))}">${esc(phText(n, true))}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
       + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.retail)}</td>`
       + `<td class="wrap yours${n.yours !== n.retail ? ' changed' : ''}">${n.yours !== n.retail ? esc(n.yours) : '<span class="muted">same</span>'}</td></tr>`;
-  }).join('') || '<tr><td colspan="9" class="empty">No NMs here with these filters.</td></tr>';
+  }).join('') || '<tr><td colspan="10" class="empty">No NMs here with these filters.</td></tr>';
 
   // the map
   const m = a.maps.find((mm) => mm.map === S.map);
@@ -1037,6 +1037,11 @@ const KIND_ITEM = { weapon: 'Weapon', equip: 'Armour', item: 'Item' };
 const CARD_ITEMS = {};
 
 const itemIcon = (it, cls = 'iicon') => (it.icon && it.id ? `<img class="${cls}" src="/api/item/icon?id=${it.id}" alt="" loading="lazy">` : '');
+
+// (2026-12-05) a lottery NM's placeholders: "Damselfly (Lv 21-22)"; with short = names only (the list's column)
+export function phText(n, short = false) {
+  return (n.ph || []).map((p) => (short || !p.lvl ? p.name : `${p.name} (Lv ${levelText(p.lvl)})`)).join(', ');
+}
 
 // (2026-12-05) a drop's chance on retail and on this world (Monster item drops in RULES, no Treasure Hunter); the
 // title gives it with TH1 to TH4
@@ -1205,6 +1210,7 @@ function drawDetail(spawnsOf = {}) {
     : esc((n.jobs || []).map((j) => j.toUpperCase()).join(' / ')))}
       ${row('Behaviour', esc(behave.join(', ')))}
       ${row('Added', added)}
+      ${row('Placeholder', esc(phText(n)))}
       ${row('Where', esc(where.join(', ')) || (n.placed ? '' : '<span class="muted">placed by a script</span>'))}
       ${row('How (yours)', esc(n.yours))}
       ${row('Retail', n.retail !== n.yours ? esc(n.retail) : '')}

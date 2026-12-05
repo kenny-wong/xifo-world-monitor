@@ -265,7 +265,12 @@ lotto = {"kind": "lottery", "name": "Jaggedy-Eared Jack", "ids": [17187111], "co
 d = nms.describe(lotto, st)
 check(d["retail"] == "15% a kill, cooldown 40 min", "lottery, retail: %s" % d["retail"])
 check(d["yours"] == "100% a kill, cooldown 10 min", "lottery, your RULES (x50 chance, x0.25 cooldown): %s" % d["yours"])
-check("placeholder: Forest Hare" in d["notes"] and d["kept"], "lottery: placeholder named, cooldown kept on restart")
+check(d["ph"] == [{"name": "Forest Hare", "lvl": None}] and d["kept"], "lottery: placeholder named, cooldown kept on restart")
+check(not any(x.startswith("placeholder") for x in d["notes"]), "the placeholder is its own field, not a note")
+d = nms.describe(dict(lotto, ph_lvl={"Forest_Hare": [3, 5]}), st)
+check(d["ph"] == [{"name": "Forest Hare", "lvl": [3, 5]}], "lottery: the placeholder's level: %s" % d["ph"])
+check(nms.describe({"kind": "timed", "name": "Argus", "ids": [1], "time": {"timer": [600, 600]}}, st)["ph"] == [],
+      "a timed NM has no placeholder")
 # (2026-12-05) when the roll comes: only a kill opens it, when the spot respawns after the killed monster's wait
 emperor = {"kind": "lottery", "name": "Valkurm Emperor", "ids": [17199438], "cond": [],
            "time": {"slots": [{"chance": 15, "cooldown": 3600, "ph": ["Damselfly"], "wait": [300, 300], "respawn": 300}],
@@ -703,6 +708,7 @@ const out = {
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
   ],
   rates: [page.rateText(24), page.rateText(1.5), page.rateText(0.1), page.rateText(0.25)],
+  ph: [page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }, { name: 'Bogy', lvl: null }] }), page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }] }, true), page.phText({})],
   chance: [page.chanceCells({ rate: 15, yours: 30, th: [60, 80, 85, 90] }), page.chanceCells({ rate: 15, yours: 15, th: [] }), page.chanceCells({})],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
   avoid: page.placeLabels([{ x: 100, y: 100, text: 'Argus' }], 512, 6.6, 13, [{ x: 105, y: 90, w: 80, h: 20 }]),
@@ -784,6 +790,7 @@ console.log(JSON.stringify(out));
         check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
         check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
         check(o["rates"] == ["24%", "1.5%", "0.1%", "0.25%"], "drop rates: %s" % o["rates"])
+        check(o["ph"] == ["Damselfly (Lv 21-22), Bogy", "Damselfly", ""], "placeholder text: %s" % o["ph"])
         c = o["chance"]
         check(">15%<" in c[0] and "changed" in c[0] and ">30%<" in c[0] and "TH1 60%, TH2 80%, TH3 85%, TH4 90%" in c[0],
               "drop cells: retail, yours marked changed, TH in the title: %s" % c[0])

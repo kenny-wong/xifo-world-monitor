@@ -322,10 +322,11 @@ ZONE_FN_WORDS = {"onGameHour": "checked every game hour", "onZoneWeatherChange":
 
 def describe(nm, settings):
     """{"retail": how it spawns on retail, "yours": with your RULES, "notes": [...], "kept": True when its timer or
-    cooldown survives a server restart (nm_timers.lua)}"""
+    cooldown survives a server restart (nm_timers.lua), "ph": a lottery NM's placeholders [{"name", "lvl"}]}"""
     k, t = nm["kind"], nm.get("time") or {}
     cd_rate = settings["NM_LOTTERY_COOLDOWN"]
     retail = yours = ""
+    ph = []
     notes, kept = [], False
     if k == "king":
         retail = "every 21 to 24 h, in 30-minute windows"
@@ -369,9 +370,9 @@ def describe(nm, settings):
                 notes.append("day only")
         retail = "; ".join(dict.fromkeys(parts_r)) or "chance set in its script"
         yours = "; ".join(dict.fromkeys(parts_y)) or retail
-        uniq = sorted(set(p for p in phs if p != nm["name"]))
-        if uniq:
-            notes.append("placeholder: %s" % ", ".join(uniq))
+        # (2026-12-05) the placeholders are their own field (the card's Placeholder line, the list's column)
+        lvls = nm.get("ph_lvl") or {}
+        ph = [{"name": p, "lvl": lvls.get(p.replace(" ", "_"))} for p in sorted(set(phs)) if p != nm["name"]]
         kept = True
     elif k in ("timed", "condition"):
         if t.get("serverVar"):
@@ -437,7 +438,7 @@ def describe(nm, settings):
     notes += nm.get("cond") or []
     if len(nm.get("ids") or []) > 1:
         notes.append("%d spawn points" % len(nm["ids"]))
-    return {"retail": retail, "yours": yours, "notes": notes, "kept": kept}
+    return {"retail": retail, "yours": yours, "notes": notes, "kept": kept, "ph": ph}
 
 
 # ---------------------------------------------------------------- the state now (tested)

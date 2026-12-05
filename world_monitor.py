@@ -297,7 +297,9 @@ import world_monitor_update as update_info
 #   2.23.0 an NM's card: drops with the retail chance and yours (Monster item drops, Treasure Hunter on hover), when a
 #          lottery NM's roll comes (the placeholder's respawn after a kill) and what happens after its own kill; the
 #          NM data read with the modules' zone data patches, as the server (Valkurm Emperor's 1 h cooldown) (user, 2026-12-05)
-VERSION = "2.23.0"
+#   2.24.0 a lottery NM's placeholder in its own field: the card's Placeholder line (with its level) and a Placeholder
+#          column in the NMs here list (user, 2026-12-05)
+VERSION = "2.24.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
