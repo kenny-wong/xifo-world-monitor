@@ -6,7 +6,7 @@
 that shows what is happening while you play: hundreds of bot adventurers and what each one is doing, every notorious
 monster and its timers, your server's programs and performance, the local AI, and every in-game command.
 
-![Bots tab: the bots online by region on the map of Vana'diel, Konschtat Highlands' own map with the bot hunting there, the bot list, what they are doing and the world news](docs/screenshots/bots.png)
+![Bots tab: 370 bot players online by region on the map of Vana'diel, your area's own map (Selbina) with every bot where it stands, the bot list, what they are doing and the world news](docs/screenshots/bots.png)
 
 It runs on your own PC at `http://127.0.0.1:8870/` and refreshes itself every few seconds. Nothing outside this PC can
 open it.
