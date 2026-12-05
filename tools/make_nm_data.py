@@ -319,7 +319,9 @@ for folder, zid in enum.items():
     yf = P("data", "zones", folder, "mobs.yaml")
     if not os.path.exists(yf):
         continue
-    d = yaml.safe_load(read(yf)) or {}
+    # (2026-12-05) with the patches of the modules modules/init.txt loads (RFC 7396, as the server merges them): a
+    # module can change a slot's chance or cooldown, a respawn or the drops (Valkurm Emperor's one-hour cooldown)
+    d = mobdb.load_merged(ROOT, ["zones", folder, "mobs.yaml"]) or {}
     templates = d.get("templates") or {}
     spawns = d.get("spawns") or {}
     slots = d.get("slots") or []
@@ -328,7 +330,7 @@ for folder, zid in enum.items():
     zdir = P("scripts", "zones", zscript)
     ztype = (yaml.safe_load(read(P("data", "zones", folder, "zone.yaml"))) or {}).get("type") or []
     ids = read(os.path.join(zdir, "IDs.lua"))
-    regions = (yaml.safe_load(read(P("data", "zones", folder, "regions.yaml"))) or {}).get("regions") or {}
+    regions = mobdb.load_merged(ROOT, ["zones", folder, "regions.yaml"]).get("regions") or {}
     keyName = {m.group(1): m.group(2) for m in re.finditer(r"(\w+)\s*=\s*Get(?:FirstID|TableOfIDs)\(\s*'([^']+)'", ids)}
 
     spawnOf = {}  # template -> [spawn entries]
@@ -336,6 +338,15 @@ for folder, zid in enum.items():
         if isinstance(s, dict) and s.get("template"):
             spawnOf.setdefault(s["template"], []).append((int(sid), s))
     templateOfId = {sid: s.get("template") for sid, s in spawns.items() if isinstance(s, dict)}
+
+    def respawn_of(mid):
+        """A spawn's respawn wait in seconds: its own spawn attributes, else its template's (None when neither sets it)."""
+        s = spawns.get(mid) or spawns.get(str(mid)) or {}
+        own = ((s.get("attributes") or {}).get("spawn") or {}).get("respawn")
+        if own is not None:
+            return own
+        tm = templates.get(s.get("template")) or {}
+        return ((tm.get("attributes") or {}).get("spawn") or {}).get("respawn")
 
     def spawn_attr(tm, entries):
         a = ((tm.get("attributes") or {}).get("spawn") or {})
@@ -410,14 +421,23 @@ for folder, zid in enum.items():
             md = md or {}
             if md.get("chance"):
                 t = templateOfId.get(mid) or templateOfId.get(str(mid))
-                phs = []
+                phs, waits = [], []
                 for oid in members:
                     if oid != mid:
                         pt = templateOfId.get(oid) or templateOfId.get(str(oid))
                         if pt and pt != templateOfId.get(mid):
                             phs.append(pt)
+                            if respawn_of(oid):
+                                waits.append(respawn_of(oid))
                 if t:
-                    slotInfo.setdefault(t, []).append({"chance": md.get("chance"), "cooldown": md.get("cooldown") or 0, "ph": phs})
+                    # (2026-12-05) "wait": how long after a placeholder's kill the slot comes back and rolls (the
+                    # placeholder's own respawn); "respawn": the same after the NM's own kill
+                    info = {"chance": md.get("chance"), "cooldown": md.get("cooldown") or 0, "ph": phs}
+                    if waits:
+                        info["wait"] = [min(waits), max(waits)]
+                    if respawn_of(mid):
+                        info["respawn"] = respawn_of(mid)
+                    slotInfo.setdefault(t, []).append(info)
 
     garrisonIds = set()
     boss = garrisonBoss.get(folder)

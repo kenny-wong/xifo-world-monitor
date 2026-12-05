@@ -1038,6 +1038,20 @@ const CARD_ITEMS = {};
 
 const itemIcon = (it, cls = 'iicon') => (it.icon && it.id ? `<img class="${cls}" src="/api/item/icon?id=${it.id}" alt="" loading="lazy">` : '');
 
+// (2026-12-05) a drop's chance on retail and on this world (Monster item drops in RULES, no Treasure Hunter); the
+// title gives it with TH1 to TH4
+export function thText(it) {
+  return (it.th || []).map((r, k) => `TH${k + 1} ${rateText(r)}`).join(', ');
+}
+
+export function chanceCells(it) {
+  if (it.rate == null) return '<td class="num"></td><td class="num"></td>';
+  const yours = it.yours ?? it.rate;
+  const th = thText(it);
+  return `<td class="num muted">${rateText(it.rate)}</td>`
+    + `<td class="num${yours !== it.rate ? ' changed' : ''}"${th ? ` title="With Treasure Hunter: ${th}"` : ''}>${rateText(yours)}</td>`;
+}
+
 function itemRow(it, sub, got) {
   CARD_ITEMS[it.slug] = it;
   const badges = `<span class="ib ib-${it.kind}">${KIND_ITEM[it.kind] || 'Item'}</span>`
@@ -1046,7 +1060,7 @@ function itemRow(it, sub, got) {
   return `<tr class="${it.key ? 'key' : ''}${sub ? ' sub' : ''}" data-item="${esc(it.slug)}">`
     + `<td class="star">${it.key ? '&#9733;' : ''}</td>`
     + `<td>${itemIcon(it)}<span class="iname">${dual(it.name, it.ja)}</span>${gear ? `<div class="igear">${gear}</div>` : ''}</td>`
-    + `<td>${badges}</td><td class="num">${it.rate != null ? rateText(it.rate) : ''}</td>`
+    + `<td>${badges}</td>${chanceCells(it)}`
     + `<td class="got"><input type="checkbox" class="got-box" data-slug="${esc(it.slug)}"${got.has(it.slug) ? ' checked' : ''} aria-label="Got ${esc(it.name)}" title="Tick when it dropped for you"></td></tr>`;
 }
 
@@ -1059,7 +1073,9 @@ export function itemTipHtml(it) {
     + `<div class="itip-kind">${badges}</div></div></div>`
     + (it.desc ? `<div class="itip-desc">${esc(it.desc)}</div>` : '')
     + (gear ? `<div class="itip-gear">${gear}</div>` : '')
-    + (it.rate != null ? `<div class="itip-rate">Chance a kill: ${rateText(it.rate)}</div>` : '');
+    + (it.rate != null ? `<div class="itip-rate">Chance a kill: ${rateText(it.yours ?? it.rate)} on your world`
+      + `${(it.yours ?? it.rate) !== it.rate ? ` (retail ${rateText(it.rate)})` : ''}`
+      + `${thText(it) ? `<br>With Treasure Hunter: ${thText(it)}` : ''}</div>` : '');
 }
 
 function showItemTip(e) {
@@ -1082,10 +1098,13 @@ function dropsHtml(d, entry) {
   for (const dr of d.drops) {
     if (!dr.group) { rows += itemRow(dr, false, got); continue; }
     rows += `<tr class="grp${dr.items.some((x) => x.key) ? ' key' : ''}"><td class="star">${dr.items.some((x) => x.key) ? '&#9733;' : ''}</td>`
-      + `<td colspan="2">One of these</td><td class="num">${rateText(dr.rate)}</td><td></td></tr>`;
+      + `<td colspan="2">One of these</td>${chanceCells(dr)}<td></td></tr>`;
     rows += dr.items.slice().sort((a, b) => (b.key - a.key) || b.rate - a.rate).map((x) => itemRow(x, true, got)).join('');
   }
-  return `<table class="grid drops"><thead><tr><th></th><th>Drop</th><th></th><th class="num" title="Chance a kill (one item of a group shares the group's chance)">Chance</th><th class="got" title="Tick the drops you got">Got</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="grid drops"><thead><tr><th></th><th>Drop</th><th></th><th class="num" title="Chance a kill on retail (one item of a group shares the group's chance)">Retail</th>`
+    + `<th class="num" title="Chance a kill on your world: Monster item drops x${d.drop_rate ?? 1} (RULES), without Treasure Hunter. Point at a chance for TH1 to TH4">Yours</th>`
+    + `<th class="got" title="Tick the drops you got">Got</th></tr></thead><tbody>${rows}</tbody></table>`
+    + `<p class="hint">Yours: Monster item drops x${d.drop_rate ?? 1} in RULES, without Treasure Hunter; point at a chance to see it with TH1 to TH4.</p>`;
 }
 
 // the NM's base stats as the map server works them out (family ranks, main and sub job grades, level)

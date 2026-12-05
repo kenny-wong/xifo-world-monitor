@@ -188,6 +188,52 @@ def stat_multiplier(server):
     return 1.0
 
 
+def drop_multiplier(server):
+    """map.DROP_RATE_MULTIPLIER (settings/map.lua, else the default; RULES "Monster item drops"): the map server
+    multiplies every drop roll's chance by it (mob_entity.cpp DropItems). A hardcore character can carry its own."""
+    for name in (os.path.join("settings", "map.lua"), os.path.join("settings", "default", "map.lua")):
+        try:
+            with open(os.path.join(server, name), "r", encoding="utf-8", errors="replace") as f:
+                m = re.search(r"^\s*DROP_RATE_MULTIPLIER\s*=\s*(-?[0-9.]+)", f.read(), re.M)
+        except OSError:
+            continue
+        if m:
+            return max(0.0, float(m.group(1)))
+    return 1.0
+
+
+# Treasure Hunter: a drop's chance (in 1/10000) is replaced by its bracket's chance at the TH level
+# (scripts/combat/basic/treasure_hunter.lua, from https://forum.square-enix.com/ffxi/threads/56550)
+TH_TABLE = [
+    [2400, 1500, 1000, 500, 100, 50, 10],
+    [4800, 3000, 1200, 600, 150, 75, 20],
+    [5600, 4000, 1500, 700, 200, 100, 30],
+    [6000, 4250, 1650, 750, 225, 120, 35],
+    [6400, 4500, 1800, 800, 250, 140, 40],
+    [6666, 4750, 1900, 850, 300, 160, 45],
+    [6800, 5000, 2000, 900, 350, 180, 50],
+    [6900, 5250, 2100, 950, 400, 200, 60],
+    [7050, 5500, 2250, 1050, 475, 230, 70],
+    [7200, 5750, 2400, 1150, 550, 260, 80],
+    [7350, 6000, 2650, 1250, 650, 300, 90],
+    [7400, 6250, 2800, 1350, 750, 350, 100],
+    [7600, 6500, 2950, 1550, 825, 400, 115],
+    [7800, 6750, 3100, 1750, 900, 450, 130],
+    [8000, 7000, 3250, 2000, 1000, 500, 150],
+]
+TH_BRACKETS = [2400, 1500, 1000, 500, 100, 50, 0]
+
+
+def drop_chance(rate, multiplier=1.0, th=0):
+    """The chance in % a kill drops an item (or a group) of zone data rate `rate` (per mille: common = 150), as the
+    map server rolls it: Treasure Hunter's bracket chance, times map.DROP_RATE_MULTIPLIER, at most 100."""
+    base = max(0, min(10000, int(rate * 10)))
+    if base in (0, 10000):
+        return 100.0 if base else 0.0
+    bracket = next(k for k, lo in enumerate(TH_BRACKETS) if base >= lo)
+    return round(min(100.0, TH_TABLE[max(0, min(14, th))][bracket] * multiplier / 100.0), 2)
+
+
 def read_settings(server):
     texts = []
     for name in (os.path.join("settings", "main.lua"), os.path.join("settings", "default", "main.lua")):
@@ -291,9 +337,26 @@ def describe(nm, settings):
         for sl in t.get("slots", []):
             cd = sl.get("cooldown") or 0
             parts_r.append("%d%% a kill, cooldown %s" % (sl["chance"], dur(cd) if cd else "none"))
-            cd_yours = dur(cd * cd_rate) if cd and cd_rate >= 0 else (dur(cd) if cd else "none")
-            parts_y.append("%g%% a kill, cooldown %s" % (lottery_chance(sl["chance"], settings), cd_yours))
+            cd_left = cd * cd_rate if cd_rate >= 0 else cd
+            cd_yours = dur(cd_left) if cd_left else "none"
+            chance = lottery_chance(sl["chance"], settings)
+            parts_y.append("%g%% a kill, cooldown %s" % (chance, cd_yours))
             phs += [p.replace("_", " ") for p in sl.get("ph", [])]
+            # (2026-12-05) when the roll comes (spawn_slot.cpp): only a kill in the slot opens it, and the slot
+            # rolls when it respawns, after the killed monster's own respawn wait
+            if sl.get("wait"):
+                notes.append("each kill of its placeholder makes the spot roll %s later, when it respawns"
+                             % span(sl["wait"]))
+            again = sl.get("respawn")
+            if again:
+                if chance >= 100 and cd_left <= again:
+                    notes.append("after its own kill it is back %s later: it wins every roll and its cooldown is over"
+                                 " by then" % dur(again))
+                elif cd_left > again:
+                    notes.append("after its own kill a placeholder comes back %s later; it can win again once its"
+                                 " cooldown is over" % dur(again))
+                else:
+                    notes.append("after its own kill the spot rolls again %s later" % dur(again))
         for c in t.get("calls", []):
             ch, cd = c.get("chance"), c.get("cooldown")
             parts_r.append("%s a kill, cooldown %s" % ("%g%%" % ch[0] if ch else "?%", span(cd) if cd else "?"))
@@ -906,15 +969,22 @@ class Nms:
             out["stat"] = {"names": ["STR", "DEX", "VIT", "AGI", "INT", "MND", "CHR"], "lvl": nm.get("lvl"),
                            "lo": [int(v * rate) for v in nm["stat"]["lo"]], "hi": [int(v * rate) for v in nm["stat"]["hi"]],
                            "ranks": nm["stat"].get("ranks", "").upper(), "rate": rate}
+        # (2026-12-05) each chance as on retail ("rate") and on this world ("yours": Monster item drops in RULES,
+        # without Treasure Hunter; "th": with TH1 to TH4)
+        mult = drop_multiplier(self.server)
+        out["drop_rate"] = mult
+
+        def chances(rate, share=1.0):
+            return {"rate": round(rate / 10.0 * share, 2), "yours": round(drop_chance(rate, mult) * share, 2),
+                    "th": [round(drop_chance(rate, mult, th) * share, 2) for th in range(1, 5)]}
+
         for dr in nm.get("drops") or []:
             if dr[0]:
-                row = info(dr[0])
-                row["rate"] = dr[1] / 10.0
-                out["drops"].append(row)
+                out["drops"].append(dict(info(dr[0]), **chances(dr[1])))
             else:
                 total = sum(w for _, w in dr[2]) or 1
-                group = [dict(info(k), rate=round(dr[1] / 10.0 * w / total, 2)) for k, w in dr[2]]
-                out["drops"].append({"group": True, "rate": dr[1] / 10.0, "items": group})
+                group = [dict(info(k), **chances(dr[1], w / total)) for k, w in dr[2]]
+                out["drops"].append(dict({"group": True, "items": group}, **chances(dr[1])))
         out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
         return out
 
