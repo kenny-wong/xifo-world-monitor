@@ -311,7 +311,9 @@ import world_monitor_update as update_info
 #          in "Used by add-ons" (user, 2026-12-05)
 #   2.26.3 Commands notes: "choices" for a field (value, label, item icon); !gearup's weapon types, which the My
 #          commands add-on shows as icon buttons (user, 2026-12-05)
-VERSION = "2.26.3"
+#   2.26.4 the "choices" of 2.26.3 taken out again: the My commands add-on asks the game server now, not the monitor
+#          (user, 2026-12-05: "it is unrelated")
+VERSION = "2.26.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
