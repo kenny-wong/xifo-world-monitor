@@ -877,6 +877,8 @@ class Nms:
         return {"kinds": KINDS, "open_world": sorted(OPEN_WORLD), "zones": zones, "nms": nms, "expansions": expansions,
                 # (2.10.8) the world map's PNG (kept on disk), not its decoded picture: decoding it took 0.2 s
                 "world_file": self.maps.WORLD if game_ok and self.maps.png(self.maps.WORLD) else None,
+                # (2.25.0) the game's Near East map, for Aht Urhgan's map
+                "east_file": self.maps.EAST if game_ok and self.maps.png(self.maps.EAST) else None,
                 "settings": nm_settings(settings), "maps_ok": game_ok,
                 # (2.16.0) a mark of the HD map packs in use, for the picture addresses
                 "map_v": self.maps.version() if game_ok and hasattr(self.maps, "version") else "game"}

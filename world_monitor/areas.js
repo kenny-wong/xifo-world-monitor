@@ -17,7 +17,8 @@ const NATION_CLASS = { "San d'Oria": 'n-sandy', Bastok: 'n-bastok', Windurst: 'n
 
 // Where each region sits on the mini map (viewBox 0 0 360 220). A sketch of Vana'diel, not a traced map:
 // San d'Oria in the north-west, Bastok in the south, Windurst in the south-east, Jeuno in the middle,
-// the frozen north at the top, Aht Urhgan off to the west.
+// the frozen north at the top, Tavnazia off to the west. (2.25.0) Aht Urhgan lies east, across the Gugru Blue: its
+// regions are on a map of their own (EAST_SKETCH), reached by the button at the main map's east edge.
 export const POS = {
   "San d'Oria": [36, 50], Ronfaure: [86, 72], Norvallen: [112, 50], Zulkheim: [104, 104],
   Fauregandi: [150, 24], Valdeaunia: [118, 16], 'Qufim Island': [186, 26], Jeuno: [184, 64],
@@ -26,22 +27,85 @@ export const POS = {
   Aragoneu: [258, 84], Kolshushu: [240, 126], Sarutabaruta: [282, 140], Windurst: [322, 178],
   'Elshimo Lowlands': [330, 118], 'Elshimo Uplands': [338, 82],
   'Tavnazian Archipelago': [22, 122], Tavnazia: [20, 150],
-  'West Aht Urhgan': [30, 186], 'Mamool Ja Savagelands': [62, 204], Halvung: [84, 186], Arrapago: [22, 208], Alzadaal: [56, 172],
 };
 
 // Where each region sits on the game's world map (512 x 512, "menumap conquest"). Placed by hand from the map's
 // landmarks: the three nations are its compass stars (San d'Oria top left, Bastok lower left, Windurst lower right),
-// Qufim is the crescent north of the strait where Jeuno stands, Elshimo the island in the south-east. Aht Urhgan lies
-// far to the west, off the map: its regions sit in a framed box in the open southern sea.
+// Qufim is the crescent north of the strait where Jeuno stands, Elshimo the island in the south-east. (2.25.0, user
+// 2026-12-05) Aht Urhgan (Aradjiah, the Near East) lies east of Mindartia, off this map; it was wrongly called west.
+// Its regions are on the game's own Near East map (EAST_POS), reached by the button at this map's east edge.
 export const WORLD_POS = {
   "San d'Oria": [176, 158], Ronfaure: [146, 190], Norvallen: [226, 146], Zulkheim: [158, 242], Fauregandi: [232, 104],
   Valdeaunia: [284, 88], 'Qufim Island': [314, 162], Jeuno: [284, 204], "Li'Telor": [432, 196], "Tu'Lia": [335, 124],
   Derfland: [252, 238], Movalpolos: [196, 274], Gustaberg: [252, 290], Bastok: [221, 316], Kuzotz: [108, 352],
   Vollbow: [146, 402], Aragoneu: [334, 228], Kolshushu: [398, 296], Sarutabaruta: [336, 290], Windurst: [349, 332],
   'Elshimo Lowlands': [392, 402], 'Elshimo Uplands': [468, 350], 'Tavnazian Archipelago': [40, 292], Tavnazia: [30, 262],
-  'West Aht Urhgan': [214, 458], 'Mamool Ja Savagelands': [264, 478], Halvung: [314, 458], Arrapago: [364, 478],
-  Alzadaal: [414, 458], Promyvion: [386, 112], Dynamis: [482, 296], 'Sea routes': [262, 398], Other: [470, 40],
+  Promyvion: [386, 112], Dynamis: [482, 296], 'Sea routes': [262, 398], Other: [470, 40],
 };
+
+// (2.25.0, user 2026-12-05: "add another world map that can jump to and go back to main map") Aht Urhgan's map.
+// EAST_POS: on the game's Near East map (512 x 512, "menumap m_ex3_rg", file EAST_FILE in world_monitor_maps.py),
+// placed by hand from its landmarks: the Arrapago Islands are the big island in the north (Caedarva Mire, Nashmau),
+// Mount Zhayolm (Halvung) the round island in the middle, Al Zahbi and Whitegate where the western lands meet the
+// eastern mainland (with Bhaflau north of them), Wajaom and Mamook the southern lands, Alzadaal's ruins under the sea
+// west of Mount Zhayolm. EAST_SKETCH: the same for the sketch drawn when the FFXI client is not there.
+export const EAST_POS = {
+  Arrapago: [236, 146], Alzadaal: [192, 300], Halvung: [289, 287], 'West Aht Urhgan': [376, 282],
+  'Mamool Ja Savagelands': [312, 370],
+};
+export const EAST_SKETCH = {
+  Arrapago: [160, 56], Alzadaal: [96, 128], Halvung: [178, 124], 'West Aht Urhgan': [264, 112],
+  'Mamool Ja Savagelands': [222, 176],
+};
+export const EAST_REGIONS = Object.keys(EAST_POS);
+export const isEast = (region) => Object.hasOwn(EAST_POS, region);
+
+// Which map a tab shows: the user's choice ('main' or 'east'), else the one with your own region on it. DOM-free (tested).
+export function sheetFor(choice, youRegions = []) {
+  if (choice === 'main' || choice === 'east') return choice;
+  return [...youRegions].some(isEast) ? 'east' : 'main';
+}
+
+// The button that swaps the maps (SVG markup): on the main map, at its east edge, to Aht Urhgan; on Aht Urhgan's map,
+// at its top left, back to Vana'diel. real: on the game's 512 picture (else a sketch w x h); note: a count shown on
+// it ("12 bots", "8 NMs, 2 up"); you: you are on the other map (a gold edge and YOU). DOM-free (tested).
+export function sheetButton(to, { real = true, w = 512, h = 512, note = '', you = false } = {}) {
+  const east = to === 'east';
+  const big = real;
+  const bw = big ? (east ? 150 : 132) : (east ? 100 : 86);
+  const bh = big ? (note ? 36 : 24) : 16;
+  const x = east ? w - bw - (big ? 6 : 3) : (big ? 6 : 3);
+  const y = east ? h - bh - (big ? 6 : 3) : (big ? 6 : 3);
+  const title = east ? 'Aht Urhgan \u2192' : "\u2190 Vana'diel";
+  const tip = east ? 'Aht Urhgan lies east, across the Gugru Blue: show its map' : "Back to the map of Vana'diel";
+  const fs = big ? 12 : 8;
+  let out = `<g class="sheet-btn${you ? ' you' : ''}" data-sheet="${east ? 'east' : 'main'}" tabindex="0" role="button" aria-label="${esc(tip)}">`
+    + `<title>${esc(tip)}${note ? ` (${esc(note)})` : ''}</title>`
+    + `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="${big ? 7 : 4}" class="sheet-btn-bg"/>`;
+  if (big && note) {
+    out += `<text x="${x + bw / 2}" y="${y + 15}" class="sheet-btn-text" text-anchor="middle" style="font-size: ${fs}px">${title}</text>`
+      + `<text x="${x + bw / 2}" y="${y + 29}" class="sheet-btn-note" text-anchor="middle" style="font-size: ${fs - 2}px">${esc(note)}</text>`;
+  } else {
+    const line = !big && note ? `${title}  ${note}` : title;
+    out += `<text x="${x + bw / 2}" y="${(y + bh / 2 + fs * 0.36).toFixed(1)}" class="sheet-btn-text" text-anchor="middle" style="font-size: ${fs}px">${esc(line)}</text>`;
+  }
+  if (you) {
+    const tw = big ? 26 : 18;
+    const th = big ? 11 : 8;
+    const tx = east ? x + 4 : x + bw - tw - 4;
+    out += `<rect x="${tx}" y="${y - th / 2}" width="${tw}" height="${th}" rx="${th / 2}" class="w-you-pill"/>`
+      + `<text x="${tx + tw / 2}" y="${y + th * 0.3}" class="w-you-tag" style="font-size: ${big ? 7.5 : 5.5}px">YOU</text>`;
+  }
+  return `${out}</g>`;
+}
+// (2.25.0) the swap button answers a click and Enter / Space; onSheet(to) redraws the tab with that map
+export function bindSheetButtons(root, onSheet) {
+  for (const b of root.querySelectorAll('.sheet-btn')) {
+    const go = (e) => { e.stopPropagation(); onSheet(b.dataset.sheet); };
+    b.addEventListener('click', go);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } });
+  }
+}
 export const SHORT = { 'West Aht Urhgan': 'W. Aht Urhgan', 'Mamool Ja Savagelands': 'Mamool Ja', 'Tavnazian Archipelago': 'Tavnazian Arch.' };
 
 // (2.12.0, user 2026-12-04: "based on the nation, use different color for the grouping of region") whose lands each
@@ -416,31 +480,40 @@ function drawAreaMap(zone, areaName, opts) {
 export const mapSrc = (file, small, v) => `/api/map?file=${file}${small ? '&size=512' : ''}&v=${encodeURIComponent(v ?? 'game')}`;
 
 // The mini map: the game's own world map when the FFXI client has it (worldFile, as on the NMs tab), else a sketch.
-function drawMap(zones, place, onPick, worldFile, mapV) {
+// (2.25.0) two maps: Vana'diel, and Aht Urhgan's (the game's Near East map, eastFile) behind the button at its east
+// edge. botsSheet is the one the user picked (null: the one where you are), kept while the page is open.
+let botsSheet = null;
+function drawMap(zones, place, onPick, worldFile, mapV, eastFile = null) {
   const box = $('#minimap');
   box.innerHTML = '';
-  const real = worldFile != null;
-  const pos = real ? WORLD_POS : POS;
-  const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
   const totals = regionTotals(zones);
+  const youRegions = Object.keys(totals).filter((r) => totals[r].players);
+  const sheet = sheetFor(botsSheet, youRegions);
+  const east = sheet === 'east';
+  const real = east ? eastFile != null : worldFile != null;
+  const pos = east ? (real ? EAST_POS : EAST_SKETCH) : (real ? WORLD_POS : POS);
+  const k = real ? 1.35 : 1; // (bubbles and words a little larger on the bigger map)
   const max = Math.max(1, ...Object.values(totals).map((t) => t.bots));
-  const svg = el('svg', { viewBox: real ? '0 0 512 512' : '0 0 360 220', class: `mapsvg${real ? ' real' : ''}`, role: 'img',
-    'aria-label': 'Mini map: bot players by region' }, box);
-  if (real) {
-    el('image', { href: mapSrc(worldFile, false, mapV), x: 0, y: 0, width: 512, height: 512 }, svg);
-    el('rect', { x: 190, y: 430, width: 250, height: 74, rx: 6, class: 'm-inset' }, svg);
-    el('text', { x: 196, y: 441, class: 'm-group' }, svg).textContent = 'Aht Urhgan (far to the west, off this map)';
-  } else {
+  const svg = el('svg', { viewBox: real ? '0 0 512 512' : '0 0 360 220', class: `mapsvg${real ? ' real' : ''}${east ? ' east' : ''}`, role: 'img',
+    'aria-label': east ? 'Mini map of Aht Urhgan: bot players by region' : 'Mini map: bot players by region' }, box);
+  if (real) el('image', { href: mapSrc(east ? eastFile : worldFile, false, mapV), x: 0, y: 0, width: 512, height: 512 }, svg);
+  else {
     el('text', { x: 4, y: 216, class: 'm-note' }, svg).textContent = 'sketch, not to scale';
-    el('text', { x: 10, y: 166, class: 'm-group' }, svg).textContent = 'Aht Urhgan';
+    if (east) el('text', { x: 356, y: 14, class: 'm-group', 'text-anchor': 'end' }, svg).textContent = 'Aht Urhgan (Near East)';
   }
-  // (2.12.0) each nation's lands tinted in its colour under the bubbles
-  svg.insertAdjacentHTML('beforeend', landsSvg(pos, real ? 34 : 22));
+  // (2.12.0) each nation's lands tinted in its colour under the bubbles (none in Aht Urhgan)
+  if (!east) svg.insertAdjacentHTML('beforeend', landsSvg(pos, real ? 34 : 22));
   box.closest('.panel')?.classList.toggle('real-map', real); // (its legend and table swatches in the map's colours)
+  // the button to the other map, with what is there: Aht Urhgan's bots on the main map, the rest on Aht Urhgan's
+  const there = Object.entries(totals).filter(([r]) => isEast(r) !== east);
+  const thereBots = there.reduce((n, [, t]) => n + t.bots, 0);
+  const swap = () => sheetButton(east ? 'main' : 'east', { real, w: real ? 512 : 360, h: real ? 512 : 220,
+    note: thereBots ? `${fmt(thereBots)} bot${thereBots === 1 ? '' : 's'}` : '', you: there.some(([, t]) => t.players) });
+  const redraw = (to) => { botsSheet = to; drawMap(zones, place, onPick, worldFile, mapV, eastFile); };
 
   // empty regions first (small dots), then the busy ones on top, biggest last; on the real map the extra places
   // (Dynamis, Promyvion, sea routes, elsewhere) only when bots are there
-  const names = Object.keys(pos).filter((n) => POS[n] || (real && totals[n]?.bots))
+  const names = Object.keys(pos).filter((n) => east || POS[n] || (real && totals[n]?.bots))
     .sort((a, b) => isCapital(b) - isCapital(a) || (totals[a]?.bots || 0) - (totals[b]?.bots || 0)); // (cities first: no crest hides a name)
   // (2.12.0) the names in a layer of their own over every mark, so that no bubble or crest hides one
   const labels = el('g', { class: 'm-labels', 'aria-hidden': 'true' });
@@ -458,6 +531,10 @@ function drawMap(zones, place, onPick, worldFile, mapV) {
     if (capital) el('path', { d: shieldPath(x, y - 0.12 * r, r), class: 'm-bubble' }, g);
     else el('circle', { cx: x, cy: y, r, class: 'm-bubble' }, g);
     if (t && t.players) youSpots.push([x, y, r + (capital ? 0.25 * r : 0)]);
+    // (2.25.0) Aht Urhgan's map has only five regions on an unfamiliar map: their names show even with no bots
+    if (east && !bots) {
+      el('text', { x, y: y + r + 9 * k, class: 'm-label m-empty', 'text-anchor': 'middle' }, labels).textContent = real ? regionLabel(name, SHORT[name]) : name;
+    }
     if (capital && !bots) {
       const [tx, ty, anchor] = (real && nameAt(name, x, y, r, k)) || [x, y + r * 1.1 + 9 * k, 'middle'];
       el('text', { x: tx, y: ty, class: 'm-label m-nation', 'text-anchor': anchor }, labels).textContent = regionLabel(name);
@@ -504,8 +581,10 @@ function drawMap(zones, place, onPick, worldFile, mapV) {
     el('text', { x: tx, y: ty + h * 0.3, class: 'w-you-tag', style: `font-size: ${(7 * k).toFixed(1)}px` }, rings).textContent = 'YOU';
   }
   svg.appendChild(labels);
+  svg.insertAdjacentHTML('beforeend', swap());
+  bindSheetButtons(svg, redraw);
   const other = totals.Other;
-  if (!real && other && other.bots) {
+  if (!real && !east && other && other.bots) {
     el('text', { x: 356, y: 216, class: 'm-note', 'text-anchor': 'end' }, svg).textContent = `${fmt(other.bots)} elsewhere`;
   }
 }
@@ -530,7 +609,7 @@ let mineClosed = null; // (2.21.0) the area whose "your area" map was closed (sh
 // opts: onPickBot(id) for a dot on the area map, kindLabel(kind) for its activity names, job (the bot list's job
 // filter) and onPickJob(job) for a job in Who is here
 export function drawAreas(zones, view, onPickPlace, onPickZone, worldFile = null, opts = {}) {
-  drawMap(zones, view.place, onPickPlace, worldFile, opts.mapV);
+  drawMap(zones, view.place, onPickPlace, worldFile, opts.mapV, opts.eastFile ?? null);
   // (2.18.0) an area picked in the table: its own map with every bot at its spot (2.18.1: in its own panel)
   const open = view.zone != null ? zones.find((z) => z.zone === view.zone) : null;
   // (2.21.0, user: "by default show the mini map of where user in") nothing picked: your own area's map, without

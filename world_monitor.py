@@ -299,7 +299,10 @@ import world_monitor_update as update_info
 #          NM data read with the modules' zone data patches, as the server (Valkurm Emperor's 1 h cooldown) (user, 2026-12-05)
 #   2.24.0 a lottery NM's placeholder in its own field: the card's Placeholder line (with its level) and a Placeholder
 #          column in the NMs here list (user, 2026-12-05)
-VERSION = "2.24.0"
+#   2.25.0 Aht Urhgan lies east, not west: the Bots and NMs world maps show its regions on a map of their own (the
+#          game's Near East map, "menumap m_ex3_rg"), behind a button at the main map's east edge, with a button
+#          back (user, 2026-12-05)
+VERSION = "2.25.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -840,7 +843,7 @@ class Monitor:
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": self.placed_players(live.get("players") or [] if live.get("ok") else []), "now": int(time.time()),
-                "world_file": self.world_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state()}
+                "world_file": self.world_file(), "east_file": self.east_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state()}
 
     def placed_players(self, players):
         """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players)."""
@@ -877,6 +880,13 @@ class Monitor:
         if maps is None or not maps.available() or maps.picture(maps.WORLD) is None:
             return None
         return maps.WORLD
+
+    def east_file(self):
+        """(2.25.0) the game's Near East map picture, for Aht Urhgan's map (both tabs), or None without the client."""
+        maps = getattr(self, "maps", None)
+        if maps is None or not maps.available() or maps.picture(maps.EAST) is None:
+            return None
+        return maps.EAST
 
     def bot(self, char_id):
         rows = [r for r in self.world()["bots"] if r.get("id") == char_id]
@@ -1058,7 +1068,7 @@ def make_handler(monitor):
                         return self.send(400, {"error": "bad number"})
                     if url.path == "/api/nms/area":
                         return self.send(200, monitor.nms.area(key))
-                    known = {m["file"] for maps in monitor.maps.table.values() for m in maps} | {maps_info.WORLD_FILE}
+                    known = {m["file"] for maps in monitor.maps.table.values() for m in maps} | {maps_info.WORLD_FILE, maps_info.EAST_FILE}
                     # (2.16.0) the picture the game shows (an HD pack's when one has it); size=512 for the small maps
                     size = (q.get("size") or [""])[0]
                     if size not in ("", str(maps_info.Maps.SMALL)):
