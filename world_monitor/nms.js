@@ -157,6 +157,11 @@ export function eventView(ev, nm = null, pop = null) {
     }[ev.why];
     return { cls: 'ev-despawn', label: 'Despawned', text: why || `gone without a kill${up}` };
   }
+  if (ev.e === 'drop') {
+    // (2026-12-05) one item the kill put in a treasure pool
+    const to = ev.to ? ` to ${ev.to}${ev.mine === 0 ? ' (a bot)' : ''}` : '';
+    return { cls: 'ev-drop', label: 'Drop', text: `${ev.item || 'an item'}${to}` };
+  }
   const ph = ev.ph || 'its placeholder';
   const roll = {
     pop: [`${ph} killed: ${ev.name} will spawn`, 'ev-pop'],
@@ -169,7 +174,7 @@ export function eventView(ev, nm = null, pop = null) {
 
 // Adds new events to the kept list (oldest first, at most `max`), skipping ones already kept. Returns the keys of
 // the new ones, so the log can flash them once.
-const eventKey = (ev) => [ev.t, ev.e, ev.i, ev.zone, ev.name, ev.ph, ev.by, ev.roll].join('|');
+export const eventKey = (ev) => [ev.t, ev.e, ev.i, ev.zone, ev.name, ev.ph, ev.by, ev.roll, ev.item, ev.to].join('|');
 export function mergeEvents(list, fresh, max = 300) {
   const have = new Set(list.map(eventKey));
   const added = [];
@@ -351,12 +356,13 @@ const S = {
   upOnly: false,
   areas: {}, // zone -> /api/nms/area answer
   checklist: {}, // NM key -> entry (/api/nms/checklist, kept in <kit>/nm_checklist.json)
+  historyStamp: null, // (2026-12-05) the kill / drop history's stamp (/api/nms/events): a change reads the checklist again
   done: ['all', 'todo', 'beaten'].includes(saved.done) ? saved.done : 'all',
   checkError: '',
   events: [], // the NM log, oldest first (/api/nms/events)
   eventsReason: null, // why there is no log, when there is none
   newEvents: new Set(), // keys of events that came since the last drawing (they flash once)
-  logKind: ['all', 'spawn', 'death', 'despawn', 'ph'].includes(saved.logKind) ? saved.logKind : 'all',
+  logKind: ['all', 'spawn', 'death', 'drop', 'despawn', 'ph'].includes(saved.logKind) ? saved.logKind : 'all',
   feed: saved.feed === 'log' ? 'log' : 'up', // (2.19.0) the right column's lower panel: the Up now list or the NM log
   prevWorld: null, // each region's NM counts at the last drawing of the world map (for the +1 / -1 animation)
   worldSig: '', // the filters at that drawing: a change of filters is not animated
@@ -702,11 +708,11 @@ const ANIM_MS = 3200; // how long a region's +1 / -1 shows (style.css: w-delta 3
 
 // ------------------------------------------------------------------ the NM log: what happened to NMs, newest first
 // (2026-12-03, kenny-wong: "Kill tab is actually kill/despawned? Can separate them?") despawns have their own button
-const LOG_KINDS = { all: 'All', spawn: 'Spawns', death: 'Kills', despawn: 'Despawns', ph: 'Placeholders' };
+const LOG_KINDS = { all: 'All', spawn: 'Spawns', death: 'Kills', drop: 'Drops', despawn: 'Despawns', ph: 'Placeholders' };
 function drawLog() {
   const el = $('#nm-log');
   if (!el) return;
-  const counts = { all: S.events.length, spawn: 0, death: 0, despawn: 0, ph: 0 };
+  const counts = { all: S.events.length, spawn: 0, death: 0, drop: 0, despawn: 0, ph: 0 };
   for (const ev of S.events) counts[ev.e] = (counts[ev.e] || 0) + 1;
   $('#nm-log-kinds').innerHTML = Object.entries(LOG_KINDS).map(([k, label]) =>
     `<button data-log="${k}" class="${S.logKind === k ? 'on' : ''}" aria-pressed="${S.logKind === k}">${label} <span class="muted">${fmt(counts[k])}</span></button>`).join('');
@@ -720,7 +726,7 @@ function drawLog() {
   const now = Date.now() / 1000 + S.clockOff;
   el.innerHTML = list.map((ev) => {
     const v = eventView(ev, ev.i != null ? S.cat?.nms[ev.i] : null, pops.get(ev));
-    const fresh = S.newEvents.has([ev.t, ev.e, ev.i, ev.zone, ev.name, ev.ph, ev.by, ev.roll].join('|'));
+    const fresh = S.newEvents.has(eventKey(ev));
     const when = new Date(ev.t * 1000);
     const name = ev.i != null
       ? `<button class="ev-nm" data-zone="${ev.zone}" data-i="${ev.i}" title="Show ${esc(ev.name)} on its map">${esc(ev.name)}</button>`
@@ -1125,6 +1131,25 @@ function dropsHtml(d, entry) {
     + `<p class="hint">Yours: Monster item drops x${d.drop_rate ?? 1} in RULES, without Treasure Hunter; point at a chance to see it with TH1 to TH4.</p>`;
 }
 
+// (2026-12-05) an NM's kills and drops, newest first, from the NM log (kept for good in <kit>/nm_history.json)
+const WHEN = (t) => new Date(t * 1000).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export function historyHtml(h, shown = 10) {
+  if (!h) return '';
+  const kills = (h.kills || []).slice(0, shown).map((k) => `<li class="${k.mine ? 'mine' : ''}"><time>${esc(WHEN(k.t))}</time>`
+    + `<span>${k.by ? `by ${esc(k.by)}` : 'killer unknown'}${k.who && k.who !== 'you' ? ` <span class="muted">(${esc(WHO[k.who] || k.who)})</span>` : ''}</span></li>`).join('');
+  const drops = (h.drops || []).slice(0, shown).map((x) => `<li class="${x.mine ? 'mine' : ''}"><time>${esc(WHEN(x.t))}</time>`
+    + `<span>${x.item ? `<img class="iicon" src="/api/item/icon?id=${x.item}" alt="" loading="lazy">` : ''}${esc(x.name)}`
+    + `${x.to ? ` <span class="muted">to ${esc(x.to)}${x.mine ? '' : ' (a bot)'}</span>` : ''}</span></li>`).join('');
+  const more = (n, all) => (all > n ? `<li class="muted">and ${fmt(all - n)} more</li>` : '');
+  return `<h4 class="nm-h4">History <span class="hint">from the NM log: kills and what dropped; yours are marked on your checklist by themselves</span></h4>`
+    + '<div class="nm-history">'
+    + `<div><h5>Kills <span class="muted">${fmt(h.kill_count || 0)}${h.kill_count ? `, yours ${fmt(h.mine_count || 0)}` : ''}</span></h5>`
+    + `${kills ? `<ul>${kills}${more(shown, h.kill_count || 0)}</ul>` : '<p class="hint">None seen yet.</p>'}</div>`
+    + `<div><h5>Drops <span class="muted">${fmt(h.drop_count || 0)}</span></h5>`
+    + `${drops ? `<ul>${drops}${more(shown, h.drop_count || 0)}</ul>` : '<p class="hint">None seen yet (drops are logged from the add-on of 2.26.0 on).</p>'}</div>`
+    + '</div>';
+}
+
 // the NM's base stats as the map server works them out (family ranks, main and sub job grades, level)
 export function statsHtml(st) {
   const lv = st.lvl ? (st.lvl[0] === st.lvl[1] ? `Lv ${st.lvl[0]}` : `Lv ${st.lvl[0]}-${st.lvl[1]}`) : '';
@@ -1160,7 +1185,8 @@ function checkBar(n, d) {
     + `<label class="check-big">${doneBox(n)} Beaten</label>`
     + (beaten ? `<span class="kills" role="group" aria-label="Times beaten"><button data-kills="less" title="One fewer"${e.kills <= 1 ? ' disabled' : ''}>&minus;</button>`
       + `<b>${fmt(e.kills)}</b><button data-kills="more" title="Beaten once more">+</button></span>` : '')
-    + `<span class="done-text">${esc(doneText(e))}${items ? `; drops got: ${(e?.drops || []).length} of ${items}` : ''}</span></div>`;
+    + `<span class="done-text">${esc(doneText(e))}${items ? `; drops got: ${(e?.drops || []).length} of ${items}` : ''}`
+    + ' <span class="muted" title="A kill by you, your squad or your pet in the NM log marks it, and a drop to you ticks the item">(marked by itself when you kill it)</span></span></div>';
 }
 
 function drawDetail(spawnsOf = {}) {
@@ -1235,6 +1261,7 @@ function drawDetail(spawnsOf = {}) {
     ${n.on ? '' : '<p class="hint">Not on your server (its expansion or content is off in RULES, or the area is closed).</p>'}
     <h4 class="nm-h4">Drops <span class="hint">&#9733; = key drop: equipment, a weapon or a Rare item</span></h4>
     ${d ? dropsHtml(d, entryOf(n)) : '<p class="hint">Reading...</p>'}
+    ${d ? historyHtml(d.history) : ''}
     ${d?.steal?.length ? `<p class="nm-steal"><span class="muted">Steal:</span> ${d.steal.map((x) => { CARD_ITEMS[x.slug] = x; return `<span class="isteal" data-item="${esc(x.slug)}">${itemIcon(x)}${esc(x.name)}</span>`; }).join(', ')}</p>` : ''}
     ${d ? `<p class="nm-links">More: <a href="${esc(d.links.bgwiki)}" target="_blank" rel="noopener noreferrer">BG-Wiki</a> &middot; <a href="${esc(d.links.ffxiclopedia)}" target="_blank" rel="noopener noreferrer">FFXIclopedia</a></p>` : ''}`;
   if (keepFigure) { el.querySelector('.ph-slot').replaceWith(keepFigure); return; }
@@ -1308,6 +1335,12 @@ export async function refreshNms() {
     if (S.live.now) S.clockOff = S.live.now - Date.now() / 1000;
     if (log.status === 'fulfilled') { // (the log is extra: the rest still draws without it)
       const added = mergeEvents(S.events, log.value.events);
+      // (2026-12-05) new kills or drops in the history: the checklist (marked by itself) and the open NM's history
+      if (log.value.history != null && log.value.history !== S.historyStamp) {
+        const firstStamp = S.historyStamp == null;
+        S.historyStamp = log.value.history;
+        if (!firstStamp) await refreshHistory();
+      }
       if (since) added.forEach((k) => S.newEvents.add(k)); // (the first load does not flash)
       S.eventsReason = featureMissing(S.live.features?.nm_events) || log.value.reason || null;
     }
@@ -1322,6 +1355,19 @@ export async function refreshNms() {
     S.live = null;
   }
   drawAll();
+}
+
+async function refreshHistory() {
+  try {
+    const c = await getJson('/api/nms/checklist');
+    S.checklist = c.nms || {};
+  } catch { /* (kept as it was) */ }
+  for (const k of Object.keys(DETAILS)) if (Number(k) !== S.sel) delete DETAILS[k];
+  if (S.sel != null && DETAILS[S.sel]) {
+    try {
+      DETAILS[S.sel] = await getJson(`/api/nms/detail?i=${S.sel}`);
+    } catch { /* (kept as it was) */ }
+  }
 }
 
 function pickZone(z, i = null) {

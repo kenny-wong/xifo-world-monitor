@@ -32,6 +32,10 @@ import world_monitor_paths as paths
 HERE = paths.HERE
 DATA_FILE = os.path.join(HERE, "world_monitor", "nm_data.json")
 CHECKLIST_NAME = "nm_checklist.json"   # in the kit folder: your own marks, kept when the monitor is updated
+# (2026-12-05) every NM kill and drop the NM log has seen, kept for good (the log itself is cut at 1 MB): in the kit
+# folder, beside the checklist
+HISTORY_NAME = "nm_history.json"
+HISTORY_SHOWN = 200   # the newest kills / drops an NM's card is sent
 KILLS_MOST = 99999
 LIVE_STALE_S = 30           # the server writes every 10 s while asked
 
@@ -462,7 +466,7 @@ def parse_live(text, now):
 # a line for each NM spawn, death (with who killed it), despawn (why: "dawn" for a night-only NM sent away by day) and
 # placeholder roll. Only the end is read.
 EVENTS_TAIL_BYTES = 256 * 1024
-EVENT_KINDS = ("spawn", "death", "despawn", "ph")
+EVENT_KINDS = ("spawn", "death", "despawn", "ph", "drop")
 
 
 def parse_events(text, since=0, limit=200):
@@ -497,6 +501,33 @@ def read_events(server, since=0, limit=200):
     if size > EVENTS_TAIL_BYTES:
         text = text.split("\n", 1)[-1]   # (the first line may be cut in half)
     return parse_events(text, since, limit), None
+
+
+def read_all_events(server):
+    """Every event of the NM log, the older file (nm_events.jsonl.1) first, and the files' (size, time) signature."""
+    texts, sig = [], []
+    for name in ("nm_events.jsonl.1", "nm_events.jsonl"):
+        path = os.path.join(server, "log", name)
+        try:
+            st = os.stat(path)
+            with open(path, "rb") as f:
+                texts.append(f.read().decode("utf-8", errors="replace"))
+            sig.append((st.st_size, st.st_mtime_ns))
+        except OSError:
+            sig.append(None)
+    return parse_events("\n".join(texts), 0, 10 ** 9), tuple(sig)
+
+
+def events_signature(server):
+    """The NM log files' (size, time): the history is read again only when they change."""
+    sig = []
+    for name in ("nm_events.jsonl.1", "nm_events.jsonl"):
+        try:
+            st = os.stat(os.path.join(server, "log", name))
+            sig.append((st.st_size, st.st_mtime_ns))
+        except OSError:
+            sig.append(None)
+    return tuple(sig)
 
 
 def read_live(server, now):
@@ -743,6 +774,113 @@ def save_checklist(path, entries):
     os.replace(tmp, path)
 
 
+# ---------------------------------------------------------------- kill and drop history (2026-12-05, tested)
+def load_history(path):
+    """{"t": newest event kept, "nms": {key: {"kills": [[t, by, who, mine]], "drops": [[t, item id, to, mine]]}}}, or
+    None when there is no history file yet (the first run then reads the whole log in)."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("nms"), dict):
+        return None
+    return {"t": int(d.get("t") or 0), "nms": {k: v for k, v in d["nms"].items() if isinstance(v, dict)}}
+
+
+def save_history(path, hist):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "t": hist["t"], "nms": dict(sorted(hist["nms"].items()))}, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def mine_of(ev):
+    """1 when the event is yours: its "mine" field, or for a death logged before that field, killed by you."""
+    if "mine" in ev:
+        return 1 if ev.get("mine") else 0
+    return 1 if ev.get("who") == "you" else 0
+
+
+def add_history(hist, events, key_of):
+    """Adds the NM log's kills and drops that the history does not hold yet (from its newest second on; rows already
+    kept for that second are not added twice). key_of(mob id) -> the NM's checklist key or None. Returns the new
+    rows as [(key, "kill" / "drop", row)]."""
+    top = hist.get("t", 0)
+    kept = {}   # (key, kind, row) -> how many rows of the newest second were kept already
+    for key, rec in hist["nms"].items():
+        for kind, rows in (("kill", rec.get("kills") or []), ("drop", rec.get("drops") or [])):
+            for row in rows:
+                if row and row[0] == top:
+                    k = (key, kind, tuple(row))
+                    kept[k] = kept.get(k, 0) + 1
+    new = []
+    for ev in events:
+        if ev.get("e") not in ("death", "drop") or ev["t"] < top:
+            continue
+        key = key_of(ev.get("id"))
+        if key is None:
+            continue
+        if ev["e"] == "death":
+            kind, row = "kill", [int(ev["t"]), str(ev.get("by") or ""), str(ev.get("who") or ""), mine_of(ev)]
+        else:
+            kind, row = "drop", [int(ev["t"]), int(ev.get("item") or 0), str(ev.get("to") or ""), mine_of(ev)]
+        k = (key, kind, tuple(row))
+        if kept.get(k):
+            kept[k] -= 1
+            continue
+        rec = hist["nms"].setdefault(key, {"kills": [], "drops": []})
+        rec.setdefault("kills", [])
+        rec.setdefault("drops", [])
+        rec["kills" if kind == "kill" else "drops"].append(row)
+        hist["t"] = max(hist.get("t", 0), row[0])
+        new.append((key, kind, row))
+    return new
+
+
+def kill_day(t):
+    """The local day (YYYY-MM-DD) of a log time."""
+    return datetime.date.fromtimestamp(t).isoformat()
+
+
+def mark_from_history(entries, new, nm_of_key, slug_of_item, backfill=False):
+    """Marks the checklist from your new kills and drops (rows with mine = 1): each kill counts one more (on the
+    first read of the whole log, the larger of your own count and the log's), first / last are the days of the
+    kills, and a drop of the NM's own items is ticked. Returns the keys changed."""
+    kills, drops = {}, {}
+    for key, kind, row in new:
+        if not row[3]:
+            continue
+        if kind == "kill":
+            kills.setdefault(key, []).append(row[0])
+        else:
+            slug = slug_of_item(row[1])
+            if slug:
+                drops.setdefault(key, set()).add(slug)
+    changed = []
+    for key in sorted(set(kills) | set(drops)):
+        nm = nm_of_key(key)
+        if nm is None:
+            continue
+        old = dict(entries.get(key) or {})
+        times = kills.get(key, [])
+        count = (old.get("kills") or 0)
+        count = max(count, len(times)) if backfill else count + len(times)
+        own = drop_slugs(nm)
+        got = set(old.get("drops") or []) | {d for d in drops.get(key, set()) if d in own}
+        count = min(KILLS_MOST, max(count, 1 if got else 0))
+        if count == 0:
+            continue
+        days = [kill_day(t) for t in times] or [datetime.date.today().isoformat()]
+        entry = {"kills": count, "drops": [d for d in own if d in got],
+                 "first": min([old["first"]] + days) if old.get("first") else min(days),
+                 "last": max([old["last"]] + days) if old.get("last") else max(days)}
+        if entry != old:
+            entries[key] = entry
+            changed.append(key)
+    return changed
+
+
 class Nms:
     def __init__(self, server, db=None, maps=None, data_path=DATA_FILE, checklist_path=None):
         self.server = server
@@ -751,6 +889,11 @@ class Nms:
         self.data_path = data_path
         self.checklist_path = checklist_path or paths.kit_file(CHECKLIST_NAME)
         self.checklist_lock = threading.Lock()
+        # (2026-12-05) the kill and drop history beside the checklist, and the log signature it was last read at
+        self.history_path = os.path.join(os.path.dirname(self.checklist_path), HISTORY_NAME)
+        self.history_sig = None
+        self.history_stamp = ""
+        self.history = None
         self.data, self.data_at = None, 0
         self.places = {}     # zone -> placements (cached: they need the map pictures)
         self.places_key = None   # (2.11.1) what the kept placements were worked out from (places_signature)
@@ -921,6 +1064,82 @@ class Nms:
         return {"states": states, "counts": counts, "live": info, "server_up": server_up, "db_error": db_error,
                 "mode": mode, "beat": saved.get("beat"), "now": int(now), "settings": nm_settings(settings)}
 
+    def _id_keys(self):
+        """{mob id: the NM's checklist key} and {key: NM}"""
+        nms = self._data().get("nms") or []
+        keys, by_key = {}, {}
+        for nm in nms:
+            key = nm_key(nm)
+            by_key.setdefault(key, nm)
+            for mid in nm.get("ids") or []:
+                keys.setdefault(int(mid), key)
+        return keys, by_key
+
+    def _slug_of_item(self):
+        """item id -> its slug in nm_data.json's items"""
+        out = {}
+        for slug, row in (self._data().get("items") or {}).items():
+            if isinstance(row, list) and row:
+                out.setdefault(row[0], slug)
+        return out
+
+    def item_name(self, item_id, slugs=None):
+        """An item's name from its id: the client's own when it is there, else from nm_data.json, else "Item #id"."""
+        reader = getattr(self, "items", None)
+        client = reader.text(item_id) if reader is not None and item_id else None
+        if client:
+            return client["name"]
+        slug = (slugs if slugs is not None else self._slug_of_item()).get(item_id)
+        return item_name(slug) if slug else "Item #%d" % item_id
+
+    def sync_history(self):
+        """Reads new kills and drops from the NM log into the history (nm_history.json) and marks your checklist
+        from yours. Cheap when the log has not changed. Returns a stamp that changes with the history."""
+        sig = events_signature(self.server)
+        if sig == self.history_sig:
+            return self.history_stamp
+        if not any(sig):
+            # (no NM log at all, as a server that never ran the add-on: nothing is written, so the first real log
+            # is still read in whole and counted against your own marks, never on top of them)
+            self.history_sig = sig
+            return self.history_stamp
+        with self.checklist_lock:
+            hist = load_history(self.history_path)
+            # (a history that has seen nothing yet counts as none: its first kills are counted against your marks)
+            backfill = hist is None or (not hist["t"] and not any(
+                (r.get("kills") or r.get("drops")) for r in hist["nms"].values()))
+            hist = hist or {"t": 0, "nms": {}}
+            events, sig = read_all_events(self.server)
+            keys, by_key = self._id_keys()
+            new = add_history(hist, events, lambda mid: keys.get(int(mid)) if isinstance(mid, (int, float)) else None)
+            try:
+                if new or backfill:
+                    save_history(self.history_path, hist)
+                if new:
+                    slugs = self._slug_of_item()
+                    entries = load_checklist(self.checklist_path)
+                    if mark_from_history(entries, new, by_key.get, slugs.get, backfill):
+                        save_checklist(self.checklist_path, entries)
+            except OSError:
+                return self.history_stamp   # (the kit folder is not writable: try again next time)
+            self.history_sig = sig
+            rows = sum(len(r.get("kills") or []) + len(r.get("drops") or []) for r in hist["nms"].values())
+            self.history_stamp = "%d:%d" % (hist["t"], rows)
+            self.history = hist
+        return self.history_stamp
+
+    def history_of(self, nm):
+        """An NM's kills and drops, newest first (at most HISTORY_SHOWN of each), with item names."""
+        self.sync_history()
+        rec = (self.history or load_history(self.history_path) or {"nms": {}})["nms"].get(nm_key(nm)) or {}
+        slugs = self._slug_of_item()
+        kills = sorted(rec.get("kills") or [], key=lambda r: -r[0])
+        drops = sorted(rec.get("drops") or [], key=lambda r: -r[0])
+        return {"kills": [{"t": t, "by": by, "who": who, "mine": bool(mine)} for t, by, who, mine in kills[:HISTORY_SHOWN]],
+                "drops": [{"t": t, "item": iid, "slug": slugs.get(iid), "name": self.item_name(iid, slugs), "to": to,
+                           "mine": bool(mine)} for t, iid, to, mine in drops[:HISTORY_SHOWN]],
+                "kill_count": len(kills), "mine_count": sum(1 for r in kills if r[3]), "drop_count": len(drops)}
+
     def events(self, since=0, limit=200):
         """The NM log after `since`: each event with the NM's index in the list (i, None for a mob nm_data.json does
         not have) and its name as the list writes it; a placeholder's event names its NM. Oldest first."""
@@ -930,20 +1149,29 @@ class Nms:
             for mid in nm.get("ids") or []:
                 index.setdefault(int(mid), i)
         raw, why = read_events(self.server, since, limit)
-        out = []
+        out, slugs = [], None
         for ev in raw:
             nm_id = ev.get("nm") if ev["e"] == "ph" else ev.get("id")
             i = index.get(int(nm_id)) if isinstance(nm_id, (int, float)) else None
             fallback = ev.get("nmname") if ev["e"] == "ph" else ev.get("name")
             row = {"t": int(ev["t"]), "e": ev["e"], "i": i, "zone": ev.get("zone"),
                    "name": nms[i]["name"] if i is not None else str(fallback or "?").replace("_", " ")}
-            for key in ("by", "who", "roll", "lvl", "why", "up", "idle"):
+            for key in ("by", "who", "roll", "lvl", "why", "up", "idle", "to", "mine"):
                 if ev.get(key) not in (None, ""):
                     row[key] = ev[key]
             if ev["e"] == "ph":
                 row["ph"] = str(ev.get("name") or "").replace("_", " ")
+            if ev["e"] == "drop":
+                slugs = slugs or self._slug_of_item()
+                row["item"] = self.item_name(int(ev.get("item") or 0), slugs)
             out.append(row)
-        return {"events": out, "reason": why, "now": int(time.time())}
+        # (2026-12-05) the history stamp: the page reads the checklist and the open NM's history again when it changes
+        try:
+            stamp = self.sync_history()
+        except Exception as e:  # (the log still shows without it)
+            print("[nms] history: %s" % e)
+            stamp = self.history_stamp
+        return {"events": out, "reason": why, "now": int(time.time()), "history": stamp}
 
     def detail(self, i):
         """One NM's details for its card: HP / MP, behaviour, drops (with each item's name, rate and whether it is a
@@ -989,12 +1217,14 @@ class Nms:
                 group = [dict(info(k), **chances(dr[1], w / total)) for k, w in dr[2]]
                 out["drops"].append(dict({"group": True, "items": group}, **chances(dr[1])))
         out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
+        out["history"] = self.history_of(nm)
         return out
 
     def checklist(self):
         """{"nms": {key: {"kills", "drops", "first", "last"}}}: the NMs you marked beaten."""
+        self.sync_history()
         with self.checklist_lock:
-            return {"nms": load_checklist(self.checklist_path)}
+            return {"nms": load_checklist(self.checklist_path), "history": self.history_stamp}
 
     def mark(self, body):
         """Saves one NM's checklist entry from the page: {"key", "kills", "drops"}. Returns {"key", "entry"} (entry

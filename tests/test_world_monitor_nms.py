@@ -453,6 +453,81 @@ tail = nms.read_events(server)[0]
 nms.EVENTS_TAIL_BYTES = old_tail
 check(tail and tail[0]["t"] > now - 30, "a big log: only its end is read, the cut first line dropped")
 
+# ----------------------------------------------------------------- kill and drop history (2026-12-05)
+print("== kill and drop history")
+evs2 = [{"t": 100, "e": "death", "id": 17, "by": "Kenny", "who": "you"},                    # (an old line: no mine)
+        {"t": 200, "e": "death", "id": 17, "by": "Botty", "who": "bot", "mine": 0},
+        {"t": 200, "e": "drop", "id": 17, "item": 926, "to": "Botty", "mine": 0},
+        {"t": 300, "e": "death", "id": 17, "by": "Shantotto", "who": "squad", "mine": 1},
+        {"t": 300, "e": "drop", "id": 17, "item": 15351, "to": "Kenny", "mine": 1},
+        {"t": 300, "e": "drop", "id": 17, "item": 926, "to": "Kenny", "mine": 1},
+        {"t": 300, "e": "drop", "id": 17, "item": 926, "to": "Kenny", "mine": 1},           # (two of one item at once)
+        {"t": 300, "e": "spawn", "id": 17},
+        {"t": 310, "e": "death", "id": 4242, "by": "Kenny", "who": "you", "mine": 1}]      # (not an NM of the list)
+key_of = {17: "2:Orctrap"}.get
+hist = {"t": 0, "nms": {}}
+new = nms.add_history(hist, evs2, key_of)
+check([(k, row[0]) for k, kind, row in new if kind == "kill"] == [("2:Orctrap", 100), ("2:Orctrap", 200), ("2:Orctrap", 300)],
+      "history: every kill of an NM of the list, in order")
+check(hist["nms"]["2:Orctrap"]["kills"][0] == [100, "Kenny", "you", 1], "history: an old death line by you counts as yours")
+check(len(hist["nms"]["2:Orctrap"]["drops"]) == 4 and hist["t"] == 300, "history: drops kept, two of one item at once both kept")
+check(nms.add_history(hist, evs2, key_of) == [], "history: the same log read again adds nothing")
+more = evs2 + [{"t": 300, "e": "drop", "id": 17, "item": 926, "to": "Kenny", "mine": 1},
+               {"t": 400, "e": "death", "id": 17, "by": "Kenny", "who": "you", "mine": 1}]
+new2 = nms.add_history(hist, more, key_of)
+check([(kind, row[0]) for _, kind, row in new2] == [("drop", 300), ("kill", 400)],
+      "history: a third drop in the newest second and a later kill are new: %s" % new2)
+
+nm_by = {"2:Orctrap": {"zone": 2, "name": "Orctrap", "drops": [["lizard_tail", 240], ["bounding_boots", 150]]}}
+slug_of = {926: "lizard_tail", 15351: "bounding_boots"}.get
+entries = {}
+changed = nms.mark_from_history(entries, new, nm_by.get, slug_of, backfill=True)
+e = entries.get("2:Orctrap") or {}
+check(changed == ["2:Orctrap"] and e.get("kills") == 2, "auto mark: your 2 kills (you, your squad), not the bot's: %s" % e)
+check(e.get("drops") == ["lizard_tail", "bounding_boots"], "auto mark: drops to you ticked, in the NM's order")
+check(e.get("first") == nms.kill_day(100) and e.get("last") == nms.kill_day(300), "auto mark: first and last kill days")
+entries = {"2:Orctrap": {"kills": 5, "drops": [], "first": "1960-01-01", "last": "1960-01-02"}}
+nms.mark_from_history(entries, new, nm_by.get, slug_of, backfill=True)
+check(entries["2:Orctrap"]["kills"] == 5 and entries["2:Orctrap"]["first"] == "1960-01-01"
+      and entries["2:Orctrap"]["last"] == nms.kill_day(300),
+      "auto mark, first read of the whole log: your own count kept when it is larger (no double count)")
+entries = {"2:Orctrap": {"kills": 1, "drops": [], "first": "1960-01-01", "last": "1960-01-02"}}
+nms.mark_from_history(entries, new, nm_by.get, slug_of, backfill=True)
+check(entries["2:Orctrap"]["kills"] == 2, "auto mark, first read: the log's count when it is larger")
+nms.mark_from_history(entries, new2, nm_by.get, slug_of)
+check(entries["2:Orctrap"]["kills"] == 3 and entries["2:Orctrap"]["last"] == nms.kill_day(400),
+      "auto mark after that: each new kill of yours adds one")
+bot_only = [("2:Orctrap", "kill", [500, "Botty", "bot", 0])]
+check(nms.mark_from_history({}, bot_only, nm_by.get, slug_of) == [], "a bot's kill marks nothing")
+check(nms.mark_from_history({}, [("9:Nobody", "kill", [1, "Kenny", "you", 1])], nm_by.get, slug_of) == [],
+      "an NM no longer in the list: nothing")
+hfile = os.path.join(tmp, "hist", "nm_history.json")
+check(nms.load_history(hfile) is None, "no history file: None (the first run reads the whole log)")
+os.makedirs(os.path.dirname(hfile))
+nms.save_history(hfile, hist)
+check(nms.load_history(hfile) == {"t": 400, "nms": json.loads(json.dumps(hist["nms"]))}, "the history file is written and read back")
+
+# a server with no NM log writes no history (so a later real log is counted against your marks, not on top)
+bare = os.path.join(tmp, "bare-server")
+os.makedirs(os.path.join(bare, "log"))
+bare_ck = os.path.join(tmp, "bare-kit", "nm_checklist.json")
+os.makedirs(os.path.dirname(bare_ck))
+nms.save_checklist(bare_ck, {"2:Orctrap": {"kills": 3, "drops": [], "first": "1960-01-01", "last": "1960-01-01"}})
+orc_data = os.path.join(tmp, "orc_data.json")
+with open(orc_data, "w") as f:
+    json.dump({"zones": {}, "items": items, "nms": [{"zone": 2, "name": "Orctrap", "kind": "timed", "ids": [17],
+                                                     "drops": [["lizard_tail", 240]], "time": {}}]}, f)
+bn = nms.Nms(bare, None, None, data_path=orc_data, checklist_path=bare_ck)
+bn.sync_history()
+check(not os.path.exists(os.path.join(tmp, "bare-kit", "nm_history.json")), "no NM log: no history file written")
+nms.save_history(os.path.join(tmp, "bare-kit", "nm_history.json"), {"t": 0, "nms": {}})   # (as an older copy left it)
+with open(os.path.join(bare, "log", "nm_events.jsonl"), "w", encoding="utf-8") as f:
+    for t in (1000, 2000, 3000):
+        f.write(json.dumps({"t": t, "e": "death", "id": 17, "by": "Kenny", "who": "you"}) + chr(10))
+bn.sync_history()
+check(nms.load_checklist(bare_ck)["2:Orctrap"]["kills"] == 3,
+      "an empty history counts as none: your 3 marks and the log's 3 kills are the same 3, not 6")
+
 # ----------------------------------------------------------------- the whole thing and its routes
 print("== the NM checklist")
 jack = {"zone": 100, "name": "Jaggedy-Eared Jack",
@@ -562,6 +637,26 @@ check(ev[2]["i"] == 2 and ev[2]["ph"] == "Orc Grunt" and ev[2]["roll"] == "miss"
 check(ev[3]["i"] is None and ev[3]["name"] == "Some Instance NM", "/api/nms/events: a mob not on the list keeps its own name")
 _, _, body = get("/api/nms/events?since=%d" % (now - 3))
 check(len(json.loads(body)["events"]) == 2, "/api/nms/events?since=: only newer events")
+# (2026-12-05) the history: the log's kill by you marked Orctrap beaten by itself, and its card shows the kill
+check(json.loads(body)["history"], "/api/nms/events: the history stamp")
+_, _, body = get("/api/nms/checklist")
+check(json.loads(body)["nms"].get("2:Orctrap", {}).get("kills") == 1, "your kill in the log marked Orctrap beaten by itself")
+check(os.path.isfile(os.path.join(tmp, "nm_history.json")), "the history is kept beside the checklist")
+with open(os.path.join(server, "log", "nm_events.jsonl"), "a", encoding="utf-8") as f:
+    f.write(json.dumps({"t": now + 5, "e": "death", "id": 17, "zone": 2, "name": "Orctrap", "by": "Kenny", "who": "you", "mine": 1}) + "\n")
+    f.write(json.dumps({"t": now + 5, "e": "drop", "id": 17, "zone": 2, "name": "Orctrap", "item": 926, "to": "Kenny", "mine": 1}) + "\n")
+_, _, body = get("/api/nms/events?since=%d" % now)
+evd = json.loads(body)["events"]
+check([x["e"] for x in evd] == ["death", "drop"] and evd[1]["item"] == "Lizard Tail" and evd[1]["to"] == "Kenny",
+      "/api/nms/events: a drop with the item's name and whose pool: %s" % evd)
+_, _, body = get("/api/nms/checklist")
+check(json.loads(body)["nms"]["2:Orctrap"]["kills"] == 2, "a new kill of yours: one more")
+_, _, body = get("/api/nms/detail?i=2")
+hh = json.loads(body)["history"]
+check(hh["kill_count"] == 2 and hh["mine_count"] == 2 and hh["kills"][0]["t"] == now + 5 and hh["kills"][0]["by"] == "Kenny",
+      "/api/nms/detail: the NM's kills, newest first: %s" % hh["kills"])
+check(hh["drop_count"] == 1 and hh["drops"][0]["name"] == "Lizard Tail" and hh["drops"][0]["mine"],
+      "/api/nms/detail: the NM's drops with names")
 try:
     get("/api/nms/events?since=soon")
     check(False, "/api/nms/events: a bad since is refused")
@@ -667,7 +762,8 @@ def post(path, body, headers):
 
 page = {"X-World-Monitor": "checklist", "Origin": "http://" + host}
 check(cat["nms"][0]["key"] == "100:Jaggedy-Eared Jack", "/api/nms: each NM's checklist key")
-check(json.loads(get("/api/nms/checklist")[2]) == {"nms": {}}, "/api/nms/checklist: nothing beaten at first")
+check(set(json.loads(get("/api/nms/checklist")[2])["nms"]) == {"2:Orctrap"},
+      "/api/nms/checklist: only what the log marked by itself (your kills of Orctrap)")
 code, out = post("/api/nms/checklist", {"key": "100:Jaggedy-Eared Jack", "kills": 2, "drops": ["bounding_boots"]}, page)
 check(code == 200 and out["entry"]["kills"] == 2 and out["entry"]["drops"] == ["bounding_boots"], "POST: an NM marked beaten with a drop")
 check(json.loads(get("/api/nms/checklist")[2])["nms"]["100:Jaggedy-Eared Jack"]["kills"] == 2, "GET: the mark is read back")
@@ -682,7 +778,8 @@ check(code == 400 and "no such NM" in out["error"], "POST: an unknown NM is refu
 code, out = post("/api/nms/checklist", {"key": "2:Orctrap", "kills": 1, "drops": ["bounding_boots"]}, page)
 check(code == 400, "POST: a drop of another NM is refused")
 code, out = post("/api/nms/checklist", {"key": "100:Jaggedy-Eared Jack", "kills": 0, "drops": []}, page)
-check(code == 200 and out["entry"] is None and json.loads(get("/api/nms/checklist")[2]) == {"nms": {}}, "POST: unticked, the NM leaves the list")
+check(code == 200 and out["entry"] is None and "100:Jaggedy-Eared Jack" not in json.loads(get("/api/nms/checklist")[2])["nms"],
+      "POST: unticked, the NM leaves the list")
 httpd.shutdown()
 
 # ----------------------------------------------------------------- the page's helpers (Node)
@@ -708,6 +805,10 @@ const out = {
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
   ],
   rates: [page.rateText(24), page.rateText(1.5), page.rateText(0.1), page.rateText(0.25)],
+  drop: [page.eventView({ e: 'drop', item: 'Empress Hairpin', to: 'Naruto', mine: 1 }), page.eventView({ e: 'drop', item: 'Insect Wing', to: 'Botty', mine: 0 })],
+  hist: page.historyHtml({ kills: [{ t: 1800000000, by: 'Naruto', who: 'you', mine: true }, { t: 1799990000, by: 'Botty', who: 'bot', mine: false }],
+    drops: [{ t: 1800000000, item: 13916, name: 'Empress Hairpin', to: 'Naruto', mine: true }], kill_count: 12, mine_count: 11, drop_count: 1 }, 1),
+  histNone: page.historyHtml({ kills: [], drops: [], kill_count: 0, drop_count: 0 }),
   ph: [page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }, { name: 'Bogy', lvl: null }] }), page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }] }, true), page.phText({})],
   chance: [page.chanceCells({ rate: 15, yours: 30, th: [60, 80, 85, 90] }), page.chanceCells({ rate: 15, yours: 15, th: [] }), page.chanceCells({})],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
@@ -790,6 +891,11 @@ console.log(JSON.stringify(out));
         check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
         check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
         check(o["rates"] == ["24%", "1.5%", "0.1%", "0.25%"], "drop rates: %s" % o["rates"])
+        check(o["drop"][0]["label"] == "Drop" and o["drop"][0]["text"] == "Empress Hairpin to Naruto"
+              and o["drop"][1]["text"] == "Insect Wing to Botty (a bot)", "the log's drop line: %s" % o["drop"])
+        check("Naruto" in o["hist"] and "Botty" not in o["hist"] and "and 11 more" in o["hist"] and "yours 11" in o["hist"]
+              and "Empress Hairpin" in o["hist"] and 'class="mine"' in o["hist"], "history on the card: newest, the count, yours marked")
+        check(o["histNone"].count("None seen yet") == 2, "history on the card with nothing yet")
         check(o["ph"] == ["Damselfly (Lv 21-22), Bogy", "Damselfly", ""], "placeholder text: %s" % o["ph"])
         c = o["chance"]
         check(">15%<" in c[0] and "changed" in c[0] and ">30%<" in c[0] and "TH1 60%, TH2 80%, TH3 85%, TH4 90%" in c[0],

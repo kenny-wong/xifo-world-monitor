@@ -208,7 +208,30 @@ argus.listeners.DEATH.NM_EVENTS_DEATH(argus, newEntity(13, { name = 'Goblin "Pat
 ok(last():find('"by":"Goblin \\u0022Pathfinder\\u0022","who":"mob"', 1, true) ~= nil,
     string.format('killed by a monster, quotes escaped (%s)', last()))
 argus.listeners.DEATH.NM_EVENTS_DEATH(argus, nil)
-ok(last():find('"by":"","who":""', 1, true) ~= nil, 'no killer known')
+ok(last():find('"by":"","who":"","mine":0}', 1, true) ~= nil, 'no killer known: not yours')
+
+-- (2026-12-05) mine: you, your squad member or your pet; not a bot, a bot's squad member or a monster
+local function mineOf(killer)
+    argus.listeners.DEATH.NM_EVENTS_DEATH(argus, killer)
+    return last():match('"mine":(%d)}$')
+end
+
+local botty = newEntity(77, { name = 'Botty', objType = 1 })
+ok(mineOf(you) == '1', 'mine: killed by you')
+ok(mineOf(botty) == '0', 'mine: not a bot kill')
+ok(mineOf(newEntity(11, { name = 'Shantotto', objType = 0x20, master = you })) == '1', 'mine: your squad member')
+ok(mineOf(newEntity(12, { name = 'Carbuncle', objType = 0x08, master = you })) == '1', 'mine: your pet')
+ok(mineOf(newEntity(14, { name = 'Ajido', objType = 0x20, master = botty })) == '0', 'mine: not a squad member of a bot')
+ok(mineOf(newEntity(15, { name = 'Lost', objType = 0x08 })) == '0', 'mine: a pet with no master')
+ok(mineOf(newEntity(13, { name = 'Goblin', objType = 0x04 })) == '0', 'mine: not a monster kill')
+
+-- (2026-12-05) drops: each item put in a treasure pool, to whose pool, and whether it is yours
+ok(lizzy.listeners.TREASUREPOOL and lizzy.listeners.TREASUREPOOL.NM_EVENTS_DROP, 'every NM gets a drop listener')
+lizzy.listeners.TREASUREPOOL.NM_EVENTS_DROP(lizzy, you, 15351)
+ok(last() == string.format('{"t":%d,"e":"drop","id":1,"zone":100,"name":"Leaping_Lizzy","item":15351,"to":"Kenny","mine":1}', now),
+    string.format('a drop to your pool (%s)', last()))
+lizzy.listeners.TREASUREPOOL.NM_EVENTS_DROP(lizzy, botty, 926)
+ok(last():find('"item":926,"to":"Botty","mine":0}', 1, true) ~= nil, string.format('a drop to a bot (%s)', last()))
 
 -- placeholders
 local rollResult = false
