@@ -294,7 +294,10 @@ import world_monitor_update as update_info
 #          window), kept as shares of the window: Bots areas / area map / right column, NMs world map / area map /
 #          picked NM
 #   2.22.1 the NMs tab's region mini maps sized so at least 8 show without scrolling (user, 2026-12-04)
-VERSION = "2.22.1"
+#   2.23.0 an NM's card: drops with the retail chance and yours (Monster item drops, Treasure Hunter on hover), when a
+#          lottery NM's roll comes (the placeholder's respawn after a kill) and what happens after its own kill; the
+#          NM data read with the modules' zone data patches, as the server (Valkurm Emperor's 1 h cooldown) (user, 2026-12-05)
+VERSION = "2.23.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

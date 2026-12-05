@@ -266,6 +266,30 @@ d = nms.describe(lotto, st)
 check(d["retail"] == "15% a kill, cooldown 40 min", "lottery, retail: %s" % d["retail"])
 check(d["yours"] == "100% a kill, cooldown 10 min", "lottery, your RULES (x50 chance, x0.25 cooldown): %s" % d["yours"])
 check("placeholder: Forest Hare" in d["notes"] and d["kept"], "lottery: placeholder named, cooldown kept on restart")
+# (2026-12-05) when the roll comes: only a kill opens it, when the spot respawns after the killed monster's wait
+emperor = {"kind": "lottery", "name": "Valkurm Emperor", "ids": [17199438], "cond": [],
+           "time": {"slots": [{"chance": 15, "cooldown": 3600, "ph": ["Damselfly"], "wait": [300, 300], "respawn": 300}],
+                    "calls": []}}
+fast = dict(st, NM_LOTTERY_CHANCE=50.0, NM_LOTTERY_COOLDOWN=0.01)
+d = nms.describe(emperor, fast)
+check(d["retail"] == "15% a kill, cooldown 1 h" and d["yours"] == "100% a kill, cooldown 36 s",
+      "lottery with a module's cooldown: %s / %s" % (d["retail"], d["yours"]))
+check("each kill of its placeholder makes the spot roll 5 min later, when it respawns" in d["notes"],
+      "lottery: the roll comes when the spot respawns: %s" % d["notes"])
+check(any(n.startswith("after its own kill it is back 5 min later") for n in d["notes"]),
+      "lottery: 100%% and a cooldown shorter than the respawn: back every respawn: %s" % d["notes"])
+d = nms.describe(emperor, dict(st, NM_LOTTERY_CHANCE=1.0, NM_LOTTERY_COOLDOWN=1.0))
+check(any(n.startswith("after its own kill a placeholder comes back 5 min later") for n in d["notes"]),
+      "lottery on retail rules: a placeholder first while the cooldown runs: %s" % d["notes"])
+d = nms.describe(emperor, dict(st, NM_LOTTERY_CHANCE=1.0, NM_LOTTERY_COOLDOWN=0.0))
+check("after its own kill the spot rolls again 5 min later" in d["notes"], "lottery without a cooldown: rolls again")
+# (2026-12-05) drop chances as the map server rolls them: Treasure Hunter bracket, times Monster item drops
+check(nms.drop_chance(150) == 15.0 and nms.drop_chance(150, 2.0) == 30.0, "drop chance: common 15%, x2 = 30%")
+check(nms.drop_chance(150, 2.0, 1) == 60.0 and nms.drop_chance(150, 2.0, 2) == 80.0 and nms.drop_chance(150, 1.0, 4) == 45.0,
+      "drop chance with Treasure Hunter: TH1 30% x2, TH2 40% x2, TH4 45%")
+check(nms.drop_chance(1000, 0.5) == 100.0 and nms.drop_chance(0, 9) == 0.0, "an 'always' drop stays always, none stays none")
+check(nms.drop_chance(240, 5.0) == 100.0, "never over 100%")
+check(nms.drop_chance(200) == 15.0, "a chance between brackets takes its bracket's (20% rolls as 15%), as the server")
 timed = {"kind": "timed", "name": "Argus", "ids": [1, 2], "cond": [], "time": {"timer": [64800, 75600], "first": None}}
 d = nms.describe(timed, st)
 check(d["retail"] == "18 h to 21 h" and d["yours"] == "54 min to 1 h 3 min", "timed: scaled by Timed NM wait: %s" % d["yours"])
@@ -461,6 +485,8 @@ print("== routes")
 os.makedirs(os.path.join(server, "settings", "default"))
 with open(os.path.join(server, "settings", "default", "main.lua"), "w") as f:
     f.write(default + "".join("    %s,%s" % (kv, chr(10)) for kv in ("RESTRICT_CONTENT = 1", "ENABLE_WOTG = 0")))
+with open(os.path.join(server, "settings", "default", "map.lua"), "w") as f:
+    f.write("xi.settings.map = {%s    DROP_RATE_MULTIPLIER = 2.0,%s}%s" % (chr(10), chr(10), chr(10)))
 data_file = os.path.join(tmp, "nm_data.json")
 with open(data_file, "w") as f:
     json.dump({"zones": {"2": {"name": "Carpenters' Landing", "exp": "Chains of Promathia", "open": True},
@@ -605,9 +631,13 @@ _, _, body = get("/api/nms/detail?i=0")
 dt = json.loads(body)
 check(dt["hp"] == 230 and dt["behave"] == ["links"] and dt["steal"][0]["name"] == "Lizard Tail", "/api/nms/detail: HP, behaviour, steal")
 check(dt["drops"][0]["slug"] == "bounding_boots" and dt["drops"][0]["rate"] == 15.0, "/api/nms/detail: key drops first, rate in %")
+check(dt["drop_rate"] == 2.0 and dt["drops"][0]["yours"] == 30.0 and dt["drops"][0]["th"] == [60.0, 80.0, 85.0, 90.0],
+      "/api/nms/detail: your chance (Monster item drops x2) and with TH1 to TH4: %s" % dt["drops"][0])
 grp = [x for x in dt["drops"] if x.get("group")][0]
 check(abs(grp["items"][0]["rate"] - 7.5) < 0.01 and abs(grp["items"][1]["rate"] - 2.5) < 0.01,
       "/api/nms/detail: a 'one of' group shares its chance by weight")
+check(grp["yours"] == 20.0 and abs(grp["items"][0]["yours"] - 15.0) < 0.01,
+      "/api/nms/detail: a group's own chance and its items' shares on your world")
 check("bg-wiki.com" in dt["links"]["bgwiki"], "/api/nms/detail: wiki links")
 mon.nms.photo = lambda i: {"src": "https://static.wikia.nocookie.net/x.jpg", "page": "p"} if i == 0 else None
 _, _, body = get("/api/nms/photo?i=0")
@@ -673,6 +703,7 @@ const out = {
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
   ],
   rates: [page.rateText(24), page.rateText(1.5), page.rateText(0.1), page.rateText(0.25)],
+  chance: [page.chanceCells({ rate: 15, yours: 30, th: [60, 80, 85, 90] }), page.chanceCells({ rate: 15, yours: 15, th: [] }), page.chanceCells({})],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
   avoid: page.placeLabels([{ x: 100, y: 100, text: 'Argus' }], 512, 6.6, 13, [{ x: 105, y: 90, w: 80, h: 20 }]),
   onDot: [page.onSpawnDot(103, 104, [[50, 50], [100, 100]]), page.onSpawnDot(140, 100, [[100, 100]]), page.onSpawnDot(100, 100, [])],
@@ -753,6 +784,10 @@ console.log(JSON.stringify(out));
         check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
         check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
         check(o["rates"] == ["24%", "1.5%", "0.1%", "0.25%"], "drop rates: %s" % o["rates"])
+        c = o["chance"]
+        check(">15%<" in c[0] and "changed" in c[0] and ">30%<" in c[0] and "TH1 60%, TH2 80%, TH3 85%, TH4 90%" in c[0],
+              "drop cells: retail, yours marked changed, TH in the title: %s" % c[0])
+        check("changed" not in c[1] and "title" not in c[1] and c[2].count("<td") == 2, "drop cells: same / no chance: %s" % c[1:])
         lb = o["labels"]
         check(lb[0]["line"] is None and lb[0]["anchor"] == "start" and lb[0]["tx"] == 210, "a free name sits right of its dot")
         check(lb[1]["line"] is not None, "a name that would cover another moves and points to its dot")
