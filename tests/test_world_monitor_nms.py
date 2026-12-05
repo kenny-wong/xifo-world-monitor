@@ -320,6 +320,39 @@ check(nms.describe({"kind": "linked", "name": "x", "ids": [1], "time": {"by": []
       .startswith("spawned by another script"), "linked NM called from elsewhere: not 'its area's script'")
 check("leaves unless it is in a fight" in nms.describe(dict(timed, note="leaves unless it is in a fight"), st)["notes"],
       "an NM's note is added to its notes")
+# (2026-12-05) the era module's timers from before the November 2013 update: they run while their expansion is
+# restricted; its lottery cooldown follows Lottery cooldown only where the server's module reads that setting
+era_st = dict(st, NM_LOTTERY_CHANCE=50.0, NM_LOTTERY_COOLDOWN=0.01, NM_TIMED_RESPAWN=0.1, RESTRICT_CONTENT=1,
+              ENABLE_SOA=0, ERA_COOLDOWN_SCALED=1)
+ram = {"kind": "lottery", "name": "Rampaging Ram", "ids": [1], "cond": [], "era": {"pre": "soa", "cooldown": 3600},
+       "time": {"slots": [], "calls": [{"ph": "Tremor_Ram", "chance": [10, 10], "cooldown": [1200, 1200]}]}}
+d = nms.describe(ram, era_st)
+check(d["retail"] == "10% a kill, cooldown 20 min" and d["yours"] == "100% a kill, cooldown 36 s",
+      "era lottery cooldown: one hour, scaled by Lottery cooldown: %s / %s" % (d["retail"], d["yours"]))
+check("era timers: a 1 h cooldown, as before the November 2013 update" in d["notes"], "era cooldown noted: %s" % d["notes"])
+d = nms.describe(ram, dict(era_st, ERA_COOLDOWN_SCALED=0))
+check(d["yours"] == "100% a kill, cooldown 1 h" and any("does not scale it" in n for n in d["notes"]),
+      "an era module that ignores Lottery cooldown keeps the hour: %s %s" % (d["yours"], d["notes"]))
+d = nms.describe(ram, dict(era_st, ENABLE_SOA=1))
+check(d["yours"] == "100% a kill, cooldown 12 s" and not d["notes"], "era module off (SoA on): the script's cooldown")
+check(not nms.era_active(ram, dict(era_st, RESTRICT_CONTENT=0)), "era module off without RESTRICT_CONTENT")
+roc = {"kind": "timed", "name": "Roc", "ids": [1], "cond": [], "era": {"pre": "soa", "timer": [75600, 86400]},
+       "time": {"timer": [3600, 7200], "first": [3600, 7200]}}
+d = nms.describe(roc, era_st)
+check(d["retail"] == "1 h to 2 h" and d["yours"] == "back 2 h 6 min to 2 h 24 min after its death",
+      "era window, scaled by Timed NM wait: %s / %s" % (d["retail"], d["yours"]))
+check("first spawn after a fresh start: 2 h 6 min to 2 h 24 min" in d["notes"]
+      and not any(n == "first spawn after a fresh start: 6 min to 12 min" for n in d["notes"]),
+      "era window: the first spawn too, not the script's: %s" % d["notes"])
+tmp_era = tempfile.mkdtemp()
+try:
+    check(nms.read_settings(tmp_era)["ERA_COOLDOWN_SCALED"] == 0, "no era module: not scaled")
+    os.makedirs(os.path.join(tmp_era, os.path.dirname(nms.ERA_TIMERS_FILE)))
+    with open(os.path.join(tmp_era, nms.ERA_TIMERS_FILE), "w", encoding="utf-8") as f:
+        f.write("local rate = xi.settings.main.NM_LOTTERY_COOLDOWN or 1\n")
+    check(nms.read_settings(tmp_era)["ERA_COOLDOWN_SCALED"] == 1, "an era module that reads Lottery cooldown: scaled")
+finally:
+    shutil.rmtree(tmp_era, ignore_errors=True)
 
 # ----------------------------------------------------------------- an NM's details
 print("== details")

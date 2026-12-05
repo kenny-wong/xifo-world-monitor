@@ -238,6 +238,9 @@ def drop_chance(rate, multiplier=1.0, th=0):
     return round(min(100.0, TH_TABLE[max(0, min(14, th))][bracket] * multiplier / 100.0), 2)
 
 
+ERA_TIMERS_FILE = os.path.join("modules", "era", "lua", "globals", "old_nm_respawn_timers.lua")
+
+
 def read_settings(server):
     texts = []
     for name in (os.path.join("settings", "main.lua"), os.path.join("settings", "default", "main.lua")):
@@ -246,7 +249,15 @@ def read_settings(server):
                 texts.append(f.read())
         except OSError:
             pass
-    return parse_settings(texts)
+    out = parse_settings(texts)
+    # (2026-12-05) the era module's lottery cooldowns (Rampaging Ram, Lumbering Lambert: one hour) follow Lottery
+    # cooldown only where the server's module reads that setting; an older module keeps the full hour
+    try:
+        with open(os.path.join(server, ERA_TIMERS_FILE), "r", encoding="utf-8", errors="replace") as f:
+            out["ERA_COOLDOWN_SCALED"] = int("NM_LOTTERY_COOLDOWN" in f.read())
+    except OSError:
+        out["ERA_COOLDOWN_SCALED"] = 0
+    return out
 
 
 def nm_settings(settings):
@@ -324,11 +335,19 @@ ZONE_FN_WORDS = {"onGameHour": "checked every game hour", "onZoneWeatherChange":
                  "onGameDay": "at the start of each game day", "onConquestUpdate": "at a conquest update"}
 
 
+def era_active(nm, settings):
+    """(2026-12-05) True when the era module's timer for this NM runs: the module only loads while its expansion is
+    restricted (xi.pre: RESTRICT_CONTENT on and ENABLE_<expansion> not 1)."""
+    pre = (nm.get("era") or {}).get("pre")
+    return bool(pre) and bool(settings.get("RESTRICT_CONTENT", 0)) and settings.get("ENABLE_%s" % pre.upper(), 1) != 1
+
+
 def describe(nm, settings):
     """{"retail": how it spawns on retail, "yours": with your RULES, "notes": [...], "kept": True when its timer or
     cooldown survives a server restart (nm_timers.lua), "ph": a lottery NM's placeholders [{"name", "lvl"}]}"""
     k, t = nm["kind"], nm.get("time") or {}
     cd_rate = settings["NM_LOTTERY_COOLDOWN"]
+    era = nm.get("era") if era_active(nm, settings) else {}
     retail = yours = ""
     ph = []
     notes, kept = [], False
@@ -365,13 +384,22 @@ def describe(nm, settings):
         for c in t.get("calls", []):
             ch, cd = c.get("chance"), c.get("cooldown")
             parts_r.append("%s a kill, cooldown %s" % ("%g%%" % ch[0] if ch else "?%", span(cd) if cd else "?"))
-            cd_yours = span([cd[0] * cd_rate, cd[1] * cd_rate]) if cd and cd_rate >= 0 else (span(cd) if cd else "?")
+            scaled = cd_rate >= 0
+            # (2026-12-05) the era module puts back the cooldown from before the November 2013 update
+            if era.get("cooldown"):
+                cd = [era["cooldown"], era["cooldown"]]
+                scaled = scaled and bool(settings.get("ERA_COOLDOWN_SCALED"))
+            cd_yours = span([cd[0] * cd_rate, cd[1] * cd_rate]) if cd and scaled else (span(cd) if cd else "?")
             parts_y.append("%s a kill, cooldown %s" % ("%g%%" % lottery_chance(ch[0], settings) if ch else "?%", cd_yours))
             phs.append(c["ph"].replace("_", " "))
             if c.get("night"):
                 notes.append("night only")
             if c.get("day"):
                 notes.append("day only")
+        if era.get("cooldown"):
+            notes.append("era timers: a %s cooldown, as before the November 2013 update%s" % (
+                dur(era["cooldown"]), "" if settings.get("ERA_COOLDOWN_SCALED") or cd_rate < 0
+                else "; this server's era module does not scale it by Lottery cooldown"))
         retail = "; ".join(dict.fromkeys(parts_r)) or "chance set in its script"
         yours = "; ".join(dict.fromkeys(parts_y)) or retail
         # (2026-12-05) the placeholders are their own field (the card's Placeholder line, the list's column)
@@ -430,6 +458,13 @@ def describe(nm, settings):
         retail = yours = {"battlefield": "inside a battlefield", "instance": "inside instanced content",
                           "quest": "during a quest or mission", "other": "scripted: what calls it was not traced",
                           "unused": "never spawns"}.get(k, "")
+    # (2026-12-05) the era module's window from before the November 2013 update: set when the area starts and after
+    # each death with setRespawnTime, which Timed NM wait scales
+    if era.get("timer"):
+        yours = "back %s after its death" % span(scaled_timer(era["timer"], settings))
+        notes = [n for n in notes if not n.startswith("first spawn after a fresh start")]
+        notes.append("first spawn after a fresh start: %s" % span(scaled_timer(era["timer"], settings)))
+        notes.append("era timers: %s, as before the November 2013 update" % span(era["timer"]))
     # (2026-12-03) how it really comes out, read from its scripts by hand (tools/nm_how.json); a
     # {wait:lo-hi} in it is a setRespawnTime wait, which Timed NM wait scales
     if nm.get("how"):

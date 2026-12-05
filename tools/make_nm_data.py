@@ -36,6 +36,7 @@ OUT = os.path.join(ROOT_DIR, "world_monitor", "nm_data.json")
 HOW = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nm_how.json"),
                                        encoding="utf-8")).items() if not k.startswith("_")}
 P = lambda *a: os.path.join(ROOT, *a)
+ERA_TIMERS = "era/lua/globals/old_nm_respawn_timers.lua"
 
 
 def read(path):
@@ -44,6 +45,28 @@ def read(path):
             return f.read()
     except OSError:
         return ""
+
+
+def era_timers():
+    """(2026-12-05) the era module's NM timers from before the November 2013 update (Roc 21 to 24 h, Rampaging Ram's
+    one-hour lottery cooldown...), when modules/init.txt loads it: {(zone folder, mob file) in lower case: {"pre":
+    expansion tag, "timer": [lo, hi]} or {"pre", "cooldown": seconds}}. The module only runs while that expansion is
+    restricted (xi.pre); the page checks the settings."""
+    loaded = False
+    for line in read(P("modules", "init.txt")).splitlines():
+        line = line.split("#")[0].strip().replace("\\", "/").strip("/").lower()
+        if line and (ERA_TIMERS + "/").startswith(line + "/"):
+            loaded = True
+    src = read(P("modules", *ERA_TIMERS.split("/")))
+    gate = re.search(r"Module:new\([^,]+,\s*xi\.pre\(xi\.expansion\.(\w+)\)\)", src)
+    if not loaded or not gate:
+        return {}
+    pre, out = gate.group(1).lower(), {}
+    for m in re.finditer(r"\{\s*'([\w-]+)',\s*'(\w+)',\s*(\d+),\s*(\d+)\s*\}", src):
+        out[(m.group(1).lower(), m.group(2).lower())] = {"pre": pre, "timer": [int(m.group(3)), int(m.group(4))]}
+    for m in re.finditer(r"\{\s*'([\w-]+)',\s*'(\w+)',\s*(\d+)\s*\}", src):
+        out[(m.group(1).lower(), m.group(2).lower())] = {"pre": pre, "cooldown": int(m.group(3))}
+    return out
 
 
 def norm(s):
@@ -314,6 +337,7 @@ GRADES = {job: {s: RANK.get(str(g).lower(), 0) for s, g in (row or {}).items()}
 _mobutils = read(P("src", "map", "utils", "mobutils.cpp"))
 _subzones = _mobutils[_mobutils.find("auto CheckSubJobZone("):]
 SUB_JOB_ZONES = {z.lower() for z in re.findall(r"ZoneId::(\w+)", _subzones[:_subzones.find("\n}\n")]) if z != "Unknown"}
+ERA = era_timers()
 zones = {}
 for folder, zid in enum.items():
     yf = P("data", "zones", folder, "mobs.yaml")
@@ -618,6 +642,9 @@ for folder, zid in enum.items():
         for key, value in HOW.get("%d:%s" % (zid, rec["name"]), {}).items():
             if key in ("how", "note"):
                 rec[key] = value
+        era = ERA.get((zscript.lower(), name.lower()))
+        if era:
+            rec["era"] = era
         if popVar and kind != "forcepop":
             rec["time"]["popVar"] = popVar
         nms.append(rec)

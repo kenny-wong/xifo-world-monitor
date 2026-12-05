@@ -313,7 +313,10 @@ import world_monitor_update as update_info
 #          commands add-on shows as icon buttons (user, 2026-12-05)
 #   2.26.4 the "choices" of 2.26.3 taken out again: the My commands add-on asks the game server now, not the monitor
 #          (user, 2026-12-05: "it is unrelated")
-VERSION = "2.26.4"
+#   2.26.5 NMs: the era module's timers from before the November 2013 update (Roc 21 to 24 h, Rampaging Ram's and
+#          Lumbering Lambert's one-hour lottery cooldown...) in How (yours), scaled as the server scales them; the
+#          card said 12 s for Rampaging Ram while the server waited an hour (user, 2026-12-05)
+VERSION = "2.26.5"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
