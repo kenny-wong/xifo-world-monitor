@@ -88,7 +88,7 @@
     "Moderation and accounts": ["afkcheck", "logoff", "yell", "breaklinkshell"],
     "Server and debug": ["animatenpc", "animatesubnpc", "cansee", "cs2", "inject", "injectaction", "inwater", "menu",
                          "menu_paginated", "messagebasic", "messagespecial", "messagestandard", "rename", "entityvisual"],
-    "Used by add-ons": ["gambit", "gsq", "mobinfo", "fpx"]
+    "Used by add-ons": ["gambit", "gsq", "mobinfo", "fpx", "xifedit"]
   },
   "commands": {
     "help": {
@@ -256,6 +256,12 @@
       "what": "Used by the FFXIPort add-on.",
       "how": [["(typed by the add-on)", "you do not need it"]],
       "effect": "Answers the add-on."
+    },
+    "xifedit": {
+      "what": "Used by the Character Editor add-on (xifedit). To open the editor, type /xifedit, not this.",
+      "how": [["/xifedit", "open or close the editor window (an add-on command, handled on your PC)"],
+              ["(typed by the add-on)", "!xifedit <action> is its line to the server; you do not need it"]],
+      "effect": "Answers with hidden lines that the add-on reads. Typed by hand it seems to do nothing, because the add-on hides the answer."
     },
 
     "reset": {
