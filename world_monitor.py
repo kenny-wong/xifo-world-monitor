@@ -309,7 +309,9 @@ import world_monitor_update as update_info
 #          which runs as administrator) instead of "still answers" after 15 s (user, 2026-12-05)
 #   2.26.2 Commands page: a note for !xifedit (the Character Editor add-on's line to the server; you type /xifedit)
 #          in "Used by add-ons" (user, 2026-12-05)
-VERSION = "2.26.2"
+#   2.26.3 Commands notes: "choices" for a field (value, label, item icon); !gearup's weapon types, which the My
+#          commands add-on shows as icon buttons (user, 2026-12-05)
+VERSION = "2.26.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

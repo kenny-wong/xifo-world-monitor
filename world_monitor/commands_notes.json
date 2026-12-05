@@ -98,10 +98,14 @@
     },
     "gearup": {
       "what": "Puts on the best ordinary gear for your job and level, at once.",
-      "how": [["!gearup", "upgrade every slot where something better exists"], ["!gearup preview", "only list what it would change"], ["!gearup <weapon type>", "use that weapon kind: sword, axe, greataxe, dagger, club, staff, h2h ..."]],
+      "how": [["!gearup", "upgrade every slot where something better exists"], ["!gearup preview", "only list what it would change"], ["!gearup <weapon type>", "change to that weapon kind too: sword, axe, greataxe, dagger, club, staff, h2h ..."]],
       "effect": "New pieces are created in your bag and equipped. A piece you already carry is used instead of a new one. A worn piece is only replaced by one that rates higher, and reward or event items (Anniversary Ring ...) are never taken off. The old pieces stay in your bag.",
       "example": "!gearup preview, then !gearup",
-      "warn": "Not for hardcore characters. Needs a few free bag slots."
+      "warn": "Not for hardcore characters. Needs a few free bag slots.",
+      "choices": {"weapon type": [["h2h", "Hand-to-hand", 16385], ["dagger", "Dagger", 16448], ["sword", "Sword", 16535],
+                                  ["greatsword", "Great sword", 16583], ["axe", "Axe", 16640], ["greataxe", "Great axe", 16704],
+                                  ["scythe", "Scythe", 16768], ["polearm", "Polearm", 16832], ["katana", "Katana", 16900],
+                                  ["greatkatana", "Great katana", 16966], ["club", "Club", 17024], ["staff", "Staff", 17088]]}
     },
     "resetsp": {
       "what": "Your SP ability (the \"2-hour\") is ready again now.",
