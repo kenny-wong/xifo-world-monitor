@@ -866,6 +866,7 @@ const out = {
   histDied: page.historyHtml({ kills: [], drops: [], deaths: [{ t: 1800000000, player: 'Naruto', mine: true }], kill_count: 0, drop_count: 0, death_count: 3 }, 1),
   deaths: [page.deathsText(null), page.deathsText({ death_count: 0 }), page.deathsText({ death_count: 3, deaths: [{ t: 1800000000, player: 'Naruto' }] }), page.deathsText({ death_count: 1, deaths: [] })],
   slain: page.eventView({ e: 'slain', player: 'Naruto', name: 'Rampaging Ram' }),
+  tally: [page.tallyHtml({ kills: 2 }, 1), page.tallyHtml({ kills: 1 }, 0), page.tallyHtml(null, 3), page.tallyHtml(null, 0), page.tallyHtml({ kills: 0 }, undefined)],
   lost: [page.isLost(null, 2), page.isLost({ kills: 1 }, 2), page.isLost(null, 0), page.isLost(null, undefined)],
   ph: [page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }, { name: 'Bogy', lvl: null }] }), page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }] }, true), page.phText({})],
   chance: [page.chanceCells({ rate: 15, yours: 30, th: [60, 80, 85, 90] }), page.chanceCells({ rate: 15, yours: 15, th: [] }), page.chanceCells({})],
@@ -963,6 +964,12 @@ console.log(JSON.stringify(out));
         dt = o["deaths"]
         check(dt[0] == "" and "none yet" in dt[1] and "3 times" in dt[2] and "(last " in dt[2] and "1 time<" in dt[3] and "(last" not in dt[3],
               "the card's Your deaths line: not read yet, none, a count with the last time: %s" % dt)
+        ta = o["tally"]
+        check("&#10003;2<" in ta[0] and "&#10007;1<" in ta[0] and ta[0].index("10003") < ta[0].index("10007")
+              and "beat it 2 times" in ta[0] and "killed you once" in ta[0]
+              and "&#10003;1<" in ta[1] and "10007" not in ta[1] and "beat it once" in ta[1]
+              and "10003" not in ta[2] and "&#10007;3<" in ta[2] and ta[3] == "" and ta[4] == "",
+              "NM column: kills and deaths after the name, each only when not 0: %s" % ta)
         check(o["lost"] == [True, False, False, False], "red cross: killed you and never beaten; not once beaten, not without a death: %s" % o["lost"])
         check(o["slain"]["label"] == "You died" and o["slain"]["text"] == "Naruto was defeated by it" and o["slain"]["cls"] == "ev-slain",
               "eventView: your death to an NM: %s" % o["slain"])

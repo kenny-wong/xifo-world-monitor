@@ -328,7 +328,9 @@ import world_monitor_update as update_info
 #          Your deaths button (user, 2026-12-06)
 #   2.28.1 NMs: a red cross after the name of an NM that killed you and that you never beat (lists and area map)
 #          (user, 2026-12-06)
-VERSION = "2.28.1"
+#   2.29.0 NMs: after each NM's name in the lists, how many times you beat it (green tick and count) and how many
+#          times it killed you (red cross and count), on every row (user, 2026-12-06)
+VERSION = "2.29.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

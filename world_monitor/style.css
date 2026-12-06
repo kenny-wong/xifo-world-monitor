@@ -1004,7 +1004,6 @@ td.added { white-space: nowrap; }
 .done-box, .got-box { accent-color: var(--on); width: 15px; height: 15px; margin: 0; cursor: pointer; vertical-align: middle; }
 .grid th.done, .grid td.done { width: 22px; padding-right: 0; text-align: center; }
 .grid tr.beaten .nm-name { color: var(--on); }
-.grid tr.beaten .nm-name::after { content: " \2713"; }
 .nm-card-done { grid-area: done; color: var(--muted); font-size: 11px; }
 .nm-card-done.all { color: var(--on); font-weight: 600; }
 .t-of { color: var(--muted); font-size: .6em; font-weight: 600; }
@@ -1022,8 +1021,12 @@ td.added { white-space: nowrap; }
 .drops th.got, .drops td.got { width: 34px; text-align: center; }
 .drops tr:has(.got-box:checked) .iname::after { content: " \2713"; color: var(--on); }
 .nm-mapbox svg .mark.beaten .label { fill: #0e5a34; }
-/* (2026-12-06) it killed you and you never beat it: a red cross after its name, its map label in red */
-.grid tr.lost .nm-name::after { content: " \2717"; color: #ff5d73; font-weight: 700; }
+/* (2026-12-06) after an NM's name: how many times you beat it and how many times it killed you (tallyHtml), kept
+   together on one line, on every row (beaten, faded by the filters or not); never beaten and it killed you: its map label in red */
+.grid .nm-name .tally { white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
+.grid .nm-name .tally > span + span { margin-left: .45em; }
+.grid .nm-name .t-kill { color: var(--on); }
+.grid .nm-name .t-died { color: #ff5d73; }
 .nm-mapbox svg .mark.lost .label { fill: #a3142f; }
 
 @media (max-width: 1150px) {

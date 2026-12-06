@@ -285,6 +285,18 @@ export const isBeaten = (entry) => (entry?.kills || 0) > 0;
 // (2026-12-06, user: "show red X on NM name once died and not win ever") it killed your character and you have
 // never beaten it: a red cross after its name. DOM-free (tested)
 export const isLost = (entry, died) => !isBeaten(entry) && (died || 0) > 0;
+// (2026-12-06, user: "add kill times and die times on the NM column") after an NM's name: how many times you beat it
+// (a green tick and the count) and how many times it killed you (a red cross and the count), each only when not 0.
+// DOM-free (tested)
+export function tallyHtml(entry, died) {
+  const kills = entry?.kills || 0;
+  const deaths = died || 0;
+  const times = (k) => (k === 1 ? 'once' : `${k} times`);
+  const parts = [];
+  if (kills > 0) parts.push(`<span class="t-kill" title="You beat it ${times(kills)}">&#10003;${kills}</span>`);
+  if (deaths > 0) parts.push(`<span class="t-died" title="It killed you ${times(deaths)}">&#10007;${deaths}</span>`);
+  return parts.length ? ` <span class="tally">${parts.join('')}</span>` : '';
+}
 
 // What to send for a checklist action on an NM: {kills, drops}. toggle: beaten <-> not beaten (unticking clears the
 // kills and drops), more / less: one kill more or fewer (never under 1 while beaten), drop: tick or untick an item
@@ -437,6 +449,7 @@ const shown = () => (S.cat ? S.cat.nms.filter((n) => keepNm(n, S, S.live?.states
 const stateOf = (i) => S.live?.states?.[i] || null;
 const entryOf = (n) => S.checklist[n.key] || null;
 const lostTo = (n) => isLost(entryOf(n), S.deaths[n.key]);
+const nameCell = (n) => `<td class="nm-name">${esc(n.name)}${tallyHtml(entryOf(n), S.deaths[n.key])}</td>`;
 const doneBox = (n) => `<input type="checkbox" class="done-box" data-key="${esc(n.key)}"${isBeaten(entryOf(n)) ? ' checked' : ''} `
   + `aria-label="${esc(n.name)} beaten" title="${isBeaten(entryOf(n)) ? 'Beaten: untick to clear it (kills and drops)' : 'Tick when you have beaten it'}">`;
 
@@ -799,7 +812,7 @@ function drawUpList(ups) {
     const since = upSince(S.events, n.i);
     const cls = [n.i === S.sel ? 'sel' : '', u.hidden ? 'filtered' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
     html += `<tr data-zone="${n.zone}" data-i="${n.i}" class="${cls}"${u.hidden ? ' title="Your filters (Added with / How they spawn / checklist) hide it on the maps and lists"' : ''}>`
-      + `<td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td>`
+      + `<td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
       + `<td class="muted">${since != null ? esc(clock(Math.max(0, now - since))) : ''}</td></tr>`;
   }
@@ -890,7 +903,7 @@ async function drawRegion(list) {
     el.className = 'nm-found scroll';
     el.innerHTML = list.length ? `<table class="grid"><thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Added</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
       const st = stateText(stateOf(n.i), n.kind);
-      return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}${lostTo(n) ? 'lost' : ''}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
+      return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}${lostTo(n) ? ' lost' : ''}"><td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
     return;
   }
@@ -998,7 +1011,7 @@ async function drawArea(list) {
     const st = stateText(stateOf(n.i), n.kind);
     const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
     const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
-    return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td>`
+    return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="ph" title="${esc(phText(n))}">${esc(phText(n, true))}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
       + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.retail)}</td>`
       + `<td class="wrap yours${n.yours !== n.retail ? ' changed' : ''}">${n.yours !== n.retail ? esc(n.yours) : '<span class="muted">same</span>'}</td></tr>`;
