@@ -326,7 +326,9 @@ import world_monitor_update as update_info
 #   2.28.0 NMs: your deaths to an NM: the server add-on logs them ("slain": the NM that held hate toward you or had
 #          you as its target), the NM's card counts them (Your deaths) and lists them in History, and the NM log has a
 #          Your deaths button (user, 2026-12-06)
-VERSION = "2.28.0"
+#   2.28.1 NMs: a red cross after the name of an NM that killed you and that you never beat (lists and area map)
+#          (user, 2026-12-06)
+VERSION = "2.28.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

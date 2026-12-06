@@ -1022,6 +1022,9 @@ td.added { white-space: nowrap; }
 .drops th.got, .drops td.got { width: 34px; text-align: center; }
 .drops tr:has(.got-box:checked) .iname::after { content: " \2713"; color: var(--on); }
 .nm-mapbox svg .mark.beaten .label { fill: #0e5a34; }
+/* (2026-12-06) it killed you and you never beat it: a red cross after its name, its map label in red */
+.grid tr.lost .nm-name::after { content: " \2717"; color: #ff5d73; font-weight: 700; }
+.nm-mapbox svg .mark.lost .label { fill: #a3142f; }
 
 @media (max-width: 1150px) {
   /* one panel under another, each as tall as it needs (with a cap), the maps no wider than 560 px */

@@ -282,6 +282,9 @@ export function placeLabels(marks, size = 512, charW = 6.6, lineH = 13, avoid = 
 // ------------------------------------------------------------------ the NM checklist (DOM-free, tested)
 // An entry is {kills, drops: [item slug], first, last} (world_monitor_nms.py clean_entry); none = not beaten.
 export const isBeaten = (entry) => (entry?.kills || 0) > 0;
+// (2026-12-06, user: "show red X on NM name once died and not win ever") it killed your character and you have
+// never beaten it: a red cross after its name. DOM-free (tested)
+export const isLost = (entry, died) => !isBeaten(entry) && (died || 0) > 0;
 
 // What to send for a checklist action on an NM: {kills, drops}. toggle: beaten <-> not beaten (unticking clears the
 // kills and drops), more / less: one kill more or fewer (never under 1 while beaten), drop: tick or untick an item
@@ -368,6 +371,7 @@ const S = {
   upOnly: false,
   areas: {}, // zone -> /api/nms/area answer
   checklist: {}, // NM key -> entry (/api/nms/checklist, kept in <kit>/nm_checklist.json)
+  deaths: {}, // (2026-12-06) NM key -> how many times it killed your character (/api/nms/checklist, from the NM log)
   historyStamp: null, // (2026-12-05) the kill / drop history's stamp (/api/nms/events): a change reads the checklist again
   done: ['all', 'todo', 'beaten'].includes(saved.done) ? saved.done : 'all',
   checkError: '',
@@ -432,6 +436,7 @@ const regionOf = (z) => nmRegion(z, S.cat?.zones[String(z)]?.name);
 const shown = () => (S.cat ? S.cat.nms.filter((n) => keepNm(n, S, S.live?.states, S.checklist)) : []);
 const stateOf = (i) => S.live?.states?.[i] || null;
 const entryOf = (n) => S.checklist[n.key] || null;
+const lostTo = (n) => isLost(entryOf(n), S.deaths[n.key]);
 const doneBox = (n) => `<input type="checkbox" class="done-box" data-key="${esc(n.key)}"${isBeaten(entryOf(n)) ? ' checked' : ''} `
   + `aria-label="${esc(n.name)} beaten" title="${isBeaten(entryOf(n)) ? 'Beaten: untick to clear it (kills and drops)' : 'Tick when you have beaten it'}">`;
 
@@ -792,7 +797,7 @@ function drawUpList(ups) {
     }
     const st = stateText(u.st, n.kind);
     const since = upSince(S.events, n.i);
-    const cls = [n.i === S.sel ? 'sel' : '', u.hidden ? 'filtered' : '', isBeaten(entryOf(n)) ? 'beaten' : ''].filter(Boolean).join(' ');
+    const cls = [n.i === S.sel ? 'sel' : '', u.hidden ? 'filtered' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
     html += `<tr data-zone="${n.zone}" data-i="${n.i}" class="${cls}"${u.hidden ? ' title="Your filters (Added with / How they spawn / checklist) hide it on the maps and lists"' : ''}>`
       + `<td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
@@ -885,7 +890,7 @@ async function drawRegion(list) {
     el.className = 'nm-found scroll';
     el.innerHTML = list.length ? `<table class="grid"><thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Added</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
       const st = stateText(stateOf(n.i), n.kind);
-      return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
+      return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}${lostTo(n) ? 'lost' : ''}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
     return;
   }
@@ -992,7 +997,7 @@ async function drawArea(list) {
   $('#nm-table tbody').innerHTML = here.map((n) => {
     const st = stateText(stateOf(n.i), n.kind);
     const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
-    const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : ''].filter(Boolean).join(' ');
+    const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
     return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td><td class="nm-name">${esc(n.name)}</td><td class="num">${levelText(n.lvl)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="ph" title="${esc(phText(n))}">${esc(phText(n, true))}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
       + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.retail)}</td>`
@@ -1008,7 +1013,7 @@ async function drawArea(list) {
     const shown = a.spawns.filter((sp) => sp.map === m.map && keep.has(sp.i));
     // (the selected NM's name is placed first, so it keeps the best spot)
     shown.sort((p, q) => (q.i === S.sel) - (p.i === S.sel));
-    const labelOf = (i) => `${isBeaten(entryOf(S.cat.nms[i])) ? '✓ ' : ''}${S.cat.nms[i].name}`;
+    const labelOf = (i) => `${isBeaten(entryOf(S.cat.nms[i])) ? '✓ ' : ''}${lostTo(S.cat.nms[i]) ? '✗ ' : ''}${S.cat.nms[i].name}`;
     const yous = playersOn(S.players, z, m.map);
     const youName = (p) => (S.players.length > 1 ? p.name : 'You');
     // where each up NM stands now (the live position, on the map its spawn area is on): its dot and name move there
@@ -1051,7 +1056,7 @@ async function drawArea(list) {
         const sel = sp.i === S.sel ? ' sel' : '';
         const lb = labels[k];
         const [cx, cy] = P(c);
-        marks += `<g class="mark ${st.cls}${sel}${isBeaten(entryOf(n)) ? ' beaten' : ''}${live ? ' live' : ''}" data-i="${sp.i}">`
+        marks += `<g class="mark ${st.cls}${sel}${isBeaten(entryOf(n)) ? ' beaten' : ''}${lostTo(n) ? ' lost' : ''}${live ? ' live' : ''}" data-i="${sp.i}">`
           + (lb.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
           + (live ? `<circle cx="${cx}" cy="${cy}" r="${sel ? 10.5 : 8.5}" class="here"/>` : '')
           + `<circle cx="${cx}" cy="${cy}" r="${sel ? 7 : 5}" class="dot"/>`
@@ -1411,6 +1416,7 @@ export async function refreshNms() {
       if (cat.status !== 'fulfilled') throw cat.reason;
       S.cat = cat.value;
       S.checklist = (checklist.status === 'fulfilled' && checklist.value.nms) || {};
+      S.deaths = (checklist.status === 'fulfilled' && checklist.value.deaths) || {};
       if (!S.kinds.size) S.cat.open_world.forEach((k) => S.kinds.add(k));
       if (S.zone != null) S.region = regionOf(S.zone);
       if (S.linkedNm) S.sel = S.cat.nms.find((n) => n.zone === S.zone && n.name === S.linkedNm)?.i ?? null;
@@ -1449,6 +1455,7 @@ async function refreshHistory() {
   try {
     const c = await getJson('/api/nms/checklist');
     S.checklist = c.nms || {};
+    S.deaths = c.deaths || {};
   } catch { /* (kept as it was) */ }
   for (const k of Object.keys(DETAILS)) if (Number(k) !== S.sel) delete DETAILS[k];
   if (S.sel != null && DETAILS[S.sel]) {

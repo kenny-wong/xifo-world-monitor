@@ -553,6 +553,8 @@ check([(kind, row) for _, kind, row in new3] == [("slain", [500, "Kenny", 1]), (
       and hist3["nms"]["2:Orctrap"]["deaths"] == [[500, "Kenny", 1], [520, "Kenny", 1]], "history: your deaths kept: %s" % new3)
 check(nms.add_history(hist3, more + died, key_of) == [], "history: your deaths read again add nothing")
 check(nms.mark_from_history({}, new3, nm_by.get, slug_of) == [], "your deaths do not mark the checklist")
+check(nms.your_deaths(hist3) == {"2:Orctrap": 2} and nms.your_deaths(None) == {} and nms.your_deaths(hist) == {},
+      "your deaths per NM, for the red cross: %s" % nms.your_deaths(hist3))
 hfile = os.path.join(tmp, "hist", "nm_history.json")
 check(nms.load_history(hfile) is None, "no history file: None (the first run reads the whole log)")
 os.makedirs(os.path.dirname(hfile))
@@ -864,6 +866,7 @@ const out = {
   histDied: page.historyHtml({ kills: [], drops: [], deaths: [{ t: 1800000000, player: 'Naruto', mine: true }], kill_count: 0, drop_count: 0, death_count: 3 }, 1),
   deaths: [page.deathsText(null), page.deathsText({ death_count: 0 }), page.deathsText({ death_count: 3, deaths: [{ t: 1800000000, player: 'Naruto' }] }), page.deathsText({ death_count: 1, deaths: [] })],
   slain: page.eventView({ e: 'slain', player: 'Naruto', name: 'Rampaging Ram' }),
+  lost: [page.isLost(null, 2), page.isLost({ kills: 1 }, 2), page.isLost(null, 0), page.isLost(null, undefined)],
   ph: [page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }, { name: 'Bogy', lvl: null }] }), page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }] }, true), page.phText({})],
   chance: [page.chanceCells({ rate: 15, yours: 30, th: [60, 80, 85, 90] }), page.chanceCells({ rate: 15, yours: 15, th: [] }), page.chanceCells({})],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
@@ -960,6 +963,7 @@ console.log(JSON.stringify(out));
         dt = o["deaths"]
         check(dt[0] == "" and "none yet" in dt[1] and "3 times" in dt[2] and "(last " in dt[2] and "1 time<" in dt[3] and "(last" not in dt[3],
               "the card's Your deaths line: not read yet, none, a count with the last time: %s" % dt)
+        check(o["lost"] == [True, False, False, False], "red cross: killed you and never beaten; not once beaten, not without a death: %s" % o["lost"])
         check(o["slain"]["label"] == "You died" and o["slain"]["text"] == "Naruto was defeated by it" and o["slain"]["cls"] == "ev-slain",
               "eventView: your death to an NM: %s" % o["slain"])
         check(o["ph"] == ["Damselfly (Lv 21-22), Bogy", "Damselfly", ""], "placeholder text: %s" % o["ph"])

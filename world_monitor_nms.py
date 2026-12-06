@@ -896,6 +896,17 @@ def add_history(hist, events, key_of):
     return new
 
 
+def your_deaths(hist):
+    """(2026-12-06, user: "show red X on NM name once died and not win ever") {NM key: how many times it killed your
+    character} from the history ({} without one)."""
+    out = {}
+    for key, rec in ((hist or {}).get("nms") or {}).items():
+        count = sum(1 for row in rec.get("deaths") or [] if row and row[-1])
+        if count:
+            out[key] = count
+    return out
+
+
 def kill_day(t):
     """The local day (YYYY-MM-DD) of a log time."""
     return datetime.date.fromtimestamp(t).isoformat()
@@ -1286,10 +1297,12 @@ class Nms:
         return out
 
     def checklist(self):
-        """{"nms": {key: {"kills", "drops", "first", "last"}}}: the NMs you marked beaten."""
+        """{"nms": {key: {"kills", "drops", "first", "last"}}, "deaths": {key: count}}: the NMs you marked beaten, and
+        how many times each NM killed your character (2026-12-06)."""
         self.sync_history()
         with self.checklist_lock:
-            return {"nms": load_checklist(self.checklist_path), "history": self.history_stamp}
+            return {"nms": load_checklist(self.checklist_path), "history": self.history_stamp,
+                    "deaths": your_deaths(self.history or load_history(self.history_path))}
 
     def mark(self, body):
         """Saves one NM's checklist entry from the page: {"key", "kills", "drops"}. Returns {"key", "entry"} (entry
