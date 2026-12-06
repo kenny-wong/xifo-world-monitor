@@ -157,6 +157,10 @@ export function eventView(ev, nm = null, pop = null) {
     }[ev.why];
     return { cls: 'ev-despawn', label: 'Despawned', text: why || `gone without a kill${up}` };
   }
+  if (ev.e === 'slain') {
+    // (2026-12-06, user: "also show I die from this NM history") your character died to it
+    return { cls: 'ev-slain', label: 'You died', text: `${ev.player || 'your character'} was defeated by it` };
+  }
   if (ev.e === 'drop') {
     // (2026-12-05) one item the kill put in a treasure pool
     const to = ev.to ? ` to ${ev.to}${ev.mine === 0 ? ' (a bot)' : ''}` : '';
@@ -174,7 +178,7 @@ export function eventView(ev, nm = null, pop = null) {
 
 // Adds new events to the kept list (oldest first, at most `max`), skipping ones already kept. Returns the keys of
 // the new ones, so the log can flash them once.
-export const eventKey = (ev) => [ev.t, ev.e, ev.i, ev.zone, ev.name, ev.ph, ev.by, ev.roll, ev.item, ev.to].join('|');
+export const eventKey = (ev) => [ev.t, ev.e, ev.i, ev.zone, ev.name, ev.ph, ev.by, ev.roll, ev.item, ev.to, ev.player].join('|');
 export function mergeEvents(list, fresh, max = 300) {
   const have = new Set(list.map(eventKey));
   const added = [];
@@ -370,7 +374,7 @@ const S = {
   events: [], // the NM log, oldest first (/api/nms/events)
   eventsReason: null, // why there is no log, when there is none
   newEvents: new Set(), // keys of events that came since the last drawing (they flash once)
-  logKind: ['all', 'spawn', 'death', 'drop', 'despawn', 'ph'].includes(saved.logKind) ? saved.logKind : 'all',
+  logKind: ['all', 'spawn', 'death', 'drop', 'despawn', 'ph', 'slain'].includes(saved.logKind) ? saved.logKind : 'all',
   feed: saved.feed === 'log' ? 'log' : 'up', // (2.19.0) the right column's lower panel: the Up now list or the NM log
   prevWorld: null, // each region's NM counts at the last drawing of the world map (for the +1 / -1 animation)
   worldSig: '', // the filters at that drawing: a change of filters is not animated
@@ -716,11 +720,11 @@ const ANIM_MS = 3200; // how long a region's +1 / -1 shows (style.css: w-delta 3
 
 // ------------------------------------------------------------------ the NM log: what happened to NMs, newest first
 // (2026-12-03, kenny-wong: "Kill tab is actually kill/despawned? Can separate them?") despawns have their own button
-const LOG_KINDS = { all: 'All', spawn: 'Spawns', death: 'Kills', drop: 'Drops', despawn: 'Despawns', ph: 'Placeholders' };
+const LOG_KINDS = { all: 'All', spawn: 'Spawns', death: 'Kills', drop: 'Drops', despawn: 'Despawns', ph: 'Placeholders', slain: 'Your deaths' };
 function drawLog() {
   const el = $('#nm-log');
   if (!el) return;
-  const counts = { all: S.events.length, spawn: 0, death: 0, drop: 0, despawn: 0, ph: 0 };
+  const counts = { all: S.events.length, spawn: 0, death: 0, drop: 0, despawn: 0, ph: 0, slain: 0 };
   for (const ev of S.events) counts[ev.e] = (counts[ev.e] || 0) + 1;
   $('#nm-log-kinds').innerHTML = Object.entries(LOG_KINDS).map(([k, label]) =>
     `<button data-log="${k}" class="${S.logKind === k ? 'on' : ''}" aria-pressed="${S.logKind === k}">${label} <span class="muted">${fmt(counts[k])}</span></button>`).join('');
@@ -1203,6 +1207,15 @@ function dropsHtml(d, entry) {
 
 // (2026-12-05) an NM's kills and drops, newest first, from the NM log (kept for good in <kit>/nm_history.json)
 const WHEN = (t) => new Date(t * 1000).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// (2026-12-06, user: "mark how many times I die in NM info") the card's Your deaths line: how many times, and when
+// the last was; '' while the history is not read yet. DOM-free (tested)
+export function deathsText(h) {
+  if (!h) return '';
+  if (!h.death_count) return '<span class="muted">none yet</span>';
+  const last = h.deaths?.[0];
+  return `<span class="s-died">${fmt(h.death_count)} time${h.death_count === 1 ? '' : 's'}</span>${last ? ` <span class="muted">(last ${esc(WHEN(last.t))})</span>` : ''}`;
+}
+
 export function historyHtml(h, shown = 10) {
   if (!h) return '';
   const kills = (h.kills || []).slice(0, shown).map((k) => `<li class="${k.mine ? 'mine' : ''}"><time>${esc(WHEN(k.t))}</time>`
@@ -1210,13 +1223,17 @@ export function historyHtml(h, shown = 10) {
   const drops = (h.drops || []).slice(0, shown).map((x) => `<li class="${x.mine ? 'mine' : ''}"><time>${esc(WHEN(x.t))}</time>`
     + `<span>${x.item ? `<img class="iicon" src="/api/item/icon?id=${x.item}" alt="" loading="lazy">` : ''}${esc(x.name)}`
     + `${x.to ? ` <span class="muted">to ${esc(x.to)}${x.mine ? '' : ' (a bot)'}</span>` : ''}</span></li>`).join('');
+  // (2026-12-06) your deaths to it: when, and which of your characters
+  const deaths = (h.deaths || []).slice(0, shown).map((x) => `<li class="died"><time>${esc(WHEN(x.t))}</time><span>${esc(x.player || 'you')}</span></li>`).join('');
   const more = (n, all) => (all > n ? `<li class="muted">and ${fmt(all - n)} more</li>` : '');
-  return `<h4 class="nm-h4">History <span class="hint">from the NM log: kills and what dropped; yours are marked on your checklist by themselves</span></h4>`
+  return `<h4 class="nm-h4">History <span class="hint">from the NM log: kills, what dropped and your deaths to it; your kills and drops are marked on your checklist by themselves</span></h4>`
     + '<div class="nm-history">'
     + `<div><h5>Kills <span class="muted">${fmt(h.kill_count || 0)}${h.kill_count ? `, yours ${fmt(h.mine_count || 0)}` : ''}</span></h5>`
     + `${kills ? `<ul>${kills}${more(shown, h.kill_count || 0)}</ul>` : '<p class="hint">None seen yet.</p>'}</div>`
     + `<div><h5>Drops <span class="muted">${fmt(h.drop_count || 0)}</span></h5>`
     + `${drops ? `<ul>${drops}${more(shown, h.drop_count || 0)}</ul>` : '<p class="hint">None seen yet (drops are logged from the add-on of 2.26.0 on).</p>'}</div>`
+    + `<div><h5>Your deaths <span class="muted">${fmt(h.death_count || 0)}</span></h5>`
+    + `${deaths ? `<ul>${deaths}${more(shown, h.death_count || 0)}</ul>` : '<p class="hint">None seen yet (logged from the add-on of 2.28.0 on).</p>'}</div>`
     + '</div>';
 }
 
@@ -1311,6 +1328,7 @@ function drawDetail(spawnsOf = {}) {
     ${checkBar(n, d)}
     <dl class="nm-dl">
       ${row('Now', s.text ? `<span class="${s.cls}">${esc(s.text)}</span>${st?.src === 'saved' ? ' <span class="muted">(saved timer)</span>' : ''}` : '')}
+      ${row('Your deaths', deathsText(d?.history))}
       ${row('Level', esc(levelText(n.lvl)))}
       ${row('HP', hp)}
       ${row('MP', d?.mp ? fmt(d.mp) : '')}

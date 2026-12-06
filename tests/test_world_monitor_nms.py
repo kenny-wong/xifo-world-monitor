@@ -544,6 +544,15 @@ bot_only = [("2:Orctrap", "kill", [500, "Botty", "bot", 0])]
 check(nms.mark_from_history({}, bot_only, nm_by.get, slug_of) == [], "a bot's kill marks nothing")
 check(nms.mark_from_history({}, [("9:Nobody", "kill", [1, "Kenny", "you", 1])], nm_by.get, slug_of) == [],
       "an NM no longer in the list: nothing")
+# (2026-12-06) your deaths to an NM: kept as "deaths", never marking the checklist
+died = [{"t": 500, "e": "slain", "id": 17, "zone": 2, "name": "Orctrap", "player": "Kenny", "mine": 1},
+        {"t": 520, "e": "slain", "id": 17, "zone": 2, "name": "Orctrap", "player": "Kenny", "mine": 1}]
+hist3 = json.loads(json.dumps(hist))   # (a copy: the history file checks below expect the one without them)
+new3 = nms.add_history(hist3, more + died, key_of)
+check([(kind, row) for _, kind, row in new3] == [("slain", [500, "Kenny", 1]), ("slain", [520, "Kenny", 1])]
+      and hist3["nms"]["2:Orctrap"]["deaths"] == [[500, "Kenny", 1], [520, "Kenny", 1]], "history: your deaths kept: %s" % new3)
+check(nms.add_history(hist3, more + died, key_of) == [], "history: your deaths read again add nothing")
+check(nms.mark_from_history({}, new3, nm_by.get, slug_of) == [], "your deaths do not mark the checklist")
 hfile = os.path.join(tmp, "hist", "nm_history.json")
 check(nms.load_history(hfile) is None, "no history file: None (the first run reads the whole log)")
 os.makedirs(os.path.dirname(hfile))
@@ -852,6 +861,9 @@ const out = {
   hist: page.historyHtml({ kills: [{ t: 1800000000, by: 'Naruto', who: 'you', mine: true }, { t: 1799990000, by: 'Botty', who: 'bot', mine: false }],
     drops: [{ t: 1800000000, item: 13916, name: 'Empress Hairpin', to: 'Naruto', mine: true }], kill_count: 12, mine_count: 11, drop_count: 1 }, 1),
   histNone: page.historyHtml({ kills: [], drops: [], kill_count: 0, drop_count: 0 }),
+  histDied: page.historyHtml({ kills: [], drops: [], deaths: [{ t: 1800000000, player: 'Naruto', mine: true }], kill_count: 0, drop_count: 0, death_count: 3 }, 1),
+  deaths: [page.deathsText(null), page.deathsText({ death_count: 0 }), page.deathsText({ death_count: 3, deaths: [{ t: 1800000000, player: 'Naruto' }] }), page.deathsText({ death_count: 1, deaths: [] })],
+  slain: page.eventView({ e: 'slain', player: 'Naruto', name: 'Rampaging Ram' }),
   ph: [page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }, { name: 'Bogy', lvl: null }] }), page.phText({ ph: [{ name: 'Damselfly', lvl: [21, 22] }] }, true), page.phText({})],
   chance: [page.chanceCells({ rate: 15, yours: 30, th: [60, 80, 85, 90] }), page.chanceCells({ rate: 15, yours: 15, th: [] }), page.chanceCells({})],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
@@ -942,7 +954,14 @@ console.log(JSON.stringify(out));
               and o["drop"][1]["text"] == "Insect Wing to Botty (a bot)", "the log's drop line: %s" % o["drop"])
         check("Naruto" in o["hist"] and "Botty" not in o["hist"] and "and 11 more" in o["hist"] and "yours 11" in o["hist"]
               and "Empress Hairpin" in o["hist"] and 'class="mine"' in o["hist"], "history on the card: newest, the count, yours marked")
-        check(o["histNone"].count("None seen yet") == 2, "history on the card with nothing yet")
+        check(o["histNone"].count("None seen yet") == 3, "history on the card with nothing yet (kills, drops, your deaths)")
+        check("Your deaths" in o["histDied"] and "Naruto" in o["histDied"] and "and 2 more" in o["histDied"] and 'class="died"' in o["histDied"],
+              "history on the card: your deaths, newest, with the count")
+        dt = o["deaths"]
+        check(dt[0] == "" and "none yet" in dt[1] and "3 times" in dt[2] and "(last " in dt[2] and "1 time<" in dt[3] and "(last" not in dt[3],
+              "the card's Your deaths line: not read yet, none, a count with the last time: %s" % dt)
+        check(o["slain"]["label"] == "You died" and o["slain"]["text"] == "Naruto was defeated by it" and o["slain"]["cls"] == "ev-slain",
+              "eventView: your death to an NM: %s" % o["slain"])
         check(o["ph"] == ["Damselfly (Lv 21-22), Bogy", "Damselfly", ""], "placeholder text: %s" % o["ph"])
         c = o["chance"]
         check(">15%<" in c[0] and "changed" in c[0] and ">30%<" in c[0] and "TH1 60%, TH2 80%, TH3 85%, TH4 90%" in c[0],

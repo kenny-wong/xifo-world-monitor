@@ -18,6 +18,9 @@
 --        "idle" (with "idle": seconds): nobody fought it for its idle despawn time (xi.mobMod.IDLE_DESPAWN), which the
 --           engine counts from its spawn and from the end of each fight
 --        "weather": an NM that leaves with its weather (weatherBound below) gone in other weather than it spawned in
+--   {"t":time,"e":"slain","id":NM id,"zone":...,"name":NM name,"player":"Kenny","mine":1}
+--      (2026-12-06, kenny-wong: "also show I die from this NM history") your character (a player who is not a bot)
+--      died while an NM held hate toward it (getNotorietyList) or had it as its target; the one targeting it first
 --   {"t":time,"e":"ph","id":placeholder id,"zone":...,"name":placeholder name,"nm":NM id,"nmname":...,"roll":...}
 --      roll: pop (the NM comes in its place), miss (no luck), cooldown (the NM's cooldown still runs), up (the NM is
 --      up already). Only placeholders xi.mob.phOnDespawn handles; a spawn slot's own lottery shows as the NM's spawn.
@@ -250,6 +253,58 @@ function xi.nmEvents.attach()
     return true
 end
 
+-- (2026-12-06) Your character's death to an NM: logs a "slain" event for the NM that held hate toward it (or, when
+-- none is on its list, the NM of its area that had it as its target). Bots are not logged. True when logged.
+function xi.nmEvents.slain(player)
+    if xi.nmEvents.mine(player) == 0 then
+        return false
+    end
+
+    local isNm = {}
+    for _, id in ipairs(xi.nmStatus.ids()) do
+        isNm[id] = true
+    end
+
+    local playerId = player:getID()
+    local found    = nil
+    local okList, list = pcall(function()
+        return player:getNotorietyList()
+    end)
+
+    for _, mob in ipairs(okList and list or {}) do
+        if isNm[mob:getID()] then
+            local target = mob:getTarget()
+            if target ~= nil and target:getID() == playerId then
+                found = mob
+                break
+            end
+
+            found = found or mob
+        end
+    end
+
+    if found == nil then
+        local zoneId = player:getZoneID()
+        for _, id in ipairs(xi.nmStatus.ids()) do
+            local mob = GetMobByID(id)
+            if mob ~= nil and mob:isSpawned() and mob:getZoneID() == zoneId then
+                local target = mob:getTarget()
+                if target ~= nil and target:getID() == playerId then
+                    found = mob
+                    break
+                end
+            end
+        end
+    end
+
+    if found == nil then
+        return false
+    end
+
+    return xi.nmEvents.write({ { 't', GetSystemTime() }, { 'e', 'slain' }, { 'id', found:getID() },
+        { 'zone', found:getZoneID() }, { 'name', found:getName() }, { 'player', player:getName() }, { 'mine', 1 } })
+end
+
 -- (for the tests) forget the listeners and the deaths seen
 function xi.nmEvents.reset()
     attached  = false
@@ -298,6 +353,14 @@ m:addOverride('xi.mob.phOnDespawn', function(ph, phNmId, chance, cooldown, param
     end
 
     return result
+end)
+
+m:addOverride('xi.player.onPlayerDeath', function(player)
+    super(player)
+    local ok, err = pcall(xi.nmEvents.slain, player)
+    if not ok then
+        print(string.format('[nm_events] could not log a death: %s', tostring(err)))
+    end
 end)
 
 m:addOverride('xi.server.onTimeServerTick', function(...)

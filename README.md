@@ -34,7 +34,8 @@ placeholder and when its roll comes), and live from the game whether it is up, i
 lottery cooldown. The area maps and the region's small maps mark where each NM that is up stands now, and where each
 lottery NM's placeholders are. The NM log lists spawns, kills (and who killed them), drops, despawns and
 placeholder rolls, and says why an NM left or how it came. Your checklist of beaten NMs and drops marks itself when
-you, your squad or your pet kill an NM, and each NM's card keeps its whole kill and drop history.
+you, your squad or your pet kill an NM, and each NM's card keeps its whole kill and drop history, and counts the
+times it killed you.
 
 - **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as
   Remapster's 2048 x 2048 maps, they are the pack's maps, the same as the game's map screen.

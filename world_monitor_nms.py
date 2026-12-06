@@ -503,7 +503,7 @@ def parse_live(text, now):
 # a line for each NM spawn, death (with who killed it), despawn (why: "dawn" for a night-only NM sent away by day) and
 # placeholder roll. Only the end is read.
 EVENTS_TAIL_BYTES = 256 * 1024
-EVENT_KINDS = ("spawn", "death", "despawn", "ph", "drop")
+EVENT_KINDS = ("spawn", "death", "despawn", "ph", "drop", "slain")   # (slain: your death to an NM, 2026-12-06)
 
 
 def parse_events(text, since=0, limit=200):
@@ -830,8 +830,9 @@ def save_checklist(path, entries):
 
 # ---------------------------------------------------------------- kill and drop history (2026-12-05, tested)
 def load_history(path):
-    """{"t": newest event kept, "nms": {key: {"kills": [[t, by, who, mine]], "drops": [[t, item id, to, mine]]}}}, or
-    None when there is no history file yet (the first run then reads the whole log in)."""
+    """{"t": newest event kept, "nms": {key: {"kills": [[t, by, who, mine]], "drops": [[t, item id, to, mine]],
+    "deaths": [[t, player, mine]]}}} (deaths: your deaths to the NM, 2026-12-06), or None when there is no history
+    file yet (the first run then reads the whole log in)."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f)
@@ -857,26 +858,29 @@ def mine_of(ev):
 
 
 def add_history(hist, events, key_of):
-    """Adds the NM log's kills and drops that the history does not hold yet (from its newest second on; rows already
-    kept for that second are not added twice). key_of(mob id) -> the NM's checklist key or None. Returns the new
-    rows as [(key, "kill" / "drop", row)]."""
+    """Adds the NM log's kills, drops and your deaths to NMs that the history does not hold yet (from its newest
+    second on; rows already kept for that second are not added twice). key_of(mob id) -> the NM's checklist key or
+    None. Returns the new rows as [(key, "kill" / "drop" / "slain", row)]."""
     top = hist.get("t", 0)
     kept = {}   # (key, kind, row) -> how many rows of the newest second were kept already
     for key, rec in hist["nms"].items():
-        for kind, rows in (("kill", rec.get("kills") or []), ("drop", rec.get("drops") or [])):
+        for kind, rows in (("kill", rec.get("kills") or []), ("drop", rec.get("drops") or []),
+                           ("slain", rec.get("deaths") or [])):
             for row in rows:
                 if row and row[0] == top:
                     k = (key, kind, tuple(row))
                     kept[k] = kept.get(k, 0) + 1
     new = []
     for ev in events:
-        if ev.get("e") not in ("death", "drop") or ev["t"] < top:
+        if ev.get("e") not in ("death", "drop", "slain") or ev["t"] < top:
             continue
         key = key_of(ev.get("id"))
         if key is None:
             continue
         if ev["e"] == "death":
             kind, row = "kill", [int(ev["t"]), str(ev.get("by") or ""), str(ev.get("who") or ""), mine_of(ev)]
+        elif ev["e"] == "slain":
+            kind, row = "slain", [int(ev["t"]), str(ev.get("player") or ""), 1 if ev.get("mine") else 0]
         else:
             kind, row = "drop", [int(ev["t"]), int(ev.get("item") or 0), str(ev.get("to") or ""), mine_of(ev)]
         k = (key, kind, tuple(row))
@@ -886,7 +890,7 @@ def add_history(hist, events, key_of):
         rec = hist["nms"].setdefault(key, {"kills": [], "drops": []})
         rec.setdefault("kills", [])
         rec.setdefault("drops", [])
-        rec["kills" if kind == "kill" else "drops"].append(row)
+        rec.setdefault({"kill": "kills", "drop": "drops", "slain": "deaths"}[kind], []).append(row)
         hist["t"] = max(hist.get("t", 0), row[0])
         new.append((key, kind, row))
     return new
@@ -903,7 +907,7 @@ def mark_from_history(entries, new, nm_of_key, slug_of_item, backfill=False):
     kills, and a drop of the NM's own items is ticked. Returns the keys changed."""
     kills, drops = {}, {}
     for key, kind, row in new:
-        if not row[3]:
+        if kind not in ("kill", "drop") or not row[3]:   # (your deaths do not mark the checklist)
             continue
         if kind == "kill":
             kills.setdefault(key, []).append(row[0])
@@ -1179,22 +1183,27 @@ class Nms:
             except OSError:
                 return self.history_stamp   # (the kit folder is not writable: try again next time)
             self.history_sig = sig
-            rows = sum(len(r.get("kills") or []) + len(r.get("drops") or []) for r in hist["nms"].values())
+            rows = sum(len(r.get("kills") or []) + len(r.get("drops") or []) + len(r.get("deaths") or [])
+                       for r in hist["nms"].values())
             self.history_stamp = "%d:%d" % (hist["t"], rows)
             self.history = hist
         return self.history_stamp
 
     def history_of(self, nm):
-        """An NM's kills and drops, newest first (at most HISTORY_SHOWN of each), with item names."""
+        """An NM's kills, drops and your deaths to it, newest first (at most HISTORY_SHOWN of each), with item
+        names."""
         self.sync_history()
         rec = (self.history or load_history(self.history_path) or {"nms": {}})["nms"].get(nm_key(nm)) or {}
         slugs = self._slug_of_item()
         kills = sorted(rec.get("kills") or [], key=lambda r: -r[0])
         drops = sorted(rec.get("drops") or [], key=lambda r: -r[0])
+        deaths = sorted(rec.get("deaths") or [], key=lambda r: -r[0])
         return {"kills": [{"t": t, "by": by, "who": who, "mine": bool(mine)} for t, by, who, mine in kills[:HISTORY_SHOWN]],
                 "drops": [{"t": t, "item": iid, "slug": slugs.get(iid), "name": self.item_name(iid, slugs), "to": to,
                            "mine": bool(mine)} for t, iid, to, mine in drops[:HISTORY_SHOWN]],
-                "kill_count": len(kills), "mine_count": sum(1 for r in kills if r[3]), "drop_count": len(drops)}
+                "deaths": [{"t": t, "player": player, "mine": bool(mine)} for t, player, mine in deaths[:HISTORY_SHOWN]],
+                "kill_count": len(kills), "mine_count": sum(1 for r in kills if r[3]), "drop_count": len(drops),
+                "death_count": len(deaths)}
 
     def events(self, since=0, limit=200):
         """The NM log after `since`: each event with the NM's index in the list (i, None for a mob nm_data.json does
@@ -1212,7 +1221,7 @@ class Nms:
             fallback = ev.get("nmname") if ev["e"] == "ph" else ev.get("name")
             row = {"t": int(ev["t"]), "e": ev["e"], "i": i, "zone": ev.get("zone"),
                    "name": nms[i]["name"] if i is not None else str(fallback or "?").replace("_", " ")}
-            for key in ("by", "who", "roll", "lvl", "why", "up", "idle", "to", "mine"):
+            for key in ("by", "who", "roll", "lvl", "why", "up", "idle", "to", "mine", "player"):
                 if ev.get(key) not in (None, ""):
                     row[key] = ev[key]
             if ev["e"] == "ph":

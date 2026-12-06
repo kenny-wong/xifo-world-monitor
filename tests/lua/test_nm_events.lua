@@ -52,6 +52,8 @@ local function newEntity(id, opts)
     function e:getLocalVar(k) return self.vars[k] or 0 end
     function e:getMobMod(k) return k == xi.mobMod.IDLE_DESPAWN and self.idle or 0 end
     function e:getWeather() return self.weather end
+    function e:getTarget() return self.target end
+    function e:getNotorietyList() return self.noto or {} end
     function e:addListener(event, ident, fn)
         self.listeners[event] = self.listeners[event] or {}
         self.listeners[event][ident] = fn
@@ -259,6 +261,42 @@ ok(phOverride(other, 1, 5, 3600) == false and #lines() == count, 'a mob not in t
 phOverride(ph2, { 1, 2 }, 5, 3600)
 ok(last():find('"id":52,"zone":100,"name":"Rock_Lizard","nm":2,"nmname":"Argus"', 1, true) ~= nil,
     string.format('a list of NMs: the first NM of the placeholder (%s)', last()))
+
+-- (2026-12-06) your deaths to an NM: the NM on your hate list that targets you, else the first NM on it, else an NM
+-- of your area targeting you; a bot's death and a death with no NM about are not logged
+local me     = newEntity(10, { name = 'Kenny', objType = xi.objType.PC, zone = 100 })
+local botPc  = newEntity(77, { name = 'Botty', objType = xi.objType.PC, zone = 100 })
+local plain  = newEntity(60, { name = 'Goblin_Thug' })
+lizzy.spawned, lizzy.target = true, me
+argus.spawned, argus.target = true, nil
+me.noto = { plain, argus, lizzy }
+local count0 = #lines()
+ok(xi.nmEvents.slain(me) == true, 'your death with NMs on your hate list is logged')
+ok(last():find('"e":"slain","id":1,"zone":100,"name":"Leaping_Lizzy","player":"Kenny","mine":1', 1, true) ~= nil,
+    string.format('the NM targeting you wins over one earlier on the list, a plain monster is skipped (%s)', last()))
+lizzy.target = nil
+xi.nmEvents.slain(me)
+ok(last():find('"id":2,', 1, true) ~= nil, string.format('no NM targets you: the first NM on the list (%s)', last()))
+me.noto = {}
+lizzy.target = me
+xi.nmEvents.slain(me)
+ok(last():find('"id":1,', 1, true) ~= nil and last():find('"e":"slain"', 1, true) ~= nil,
+    string.format('an empty hate list: the NM of your area targeting you (%s)', last()))
+lizzy.target = nil
+local count1 = #lines()
+ok(xi.nmEvents.slain(me) == false and #lines() == count1, 'no NM about: nothing logged')
+botPc.noto = { lizzy }
+ok(xi.nmEvents.slain(botPc) == false and #lines() == count1, 'a bot dying is not logged')
+ok(count1 == count0 + 3, 'three deaths logged')
+local deathSuper = false
+local deathOverride = overrides['xi.player.onPlayerDeath']
+setfenv(deathOverride, setmetatable({ super = function()
+    deathSuper = true
+end }, { __index = _G }))
+me.noto = { lizzy }
+deathOverride(me)
+ok(deathSuper and #lines() == count1 + 1, 'the death override calls the original and logs the death')
+lizzy.spawned = false
 
 -- the size limit
 local big = io.open(xi.nmEvents.file, 'a')
