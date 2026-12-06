@@ -491,8 +491,8 @@ def parse_live(text, now):
     for r in d.get("nms") or []:
         if isinstance(r, list) and len(r) >= 8:
             by_id[int(r[0])] = (list(r[1:9]) + [0])[:8]   # (max HP: from nm_status.lua 2026-12-03 on)
-    # (2026-12-06) the placeholders: {id: [up, x, z]}
-    ph_by_id = {int(r[0]): list(r[1:4]) for r in d.get("ph") or [] if isinstance(r, list) and len(r) >= 4}
+    # (2026-12-06) the placeholders: {id: [up, x, z, name]} (name: its mob name, "" from an add-on that does not send it)
+    ph_by_id = {int(r[0]): (list(r[1:5]) + [""])[:4] for r in d.get("ph") or [] if isinstance(r, list) and len(r) >= 4}
     age = max(0, int(now - (d.get("time") or 0)))
     return {"ok": True, "time": d.get("time"), "every": d.get("every") or 10, "age": age, "stale": age > LIVE_STALE_S,
             "by_id": by_id, "ph_by_id": ph_by_id}
@@ -588,14 +588,16 @@ def ask_live(server, now, ph_ids=()):
 
 
 def ph_positions(nms, live):
-    """(2026-12-06) {NM index: [[x, z], ...]}: where each lottery NM's placeholders stand now (the spawned ones), from
-    a fresh live file; {} without one or from an add-on too old to send them."""
+    """(2026-12-06) {NM index: [[x, z, name], ...]}: where each lottery NM's placeholders stand now (the spawned ones)
+    and their names ("Tremor Ram"; "" when the add-on does not send it), from a fresh live file; {} without one or
+    from an add-on too old to send them."""
     if not live.get("ok") or live.get("stale"):
         return {}
     ph = live.get("ph_by_id") or {}
     out = {}
     for i, nm in enumerate(nms):
-        at = [[ph[mid][1], ph[mid][2]] for mid in nm.get("ph_ids") or [] if ph.get(mid, [0])[0]]
+        at = [[ph[mid][1], ph[mid][2], str(ph[mid][3] or "").replace("_", " ")]
+              for mid in nm.get("ph_ids") or [] if ph.get(mid, [0])[0]]
         if at:
             out[i] = at
     return out

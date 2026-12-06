@@ -825,7 +825,9 @@ export const diamondPath = (x, y, r) => {
   return `M ${x} ${y - r} L ${x + w} ${y} L ${x} ${y + r} L ${x - w} ${y} Z`;
 };
 const phsOf = (i) => S.live?.phs?.[i] || [];
-const phTitle = (n) => `${n.ph?.length === 1 ? n.ph[0].name : 'A placeholder'} of ${n.name} is here now`;
+// (2026-12-06, user: "show its original name > NM name") a placeholder's label: its own name (from the server add-on,
+// else the NM's only placeholder name) > the NM's name
+export const phLabel = (n, name) => `${name || (n.ph?.length === 1 ? n.ph[0].name : 'Placeholder')} > ${n.name}`;
 
 // The live marks on an area's small map (the region's cards): a diamond where each up NM stands, a small square where
 // each of its placeholders does. Only for NMs with a spawn area on that map (the one the card shows).
@@ -1010,7 +1012,18 @@ async function drawArea(list) {
     const paint = () => {
       const P = (c) => project(VIEW, c);
       const youBoxes = yous.map((p) => { const [x, y] = P(p.c); return { x: x - 12, y: y - 26, w: Math.max(24, youName(p).length * 7.5 + 4), h: 38 }; });
-      const labels = placeLabels(shown.map((sp) => { const [x, y] = P(sp.c); return { x, y, text: labelOf(sp.i), big: sp.i === S.sel }; }), 512, 6.6, 13, youBoxes);
+      // (2026-12-06) the placeholders standing on this map, labelled with the NMs' names in one go, so neither covers
+      // the other: [{n, x, y, text}]
+      const phs = [];
+      for (const n of here) {
+        if (!(spawnsOf[n.i] || []).some((sp) => sp.map === m.map)) continue;
+        for (const [x0, z0, name] of phsOf(n.i)) {
+          const [x, y] = P(mapPixel(m, x0, z0));
+          phs.push({ n, x, y, text: phLabel(n, name) });
+        }
+      }
+      const labels = placeLabels(shown.map((sp) => { const [x, y] = P(sp.c); return { x, y, text: labelOf(sp.i), big: sp.i === S.sel }; })
+        .concat(phs.map((ph) => ({ x: ph.x, y: ph.y, text: ph.text }))), 512, 6.6, 13, youBoxes);
       let shapes = '';
       let marks = '';
       shown.forEach((sp, k) => {
@@ -1026,17 +1039,19 @@ async function drawArea(list) {
           + `<circle cx="${cx}" cy="${cy}" r="${sel ? 7 : 5}" class="dot"/>`
           + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(labelOf(sp.i))}</text></g>`;
       });
-      // (2026-12-06) where each lottery NM's placeholders stand now: small squares under the NMs' marks (the picked
-      // NM's larger), on the map its spawn area is on; a click picks the NM
-      for (const n of here) {
-        if (!(spawnsOf[n.i] || []).some((sp) => sp.map === m.map)) continue;
-        for (const [x0, z0] of phsOf(n.i)) {
-          const [x, y] = P(mapPixel(m, x0, z0));
-          const r = n.i === S.sel ? 5.5 : 4;
-          shapes += `<g class="ph-now${n.i === S.sel ? ' sel' : ''}" data-i="${n.i}"><rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/>`
-            + `<title>${esc(phTitle(n))}</title></g>`;
-        }
-      }
+      // (2026-12-06) where each lottery NM's placeholders stand now: pink squares with "placeholder > NM", under the
+      // NMs' marks (the picked NM's larger), on the map its spawn area is on; a click picks the NM
+      let phMarks = '';
+      phs.forEach((ph, k) => {
+        const lb = labels[shown.length + k];
+        const sel = ph.n.i === S.sel;
+        const r = sel ? 5.5 : 4;
+        phMarks += `<g class="ph-now${sel ? ' sel' : ''}" data-i="${ph.n.i}">`
+          + (lb.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
+          + `<rect x="${ph.x - r}" y="${ph.y - r}" width="${2 * r}" height="${2 * r}"/>`
+          + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="ph-label">${esc(ph.text)}</text>`
+          + `<title>${esc(ph.text)}: the placeholder is here now</title></g>`;
+      });
       // an up NM away from its spawn dots: a diamond where it stands
       for (const n of here) {
         const w = now[n.i];
@@ -1055,7 +1070,7 @@ async function drawArea(list) {
       const box = $('#nm-map .nm-mapbox');
       if (!box) return;
       const svg = box.querySelector('svg');
-      svg.innerHTML = shapes + marks;
+      svg.innerHTML = shapes + phMarks + marks;
       svg.style.transform = '';
       Object.assign(PAINTED, { z: VIEW.z, x: VIEW.x, y: VIEW.y });
       box.querySelector('img').style.transform = pictureTransform(VIEW);

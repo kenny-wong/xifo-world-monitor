@@ -138,15 +138,15 @@ ok(xi.nmStatus.tick(now + 10) == true and (readOut() or ''):find('[2,0,0,0,0,890
 
 -- (2026-12-06) placeholders: their ids on the request file's second line, their live state in "ph"
 ok((readOut() or ''):find('"ph":[]', 1, true) ~= nil, 'no placeholder line: an empty ph list')
-newMob(20, { nm = false, spawned = true, pos = { x = -260.6, y = 50, z = 530.2 } })
+newMob(20, { nm = false, name = 'Tremor_Ram', spawned = true, pos = { x = -260.6, y = 50, z = 530.2 } })
 newMob(21, { nm = false })
 local f = io.open(xi.nmStatus.want, 'w')
 f:write(string.format('%d\n20,21,22\n', now + 15))
 f:close()
 ok(xi.nmStatus.tick(now + 20) == true, 'written with a placeholder line')
 text = readOut() or ''
-ok(text:find('"ph":[[20,1,-261,530],[21,0,0,0]]', 1, true) ~= nil,
-    'placeholders: a spawned one with its rounded position, a dead one zeros, an unknown id left out: ' .. text)
+ok(text:find('"ph":[[20,1,-261,530,"Tremor_Ram"],[21,0,0,0]]', 1, true) ~= nil,
+    'placeholders: a spawned one with its rounded position and name, a dead one zeros, an unknown id left out: ' .. text)
 ok(text:find('[20,1,', 1, true) == text:find('[20,1,-261', 1, true), 'a placeholder is not listed as an NM')
 
 local superCalled = false

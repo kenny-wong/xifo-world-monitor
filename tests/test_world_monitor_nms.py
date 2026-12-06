@@ -463,10 +463,10 @@ with open(os.path.join(server, "log", "nm_status.want")) as f:
 nms.ask_live(server, now, [17219885, 17219987])
 with open(os.path.join(server, "log", "nm_status.want")) as f:
     check(f.read().split("\n")[:2] == [str(now), "17219885,17219987"], "the placeholder ids on the second line")
-phl = nms.parse_live(json.dumps({"time": now - 4, "nms": [], "ph": [[17219885, 1, -100, 120], [17219987, 0, 0, 0]]}), now)
-check(phl["ph_by_id"] == {17219885: [1, -100, 120], 17219987: [0, 0, 0]}, "placeholders read: %s" % phl["ph_by_id"])
+phl = nms.parse_live(json.dumps({"time": now - 4, "nms": [], "ph": [[17219885, 1, -100, 120, "Tremor_Ram"], [17219987, 0, 0, 0]]}), now)
+check(phl["ph_by_id"] == {17219885: [1, -100, 120, "Tremor_Ram"], 17219987: [0, 0, 0, ""]}, "placeholders read: %s" % phl["ph_by_id"])
 ram_nms = [{"name": "Stray Mary", "ph_ids": [5]}, {"name": "Rampaging Ram", "ph_ids": [17219885, 17219987]}, {"name": "Roc"}]
-check(nms.ph_positions(ram_nms, phl) == {1: [[-100, 120]]}, "placeholder positions: only the spawned ones, by NM index")
+check(nms.ph_positions(ram_nms, phl) == {1: [[-100, 120, "Tremor Ram"]]}, "placeholder positions: only the spawned ones, by NM index, named")
 check(nms.ph_positions(ram_nms, dict(phl, stale=True)) == {}, "a stale live file: no placeholder positions")
 check(nms.ph_positions(ram_nms, live) == {}, "an add-on too old to send placeholders: none")
 check(live["every"] == 10 and nms.parse_live(json.dumps({"time": now, "nms": []}), now)["every"] == 10,
@@ -858,6 +858,8 @@ const out = {
   avoid: page.placeLabels([{ x: 100, y: 100, text: 'Argus' }], 512, 6.6, 13, [{ x: 105, y: 90, w: 80, h: 20 }]),
   onDot: [page.onSpawnDot(103, 104, [[50, 50], [100, 100]]), page.onSpawnDot(140, 100, [[100, 100]]), page.onSpawnDot(100, 100, [])],
   pixel: [page.mapPixel({ scale: 2, offX: 10, offY: -20 }, 100, 50), page.diamondPath(0, 0, 100)],
+  phLabel: [page.phLabel({ name: 'Rampaging Ram', ph: [{ name: 'Tremor Ram' }] }, 'Tremor Ram'), page.phLabel({ name: 'Rampaging Ram', ph: [{ name: 'Tremor Ram' }] }, ''),
+    page.phLabel({ name: 'Leaping Lizzy', ph: [{ name: 'Rock Lizard' }, { name: 'Ice Lizard' }] }, '')],
   bubble: [page.bubbleText(4, 45, 18, 9.5), page.bubbleText(0, 45, 18, 9.5), page.bubbleText(1, 61, 8, 9.5)],
   next: [page.nextEntry(null, 'toggle'), page.nextEntry({ kills: 2, drops: ['a'] }, 'toggle'), page.nextEntry({ kills: 2, drops: ['a'] }, 'more'),
     page.nextEntry({ kills: 1, drops: [] }, 'less'), page.nextEntry(null, 'drop', 'a'), page.nextEntry({ kills: 3, drops: ['a', 'b'] }, 'drop', 'a')],
@@ -954,6 +956,8 @@ console.log(JSON.stringify(out));
         check(lb[3]["line"] is not None and lb[3]["anchor"] != "start", "a name that would run off the map moves inwards")
         check(o["avoid"][0]["line"] is not None, "a name keeps clear of the boxes it is told to avoid (region names)")
         check(o["onDot"] == [[100, 100], None, None], "area map: an up NM on its spawn dot rings it, away from it gets a diamond: %s" % o["onDot"])
+        check(o["phLabel"] == ["Tremor Ram > Rampaging Ram", "Tremor Ram > Rampaging Ram", "Placeholder > Leaping Lizzy"],
+              "placeholder label: its name > the NM (the NM's only placeholder name when the add-on sends none): %s" % o["phLabel"])
         check(o["pixel"] == [[30, 0], "M 0 -100 L 78 0 L 0 100 L -78 0 Z"], "map pixel of a game position, the diamond mark: %s" % o["pixel"])
         bt = o["bubble"]
         check([b["text"] for b in bt] == ["4/45", "45", "1/61"], "world map bubble: up / all, or all when none is up: %s" % bt)

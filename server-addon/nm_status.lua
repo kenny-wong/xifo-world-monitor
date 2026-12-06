@@ -5,14 +5,15 @@
 -- While the NMs tab is open the World monitor writes the time (unix seconds) into log/nm_status.want. While that is less
 -- than a minute old, this writes log/nm_status.json every 10 s:
 --   { "time": t, "every": 10, "nms": [ [id, up, hpp, x, z, respawn, cooldown, lvl, maxhp], ... ],
---     "ph": [ [id, up, x, z], ... ] }
+--     "ph": [ [id, up, x, z, name], ... ] }
 --   * up: 1 when the NM is spawned, else 0. hpp, x, z (its position), lvl and maxhp only when it is up, else 0.
 --   * respawn: seconds before the area spawns it (its own timer, after the Timed NM wait scale), 0 when none runs.
 --   * cooldown: seconds before a placeholder may roll it again (the spawn slot's cooldown, or the 'pop' local
 --     variable of xi.mob.phOnDespawn), 0 when none runs.
 -- (2026-12-06, kenny-wong: "add placeholder current position in the mini map of NMs tab") "ph": the live state of
 -- the lottery NMs' placeholders, whose mob ids the World monitor writes on the second line of the request file
--- (comma separated, from its NM data). up: 1 when spawned; x, z only then, else 0. Empty without that line.
+-- (comma separated, from its NM data). up: 1 when spawned; x, z and its name (Tremor_Ram) only then, else 0 and
+-- no name. Empty without that line.
 -- NMs are the mobs the map server calls NMs (mob:isNM(), or mob:isTimedNM() where it has it), found once on the first
 -- write. Nothing is read or written while the tab is closed. The file is written to a .tmp file and then renamed.
 -- Adds that the map data marks notorious but that are not NMs a player hunts are left out (notAnNm below), so they fill
@@ -155,7 +156,8 @@ function xi.nmStatus.tick(now)
                 end
 
                 local pos = mob:getPos()
-                return string.format('[%d,1,%d,%d]', id, math.floor(pos.x + 0.5), math.floor(pos.z + 0.5))
+                return string.format('[%d,1,%d,%d,"%s"]', id, math.floor(pos.x + 0.5), math.floor(pos.z + 0.5),
+                    mob:getName())
             end)
 
             if ok then
