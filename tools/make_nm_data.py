@@ -384,6 +384,13 @@ for folder, zid in enum.items():
 
     # placeholder (phOnDespawn) calls and other references in this zone
     phCalls, popRefs, mobSpawnRefs = {}, {}, {}
+    # (2026-12-06) the mob ids of each NM's placeholders, for their live positions on the NMs tab's maps: the slot
+    # mates of a slot lottery, every spawn that runs the placeholder script of a script lottery
+    phIds = {}
+    idsOfScript = {}
+    for sid, s in spawns.items():
+        if isinstance(s, dict) and (s.get("script") or s.get("template")):
+            idsOfScript.setdefault(s.get("script") or s.get("template"), []).append(int(sid))
     for f in glob.glob(os.path.join(zdir, "mobs", "*.lua")):
         src = read(f); caller = os.path.basename(f)[:-4]
         consts = local_consts(src)
@@ -397,6 +404,7 @@ for folder, zid in enum.items():
             for key in target:
                 nm = keyName.get(key)
                 if nm:
+                    phIds.setdefault(nm, set()).update(idsOfScript.get(caller, []))
                     phCalls.setdefault(nm, []).append({"ph": caller, "chance": chance, "cooldown": cooldown,
                                                        "night": "nightOnly" in params, "day": "dayOnly" in params,
                                                        "immediate": "immediate" in params})
@@ -452,6 +460,8 @@ for folder, zid in enum.items():
                         pt = templateOfId.get(oid) or templateOfId.get(str(oid))
                         if pt and pt != templateOfId.get(mid):
                             phs.append(pt)
+                            if t:
+                                phIds.setdefault(t, set()).add(int(oid))
                             # (2026-12-05) the slot mate's own level, for the NM card's Placeholder line
                             lv = level_range([(oid, spawns.get(oid) or spawns.get(str(oid)) or {})])
                             if lv:
@@ -591,6 +601,8 @@ for folder, zid in enum.items():
                     phLv[c["ph"]] = lv
             if phLv:
                 rec["ph_lvl"] = phLv
+            if phIds.get(name):
+                rec["ph_ids"] = sorted(phIds[name] - set(int(i) for i in rec["ids"]))
         elif popVar is not None:
             kind = "timed"
             rec["time"] = {"timer": popVar, "data": None, "first": None, "serverVar": True}

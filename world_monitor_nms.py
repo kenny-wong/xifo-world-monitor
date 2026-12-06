@@ -491,9 +491,11 @@ def parse_live(text, now):
     for r in d.get("nms") or []:
         if isinstance(r, list) and len(r) >= 8:
             by_id[int(r[0])] = (list(r[1:9]) + [0])[:8]   # (max HP: from nm_status.lua 2026-12-03 on)
+    # (2026-12-06) the placeholders: {id: [up, x, z]}
+    ph_by_id = {int(r[0]): list(r[1:4]) for r in d.get("ph") or [] if isinstance(r, list) and len(r) >= 4}
     age = max(0, int(now - (d.get("time") or 0)))
     return {"ok": True, "time": d.get("time"), "every": d.get("every") or 10, "age": age, "stale": age > LIVE_STALE_S,
-            "by_id": by_id}
+            "by_id": by_id, "ph_by_id": ph_by_id}
 
 
 # ---------------------------------------------------------------- the NM log (tested)
@@ -573,15 +575,30 @@ def read_live(server, now):
         return {"ok": False, "reason": "no live NM file yet"}
 
 
-def ask_live(server, now):
-    """Asks the server for the live NM file for the next minute (nm_status.lua reads this)."""
+def ask_live(server, now, ph_ids=()):
+    """Asks the server for the live NM file for the next minute (nm_status.lua reads this). (2026-12-06) The second
+    line lists the placeholders whose live state it should add ("ph")."""
     folder = os.path.join(server, "log")
     try:
         if os.path.isdir(folder):
             with open(os.path.join(folder, "nm_status.want"), "w", encoding="utf-8") as f:
-                f.write("%d\n" % int(now))
+                f.write("%d\n%s\n" % (int(now), ",".join(str(i) for i in ph_ids)))
     except OSError:
         pass
+
+
+def ph_positions(nms, live):
+    """(2026-12-06) {NM index: [[x, z], ...]}: where each lottery NM's placeholders stand now (the spawned ones), from
+    a fresh live file; {} without one or from an add-on too old to send them."""
+    if not live.get("ok") or live.get("stale"):
+        return {}
+    ph = live.get("ph_by_id") or {}
+    out = {}
+    for i, nm in enumerate(nms):
+        at = [[ph[mid][1], ph[mid][2]] for mid in nm.get("ph_ids") or [] if ph.get(mid, [0])[0]]
+        if at:
+            out[i] = at
+    return out
 
 
 def parse_saved(rows):
@@ -1080,15 +1097,16 @@ class Nms:
     def live_states(self, server_up, now=None):
         """The state of every NM that has one: {"states": {index: state}, "live": ..., "saved_ok": ...}"""
         now = time.time() if now is None else now
+        nms = self._data().get("nms") or []
         if server_up is not False:
-            ask_live(self.server, now)
+            ask_live(self.server, now, sorted({mid for nm in nms for mid in nm.get("ph_ids") or []}))
         live = read_live(self.server, now)
         saved, db_error = self.saved()
         settings = read_settings(self.server)
         mode = int(settings["NM_TIMER_MODE"])
         states = {}
         counts = {s: 0 for s in STATE_ORDER}
-        for i, nm in enumerate(self._data().get("nms") or []):
+        for i, nm in enumerate(nms):
             st = nm_state(nm, [id_state(mid, live, saved, now, mode, server_up) for mid in nm.get("ids") or []])
             counts[st["s"]] += 1
             if st["s"] != "unknown":
@@ -1096,8 +1114,9 @@ class Nms:
         info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every")}
         if server_up is False:
             info["reason"] = "the server is stopped"
-        return {"states": states, "counts": counts, "live": info, "server_up": server_up, "db_error": db_error,
-                "mode": mode, "beat": saved.get("beat"), "now": int(now), "settings": nm_settings(settings)}
+        phs = ph_positions(nms, live) if server_up is not False else {}
+        return {"states": states, "phs": phs, "counts": counts, "live": info, "server_up": server_up,
+                "db_error": db_error, "mode": mode, "beat": saved.get("beat"), "now": int(now), "settings": nm_settings(settings)}
 
     def _id_keys(self):
         """{mob id: the NM's checklist key} and {key: NM}"""

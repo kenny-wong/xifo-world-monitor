@@ -4,11 +4,15 @@
 --
 -- While the NMs tab is open the World monitor writes the time (unix seconds) into log/nm_status.want. While that is less
 -- than a minute old, this writes log/nm_status.json every 10 s:
---   { "time": t, "every": 10, "nms": [ [id, up, hpp, x, z, respawn, cooldown, lvl, maxhp], ... ] }
+--   { "time": t, "every": 10, "nms": [ [id, up, hpp, x, z, respawn, cooldown, lvl, maxhp], ... ],
+--     "ph": [ [id, up, x, z], ... ] }
 --   * up: 1 when the NM is spawned, else 0. hpp, x, z (its position), lvl and maxhp only when it is up, else 0.
 --   * respawn: seconds before the area spawns it (its own timer, after the Timed NM wait scale), 0 when none runs.
 --   * cooldown: seconds before a placeholder may roll it again (the spawn slot's cooldown, or the 'pop' local
 --     variable of xi.mob.phOnDespawn), 0 when none runs.
+-- (2026-12-06, kenny-wong: "add placeholder current position in the mini map of NMs tab") "ph": the live state of
+-- the lottery NMs' placeholders, whose mob ids the World monitor writes on the second line of the request file
+-- (comma separated, from its NM data). up: 1 when spawned; x, z only then, else 0. Empty without that line.
 -- NMs are the mobs the map server calls NMs (mob:isNM(), or mob:isTimedNM() where it has it), found once on the first
 -- write. Nothing is read or written while the tab is closed. The file is written to a .tmp file and then renamed.
 -- Adds that the map data marks notorious but that are not NMs a player hunts are left out (notAnNm below), so they fill
@@ -29,6 +33,8 @@ xi.nmStatus.want = 'log/nm_status.want'
 
 local nmIds  = nil -- { mob id, ... }
 local nextAt = 0
+local phLine = nil -- the request file's placeholder line last read, and its ids
+local phIds  = {}
 
 -- (2026-12-03, kenny-wong: "why so much and it filled up the NM history") mobs flagged notorious that are not NMs:
 -- the Strays a Promyvion Memory Receptacle pops every 2-6 minutes, and every 10-20 s while it fights (about 60 ids a
@@ -114,9 +120,18 @@ function xi.nmStatus.tick(now)
     end
 
     local asked = tonumber(wantFile:read('*l') or '') or 0
+    local idLine = wantFile:read('*l') or ''
     wantFile:close()
     if now - asked > askedFor then
         return false
+    end
+
+    if idLine ~= phLine then
+        phLine = idLine
+        phIds  = {}
+        for id in idLine:gmatch('%d+') do
+            table.insert(phIds, tonumber(id))
+        end
     end
 
     local rows = {}
@@ -130,13 +145,33 @@ function xi.nmStatus.tick(now)
         end
     end
 
+    local phRows = {}
+    for _, id in ipairs(phIds) do
+        local mob = GetMobByID(id)
+        if mob ~= nil then
+            local ok, text = pcall(function()
+                if not mob:isSpawned() then
+                    return string.format('[%d,0,0,0]', id)
+                end
+
+                local pos = mob:getPos()
+                return string.format('[%d,1,%d,%d]', id, math.floor(pos.x + 0.5), math.floor(pos.z + 0.5))
+            end)
+
+            if ok then
+                table.insert(phRows, text)
+            end
+        end
+    end
+
     local tmp = string.format('%s.tmp', xi.nmStatus.file)
     local out = io.open(tmp, 'w')
     if out == nil then
         return false
     end
 
-    out:write(string.format('{"time":%d,"every":%d,"nms":[%s]}', now, writeEvery, table.concat(rows, ',\n')))
+    out:write(string.format('{"time":%d,"every":%d,"nms":[%s],\n"ph":[%s]}', now, writeEvery, table.concat(rows, ',\n'),
+        table.concat(phRows, ',')))
     out:close()
     os.remove(xi.nmStatus.file)
     os.rename(tmp, xi.nmStatus.file)
@@ -153,6 +188,8 @@ end
 function xi.nmStatus.reset()
     nmIds  = nil
     nextAt = 0
+    phLine = nil
+    phIds  = {}
 end
 
 m:addOverride('xi.server.onTimeServerTick', function(...)

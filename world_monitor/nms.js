@@ -817,6 +817,35 @@ function tickNext() {
 }
 
 // ------------------------------------------------------------------ the region: one card per area, with its map
+// (2026-12-06, user: "add placeholder current position in the mini map of NMs tab, also add NM position") where a game
+// position (x, z) falls on an area map picture (512 x 512 pixels), as the game's map table puts it. DOM-free (tested)
+export const mapPixel = (m, x, z) => [(x * m.scale) / 5 - m.offX, (-z * m.scale) / 5 - m.offY];
+export const diamondPath = (x, y, r) => {
+  const w = Math.round(r * 78) / 100;
+  return `M ${x} ${y - r} L ${x + w} ${y} L ${x} ${y + r} L ${x - w} ${y} Z`;
+};
+const phsOf = (i) => S.live?.phs?.[i] || [];
+const phTitle = (n) => `${n.ph?.length === 1 ? n.ph[0].name : 'A placeholder'} of ${n.name} is here now`;
+
+// The live marks on an area's small map (the region's cards): a diamond where each up NM stands, a small square where
+// each of its placeholders does. Only for NMs with a spawn area on that map (the one the card shows).
+function liveThumb(a, list) {
+  const m = a?.maps?.find((mm) => mm.map === (a.maps[0]?.map ?? 0));
+  if (!m) return '';
+  let ph = '';
+  let nms = '';
+  for (const n of list) {
+    if (!a.spawns.some((sp) => sp.i === n.i && sp.map === m.map)) continue;
+    for (const [x, z] of phsOf(n.i)) {
+      const [px, py] = mapPixel(m, x, z);
+      ph += `<rect x="${px - 7}" y="${py - 7}" width="14" height="14" class="ph-now"/>`;
+    }
+    const st = stateOf(n.i);
+    if (st?.s === 'up' && st.x != null) nms += `<path d="${diamondPath(...mapPixel(m, st.x, st.z), 18)}" class="diamond"/>`;
+  }
+  return ph + nms;
+}
+
 function dotsSvg(zone, a, list, size) {
   const m = a.maps.find((mm) => mm.map === (a.maps[0]?.map ?? 0));
   if (!m) return '';
@@ -861,7 +890,7 @@ async function drawRegion(list) {
     const you = S.players.some((p) => p.zone === z);
     const youDots = m ? playersOn(S.players, z, m.map).map((p) => `<circle cx="${p.c[0]}" cy="${p.c[1]}" r="16" class="you-dot"/>`).join('') : '';
     const thumb = S.cat.maps_ok && m
-      ? `<img src="${mapUrl(m.file, true)}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(z, a, zones[z], 9)}${youDots}</svg>`
+      ? `<img src="${mapUrl(m.file, true)}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(z, a, zones[z], 9)}<g class="live" data-zone="${z}"></g>${youDots}</svg>`
       : '<span class="muted">no map</span>';
     return `<button class="nm-card${z === S.zone ? ' sel' : ''}${you ? ' you-here' : ''}" data-zone="${z}">
       <div class="nm-thumb">${thumb}</div>
@@ -872,6 +901,15 @@ async function drawRegion(list) {
   if (el.dataset.drawn !== html) { // (unchanged cards are left alone, pictures and all)
     el.innerHTML = html;
     el.dataset.drawn = html;
+  }
+  // (2026-12-06) the live marks move every 10 s: only their layer is drawn again, never the cards and pictures
+  for (const g of el.querySelectorAll('.nm-thumb g.live')) {
+    const z = Number(g.dataset.zone);
+    const marks = liveThumb(S.areas[z], zones[z] || []);
+    if (g.dataset.drawn !== marks) {
+      g.innerHTML = marks;
+      g.dataset.drawn = marks;
+    }
   }
   fitRegionCards();
 }
@@ -963,8 +1001,7 @@ async function drawArea(list) {
     for (const n of here) {
       const st = stateOf(n.i);
       if (st?.s !== 'up' || st.x == null || !(spawnsOf[n.i] || []).some((sp) => sp.map === m.map)) continue;
-      const px = (st.x * m.scale) / 5 - m.offX;
-      const py = (-st.z * m.scale) / 5 - m.offY;
+      const [px, py] = mapPixel(m, st.x, st.z);
       now[n.i] = { px, py, hpp: st.hpp, on: onSpawnDot(px, py, shown.filter((sp) => sp.i === n.i).map((sp) => sp.c)) };
     }
     if (VIEW.file !== m.file) Object.assign(VIEW, homeView(), { file: m.file });
@@ -989,12 +1026,23 @@ async function drawArea(list) {
           + `<circle cx="${cx}" cy="${cy}" r="${sel ? 7 : 5}" class="dot"/>`
           + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(labelOf(sp.i))}</text></g>`;
       });
+      // (2026-12-06) where each lottery NM's placeholders stand now: small squares under the NMs' marks (the picked
+      // NM's larger), on the map its spawn area is on; a click picks the NM
+      for (const n of here) {
+        if (!(spawnsOf[n.i] || []).some((sp) => sp.map === m.map)) continue;
+        for (const [x0, z0] of phsOf(n.i)) {
+          const [x, y] = P(mapPixel(m, x0, z0));
+          const r = n.i === S.sel ? 5.5 : 4;
+          shapes += `<g class="ph-now${n.i === S.sel ? ' sel' : ''}" data-i="${n.i}"><rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}"/>`
+            + `<title>${esc(phTitle(n))}</title></g>`;
+        }
+      }
       // an up NM away from its spawn dots: a diamond where it stands
       for (const n of here) {
         const w = now[n.i];
         if (!w || w.on) continue;
         const [x, y] = P([w.px, w.py]);
-        marks += `<g class="now" data-i="${n.i}"><path d="M ${x} ${y - 9} L ${x + 7} ${y} L ${x} ${y + 9} L ${x - 7} ${y} Z" class="diamond"/>`
+        marks += `<g class="now" data-i="${n.i}"><path d="${diamondPath(x, y, 9)}" class="diamond"/>`
           + `<title>${esc(n.name)} is here now (${w.hpp}% HP)</title></g>`;
       }
       // (2.15.0) you: a gold dot with a pulsing ring and your name, on top of everything (clicks go through to the NMs)

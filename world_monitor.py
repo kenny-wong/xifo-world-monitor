@@ -316,7 +316,10 @@ import world_monitor_update as update_info
 #   2.26.5 NMs: the era module's timers from before the November 2013 update (Roc 21 to 24 h, Rampaging Ram's and
 #          Lumbering Lambert's one-hour lottery cooldown...) in How (yours), scaled as the server scales them; the
 #          card said 12 s for Rampaging Ram while the server waited an hour (user, 2026-12-05)
-VERSION = "2.26.5"
+#   2.27.0 NMs: the area maps and the region's small maps mark where each up NM stands now (a green diamond) and where
+#          each lottery NM's placeholders are (light squares; the picked NM's larger): the server add-on sends the
+#          placeholders' positions, whose ids come from the NM data (user, 2026-12-06)
+VERSION = "2.27.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

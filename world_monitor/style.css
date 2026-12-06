@@ -902,6 +902,15 @@ button.ev-nm:hover, button.ev-nm:focus-visible { color: var(--accent); text-deco
 .nm-mapbox svg .diamond { fill: var(--on); stroke: #0b2a19; stroke-width: 1.5; }
 .nm-mapbox svg .here { fill: none; stroke: var(--on); stroke-width: 2.5; } /* an up NM standing on this spawn dot */
 .nm-thumb .dot { stroke: #1b1608; stroke-width: 2.5; }
+/* (2026-12-06) live positions: a placeholder (light square) and an up NM (green diamond) on the area map and the
+   region's small maps */
+.nm-mapbox svg .ph-now { fill: #f5ead0; stroke: #2a1d08; stroke-width: 1.5; cursor: pointer; }
+.nm-mapbox svg .ph-now.sel { stroke-width: 2.5; } /* the picked NM's: larger (nms.js), no state colour */
+.nm-thumb .ph-now { fill: #f5ead0; stroke: #2a1d08; stroke-width: 3; }
+.nm-thumb .diamond { fill: var(--on); stroke: #0b2a19; stroke-width: 3.5; }
+.legend .ph-key, .legend .now-key { display: inline-block; width: 8px; height: 8px; }
+.legend .ph-key { background: #f5ead0; border: 1.5px solid #2a1d08; }
+.legend .now-key { background: var(--on); transform: rotate(45deg) scale(.85); border: 1.5px solid #0b2a19; }
 
 /* state colours: always with words beside them in the list */
 .s-up { color: var(--on); --c: var(--on); }
