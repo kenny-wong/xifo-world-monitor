@@ -321,7 +321,9 @@ import world_monitor_update as update_info
 #          placeholders' positions, whose ids come from the NM data (user, 2026-12-06)
 #   2.27.1 NM maps: placeholders in pink, labelled "Tremor Ram > Rampaging Ram" (the add-on sends each one's name)
 #          (user, 2026-12-06)
-VERSION = "2.27.1"
+#   2.27.2 NM maps: an up NM whose place the server sends has its dot and name moved there (ringed) instead of a
+#          diamond beside its spawn dot; NMs not up keep their spawn dots (user, 2026-12-06)
+VERSION = "2.27.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

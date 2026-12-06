@@ -210,16 +210,24 @@ export function nextUpdateIn(live, now) {
   return Math.max(0, live.time + every - now);
 }
 
-// The spawn dot an NM's live position is on (within 12 map pixels, the nearest one), or null. dots: [[x, y]] in map
-// pixels; returns the same array object, so the caller can tell which dot it is. DOM-free (tested).
-export function onSpawnDot(px, py, dots, near = 12) {
-  let best = null;
-  let bestD = near;
-  for (const c of dots) {
-    const d = Math.hypot(c[0] - px, c[1] - py);
-    if (d <= bestD) { best = c; bestD = d; }
+// (2026-12-06, user: "if the NM is spawned and we know its real-time location, move the green dot there; if it is
+// ready to pop or the rest, keep the rough location") where the area map's NM marks stand: an up NM whose place the
+// server sends has one mark, at that place (its first spawn area's entry stands for it; its other spawn dots are left
+// out), every other NM one per spawn area. shown: [{i, c}] in drawing order, live: {NM index: [px, py]}. Returns
+// [{sp, c, live}] (live: true at a live place). DOM-free (tested)
+export function markSpots(shown, live) {
+  const out = [];
+  const seen = new Set();
+  for (const sp of shown) {
+    const at = live[sp.i];
+    if (!at) {
+      out.push({ sp, c: sp.c, live: false });
+    } else if (!seen.has(sp.i)) {
+      seen.add(sp.i);
+      out.push({ sp, c: at, live: true });
+    }
   }
-  return best;
+  return out;
 }
 
 // Labels of the area map's NM marks. A name sits right of its dot unless it would cover another name or dot, or run
@@ -820,17 +828,14 @@ function tickNext() {
 // (2026-12-06, user: "add placeholder current position in the mini map of NMs tab, also add NM position") where a game
 // position (x, z) falls on an area map picture (512 x 512 pixels), as the game's map table puts it. DOM-free (tested)
 export const mapPixel = (m, x, z) => [(x * m.scale) / 5 - m.offX, (-z * m.scale) / 5 - m.offY];
-export const diamondPath = (x, y, r) => {
-  const w = Math.round(r * 78) / 100;
-  return `M ${x} ${y - r} L ${x + w} ${y} L ${x} ${y + r} L ${x - w} ${y} Z`;
-};
 const phsOf = (i) => S.live?.phs?.[i] || [];
 // (2026-12-06, user: "show its original name > NM name") a placeholder's label: its own name (from the server add-on,
 // else the NM's only placeholder name) > the NM's name
 export const phLabel = (n, name) => `${name || (n.ph?.length === 1 ? n.ph[0].name : 'Placeholder')} > ${n.name}`;
 
-// The live marks on an area's small map (the region's cards): a diamond where each up NM stands, a small square where
-// each of its placeholders does. Only for NMs with a spawn area on that map (the one the card shows).
+// The live marks on an area's small map (the region's cards): the dot of each up NM where it stands (dotsSvg leaves
+// out its spawn dots), a small square where each of its placeholders does. Only for NMs with a spawn area on that map
+// (the one the card shows).
 function liveThumb(a, list) {
   const m = a?.maps?.find((mm) => mm.map === (a.maps[0]?.map ?? 0));
   if (!m) return '';
@@ -843,7 +848,10 @@ function liveThumb(a, list) {
       ph += `<rect x="${px - 7}" y="${py - 7}" width="14" height="14" class="ph-now"/>`;
     }
     const st = stateOf(n.i);
-    if (st?.s === 'up' && st.x != null) nms += `<path d="${diamondPath(...mapPixel(m, st.x, st.z), 18)}" class="diamond"/>`;
+    if (st?.s === 'up' && st.x != null) {
+      const [px, py] = mapPixel(m, st.x, st.z);
+      nms += `<circle cx="${px}" cy="${py}" r="17" class="here"/><circle cx="${px}" cy="${py}" r="9" class="dot s-up"/>`;
+    }
   }
   return ph + nms;
 }
@@ -855,7 +863,9 @@ function dotsSvg(zone, a, list, size) {
   let html = '';
   for (const sp of a.spawns) {
     if (sp.map !== m.map || !keep.has(sp.i)) continue;
-    const st = stateText(stateOf(sp.i), S.cat.nms[sp.i].kind);
+    const live = stateOf(sp.i);
+    if (live?.s === 'up' && live.x != null) continue; // (2026-12-06) its dot stands where it is: liveThumb
+    const st = stateText(live, S.cat.nms[sp.i].kind);
     html += `<circle cx="${sp.c[0]}" cy="${sp.c[1]}" r="${size}" class="dot ${st.cls}"/>`;
   }
   return html;
@@ -997,15 +1007,14 @@ async function drawArea(list) {
     const labelOf = (i) => `${isBeaten(entryOf(S.cat.nms[i])) ? '✓ ' : ''}${S.cat.nms[i].name}`;
     const yous = playersOn(S.players, z, m.map);
     const youName = (p) => (S.players.length > 1 ? p.name : 'You');
-    // where each up NM stands now (the live position, on the map its spawn area is on), and the spawn dot it stands
-    // on, if any: that dot gets a ring instead of a diamond on top of it
+    // where each up NM stands now (the live position, on the map its spawn area is on): its dot and name move there
     const now = {};
     for (const n of here) {
       const st = stateOf(n.i);
       if (st?.s !== 'up' || st.x == null || !(spawnsOf[n.i] || []).some((sp) => sp.map === m.map)) continue;
-      const [px, py] = mapPixel(m, st.x, st.z);
-      now[n.i] = { px, py, hpp: st.hpp, on: onSpawnDot(px, py, shown.filter((sp) => sp.i === n.i).map((sp) => sp.c)) };
+      now[n.i] = mapPixel(m, st.x, st.z);
     }
+    const spots = markSpots(shown, now);
     if (VIEW.file !== m.file) Object.assign(VIEW, homeView(), { file: m.file });
     // (2.16.0) the marks are drawn at their places in the zoomed view (map-zoom.js), at their usual size on screen,
     // and drawn again each time the view changes
@@ -1022,28 +1031,34 @@ async function drawArea(list) {
           phs.push({ n, x, y, text: phLabel(n, name) });
         }
       }
-      const labels = placeLabels(shown.map((sp) => { const [x, y] = P(sp.c); return { x, y, text: labelOf(sp.i), big: sp.i === S.sel }; })
+      const labels = placeLabels(spots.map(({ sp, c }) => { const [x, y] = P(c); return { x, y, text: labelOf(sp.i), big: sp.i === S.sel }; })
         .concat(phs.map((ph) => ({ x: ph.x, y: ph.y, text: ph.text }))), 512, 6.6, 13, youBoxes);
       let shapes = '';
       let marks = '';
-      shown.forEach((sp, k) => {
+      // the spawn areas stay where they are; each NM's dot and name stand at its spot (live when it is up)
+      for (const sp of shown) {
+        if (!sp.poly) continue;
+        const st = stateText(stateOf(sp.i), S.cat.nms[sp.i].kind);
+        shapes += `<polygon points="${sp.poly.map((pt) => P(pt).join(',')).join(' ')}" class="area ${st.cls}${sp.i === S.sel ? ' sel' : ''}" data-i="${sp.i}"/>`;
+      }
+      spots.forEach(({ sp, c, live }, k) => {
         const n = S.cat.nms[sp.i];
         const st = stateText(stateOf(sp.i), n.kind);
         const sel = sp.i === S.sel ? ' sel' : '';
         const lb = labels[k];
-        const [cx, cy] = P(sp.c);
-        if (sp.poly) shapes += `<polygon points="${sp.poly.map((pt) => P(pt).join(',')).join(' ')}" class="area ${st.cls}${sel}" data-i="${sp.i}"/>`;
-        marks += `<g class="mark ${st.cls}${sel}${isBeaten(entryOf(n)) ? ' beaten' : ''}" data-i="${sp.i}">`
+        const [cx, cy] = P(c);
+        marks += `<g class="mark ${st.cls}${sel}${isBeaten(entryOf(n)) ? ' beaten' : ''}${live ? ' live' : ''}" data-i="${sp.i}">`
           + (lb.line ? `<line x1="${lb.line[0]}" y1="${lb.line[1]}" x2="${lb.line[2]}" y2="${lb.line[3]}" class="leader"/>` : '')
-          + (now[sp.i]?.on === sp.c ? `<circle cx="${cx}" cy="${cy}" r="${sel ? 10.5 : 8.5}" class="here"/><title>${esc(n.name)} is here now (${now[sp.i].hpp}% HP)</title>` : '')
+          + (live ? `<circle cx="${cx}" cy="${cy}" r="${sel ? 10.5 : 8.5}" class="here"/>` : '')
           + `<circle cx="${cx}" cy="${cy}" r="${sel ? 7 : 5}" class="dot"/>`
-          + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(labelOf(sp.i))}</text></g>`;
+          + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="label">${esc(labelOf(sp.i))}</text>`
+          + (live ? `<title>${esc(n.name)} is here now (${stateOf(sp.i)?.hpp ?? '?'}% HP)</title>` : '') + '</g>';
       });
       // (2026-12-06) where each lottery NM's placeholders stand now: pink squares with "placeholder > NM", under the
       // NMs' marks (the picked NM's larger), on the map its spawn area is on; a click picks the NM
       let phMarks = '';
       phs.forEach((ph, k) => {
-        const lb = labels[shown.length + k];
+        const lb = labels[spots.length + k];
         const sel = ph.n.i === S.sel;
         const r = sel ? 5.5 : 4;
         phMarks += `<g class="ph-now${sel ? ' sel' : ''}" data-i="${ph.n.i}">`
@@ -1052,14 +1067,6 @@ async function drawArea(list) {
           + `<text x="${lb.tx}" y="${lb.ty}" text-anchor="${lb.anchor}" class="ph-label">${esc(ph.text)}</text>`
           + `<title>${esc(ph.text)}: the placeholder is here now</title></g>`;
       });
-      // an up NM away from its spawn dots: a diamond where it stands
-      for (const n of here) {
-        const w = now[n.i];
-        if (!w || w.on) continue;
-        const [x, y] = P([w.px, w.py]);
-        marks += `<g class="now" data-i="${n.i}"><path d="${diamondPath(x, y, 9)}" class="diamond"/>`
-          + `<title>${esc(n.name)} is here now (${w.hpp}% HP)</title></g>`;
-      }
       // (2.15.0) you: a gold dot with a pulsing ring and your name, on top of everything (clicks go through to the NMs)
       for (const p of yous) {
         const [x, y] = P(p.c);

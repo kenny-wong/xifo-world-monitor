@@ -856,8 +856,9 @@ const out = {
   chance: [page.chanceCells({ rate: 15, yours: 30, th: [60, 80, 85, 90] }), page.chanceCells({ rate: 15, yours: 15, th: [] }), page.chanceCells({})],
   labels: page.placeLabels([{ x: 200, y: 200, text: 'Amanita' }, { x: 202, y: 201, text: 'Fungus Beetle' }, { x: 300, y: 400, text: 'Lone' }, { x: 505, y: 100, text: 'Near the edge' }]),
   avoid: page.placeLabels([{ x: 100, y: 100, text: 'Argus' }], 512, 6.6, 13, [{ x: 105, y: 90, w: 80, h: 20 }]),
-  onDot: [page.onSpawnDot(103, 104, [[50, 50], [100, 100]]), page.onSpawnDot(140, 100, [[100, 100]]), page.onSpawnDot(100, 100, [])],
-  pixel: [page.mapPixel({ scale: 2, offX: 10, offY: -20 }, 100, 50), page.diamondPath(0, 0, 100)],
+  spots: page.markSpots([{ i: 1, c: [10, 10] }, { i: 2, c: [20, 20] }, { i: 1, c: [30, 30] }, { i: 3, c: [40, 40] }], { 1: [99, 98] })
+    .map((s) => [s.sp.i, s.c, s.live]),
+  pixel: page.mapPixel({ scale: 2, offX: 10, offY: -20 }, 100, 50),
   phLabel: [page.phLabel({ name: 'Rampaging Ram', ph: [{ name: 'Tremor Ram' }] }, 'Tremor Ram'), page.phLabel({ name: 'Rampaging Ram', ph: [{ name: 'Tremor Ram' }] }, ''),
     page.phLabel({ name: 'Leaping Lizzy', ph: [{ name: 'Rock Lizard' }, { name: 'Ice Lizard' }] }, '')],
   bubble: [page.bubbleText(4, 45, 18, 9.5), page.bubbleText(0, 45, 18, 9.5), page.bubbleText(1, 61, 8, 9.5)],
@@ -955,10 +956,11 @@ console.log(JSON.stringify(out));
         check(lb[2]["line"] is None, "a lone mark keeps its place")
         check(lb[3]["line"] is not None and lb[3]["anchor"] != "start", "a name that would run off the map moves inwards")
         check(o["avoid"][0]["line"] is not None, "a name keeps clear of the boxes it is told to avoid (region names)")
-        check(o["onDot"] == [[100, 100], None, None], "area map: an up NM on its spawn dot rings it, away from it gets a diamond: %s" % o["onDot"])
+        check(o["spots"] == [[1, [99, 98], True], [2, [20, 20], False], [3, [40, 40], False]],
+              "area map: an up NM with a live place has one dot there, the rest stay on their spawn dots: %s" % o["spots"])
         check(o["phLabel"] == ["Tremor Ram > Rampaging Ram", "Tremor Ram > Rampaging Ram", "Placeholder > Leaping Lizzy"],
               "placeholder label: its name > the NM (the NM's only placeholder name when the add-on sends none): %s" % o["phLabel"])
-        check(o["pixel"] == [[30, 0], "M 0 -100 L 78 0 L 0 100 L -78 0 Z"], "map pixel of a game position, the diamond mark: %s" % o["pixel"])
+        check(o["pixel"] == [30, 0], "map pixel of a game position: %s" % o["pixel"])
         bt = o["bubble"]
         check([b["text"] for b in bt] == ["4/45", "45", "1/61"], "world map bubble: up / all, or all when none is up: %s" % bt)
         check(bt[0]["font"] == 9.5 and bt[2]["font"] < 9.5, "world map bubble: the text shrinks only to fit a small bubble: %s" % bt)

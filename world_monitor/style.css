@@ -900,21 +900,20 @@ button.ev-nm:hover, button.ev-nm:focus-visible { color: var(--accent); text-deco
 .nm-mapbox svg .label { font-size: 11px; font-weight: 700; fill: #2a1d08; paint-order: stroke; stroke: rgba(250, 238, 205, .9); stroke-width: 3px; pointer-events: none; }
 .nm-mapbox svg .mark.sel .label { font-size: 13px; }
 .nm-mapbox svg .leader { stroke: #2a1d08; stroke-width: 1.2; stroke-opacity: .85; fill: none; }
-.nm-mapbox svg .diamond { fill: var(--on); stroke: #0b2a19; stroke-width: 1.5; }
-.nm-mapbox svg .here { fill: none; stroke: var(--on); stroke-width: 2.5; } /* an up NM standing on this spawn dot */
+.nm-mapbox svg .here { fill: none; stroke: var(--on); stroke-width: 2.5; } /* an up NM: a ring round its dot where it stands */
 .nm-thumb .dot { stroke: #1b1608; stroke-width: 2.5; }
-/* (2026-12-06) live positions: a placeholder (pink square, "placeholder > NM") and an up NM (green diamond) on the
-   area map and the region's small maps */
+/* (2026-12-06) live positions: a placeholder (pink square, "placeholder > NM") and an up NM (its dot, ringed, moved to
+   where it stands) on the area map and the region's small maps */
 .nm-mapbox svg .ph-now { cursor: pointer; }
 .nm-mapbox svg .ph-now rect { fill: var(--ph); stroke: #4a0f2c; stroke-width: 1.5; }
 .nm-mapbox svg .ph-now.sel rect { stroke-width: 2.5; } /* the picked NM's: larger (nms.js), no state colour */
 .nm-mapbox svg .ph-label { font-size: 10px; font-weight: 700; fill: #8c1652; paint-order: stroke; stroke: rgba(250, 238, 205, .9); stroke-width: 3px; pointer-events: none; }
 .nm-mapbox svg .ph-now.sel .ph-label { font-size: 11px; }
 .nm-thumb .ph-now { fill: var(--ph); stroke: #4a0f2c; stroke-width: 3; }
-.nm-thumb .diamond { fill: var(--on); stroke: #0b2a19; stroke-width: 3.5; }
+.nm-thumb .here { fill: none; stroke: var(--on); stroke-width: 4; }
 .legend .ph-key, .legend .now-key { display: inline-block; width: 8px; height: 8px; }
 .legend .ph-key { background: var(--ph); border: 1.5px solid #4a0f2c; }
-.legend .now-key { background: var(--on); transform: rotate(45deg) scale(.85); border: 1.5px solid #0b2a19; }
+.legend .now-key { border-radius: 50%; background: var(--on); box-shadow: 0 0 0 1.5px #0b2a19, 0 0 0 3px var(--on); }
 
 /* state colours: always with words beside them in the list */
 .s-up { color: var(--on); --c: var(--on); }
