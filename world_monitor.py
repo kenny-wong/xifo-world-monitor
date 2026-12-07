@@ -30,7 +30,7 @@ Where the data comes from:
     world_monitor/nm_data.json, its state now from <server>/log/nm_status.json (nm_status.lua, written only while the
     tab asks) and the NM timers saved in the database; the area maps are the game's own pictures, read from the FFXI
     client folder (config.json ffxi_client_dir) by world_monitor_maps.py (/api/map), and so are Vana'diel's world map
-    and the expansions' Japanese logos (/api/logo). An NM's card (/api/nms/detail) has its HP, behaviour, drops and
+    and the expansions' Japanese logos (/api/logo). An NM's card (/api/nms/detail) has its HP, behaviour, drops (with what each is used for) and
     steal from nm_data.json, and its photo (/api/nms/photo) is FFXIclopedia's page picture: the wiki's API is asked
     which picture it is (only the NM's name is sent) when its card is first opened, the answer is kept in
     <kit>/logs/world_monitor_photos.json, and the browser loads the picture from the wiki's picture server.
@@ -330,7 +330,11 @@ import world_monitor_update as update_info
 #          (user, 2026-12-06)
 #   2.29.0 NMs: after each NM's name in the lists, how many times you beat it (green tick and count) and how many
 #          times it killed you (red cross and count), on every row (user, 2026-12-06)
-VERSION = "2.29.0"
+#   2.30.0 NMs: under each drop on an NM's card, what it is used for (the NM it calls at a ???, a link to that NM's
+#          card; quests, missions, battlefields it opens, NPCs that take it), read from the server's onTrade scripts by
+#          tools/nm_item_uses.py; every piece of equipment shows its level (item_equipment matched by item id: 42 had
+#          none) (user, 2026-12-07)
+VERSION = "2.30.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

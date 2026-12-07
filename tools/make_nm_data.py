@@ -30,6 +30,7 @@ import world_monitor_paths as paths  # noqa: E402  (the kit's config.json server
 if paths.KIT:
     sys.path.insert(1, paths.KIT)
 import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
+import nm_item_uses as uses_mod  # noqa: E402  (2026-12-07: what a drop is used for)
 ROOT = sys.argv[1] if len(sys.argv) > 1 else (paths.server_dir() or ".")
 OUT = os.path.join(ROOT_DIR, "world_monitor", "nm_data.json")
 # (2026-12-03) how each script-spawned NM comes out, written by hand from its scripts: copied into the records
@@ -327,6 +328,7 @@ for m in re.finditer(r"\[xi\.zone\.(\w+)\]\s*=\s*\{[^}]*?mobBoss\s*=\s*'([^']+)'
 
 nms, kinds_seen = [], {}
 used_items = set()
+popNpcs = {}  # (2026-12-07) (zone script folder, npc file) -> [(NM name, zone id)] it can call, for the drops' uses
 # drop rates in tenths of a percent (data/enums/drop_rate.yaml: always 1000, very_common 240, ... ultra_rare 1)
 DROP_RATE = {k: int(v) for k, v in re.findall(r"^\s+(\w+):\s+(\d+)", read(P("data", "enums", "drop_rate.yaml")), re.M)}
 # for the stats: species attributes (with the modules' patches, as build_mobdb_data.py reads them), job grades and the
@@ -416,12 +418,14 @@ for folder, zid in enum.items():
         src = read(f); npc = os.path.basename(f)[:-4]
         if not re.search(r"popFromQM|SpawnMob", src):
             continue
-        items = sorted(set(re.findall(r"xi\.item\.(\w+)", src)))
+        # (2026-12-07) the items its onTrade takes (not the ones it only names, like a reward)
+        items = sorted(set(re.findall(r"xi\.item\.(\w+)", "\n".join(uses_mod.trade_bodies(src)))))
         kis = sorted(set(re.findall(r"xi\.ki\.(\w+)", src)))
         for key in set(re.findall(r"ID\.mob\.(\w+)", src)):
             nm = keyName.get(key)
             if nm:
                 popRefs.setdefault(nm, []).append({"npc": npc, "items": items[:4], "kis": kis[:3]})
+                popNpcs.setdefault((zscript, npc), []).append((nm.replace("_", " "), zid))
     refsBy = {}  # NM name -> set of 'npcs' / 'mobs' / 'zone'
     nameKeys = {}
     for k, v in keyName.items():
@@ -665,9 +669,10 @@ nms.sort(key=lambda n: (n["zone"], n["name"]))
 used = {n["zone"] for n in nms}
 
 # the items NMs drop or have stolen: [id, Japanese name, kind (equip / weapon / item), rare, ex, level, jobs, slot]
+# (2026-12-07) item_equipment is matched by item id: its name column is the short name (katayama, dst._codpiece)
 equip = {}
 for m in re.finditer(r"VALUES \((\d+),'([^']*)',(\d+),(\d+),(\d+),\d+,\d+,\d+,(\d+),", read(P("sql", "item_equipment.sql"))):
-    equip[m.group(2)] = (int(m.group(3)), int(m.group(5)), int(m.group(6)))
+    equip[int(m.group(1))] = (int(m.group(3)), int(m.group(5)), int(m.group(6)))
 items = {}
 for m in re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+,([^,]*),", read(P("sql", "item_basic.sql"))):
     slug = m.group(2)
@@ -675,14 +680,23 @@ for m in re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+
         continue
     flags = m.group(5)
     kind = {"EQUIPMENT_TYPE": "equip", "WEAPON_TYPE": "weapon"}.get(m.group(4), "item")
-    lvl, jobs, slot = equip.get(slug, (0, 0, 0))
+    lvl, jobs, slot = equip.get(int(m.group(1)), (0, 0, 0))
     items[slug] = [int(m.group(1)), m.group(3), kind, int("FLAG_RARE" in flags), int("FLAG_EX" in flags), lvl, jobs, slot]
+# (2026-12-07) what each of those items is used for: the NM it calls at a ???, quests, missions, battlefields, trades
+nm_names = {(n["zone"], n["name"]) for n in nms}
+pops = {k: [(nm, z) for nm, z in dict.fromkeys(v) if (z, nm) in nm_names] for k, v in popNpcs.items()}
+item_ids = {row[0]: slug for slug, row in items.items()}
+all_uses = uses_mod.scan(ROOT, uses_mod.enum_ids(read(P("scripts", "enum", "item.lua"))), area_name,
+                         {k: v for k, v in pops.items() if v}, known_ids=set(item_ids), read=read)
+uses = {item_ids[i]: u for i, u in all_uses.items() if i in item_ids}
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write('{"note": "Made by tools/make_nm_data.py from the server zone data and scripts. Do not edit.",\n')
     f.write(' "zones": {\n')
     f.write(",\n".join('  "%d": %s' % (z, json.dumps(zones[z], ensure_ascii=True)) for z in sorted(used)))
     f.write('\n },\n "items": {\n')
     f.write(",\n".join('  "%s": %s' % (k, json.dumps(items[k], ensure_ascii=True)) for k in sorted(items)))
+    f.write('\n },\n "uses": {\n')
+    f.write(",\n".join('  "%s": %s' % (k, json.dumps(uses[k], ensure_ascii=True)) for k in sorted(uses)))
     f.write('\n },\n "nms": [\n')
     f.write(",\n".join("  " + json.dumps(n, ensure_ascii=True, separators=(",", ":")) for n in nms))
     f.write("\n]}\n")

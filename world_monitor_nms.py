@@ -1146,6 +1146,31 @@ class Nms:
                 keys.setdefault(int(mid), key)
         return keys, by_key
 
+    def uses_of(self, slug):
+        """(2026-12-07) What an item is used for, from nm_data.json's uses (tools/nm_item_uses.py), for the card:
+        [{"k": "pop", "nm", "zone", "area", "npc", "i": the NM's index or None}, {"k": "battle" / "quest" / "mission" /
+        "trade", "name", "area"}]."""
+        data = self._data()
+        zones = data.get("zones") or {}
+        out = []
+        for use in (data.get("uses") or {}).get(slug) or []:
+            if not isinstance(use, list) or len(use) < 3:
+                continue
+            if use[0] == "pop" and len(use) >= 4:
+                z = use[2]
+                out.append({"k": "pop", "nm": use[1], "zone": z, "area": (zones.get(str(z)) or {}).get("name", ""),
+                            "npc": use[3], "i": self._nm_index().get((z, use[1]))})
+            else:
+                out.append({"k": use[0], "name": use[1], "area": use[2]})
+        return out
+
+    def _nm_index(self):
+        """(zone, name) -> the NM's index in nm_data.json, made again when the file changes"""
+        data = self._data()
+        if getattr(self, "_nm_index_of", (None,))[0] is not data:
+            self._nm_index_of = (data, {(n["zone"], n["name"]): i for i, n in enumerate(data.get("nms") or [])})
+        return self._nm_index_of[1]
+
     def _slug_of_item(self):
         """item id -> its slug in nm_data.json's items"""
         out = {}
@@ -1265,6 +1290,10 @@ class Nms:
             client = reader.text(row["id"]) if reader is not None and row.get("id") else None
             if client:
                 row["name"], row["desc"], row["icon"] = client["name"], client["desc"], True
+            # (2026-12-07) what it is used for: the NM it calls at a ???, quests, missions, battlefields, trades
+            used = self.uses_of(slug)
+            if used:
+                row["uses"] = used
             return row
 
         out = {"i": i, "hp": nm.get("hp"), "mp": nm.get("mp"), "behave": nm.get("behave") or [],

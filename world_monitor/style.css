@@ -996,6 +996,13 @@ td.added { white-space: nowrap; }
 .ib-weapon, .ib-equip { color: var(--accent); border-color: rgba(217, 180, 90, .5); }
 .ib-rare { color: var(--market); border-color: rgba(169, 139, 220, .5); }
 .ib-ex { color: var(--town); border-color: rgba(111, 143, 214, .5); }
+.ib-lv { color: var(--text); border-color: rgba(217, 180, 90, .5); }
+/* (2026-12-07) what a drop is used for, under its name */
+.iuse { font-size: 11px; color: var(--muted); }
+.iuse-k { font-weight: 600; color: var(--muted); }
+.iuse-pop { color: var(--on); }
+.iuse-nm { color: var(--on); font-weight: 600; text-decoration: none; border-bottom: 1px dotted var(--on); }
+.iuse-nm:hover { filter: brightness(1.2); }
 .nm-steal, .nm-links { margin: 8px 0 0; font-size: 12px; }
 
 /* the NM checklist: tick boxes in the lists, a bar on the card, drops got */
@@ -1052,6 +1059,7 @@ td.added { white-space: nowrap; }
 .tip .itip-kind { color: var(--muted); font-size: 11px; margin-top: 2px; }
 .tip .itip-desc { white-space: pre-line; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
 .tip .itip-gear, .tip .itip-rate { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.tip .itip-uses { font-size: 11px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 .tip .ija { color: var(--muted); font-size: 11px; }
 .nm-stats { display: grid; grid-template-columns: repeat(7, minmax(56px, 1fr)); gap: 6px; }
 .nm-stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: grid; grid-template-columns: 1fr auto; align-items: baseline; }

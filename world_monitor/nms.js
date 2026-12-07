@@ -1168,14 +1168,51 @@ export function chanceCells(it) {
     + `<td class="num${yours !== it.rate ? ' changed' : ''}"${th ? ` title="With Treasure Hunter: ${th}"` : ''}>${rateText(yours)}</td>`;
 }
 
+// (2026-12-07) what an item is used for (world_monitor_nms.py uses_of): one line each, the same NPC in many areas
+// on one line ("Traded to Relic in 16 areas"); a pop names the NM as a link that opens its card
+export function usesLines(uses) {
+  const out = [];
+  const trades = new Map();
+  for (const u of uses || []) {
+    if (u.k === 'trade') {
+      if (!trades.has(u.name)) { trades.set(u.name, []); out.push({ trade: u.name }); }
+      trades.get(u.name).push(u.area);
+      continue;
+    }
+    out.push(u);
+  }
+  return out.map((u) => {
+    if (u.trade) {
+      const areas = trades.get(u.trade);
+      const where = areas.length > 1 ? `<span title="${esc(areas.join(', '))}">in ${areas.length} areas</span>` : `(${esc(areas[0])})`;
+      return `<span class="iuse-k">Trade</span> ${u.trade === '???' ? 'at a ???' : `to ${esc(u.trade)}`} ${where}`;
+    }
+    if (u.k === 'pop') {
+      const nm = u.i != null ? `<a href="#" class="iuse-nm" data-goto-zone="${u.zone}" data-goto-i="${u.i}">${esc(u.nm)}</a>` : esc(u.nm);
+      return `<span class="iuse-k iuse-pop">Pops</span> ${nm} at ${esc(u.npc)}${u.area ? ` (${esc(u.area)})` : ''}`;
+    }
+    const label = { battle: 'Opens', quest: 'Quest', mission: 'Mission' }[u.k] || esc(u.k);
+    return `<span class="iuse-k">${label}</span> ${esc(u.name)}${u.area ? ` (${esc(u.area)})` : ''}`;
+  });
+}
+
+// the uses under an item's name on the card: the first `max` lines, then "+N more" (all of them in the hover tip)
+export function usesHtml(uses, max = 3) {
+  const lines = usesLines(uses);
+  if (!lines.length) return '';
+  const more = lines.length > max ? `<div class="iuse muted">+${lines.length - max} more (point at the item)</div>` : '';
+  return lines.slice(0, max).map((l) => `<div class="iuse">${l}</div>`).join('') + more;
+}
+
 function itemRow(it, sub, got) {
   CARD_ITEMS[it.slug] = it;
   const badges = `<span class="ib ib-${it.kind}">${KIND_ITEM[it.kind] || 'Item'}</span>`
+    + (it.lvl ? `<span class="ib ib-lv" title="Level needed to equip it">Lv ${it.lvl}</span>` : '')
     + (it.rare ? '<span class="ib ib-rare">Rare</span>' : '') + (it.ex ? '<span class="ib ib-ex">Ex</span>' : '');
   const gear = it.lvl ? `Lv ${it.lvl}${it.slot ? ` ${esc(it.slot)}` : ''}${it.jobs ? `: ${esc(it.jobs)}` : ''}` : '';
   return `<tr class="${it.key ? 'key' : ''}${sub ? ' sub' : ''}" data-item="${esc(it.slug)}">`
     + `<td class="star">${it.key ? '&#9733;' : ''}</td>`
-    + `<td>${itemIcon(it)}<span class="iname">${dual(it.name, it.ja)}</span>${gear ? `<div class="igear">${gear}</div>` : ''}</td>`
+    + `<td>${itemIcon(it)}<span class="iname">${dual(it.name, it.ja)}</span>${gear ? `<div class="igear">${gear}</div>` : ''}${usesHtml(it.uses)}</td>`
     + `<td>${badges}</td>${chanceCells(it)}`
     + `<td class="got"><input type="checkbox" class="got-box" data-slug="${esc(it.slug)}"${got.has(it.slug) ? ' checked' : ''} aria-label="Got ${esc(it.name)}" title="Tick when it dropped for you"></td></tr>`;
 }
@@ -1189,6 +1226,7 @@ export function itemTipHtml(it) {
     + `<div class="itip-kind">${badges}</div></div></div>`
     + (it.desc ? `<div class="itip-desc">${esc(it.desc)}</div>` : '')
     + (gear ? `<div class="itip-gear">${gear}</div>` : '')
+    + (it.uses?.length ? `<div class="itip-uses"><div class="muted">Used for</div>${usesLines(it.uses).map((l) => `<div>${l}</div>`).join('')}</div>` : '')
     + (it.rate != null ? `<div class="itip-rate">Chance a kill: ${rateText(it.yours ?? it.rate)} on your world`
       + `${(it.yours ?? it.rate) !== it.rate ? ` (retail ${rateText(it.rate)})` : ''}`
       + `${thText(it) ? `<br>With Treasure Hunter: ${thText(it)}` : ''}</div>` : '');
@@ -1598,6 +1636,14 @@ export function setupNms() {
     return false;
   };
   $('#nm-detail').addEventListener('click', checklistClick);
+  // (2026-12-07) a drop that pops another NM: its name opens that NM's card
+  $('#nm-detail').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-goto-i]');
+    if (!a) return;
+    e.preventDefault();
+    $('#tip').hidden = true;
+    pickZone(Number(a.dataset.gotoZone), Number(a.dataset.gotoI));
+  });
   // (2.20.0) closing the picked NM's column
   const closePick = () => { S.sel = null; drawAll(); };
   $('#nm-pick-close').addEventListener('click', closePick);

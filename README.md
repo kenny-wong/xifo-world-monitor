@@ -29,7 +29,8 @@ instead: every bot's level, jobs and last area.
 ![NMs tab: NMs up and to come on the map of Vana'diel, Gustav Tunnel's area map with its NMs and their placeholders, and every NM up now](docs/screenshots/nms.png)
 
 Every notorious monster on Vana'diel's map and on each area's own map, filtered by expansion and by how it spawns.
-For each NM: its level, family, drops with the retail chance and yours, steal, how it spawns (a lottery NM's
+For each NM: its level, family, drops with the retail chance and yours (equipment with its level, and what each drop
+is used for: the NM it calls at a ???, quests, missions, battlefields, NPC trades), steal, how it spawns (a lottery NM's
 placeholder and when its roll comes), and live from the game whether it is up, its HP, its respawn timer and its
 lottery cooldown. The area maps and the region's small maps mark where each NM that is up stands now, and where each
 lottery NM's placeholders are. The NM log lists spawns, kills (and who killed them), drops, despawns and
