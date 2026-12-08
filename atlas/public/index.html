@@ -15,7 +15,7 @@
   <section id="panel" class="panel" aria-label="Map controls">
     <div class="brand">
       <h1 data-i18n="title">Vana'diel Atlas</h1>
-      <span class="ver" id="version">v1.29.0</span>
+      <span class="ver" id="version">v1.29.1</span>
       <button id="panelToggle" class="icon-btn" aria-expanded="true" aria-controls="panelBody" data-i18n-title="panel" title="Show or hide the controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -34,7 +34,7 @@
       <div id="ptabs" class="ptabs" role="tablist" data-i18n-aria="ptabs" aria-label="Panel pages">
         <button type="button" role="tab" data-ptab="live" aria-selected="false" hidden data-i18n="ptLive">Live</button>
         <button type="button" role="tab" data-ptab="travel" aria-selected="false" hidden data-i18n="ptTravel">Travels</button>
-        <button type="button" role="tab" data-ptab="map" aria-selected="true" data-i18n="ptMap">Map</button>
+        <button type="button" role="tab" data-ptab="map" aria-selected="false" data-i18n="ptMap">Map</button>
         <button type="button" role="tab" data-ptab="mon" aria-selected="false" data-i18n="ptMon">Monsters</button>
         <button type="button" role="tab" data-ptab="areas" aria-selected="false" data-i18n="ptAreas">Areas</button>
       </div>
@@ -42,6 +42,7 @@
       <section id="liveBox" class="live-box">
         <h2 class="live-title"><span data-i18n="live">Live from your world</span> <i id="liveDot" class="live-dot" aria-hidden="true"></i></h2>
         <div class="live-body">
+          <p class="live-wait" data-i18n="liveWait">Connecting to the World monitor...</p>
           <p id="liveStatus" class="live-status"></p>
           <div class="live-row">
             <button type="button" id="liveFind" class="btn" data-i18n="liveFind">Find me</button>
@@ -77,6 +78,7 @@
       <section id="travelBox" class="live-box">
         <h2 data-i18n="travelH">Your travels</h2>
         <div class="live-body">
+          <p class="live-wait" data-i18n="liveWait">Connecting to the World monitor...</p>
           <div class="live-switches">
             <label class="check" data-i18n-title="tip_liveShow_trail" title="Lines of where you went, for the period chosen below"><input type="checkbox" id="liveShow_trail" checked> <span data-i18n="liveShowTrail">Travel lines</span></label>
             <label class="check" data-i18n-title="tip_liveShow_deaths" title="A mark where you were knocked out"><input type="checkbox" id="liveShow_deaths" checked> <span data-i18n="liveShowDeaths">Where you were knocked out</span></label>
@@ -98,7 +100,7 @@
         </div>
       </section>
       </div>
-      <div class="ptab" data-ptab-panel="map" role="tabpanel">
+      <div class="ptab" data-ptab-panel="map" role="tabpanel" hidden>
 
       <section class="grouping">
         <h2 data-i18n="groupBy">Colour and group by</h2>

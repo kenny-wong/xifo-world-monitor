@@ -12,6 +12,7 @@ export const STRINGS = {
   ptMon: { en: "Monsters", ja: "モンスター" },
   ptAreas: { en: "Areas", ja: "エリア" },
   live: { en: "Live from your world", ja: "あなたの世界をライブ表示" },
+  liveWait: { en: "Connecting to the World monitor...", ja: "ワールドモニターに接続中..." },
   liveFind: { en: "Find me", ja: "自分を探す" },
   liveFollow: { en: "Follow me", ja: "自分を追う" },
   // tooltips of the checkboxes (data-i18n-title)

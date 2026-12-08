@@ -1,6 +1,6 @@
 {
   "name": "vanadiel-map",
-  "version": "1.29.0",
+  "version": "1.29.1",
   "description": "A zoomable Final Fantasy XI world map that colours every area by the expansion that added it.",
   "private": true,
   "type": "module",

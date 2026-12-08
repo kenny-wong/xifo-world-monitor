@@ -367,7 +367,10 @@ import world_monitor_update as update_info
 #          with the time between two points spread along the line between them; heat.json made again from the days kept
 #   2.38.1 Land Kings: the NM card names the item to trade to its ??? (Savory Shank for King Behemoth...), each item
 #          paired with the NM it calls (user, 2026-12-08)
-VERSION = "2.38.1"
+#   2.38.2 World map: the Live and Travels pages show at once ("Connecting to the World monitor..." until the first
+#          answer) and the live data is asked for beside the map's own data, so the panel no longer opens on Map and
+#          jumps to Live a few seconds later (atlas 1.29.1)
+VERSION = "2.38.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

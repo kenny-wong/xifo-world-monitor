@@ -19,9 +19,13 @@ function loadLive() {
 
 const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
+// (1.29.1) The first answer, asked for as the page starts (beside the map's own data, not after it); null on the
+// public site.
+export const askLive = () => (servedByMonitor(location.pathname) ? getJson(`${API}/live`) : null);
+
 export async function setupLive(ctx) {
   if (!servedByMonitor(location.pathname)) return null;
-  const first = await getJson(`${API}/live`);
+  const first = await (ctx.first || askLive());
   if (!first || first.v !== 1) return null;
   const { viewer, mapEl, byId, state, tr, esc, nameOf } = ctx;
   const saved = loadLive();

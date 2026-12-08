@@ -13,7 +13,8 @@ import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
 import { linkPath, routeChain, smoothPath } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
 import { setupMonsters } from "./library.js";
-import { setupLive } from "./live-ui.js";
+import { askLive, setupLive } from "./live-ui.js";
+import { servedByMonitor } from "./live.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const SETTINGS_KEY = "vanadiel-map:settings:v1";
@@ -89,7 +90,25 @@ function markerGroup(z) {
 let lib = { ok: false }; // the monster library (library.js), once the data is in
 let live = null; // the live layers (live-ui.js), only when the World monitor serves the page
 
+// (1.29.1) The panel's first page, chosen before the map's data loads (index.html opens none): the page chosen before,
+// else Live in the World monitor (its Live and Travels pages show "Connecting..." until the first answer, and go if
+// the monitor says no), else Map. Before, the panel opened on Map and jumped to Live a few seconds later.
+const monitored = servedByMonitor(location.pathname);
+const liveTabBtns = ["live", "travel"].map((t) => document.querySelector(`#ptabs [data-ptab="${t}"]`));
+function firstPanelPage() {
+  if (monitored) {
+    for (const b of liveTabBtns) b.hidden = false;
+    for (const id of ["liveBox", "travelBox"]) $(id).setAttribute("data-wait", "");
+  }
+  let tab = loadSettings().ptab || (monitored ? "live" : "map");
+  if (!document.querySelector(`#ptabs [data-ptab="${tab}"]:not([hidden])`)) tab = "map";
+  for (const b of document.querySelectorAll("#ptabs [data-ptab]")) b.setAttribute("aria-selected", String(b.dataset.ptab === tab));
+  for (const p of document.querySelectorAll("[data-ptab-panel]")) p.hidden = p.dataset.ptabPanel !== tab;
+}
+
 async function main() {
+  const firstLive = askLive(); // the live layers' first answer, asked for beside the map's data
+  firstPanelPage();
   // game/ is made on this PC from the FFXI client (tools/extract_game.py); the page works without it
   const [info, data, roadsData, names, gameMaps, pointsIndex, exitsData, mobsData, picsData] = await Promise.all([
     getJson("tiles/info.json"),
@@ -1824,7 +1843,7 @@ async function main() {
   });
   // the Monsters page only when there is a monster library
   document.querySelector('#ptabs [data-ptab="mon"]').hidden = $("huntBox").hidden && $("mobBox").hidden;
-  setPanelTab(saved.ptab || "map", { save: false });
+  setPanelTab(saved.ptab || (monitored ? "live" : "map"), { save: false });
   state.lang = pickLang(saved.lang, navigator.languages || [navigator.language]);
   if (saved.opacity) $("opacity").value = saved.opacity;
   mapEl.style.setProperty("--fill", $("opacity").value);
@@ -1861,11 +1880,10 @@ async function main() {
   // the live layers, when the World monitor serves the page (nothing is asked for on the public site)
   setupLive({
     viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area, L,
-    card: () => infoCard, lib: () => lib,
-    // the Live and Travels pages appear; the panel opens on Live unless another page was chosen before
+    card: () => infoCard, lib: () => lib, first: firstLive,
+    // the Live and Travels pages, shown since the start, get their contents
     liveTabs: () => {
-      for (const t of ["live", "travel"]) document.querySelector(`#ptabs [data-ptab="${t}"]`).hidden = false;
-      setPanelTab(saved.ptab || "live", { save: false });
+      for (const id of ["liveBox", "travelBox"]) $(id).removeAttribute("data-wait");
     },
     route: (from, to) => findRoute(graph, from, to), setRoute,
     // a world point in the middle of the free map (between the panel and the info card), at once and at this zoom
@@ -1882,6 +1900,10 @@ async function main() {
     ].filter(Boolean),
   }).then((api) => {
     live = api;
+    if (api || !monitored) return;
+    // no live data after all (an older monitor, or it stopped): back to the map's pages
+    for (const b of liveTabBtns) b.hidden = true;
+    if (state.ptab === "live" || state.ptab === "travel") setPanelTab("map", { save: false });
   }).catch((err) => console.error(err));
 }
 
