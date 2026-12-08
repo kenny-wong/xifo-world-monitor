@@ -680,8 +680,16 @@ async function main() {
     if (pts.length) flyToBox(bbox([pts]), 0.75, 0.6);
   });
 
-  $("opacity").addEventListener("input", (ev) => {
-    mapEl.style.setProperty("--fill", ev.target.value);
+  // (monitor 2.44.1, user: "option to totally remove coloured zone") the left end is Off: no fill and no outline, the
+  // areas still light up when pointed at or picked, and still take clicks
+  function applyStrength() {
+    const v = Number($("opacity").value);
+    mapEl.style.setProperty("--fill", String(v));
+    mapEl.classList.toggle("no-colour", v === 0);
+    $("opacityOut").textContent = v === 0 ? tr("strengthOff") : `${Math.round((v / 0.8) * 100)}%`;
+  }
+  $("opacity").addEventListener("input", () => {
+    applyStrength();
     saveSettings();
   });
   $("panelToggle").addEventListener("click", () => {
@@ -1878,8 +1886,8 @@ async function main() {
   document.querySelector('#ptabs [data-ptab="mon"]').hidden = $("huntBox").hidden && $("mobBox").hidden;
   setPanelTab(saved.ptab || (monitored ? "live" : "map"), { save: false });
   state.lang = startLang(readShared(), saved.lang, navigator.languages || [navigator.language], framed);
-  if (saved.opacity) $("opacity").value = saved.opacity;
-  mapEl.style.setProperty("--fill", $("opacity").value);
+  if (saved.opacity != null && saved.opacity !== "") $("opacity").value = saved.opacity;
+  applyStrength();
   for (const [id, key] of [["showShapes", "shapes"], ["showCities", "cities"], ["showDungeons", "dungeons"], ["showOther", "other"]]) {
     if (typeof saved[key] === "boolean") $(id).checked = saved[key];
     mapEl.classList.toggle(layerToggles[id], !$(id).checked);

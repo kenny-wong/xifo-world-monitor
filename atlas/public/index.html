@@ -150,7 +150,7 @@
             <button type="button" data-names="both" aria-pressed="false" data-i18n="namesBoth">Both</button>
           </div>
         </div>
-        <label class="slider"><span data-i18n="strength">Colour strength</span> <input type="range" id="opacity" min="0.1" max="0.8" step="0.05" value="0.4"></label>
+        <label class="slider"><span class="slider-head"><span data-i18n="strength">Colour strength</span> <output id="opacityOut" for="opacity"></output></span> <input type="range" id="opacity" min="0" max="0.8" step="0.05" value="0.4" data-i18n-title="tip_strength" title="Slide to the left end to take the colour off the areas (they still answer the mouse)"></label>
       </section>
 
       <section id="keyBox" class="key-places" hidden>

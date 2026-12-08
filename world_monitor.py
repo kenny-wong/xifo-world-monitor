@@ -425,7 +425,10 @@ import world_monitor_update as update_info
 #          places (HNMs, NMs, teleports), live NMs, camps, travel lines and connections, so the monster's areas stand
 #          out; the picked monster shows on each of its areas as a badge with its picture (big NMs) or icon, its level
 #          range there and its spawn count, badges of close areas moved apart (labels.js spreadBoxes)
-VERSION = "2.44.0"
+#   2.44.1 World map: Colour strength goes down to Off (user, 2026-12-08: "option to totally remove coloured zone on
+#          map"): no fill and no outline, the areas still light up when pointed at or picked and still take clicks; the
+#          slider shows its value (Off, or a percentage)
+VERSION = "2.44.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

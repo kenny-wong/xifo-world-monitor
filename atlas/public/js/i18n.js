@@ -390,6 +390,8 @@ export const STRINGS = {
   mobShow: { en: "Show where it lives", ja: "生息地を地図に表示" },
   mobNoData: { en: "The monster library needs the files made from the game data (tools/extract_mobs.py).", ja: "モンスター図鑑にはゲームデータから作るファイルが必要です（tools/extract_mobs.py）。" },
   mobHint: { en: "Lv · spawns · areas. Click a monster for its areas.", ja: "レベル・出現数・エリア数。クリックで生息エリアを表示。" },
+  strengthOff: { en: "Off", ja: "なし" },
+  tip_strength: { en: "Slide to the left end to take the colour off the areas (they still answer the mouse)", ja: "左端まで動かすとエリアの色を消します（マウスには反応します）" },
   monView: { en: "While this page is open the map shows only the areas and the monster you pick (HNMs, NMs, camps and travel lines come back on the other pages).", ja: "このページを開いている間、地図にはエリアと選んだモンスターだけを表示します（HNM・NM・キャンプ・移動の線はほかのページで戻ります）。" },
   monsters: { en: "Monsters ({n})", ja: "モンスター（{n}）" },
   ptMob: { en: "Monsters", ja: "モンスター" },

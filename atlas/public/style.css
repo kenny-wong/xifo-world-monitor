@@ -177,6 +177,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .check { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; color: var(--ink); }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 .slider { display: block; margin-top: 8px; color: var(--ink-2); font-size: 13px; }
+.slider-head { display: flex; justify-content: space-between; gap: 8px; }
+.slider-head output { color: var(--ink); font-variant-numeric: tabular-nums; }
+/* (monitor 2.44.1) Colour strength Off: the areas without colour or outline, lit only when pointed at or picked */
+#map.no-colour .zone { stroke-opacity: 0; }
+#map.no-colour .zone:hover, #map.no-colour .zone.sel, #map.no-colour .zone.hl, #map.no-colour .zone.mob-in, #map.no-colour .zone.on-route { stroke-opacity: .9; }
 
 .exps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .chip {
