@@ -215,6 +215,17 @@
       <div class="ptab" data-ptab-panel="areas" role="tabpanel" hidden>
       <details id="listBox" class="list-box" open>
         <summary><span data-i18n="allAreas">All areas</span> <span id="listCount" class="count"></span></summary>
+        <!-- (monitor 2.44.3, user: "add grouping choice in Areas tab") the same choice as the Map page's "Colour and
+             group by" (the buttons are tied by data-group: the map's colours follow it too) -->
+        <div class="list-group-row">
+          <span data-i18n="listGroupBy">Group by</span>
+          <div class="seg seg-sm" role="group" data-i18n-aria="listGroupBy" aria-label="Group by" data-i18n-title="tip_listGroupBy" title="How the list is grouped; the map is coloured the same way (the Map page's Colour and group by)">
+            <button type="button" data-group="exp" aria-pressed="true" data-i18n="groupExp">Expansion</button>
+            <button type="button" data-group="land" aria-pressed="false" data-i18n="groupLand">Land</button>
+            <button type="button" data-group="region" aria-pressed="false" data-i18n="groupRegion">Region</button>
+            <button type="button" data-group="kind" aria-pressed="false" data-i18n="groupKind">Type</button>
+          </div>
+        </div>
         <div class="list-tools">
           <button type="button" id="expandAll" class="link-btn" data-i18n="expandAll">Expand all</button> ·
           <button type="button" id="collapseAll" class="link-btn" data-i18n="collapseAll">Collapse all</button>

@@ -430,7 +430,10 @@ import world_monitor_update as update_info
 #          slider shows its value (Off, or a percentage)
 #   2.44.2 World map: the monster picked on the Monsters page stops showing on the map when you switch to another
 #          page (user, 2026-12-08: "auto stop showing monster selected in monsters tab when switch to other tab")
-VERSION = "2.44.2"
+#   2.45.0 World map Areas page: a Group by choice above the list (user, 2026-12-08: "add grouping choice in Areas
+#          tab"): Expansion, Land, Region or Type, the same choice as the Map page's Colour and group by (the map's
+#          colours follow it)
+VERSION = "2.45.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

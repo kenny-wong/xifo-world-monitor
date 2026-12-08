@@ -460,6 +460,8 @@ html[lang="ja"] .lbl.region { text-transform: none; letter-spacing: .12em; }
 .chev { width: 8px; height: 8px; flex: none; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
 .grp[aria-expanded="false"] .chev { transform: rotate(-45deg); }
 .list li { padding-left: 19px; border-radius: 6px; }
+.list-group-row { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 12.5px; color: var(--ink-2); }
+.list-group-row .seg { flex: 1; margin-top: 0; }
 .list-tools { display: flex; gap: 6px; justify-content: flex-end; margin: 2px 0 -4px; font-size: 12.5px; color: var(--ink-3); }
 .goto:hover { text-decoration: none; }
 .kids .goto { padding: 2px 6px; margin-left: -6px; border-radius: 6px; }
