@@ -204,6 +204,10 @@ export function setupMonsters(ctx) {
     kpEls.push({ p, el: b });
   });
 
+  // (1.22.0) the cards, for the live layer (live-ui.js): what is up, its timer, its kills
+  api.kpList = () => kpEls;
+  api.isBig = isBig;
+
   // the picture size slider
   function setKpSize(px, save) {
     state.kpSize = px;
@@ -288,7 +292,7 @@ export function setupMonsters(ctx) {
         + `<span class="tip-kind">${esc(tr(kindKey(p)))} · ${esc(ecoName(eco, L()))}${fam ? ` · ${esc(fam.replace(/_/g, " "))}` : ""}</span>`
         + (facts ? `<span class="tip-line">${esc(facts)}</span>` : "")
         + (isTop(p) ? `<span class="tip-line nm-top">★ ${esc(tr("nmTop", { a: topWhere(p) }))}</span>` : "")
-        + `<span class="tip-kind">${esc(where)}</span>${spot}<span class="tip-kind">${esc(tr("kpClickNm"))}</span>`;
+        + `${ctx.kpLiveTip?.(p) || ""}<span class="tip-kind">${esc(where)}</span>${spot}<span class="tip-kind">${esc(tr("kpClickNm"))}</span>`;
     }
     return `<span class="kp-tip-pic kp-${p.kind}">${icon(`k-${p.kind}`, "kp-ico")}</span><b>${esc(p.name)}</b>`
       + `<span class="tip-kind">${esc(tr(`k_${p.kind}`))}</span><span class="tip-kind">${esc(where)}</span><span class="tip-kind">${esc(tr("kpClick"))}</span>`;
@@ -387,6 +391,7 @@ export function setupMonsters(ctx) {
         </div>
         <button type="button" class="nm-close" id="nmClose" aria-label="${esc(tr("nmClose"))}" title="${esc(tr("nmClose"))}">×</button>
       </header>
+      <div id="nmLive" class="nm-live" hidden></div>
       <dl class="nm-facts">
         ${fact("nmArea", `<button type="button" class="link-btn" id="nmGo">${esc(ctx.nameOf(z))}</button>${p.grid && p.kind !== "void" ? ` · ${esc(p.grid)}` : ""}<small>${esc(p.kind === "void" ? vwTierKi(p) : tr(p.exact ? "spotExact" : "spotNear"))}</small>`)}
         ${fact("nmExp", nmExpHtml(p, z))}
@@ -495,6 +500,7 @@ export function setupMonsters(ctx) {
         $("mobBox").scrollIntoView({ block: "nearest" });
       });
       placeNm(el);
+      ctx.nmOpened?.(p, () => placeNm(el));
     };
     draw(null); // at once with what the map knows, then with the area's own record (drops, how it appears)
     Promise.resolve(ctx.loadPoints?.(p.zone)).then((d) => d && draw(d)).catch(() => {});
@@ -618,7 +624,18 @@ export function setupMonsters(ctx) {
     huntRank.best = huntRank.list[0]?.score || 0;
     huntRank.band = new Map(huntRank.list.map((h) => [h.zone, huntBand(h.score, huntRank.best)]));
     for (const z of zones) z.hunt = `hb${huntRank.band.get(z.id) || 0}`;
+    ctx.onHuntRanked?.();
   }
+  // (1.22.0) the live layer: the ranking, and your level from the game
+  api.huntTop = () => huntRank.list;
+  api.huntColorOf = (zone) => HUNT_COLORS[huntRank.band.get(zone) || 0];
+  api.setHuntLevel = (lo, hi = lo) => {
+    if (state.hunt.lo === lo && state.hunt.hi === hi) return;
+    state.hunt = { ...state.hunt, lo, hi };
+    $("huntLo").value = String(lo);
+    $("huntHi").value = String(hi);
+    huntChanged();
+  };
   api.huntColor = (z) => HUNT_COLORS[huntRank.band.get(z.id) || 0];
   function renderHunt() {
     rank();

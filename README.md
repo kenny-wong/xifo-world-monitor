@@ -79,6 +79,13 @@ the top of the panel:
   on you until you drag it.
 - **The area map where you are**: opened with no area in the address, the map selects your area and its card shows
   your floor with your dot. It follows you from area to area until you pick another area yourself.
+- **NMs live**: a big NM's card lights up when it pops, stands where the NM is (in the fitted areas) and shows its HP;
+  the others carry a countdown chip (respawn, placeholder cooldown, ready). An NM killed in the last day is greyed with
+  who killed it and when. Other NMs that are up are red marks; the NMs up on an area map pulse there. The **NM log**
+  lists the newest spawns, kills and drops. A big NM's card (click it) shows its state now and its **History**: kills,
+  drops (with their icons) and the times it knocked you out, for today, 7 days or all.
+- **Where to camp**: the atlas's Where to hunt ranking at your level (solo or party), the best five numbered on the map,
+  each with how many areas away it is and **Route there** from where you stand.
 - **Your travels are recorded** by the server add-on (`player_trail.lua`), for the travel lines, the heatmap and
   replays. The monitor keeps them in the kit folder (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for
   good.

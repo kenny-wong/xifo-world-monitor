@@ -1802,6 +1802,10 @@ async function main() {
       if (lb.zone && lb.data) drawLbPoints();
     },
     ptTip: showTipHtml, hidePtTip,
+    // (1.22.0) the live layer's words on a big NM's tooltip and its pinned card
+    kpLiveTip: (p) => live?.kpTip?.(p) || "",
+    nmOpened: (p, place) => live?.nmOpened?.(p, place),
+    onHuntRanked: () => live?.campsChanged?.(),
   });
   state.lang = pickLang(saved.lang, navigator.languages || [navigator.language]);
   if (saved.opacity) $("opacity").value = saved.opacity;
@@ -1838,8 +1842,9 @@ async function main() {
 
   // the live layers, when the World monitor serves the page (nothing is asked for on the public site)
   setupLive({
-    viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area,
-    card: () => infoCard,
+    viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area, L,
+    card: () => infoCard, lib: () => lib,
+    route: (from, to) => findRoute(graph, from, to), setRoute,
     // the area maps shown now: the info card's floor, and the large map's
     areaTargets: () => [
       infoCard && infoCard.floors[infoCard.shown] ? { svg: $("miniPts"), zone: infoCard.z.id, map: infoCard.floors[infoCard.shown].map } : null,

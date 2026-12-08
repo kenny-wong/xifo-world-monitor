@@ -1,7 +1,8 @@
 // The World map's live layers, drawn when the World monitor serves the atlas (/atlas/): you and the other real
 // players on the world map and on the area maps, Find me and Follow, and the info card opening on your area and
-// floor. The words and maths are in live.js; the data comes from the monitor's /api/atlas/ routes every few seconds.
-import { API, heading, pickMe, servedByMonitor, worldSpot } from "./live.js";
+// floor; the NMs that are up (moving where they stand, with their HP), their timers, the ones killed and by whom, and
+// each NM card's history. The words and maths are in live.js; the data comes from the monitor's /api/atlas/ routes every few seconds.
+import { API, campsFrom, eventLine, heading, lastEvents, nmChip, nmKey, pickMe, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
 
 const SETTINGS_KEY = "vanadiel-map:live:v1";
 const POLL_MS = 5000;
@@ -26,7 +27,9 @@ export async function setupLive(ctx) {
   const opts = {
     me: typeof saved.me === "string" ? saved.me : null,
     follow: saved.follow === true,
-    show: { me: true, players: true, ...(saved.show || {}) },
+    show: { me: true, players: true, nms: true, timers: true, kills: true, camps: true, ...(saved.show || {}) },
+    hist: ["today", "week", "all"].includes(saved.hist) ? saved.hist : "week",
+    myLevel: saved.myLevel !== false,
   };
   const save = () => {
     try {
@@ -35,7 +38,8 @@ export async function setupLive(ctx) {
       // storage blocked: settings just won't persist
     }
   };
-  const live = { data: null, at: 0, me: null, prev: new Map(), autoArea: ctx.hashArea == null, autoZone: null, opened: false };
+  const live = { data: null, at: 0, me: null, prev: new Map(), autoArea: ctx.hashArea == null, autoZone: null, opened: false,
+    rows: new Map(), lastEv: {}, events: [], since: 0, kills: {}, history: null, nm: null };
   const api = { ok: true, live };
 
   // ---- the layer on the world map: one mark per real player (yours with a heading arrow and your name) ----
@@ -101,6 +105,12 @@ export async function setupLive(ctx) {
       if ((mine ? !opts.show.me : !opts.show.players) || p.zone !== zone || p.map !== map || !p.c) continue;
       html += `<g class="lp${mine ? " me" : ""}" transform="translate(${p.c[0]} ${p.c[1]})"><circle class="lp-ring" r="1.9"/><circle class="lp-dot" r="1"/><title>${esc(p.name)}${p.grid ? ` (${p.grid})` : ""}</title></g>`;
     }
+    if (opts.show.timers || opts.show.nms) {
+      for (const r of live.data?.nms || []) {
+        if (r.s !== "up" || r.zone !== zone || r.map !== map || !r.c) continue;
+        html += `<g class="ln-up" transform="translate(${r.c[0]} ${r.c[1]})"><circle class="ln-ring" r="1.6"/><path class="ln-dot" d="M0 -1.15L1.15 0 0 1.15-1.15 0Z"/><title>${esc(r.name)}${r.hpp != null ? ` · ${r.hpp}%` : ""}</title></g>`;
+      }
+    }
     g.innerHTML = html;
   };
   function refreshAreas() {
@@ -132,6 +142,254 @@ export async function setupLive(ctx) {
     save();
   });
 
+
+  // ======== NMs: up, timers, killed (the big NMs' cards on the map), other NMs up, the NM log ========
+  const lib = () => ctx.lib();
+  const clock = (t) => {
+    const d = new Date(t * 1000), today = new Date();
+    const hm = d.toLocaleTimeString(ctx.L(), { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === today.toDateString() ? hm : `${d.toLocaleDateString(ctx.L(), { month: "short", day: "numeric" })} ${hm}`;
+  };
+  const whoText = (by, mine) => (mine ? tr("byYou") : by || "?");
+  // an NM's state in words (its card's tooltip and the pinned card)
+  function stateWords(row, now) {
+    const chip = nmChip(row, live.at, now);
+    if (!chip) return "";
+    if (chip.key === "nmUp") return row.hpp != null ? tr("nmUpHp", { hp: row.hpp }) : tr("nmUp");
+    return tr(chip.key, { t: chip.left != null ? shortTime(chip.left, ctx.L()) : "" });
+  }
+  function killOf(key, row, now) {
+    const k = live.kills[key];
+    const spawned = live.lastEv[key]?.spawn?.t || 0;
+    const fresh = live.lastEv[key]?.death;
+    const last = fresh && (!k || fresh.t >= k.t) ? { t: fresh.t, by: fresh.by, mine: !!fresh.mine } : k;
+    return last && last.t > spawned && row?.s !== "up" && now - last.t < 86400 ? last : null;
+  }
+  const chipText = (chip, row) => {
+    if (!chip) return "";
+    if (chip.cls === "up") return row?.hpp != null ? `${row.hpp}%` : tr("chipUp");
+    if (chip.left != null && chip.left > 0) return shortTime(chip.left, ctx.L());
+    return tr(chip.key === "nmDue" ? "chipDue" : chip.key === "nmReady" ? "chipReady" : chip.key === "nmWaiting" ? "chipWait" : "chipDown");
+  };
+  function applyNms() {
+    const L = lib();
+    if (!L?.ok || !L.kpList) return;
+    const now = Date.now() / 1000;
+    for (const { p, el } of L.kpList()) {
+      if (!L.isBig(p)) continue;
+      const key = nmKey(p.zone, p.name), row = live.rows.get(key);
+      const chip = opts.show.timers ? nmChip(row, live.at, now) : null;
+      const killed = opts.show.kills ? killOf(key, row, now) : null;
+      const up = !!chip && chip.cls === "up";
+      el.classList.toggle("live-up", up);
+      el.classList.toggle("live-soon", chip?.cls === "soon");
+      el.classList.toggle("live-killed", !!killed && !up);
+      let tag = el.querySelector(":scope > .kp-live");
+      const text = chip && chip.cls !== "down" ? chipText(chip, row) : killed ? tr("chipKilled") : "";
+      if (!text) tag?.remove();
+      else {
+        if (!tag) {
+          tag = document.createElement("span");
+          tag.className = "kp-live";
+          el.append(tag);
+        }
+        tag.dataset.cls = killed && !up ? "killed" : chip.cls;
+        tag.textContent = text;
+      }
+      let hp = el.querySelector(":scope > .kp-hp");
+      if (up && row.hpp != null) {
+        if (!hp) {
+          hp = document.createElement("span");
+          hp.className = "kp-hp";
+          hp.innerHTML = "<i></i>";
+          el.append(hp);
+        }
+        hp.firstChild.style.width = `${Math.max(2, Math.min(100, row.hpp))}%`;
+      } else hp?.remove();
+      // an NM up in an area fitted to the game stands where it is now
+      const s = up && p.exact && row.x != null ? worldSpot(byId.get(p.zone), row.x, row.z, null) : null;
+      if (s?.exact) {
+        if (el.dataset.l0 == null) {
+          el.dataset.l0 = el.style.left;
+          el.dataset.t0 = el.style.top;
+        }
+        el.style.left = `${s.at[0]}px`;
+        el.style.top = `${s.at[1]}px`;
+      } else if (el.dataset.l0 != null) {
+        el.style.left = el.dataset.l0;
+        el.style.top = el.dataset.t0;
+        delete el.dataset.l0;
+        delete el.dataset.t0;
+      }
+    }
+  }
+  // the other NMs that are up (not one of the big ones on the map): a red mark where each stands
+  const nmLayer = document.createElement("div");
+  nmLayer.className = "live-layer live-nms";
+  viewer.markers.append(nmLayer);
+  function drawOtherNms() {
+    const L = lib();
+    const big = new Set(L?.ok && L.kpList ? L.kpList().filter((k) => L.isBig(k.p)).map((k) => nmKey(k.p.zone, k.p.name)) : []);
+    let html = "";
+    if (opts.show.nms) {
+      for (const r of live.data?.nms || []) {
+        if (r.s !== "up" || r.x == null || big.has(nmKey(r.zone, r.name))) continue;
+        const z = byId.get(r.zone);
+        if (!z || !state.exps.has(z.exp)) continue;
+        const s = worldSpot(z, r.x, r.z, ctx.extOf(r.zone));
+        if (!s) continue;
+        html += `<span class="live-nm${s.exact ? "" : " rough"}" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(`${r.name} · ${nameOf(z)}${r.hpp != null ? ` · ${r.hpp}%` : ""}`)}"><i></i><b>${esc(r.name)}</b></span>`;
+      }
+    }
+    nmLayer.innerHTML = html;
+    for (const el of nmLayer.children) {
+      el.style.left = `${el.dataset.left}px`;
+      el.style.top = `${el.dataset.top}px`;
+    }
+  }
+  // a big NM's tooltip on the map: what it is doing now
+  api.kpTip = (p) => {
+    const key = nmKey(p.zone, p.name), row = live.rows.get(key), now = Date.now() / 1000;
+    const st = stateWords(row, now);
+    const k = killOf(key, row, now) || live.kills[key];
+    const kill = k ? tr("killedBy", { when: clock(k.t), by: whoText(k.by, k.mine) }) : "";
+    return [st, kill].filter(Boolean).map((x) => `<span class="tip-line live-tip">${esc(x)}</span>`).join("");
+  };
+  // the pinned NM card: its state now, its last kill and its history (kills, drops, your deaths)
+  async function fillNmCard() {
+    const box = $("nmLive"), p = live.nm?.p;
+    if (!box || !p) return;
+    const key = nmKey(p.zone, p.name), row = live.rows.get(key), now = Date.now() / 1000;
+    const st = stateWords(row, now) || tr("nmUnknown");
+    const k = killOf(key, row, now) || live.kills[key];
+    const h = live.nm.hist;
+    const since = opts.hist === "today" ? new Date().setHours(0, 0, 0, 0) / 1000 : opts.hist === "week" ? now - 7 * 86400 : 0;
+    const list = (rows, line) => rows.filter((r) => r.t >= since).map(line).join("") || `<li class="empty">${esc(tr("hNone"))}</li>`;
+    const icon = (id) => (id ? `<img class="ic" src="game/items/${id}.png" alt="" loading="lazy">` : "");
+    box.innerHTML = `<p class="nm-live-state" data-cls="${esc(nmChip(row, live.at, now)?.cls || "none")}"><span>${esc(st)}</span>${k ? `<small>${esc(tr("killedBy", { when: clock(k.t), by: whoText(k.by, k.mine) }))}</small>` : ""}</p>
+      ${h ? `<div class="nm-hist">
+        <div class="seg seg-sm" role="group">${["today", "week", "all"].map((x) => `<button type="button" data-hist="${x}" aria-pressed="${opts.hist === x}">${esc(tr(`h_${x}`))}</button>`).join("")}</div>
+        <p class="nm-hist-sum">${esc(tr("hSum", { k: h.kill_count, m: h.mine_count, d: h.drop_count, x: h.death_count }))}</p>
+        <h4>${esc(tr("hKills"))}</h4><ul>${list(h.kills, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${esc(whoText(r.by, r.mine))}</li>`)}</ul>
+        <h4>${esc(tr("hDrops"))}</h4><ul>${list(h.drops, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${icon(r.item)}${esc(r.name)} <small>${esc(whoText(r.to, r.mine))}</small></li>`)}</ul>
+        ${h.deaths.length ? `<h4>${esc(tr("hDeaths"))}</h4><ul>${list(h.deaths, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${esc(r.player)}</li>`)}</ul>` : ""}
+      </div>` : ""}`;
+    box.hidden = false;
+    for (const b of box.querySelectorAll("[data-hist]")) {
+      b.addEventListener("click", () => {
+        opts.hist = b.dataset.hist;
+        save();
+        fillNmCard();
+      });
+    }
+    live.nm.place?.();
+  }
+  api.nmOpened = (p, place) => {
+    const same = live.nm?.p === p;
+    live.nm = { p, place, hist: same ? live.nm.hist : null };
+    fillNmCard();
+    if (same && live.nm.hist) return;
+    getJson(`${API}/nm?zone=${p.zone}&name=${encodeURIComponent(p.name)}`).then((h) => {
+      if (live.nm?.p !== p || !h) return;
+      live.nm.hist = h;
+      fillNmCard();
+    });
+  };
+  // the NM log: the newest spawns, kills and drops
+  function renderFeed() {
+    const rows = live.events.filter((e) => e.e === "spawn" || e.e === "death" || e.e === "drop" || e.e === "slain").slice(-8).reverse();
+    $("liveFeed").innerHTML = rows.map((e) => {
+      const ln = eventLine({ ...e, itemName: e.item });
+      return ln ? `<li data-ev="${esc(e.e)}"><span class="t">${esc(clock(e.t))}</span> ${esc(tr(ln.key, ln.vars))}</li>` : "";
+    }).join("") || `<li class="empty">${esc(tr("feedNone"))}</li>`;
+  }
+  async function refreshKills(stamp) {
+    if (stamp === live.history && live.history != null) return;
+    live.history = stamp;
+    const k = await getJson(`${API}/kills`);
+    if (k) {
+      live.kills = k;
+      applyNms();
+    }
+  }
+  setInterval(() => {
+    applyNms();
+    if (live.nm && !$("nmCard").hidden) {
+      const st = $("nmLive")?.querySelector(".nm-live-state span");
+      if (st) st.textContent = stateWords(live.rows.get(nmKey(live.nm.p.zone, live.nm.p.name)), Date.now() / 1000) || tr("nmUnknown");
+    }
+  }, 1000);
+
+
+  // ======== where to camp for your level (the hunting ranks at your level, how far each is, the way there) ========
+  const campLayer = document.createElement("div");
+  campLayer.className = "live-layer live-camps";
+  viewer.markers.append(campLayer);
+  let camps = [];
+  function useMyLevel() {
+    const L = lib();
+    if (!opts.myLevel || !live.me?.lvl || !L?.ok || !L.setHuntLevel) return;
+    L.setHuntLevel(live.me.lvl);
+  }
+  function renderCamps() {
+    const L = lib();
+    const box = $("liveCamps");
+    if (!L?.ok || !L.huntTop) {
+      box.innerHTML = "";
+      campLayer.innerHTML = "";
+      return;
+    }
+    const here = live.me?.zone;
+    camps = campsFrom(L.huntTop(), here, ctx.route, 5);
+    const lvl = state.hunt ? (state.hunt.lo === state.hunt.hi ? `${state.hunt.lo}` : `${state.hunt.lo}-${state.hunt.hi}`) : "";
+    $("liveCampLv").textContent = tr("campFor", { lv: lvl, mode: tr(state.hunt?.mode === "party" ? "huntParty" : "huntSolo") });
+    box.innerHTML = camps.map((c) => {
+      const z = byId.get(c.zone);
+      if (!z) return "";
+      const away = c.zone === here ? tr("campHere") : c.hops === 1 ? tr("campAway1") : c.hops != null ? tr("campAway", { n: c.hops }) : tr("campNoWay");
+      const prey = (c.prey || []).slice(0, 2).map((m) => m.name).join(", ");
+      const canRoute = here != null && c.zone !== here && c.hops != null;
+      return `<li><span class="camp-n">${c.n}</span><div><button type="button" class="link-btn" data-camp-go="${c.zone}">${esc(nameOf(z))}</button>
+        <small>${esc([away, prey].filter(Boolean).join(" · "))}</small></div>
+        ${canRoute ? `<button type="button" class="pt-f camp-route" data-camp-route="${c.zone}">${esc(tr("campRoute"))}</button>` : ""}</li>`;
+    }).join("") || `<li class="empty">${esc(tr("huntNone"))}</li>`;
+    let html = "";
+    if (opts.show.camps) {
+      for (const c of camps) {
+        const z = byId.get(c.zone);
+        if (!z?.at) continue;
+        html += `<span class="live-camp" data-left="${z.at[0]}" data-top="${z.at[1]}" title="${esc(`${c.n}. ${nameOf(z)}`)}">${c.n}</span>`;
+      }
+    }
+    campLayer.innerHTML = html;
+    for (const el of campLayer.children) {
+      el.style.left = `${el.dataset.left}px`;
+      el.style.top = `${el.dataset.top}px`;
+    }
+  }
+  api.campsChanged = () => renderCamps();
+  $("liveCamps").addEventListener("click", (ev) => {
+    const go = ev.target.closest("[data-camp-go]");
+    if (go) {
+      live.autoArea = false;
+      ctx.select(Number(go.dataset.campGo));
+      return;
+    }
+    const to = ev.target.closest("[data-camp-route]");
+    if (to && live.me) {
+      live.autoArea = false;
+      ctx.select(live.me.zone, { fly: false });
+      ctx.setRoute(live.me.zone, Number(to.dataset.campRoute));
+    }
+  });
+  $("liveMyLevel").checked = opts.myLevel;
+  $("liveMyLevel").addEventListener("change", (ev) => {
+    opts.myLevel = ev.target.checked;
+    save();
+    useMyLevel();
+    renderCamps();
+  });
+
   // ---- the panel's Live section ----
   $("liveBox").hidden = false;
   $("liveFind").addEventListener("click", () => {
@@ -150,13 +408,16 @@ export async function setupLive(ctx) {
     save();
     update(live.data);
   });
-  for (const key of ["me", "players"]) {
+  for (const key of ["me", "players", "nms", "timers", "kills", "camps"]) {
     const box = $(`liveShow_${key}`);
     box.checked = opts.show[key] !== false;
     box.addEventListener("change", () => {
       opts.show[key] = box.checked;
       save();
       drawPlayers();
+      drawOtherNms();
+      applyNms();
+      renderCamps();
       refreshAreas();
     });
   }
@@ -197,13 +458,29 @@ export async function setupLive(ctx) {
     for (const p of live.data?.players || []) live.prev.set(p.name, p);
     live.data = d;
     live.at = Date.now() / 1000;
+    live.rows = new Map((d.nms || []).map((r) => [nmKey(r.zone, r.name), r]));
+    if (d.events?.length) {
+      const fresh = d.events.filter((e) => e.t > live.since);
+      live.events = [...live.events, ...fresh].slice(-200);
+      live.since = Math.max(live.since, ...d.events.map((e) => e.t));
+      live.lastEv = lastEvents(live.events);
+    }
+    refreshKills(d.history);
     live.me = pickMe(d.players, opts.me, d.recent);
     if (live.me && !opts.me) {
       opts.me = live.me.name;
       save();
     }
     drawPlayers();
+    drawOtherNms();
+    applyNms();
+    renderFeed();
     renderPanel();
+    if (live.me?.lvl !== before?.lvl || live.me?.zone !== before?.zone || !camps.length) {
+      useMyLevel();
+      renderCamps();
+    }
+    if (live.nm && !$("nmCard").hidden) fillNmCard();
     const me = live.me;
     if (me) {
       // the card opens on your area once, then follows you from area to area while it still shows where you were
@@ -221,14 +498,17 @@ export async function setupLive(ctx) {
     refreshAreas();
   }
   async function poll() {
-    const d = await getJson(`${API}/live`);
+    const d = await getJson(`${API}/live?since=${live.since}`);
     if (d) update(d);
     setTimeout(poll, POLL_MS);
   }
 
   api.applyLanguage = () => {
+    renderCamps();
     renderPanel();
     drawPlayers();
+    renderFeed();
+    applyNms();
   };
   update(first);
   setTimeout(poll, POLL_MS);

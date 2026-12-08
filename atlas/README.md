@@ -90,7 +90,9 @@ Live: https://vanadiel-map.pages.dev (deployed with the client's names, logos an
 The atlas lives in the [XI: Forever Offline World monitor](../README.md)'s `atlas/` folder. The monitor serves it as
 its **World map** tab at `/atlas/`, and only there the page turns on its live layers (`public/js/live.js`,
 `public/js/live-ui.js`): it finds the monitor's `/api/atlas/` routes and shows you and the other real players, with
-Find me and Follow me, and opens the area you are in on your floor. On the public site nothing of that is asked for.
+Find me and Follow me, and opens the area you are in on your floor; the NMs that are up (moving where they stand, with
+their HP), their timers, the ones killed and by whom, each big NM's history on its card, and where to camp for your
+level with the way there. On the public site nothing of that is asked for.
 Served by the monitor, the area maps and item icons come from your game client, so `public/game/maps/` and
 `public/game/items/` are not in git (the tools below make them on your PC for the public site's deploys).
 

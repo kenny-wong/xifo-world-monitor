@@ -293,7 +293,9 @@ code, headers, body = get("/api/atlas/trail?name=Kenny&from=%d&events=1" % T)
 check(code == 200 and json.loads(body)["segs"] and "nm" in json.loads(body), "a trail with its events")
 code, headers, body = get("/api/atlas/heat?name=Kenny")
 check(code == 200 and json.loads(body)["play"] > 0, "a heatmap")
-check(get("/api/atlas/nm?i=-1")[0] == 404 and get("/api/atlas/nope")[0] == 404, "unknown: 404")
+check(get("/api/atlas/nm?zone=1&name=Nobody")[0] == 404 and get("/api/atlas/nope")[0] == 404, "unknown: 404")
+code, headers, body = get("/api/atlas/kills")
+check(code == 200 and isinstance(json.loads(body), dict), "the newest kill of each NM")
 check(get("/api/atlas/clear", data=b"{}", headers={"Content-Type": "application/json"})[0] == 403,
       "clearing needs the World map's own request")
 port = httpd.server_address[1]

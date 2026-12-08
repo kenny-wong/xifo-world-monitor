@@ -1022,3 +1022,68 @@ body.lb-open .pt-tip { display: flex; }
 .lp.me .lp-dot { fill: #22c55e; }
 .lp.me .lp-ring { stroke: #22c55e; animation: lp-ring 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes lp-ring { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+/* NMs live: a chip on each big NM's card (up / timer / killed), an HP bar while up, killed cards greyed */
+.kp-live {
+  position: absolute; top: calc(var(--sz, 28px) * -0.12); left: 62%; z-index: 2;
+  padding: 0 5px; border-radius: 999px; border: 1px solid rgba(0, 0, 0, .5);
+  font: 700 10.5px/1.45 system-ui, sans-serif; white-space: nowrap; color: #111; background: #e5e7eb;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .5); pointer-events: none;
+}
+.kp-live[data-cls="up"] { background: #ef4444; color: #fff; }
+.kp-live[data-cls="soon"] { background: #f59e0b; }
+.kp-live[data-cls="respawn"] { background: #cbd5e1; }
+.kp-live[data-cls="cooldown"] { background: #c4b5fd; }
+.kp-live[data-cls="ready"] { background: #86efac; }
+.kp-live[data-cls="waiting"] { background: #e2e8f0; color: #475569; }
+.kp-live[data-cls="killed"] { background: #334155; color: #e2e8f0; }
+.kp-hp { display: block; width: calc(var(--sz, 28px) * .9); height: 5px; margin-top: 2px; border-radius: 3px; background: rgba(0, 0, 0, .55); overflow: hidden; pointer-events: none; }
+.kp-hp i { display: block; height: 100%; background: linear-gradient(90deg, #ef4444, #f97316); }
+.kp.live-up .kp-pic, .kp.live-up .kp-face { filter: drop-shadow(0 0 6px rgba(239, 68, 68, .95)) drop-shadow(0 0 2px #fff); animation: nm-up 1.6s ease-in-out infinite; }
+@keyframes nm-up { 50% { filter: drop-shadow(0 0 12px rgba(239, 68, 68, 1)) drop-shadow(0 0 3px #fff); } }
+.kp.live-up { z-index: 7; }
+.kp.live-killed .kp-pic, .kp.live-killed .kp-face { filter: grayscale(1) brightness(.75); opacity: .85; }
+.kp.live-killed .kp-name { border-style: dashed; opacity: .85; }
+#map[data-zoom="far"] .kp-live { font-size: 9.5px; padding: 0 4px; }
+.live-tip { color: #fca5a5; font-weight: 600; }
+
+.live-nms .live-nm { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 5; pointer-events: auto; }
+.live-nm i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; background: #ef4444; border: 2px solid #fff; transform: rotate(45deg); box-shadow: 0 0 0 0 rgba(239, 68, 68, .7); animation: live-pulse-red 1.6s ease-out infinite; }
+@keyframes live-pulse-red { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .7); } 100% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } }
+.live-nm.rough i { border-style: dashed; }
+.live-nm b { position: absolute; left: 10px; top: -8px; white-space: nowrap; font: 600 11px/1.3 system-ui, sans-serif; color: #fff; background: rgba(127, 29, 29, .85); padding: 0 5px; border-radius: 5px; }
+#map[data-zoom="far"] .live-nm b { display: none; }
+
+.ln-up > * { transform: scale(calc(var(--u) * 6.5)); }
+.ln-up .ln-dot { fill: #ef4444; stroke: #fff; stroke-width: .3; }
+.ln-up .ln-ring { fill: none; stroke: #ef4444; stroke-width: .22; animation: lp-ring 1.4s ease-out infinite; }
+
+.live-h { margin: 4px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+.live-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12.5px; max-height: 150px; overflow: auto; }
+.live-feed .t, .nm-hist .t { color: var(--ink-3); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.live-feed li[data-ev="death"] { color: #fca5a5; }
+.live-feed li[data-ev="spawn"] { color: #fde68a; }
+.live-feed .empty, .nm-hist .empty { color: var(--ink-3); }
+
+.nm-live { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--panel-line); }
+.nm-live-state { margin: 0; font-weight: 700; display: grid; gap: 2px; }
+.nm-live-state small { font-weight: 500; color: var(--ink-2); }
+.nm-live-state[data-cls="up"] span { color: #f87171; }
+.nm-live-state[data-cls="soon"] span { color: #fbbf24; }
+.nm-hist { margin-top: 8px; display: grid; gap: 4px; font-size: 12.5px; }
+.nm-hist h4 { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+.nm-hist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 110px; overflow: auto; }
+.nm-hist .ic { width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
+.nm-hist small { color: var(--ink-3); }
+.nm-hist-sum { margin: 0; color: var(--ink-2); }
+
+/* where to camp for your level: the list in the Live box and numbered pins on the map */
+.live-camp-lv { margin: 0; }
+.live-camps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.live-camps-list li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; }
+.live-camps-list li > div { min-width: 0; display: grid; }
+.live-camps-list small { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-camps-list .empty { display: block; color: var(--ink-3); }
+.camp-n, .live-camp { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #a3e635; color: #1a2e05; font: 800 11.5px/1 system-ui, sans-serif; border: 2px solid #fff; }
+.camp-route { white-space: nowrap; }
+.live-camps .live-camp { position: absolute; width: 22px; height: 22px; transform: translate(-50%, -50%) scale(var(--inv)) translate(16px, -16px); box-shadow: 0 1px 4px rgba(0, 0, 0, .6); z-index: 6; }

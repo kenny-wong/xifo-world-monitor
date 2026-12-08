@@ -15,7 +15,7 @@
   <section id="panel" class="panel" aria-label="Map controls">
     <div class="brand">
       <h1 data-i18n="title">Vana'diel Atlas</h1>
-      <span class="ver" id="version">v1.21.0</span>
+      <span class="ver" id="version">v1.22.0</span>
       <button id="panelToggle" class="icon-btn" aria-expanded="true" aria-controls="panelBody" data-i18n-title="panel" title="Show or hide the controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -43,7 +43,17 @@
           <div class="live-switches">
             <label class="check"><input type="checkbox" id="liveShow_me" checked> <span data-i18n="liveShowMe">You</span></label>
             <label class="check"><input type="checkbox" id="liveShow_players" checked> <span data-i18n="liveShowPlayers">Other players</span></label>
+            <label class="check"><input type="checkbox" id="liveShow_timers" checked> <span data-i18n="liveShowTimers">NMs up and their timers</span></label>
+            <label class="check"><input type="checkbox" id="liveShow_kills" checked> <span data-i18n="liveShowKills">NMs killed</span></label>
+            <label class="check"><input type="checkbox" id="liveShow_nms" checked> <span data-i18n="liveShowNms">Other NMs that are up</span></label>
           </div>
+          <h3 class="live-h" data-i18n="campH">Where to camp</h3>
+          <label class="check"><input type="checkbox" id="liveMyLevel" checked> <span data-i18n="liveMyLevel">Rank the hunting areas for my level</span></label>
+          <label class="check"><input type="checkbox" id="liveShow_camps" checked> <span data-i18n="liveShowCamps">Number the best five on the map</span></label>
+          <p id="liveCampLv" class="note live-camp-lv"></p>
+          <ol id="liveCamps" class="live-camps-list"></ol>
+          <h3 class="live-h" data-i18n="liveFeedH">NM log</h3>
+          <ul id="liveFeed" class="live-feed"></ul>
           <p id="liveRecord" class="note live-record"></p>
           <p class="live-links"><a href="/" data-i18n="liveBack">Back to the World monitor</a></p>
         </div>

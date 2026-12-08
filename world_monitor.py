@@ -341,7 +341,13 @@ import world_monitor_update as update_info
 #          your floor. The server add-on's new player_trail.lua records where you go (moves, logouts, knockouts) and the
 #          monitor keeps it in the kit's logs/atlas/ (3,000 hours of play, the heatmap for good); the NM log's kills
 #          now say where the NM fell
-VERSION = "2.31.0"
+#   2.32.0 World map: NMs live (user, 2026-12-08): a big NM's card lights up when it pops, stands where it is and shows
+#          its HP; countdown chips (respawn, cooldown, ready) on the others; NMs killed in the last day greyed with who
+#          and when; other NMs that are up as red marks, and on the area maps; the NM log in the Live box; a big NM's
+#          card shows its state and History (kills, drops with icons, your knockouts; today / 7 days / all). Where to
+#          camp: the hunting ranking at your level, the best five numbered on the map with how far each is and Route
+#          there from where you stand. New routes /api/atlas/kills and /api/atlas/nm
+VERSION = "2.32.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1098,10 +1104,11 @@ class Monitor:
         hist = self.nms.history or nms_info.load_history(self.nms.history_path)
         return atlas_info.last_kills(hist, self.nms._id_keys()[1])
 
-    def atlas_nm(self, i):
-        """One NM's kills, drops and your deaths to it, for its card on the World map."""
+    def atlas_nm(self, zone, name):
+        """One NM's kills, drops and your deaths to it (by its area and name), for its card on the World map."""
         nms = self.nms._data().get("nms") or []
-        return self.nms.history_of(nms[i]) if 0 <= i < len(nms) else None
+        i = self.nms._nm_index().get((zone, name))
+        return self.nms.history_of(nms[i]) if i is not None else None
 
 
 def make_handler(monitor):
@@ -1295,7 +1302,7 @@ def make_handler(monitor):
             if url.path == "/api/atlas/kills":
                 return self.send(200, monitor.atlas_kills())
             if url.path == "/api/atlas/nm":
-                row = monitor.atlas_nm(num("i", -1))
+                row = monitor.atlas_nm(num("zone", -1), (q.get("name") or [""])[0])
                 return self.send(200, row) if row is not None else self.send(404, {"error": "no such NM"})
             return self.send(404, {"error": "no such route"})
 
