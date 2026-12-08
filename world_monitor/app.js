@@ -6,7 +6,7 @@ import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
 import { clock, refreshNms, setNmPlayers, setupNms } from './nms.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel, rateOf } from './areas.js';
-import { featureMissing } from './monitor-state.js';
+import { featureMissing, worldAsker } from './monitor-state.js';
 import { drawHeader, setupHeader } from './header.js';
 import { refreshControl, setupControl } from './server-control.js';
 import { setupCommands, showCommands } from './commands.js';
@@ -302,7 +302,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.39.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.39.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -340,15 +340,18 @@ function refreshTab() {
   }
 }
 
+const askWorld = worldAsker((url, opts) => fetch(url, opts));
+
 async function refresh() {
+  const pending = askWorld();
+  if (!pending) return;       // (2.39.1) the last request is still out: no pile of requests, nor of the tab's own
   try {
-    const res = await fetch('/api/world');
-    world = await res.json();
+    world = await pending;
     setNmPlayers(world.players);
     drawAll();
-  } catch {
+  } catch (e) {
     setNmPlayers([]);
-    drawHeader(null);
+    drawHeader(null, e && e.name === 'TimeoutError' ? 'timeout' : null);
   }
   refreshTab();
 }

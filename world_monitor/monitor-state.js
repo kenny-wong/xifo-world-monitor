@@ -79,3 +79,21 @@ export function addonNotice(a) {
   }
   return null;
 }
+
+// (2.39.1) Asks /api/world one request at a time and gives up after ms. Before, the page asked every 5 s with no
+// limit: a monitor that stopped answering piled up requests until all the browser's connections to it were waiting,
+// and the page said "Connecting..." for good, even after the monitor came back. ask() returns null while the last
+// request is still out (skip this tick), else a promise of the answer; a request past ms rejects with a TimeoutError.
+export const WORLD_TIMEOUT_MS = 15000;
+export function worldAsker(fetchFn, ms = WORLD_TIMEOUT_MS) {
+  let pending = null;
+  return () => {
+    if (pending) return null;
+    pending = (async () => {
+      const res = await fetchFn('/api/world', { cache: 'no-store', signal: AbortSignal.timeout(ms) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })().finally(() => { pending = null; });
+    return pending;
+  };
+}

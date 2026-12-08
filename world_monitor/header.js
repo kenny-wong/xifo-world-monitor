@@ -5,7 +5,7 @@
 // calls startHeader(), which asks /api/world every 5 s for the header alone. Plain DOM, no libraries.
 import { drawServer } from './ai.js';
 import { loadAreas, setupLangButton } from './lang.js';
-import { addonNotice, monitorNotice, updateNotice, versionBadge } from './monitor-state.js';
+import { addonNotice, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -17,11 +17,15 @@ let update = null;        // the last /api/update answer
 const LATER_KEY = 'xifo:wm:updateLater:v1';
 
 // ------------------------------------------------------------------ the server pill and the Server tab's dot
-function drawPill(w) {
+function drawPill(w, why = null) {
   const el = $('#live');
   if (!el) return;
   el.title = '';
-  if (!w) {
+  if (!w && why === 'timeout') {
+    el.className = 'live off';
+    el.textContent = 'World monitor not answering';
+    el.title = `No answer from the World monitor program in ${WORLD_TIMEOUT_MS / 1000} s. The page keeps asking; restart the monitor if this stays.`;
+  } else if (!w) {
     el.className = 'live off';
     el.textContent = 'World monitor program not running';
   } else if (!w.server) {
@@ -146,9 +150,10 @@ async function refreshUpdate() {
 
 // ------------------------------------------------------------------ what the pages call
 // The header from an /api/world answer (null: the program did not answer).
-export function drawHeader(w) {
+// why: 'timeout' when the last /api/world got no answer in time (w is then null).
+export function drawHeader(w, why = null) {
   if (w) world = w;
-  drawPill(w);
+  drawPill(w, why);
   drawServer(w);
   if (w || restarting) drawMonitor(world);
 }
@@ -182,11 +187,14 @@ export function setupHeader(version = null) {
 // For a page without its own /api/world polling: the header alone, every 5 s.
 export function startHeader(version = null) {
   setupHeader(version);
+  const ask = worldAsker((url, opts) => fetch(url, opts));
   const tick = async () => {
+    const pending = ask();
+    if (!pending) return;     // (2.39.1) the last request is still out
     try {
-      drawHeader(await (await fetch('/api/world', { cache: 'no-store' })).json());
-    } catch {
-      drawHeader(null);
+      drawHeader(await pending);
+    } catch (e) {
+      drawHeader(null, e && e.name === 'TimeoutError' ? 'timeout' : null);
     }
   };
   tick();

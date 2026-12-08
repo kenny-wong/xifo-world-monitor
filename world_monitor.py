@@ -378,7 +378,11 @@ import world_monitor_update as update_info
 #          show what it is and where to get it, click on it link to online"): the hover box adds Where to get it (monster
 #          drops, battlefields, Sanraku's Zeni, recipes, shops, fishing, item boxes from the server's data), a click opens
 #          its BG-Wiki page; force pops say "trade Glowstone to its ???"; a shared ??? item pops only its own NM
-VERSION = "2.39.0"
+#   2.39.1 the page no longer stays on "Connecting..." for good after the monitor was slow (user, 2026-12-08: "It show
+#          this screen for so long now"): /api/world is asked one request at a time and given up after 15 s
+#          (monitor-state.js worldAsker); before, a request every 5 s piled up until all the browser's connections
+#          waited on a stuck program; the pill then says "World monitor not answering"
+VERSION = "2.39.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

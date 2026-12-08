@@ -259,6 +259,22 @@ const out = {
   badge: m.versionBadge(prog({}), '1.13.0'),
   badgeOld: m.versionBadge(prog({ version: '1.8.0', files: { version: '1.13.0' } }), '1.13.0'),
 };
+// (2.39.1) worldAsker: a stuck program (never answers, only the abort ends it), then one that answers
+let asked = 0;
+const keep = setInterval(() => {}, 1000);   // AbortSignal.timeout's timer does not keep Node running
+const stuck = m.worldAsker((url, o) => { asked += 1; return new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason))); }, 60);
+const first = stuck();
+const whileOut = stuck();
+let why = null;
+try { await first; } catch (e) { why = e.name; }
+const again = stuck();
+again.catch(() => {});
+const fine = m.worldAsker(async (url, o) => ({ ok: true, json: async () => ({ url, cache: o.cache, signal: !!o.signal }) }));
+const bad = m.worldAsker(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+let badWhy = null;
+try { await bad(); } catch (e) { badWhy = e.message; }
+out.asker = { whileOut, why, again: again !== null, asked, answer: await fine(), badWhy, limit: m.WORLD_TIMEOUT_MS };
+clearInterval(keep);
 console.log(JSON.stringify(out));
 """)
     res = subprocess.run([node, js, page], capture_output=True, text=True, timeout=30)
@@ -277,6 +293,12 @@ console.log(JSON.stringify(out));
         check(r["failed"]["kind"] == "failed" and "it stopped" in r["failed"]["text"], "a failed restart says why (%s)" % r["failed"])
         check(r["badge"]["text"] == "v1.13.0" and not r["badge"]["stale"], "badge: one version when in step")
         check(r["badgeOld"]["text"] == "v1.8.0 running, v1.13.0 on disk" and r["badgeOld"]["stale"], "badge: both when not (%s)" % r["badgeOld"])
+        a = r["asker"]
+        check(a["whileOut"] is None and a["asked"] == 2,
+              "(2.39.1) worldAsker: no second /api/world while one is out, so a stuck program cannot pile them up (%s)" % a)
+        check(a["why"] == "TimeoutError" and a["again"], "(2.39.1) a request with no answer is given up (TimeoutError) and the next tick asks again (%s)" % a)
+        check(a["answer"] == {"url": "/api/world", "cache": "no-store", "signal": True} and a["badWhy"] == "HTTP 500"
+              and a["limit"] == 15000, "(2.39.1) the answer comes back; an error status is an error; the limit is 15 s (%s)" % a)
 
 print()
 print("%d passed, %d failed" % (passed, failed))
