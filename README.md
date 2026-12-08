@@ -93,14 +93,14 @@ Plain HTML, CSS and JavaScript modules in `public/`, no build step and no runtim
 npm install        # Wrangler, for the local server and deploys
 npm run dev        # http://localhost:8880
 npm test           # node --test
-npm run deploy     # Cloudflare Pages: uploads public/, including the git-ignored game/ folder
+npm run deploy     # Cloudflare Pages: uploads public/, including the game/ folder
 ```
 
 ## The game's names, logos and maps (from your client)
 
-These are Square Enix's, so they are not in the repo: `tools/extract_game.py` reads them from the FFXI client named
-in the XIFO kit's `config.json` (and the HD map packs Ashita's XIPivot uses) into `public/game/` (git-ignored, about
-60 MB). It uses the XIFO World monitor's client reader (`../xifo-world-monitor/world_monitor_maps.py`). Without it the
+These are Square Enix's. `tools/extract_game.py` reads them from the FFXI client named in the XIFO kit's
+`config.json` (and the HD map packs Ashita's XIPivot uses) into `public/game/` (about 70 MB with the files below),
+which is committed so a fresh checkout has them; run the tools again only to refresh them. It uses the XIFO World monitor's client reader (`../xifo-world-monitor/world_monitor_maps.py`). Without it the
 page still works, in English names only, with text in place of logos and no area maps.
 
 ```sh
@@ -116,8 +116,8 @@ python tools/fetch_pics.py [--out dir]  # about 10 minutes the first time: the b
 NM without one it asks FFXIclopedia's (the picture named after the NM, else the page's main picture), and only then
 falls back to BG Wiki's picture of its family or of the model it uses. Each is saved as a small WebP, cut out of its
 backdrop: its own transparency or a plain backdrop, else the screenshot is cut with OpenCV's GrabCut
-(`tools/cutout.py`; hints for pictures it gets wrong go in `tools/pic-cuts.json`). They are screenshots of the
-game, so they stay in the git-ignored `public/game/` too; the page credits both wikis under the base map's credit.
+(`tools/cutout.py`; hints for pictures it gets wrong go in `tools/pic-cuts.json`). They are kept in `public/game/` with
+the rest; the page credits both wikis under the base map's credit.
 `--out .cache/pics-stage` writes them elsewhere to look them over first; `.cache/pics-report.json` lists how each
 was cut and which NMs still have only a family picture.
 

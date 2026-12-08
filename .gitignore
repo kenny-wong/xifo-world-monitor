@@ -4,5 +4,4 @@ node_modules/
 .dev.vars*
 __pycache__/
 .cache/
-public/game/
 source/nm-pics/

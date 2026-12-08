@@ -61,9 +61,9 @@ test("search finds areas by either language's name", () => {
   assert.deepEqual(filterZones(zones, { query: "west" }).map((z) => z.id), [100]);
 });
 
-test("the client's pictures stay out of git", () => {
+test("the game's files are in git, so a fresh checkout deploys them", () => {
   const ignore = readFileSync(new URL("../.gitignore", import.meta.url), "utf8");
-  assert.match(ignore, /^public\/game\/$/m);
+  assert.doesNotMatch(ignore, /^\/?public\/(game\/?)?$/m);
 });
 
 test("the other language's name, and English back after the page swapped names", async () => {
