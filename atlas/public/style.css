@@ -360,7 +360,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .lb-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
 .lb-bar h2 { font-size: 18px; margin-right: auto; }
 .lb-floor { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.lb-stage { flex: 1; overflow: hidden; display: grid; place-items: center; touch-action: none; cursor: grab; }
+/* (monitor 2.49.1, user: "it has big hand for scrolling, it is difficult to find the point to hover on") the plain
+   arrow over the big map, the closed hand only while dragging */
+.lb-stage { flex: 1; overflow: hidden; display: grid; place-items: center; touch-action: none; cursor: default; }
 .lb-stage:active { cursor: grabbing; }
 .lb-stage img { max-width: min(96vw, 1024px); max-height: calc(100vh - 110px); transform-origin: center; user-select: none; border-radius: 6px; box-shadow: var(--shadow); }
 body.lb-open .tip { display: none; }
@@ -485,7 +487,11 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .mini-map { position: relative; }
 .pts { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; --u: 1; }
 .pt { pointer-events: visiblePainted; cursor: help; }
-.pt > * { transform: scale(calc(var(--u) * 5.5)); stroke: #fff; stroke-width: 0.32; paint-order: stroke; }
+.pt > * { transform: scale(calc(var(--u) * 5.5)); stroke: #fff; stroke-width: 0.32; paint-order: stroke; transition: transform .12s; }
+/* (2.49.1) each mark has an unseen target about twice its size (kept unseen whatever a mark's colour or hover rule
+   says; the mark itself still grows when pointed at, below) */
+.pt > .pt-hit { fill: transparent !important; stroke: none !important; filter: none !important; pointer-events: all; }
+@media (prefers-reduced-motion: reduce) { .pt > * { transition: none; } }
 .pt-nm > * { fill: #e11d48; stroke: #fff; }
 .pt-q > * { fill: #f5b301; stroke: #3b2a00; }
 .pt-m > * { fill: #2f7de1; stroke: #fff; }

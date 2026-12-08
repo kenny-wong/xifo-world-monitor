@@ -463,7 +463,10 @@ import world_monitor_update as update_info
 #          family on the map ("when I click on family it show all monster belong to it"): one badge per area with the
 #          family's monsters there, their levels and spawns, compact until zoomed right in; the chevron folds the family;
 #          zoomed out, every badge is a smaller picture with its count
-VERSION = "2.49.0"
+#   2.49.1 World map area maps: the big map (opened from the card) shows the plain arrow, the closed hand only while
+#          dragging (user, 2026-12-08: "it has big hand for scrolling, it is difficult to find the point to hover on");
+#          every mark on an area map has an unseen target about twice its size
+VERSION = "2.49.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

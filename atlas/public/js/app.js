@@ -1289,7 +1289,7 @@ async function main() {
               : p.kind === "vw" ? '<path d="M0 -1.2L.8 -.25 0 1.2-.8 -.25Z"/>' : '<circle r="1"/>';
       const onRoute = p.kind === "exit" && isRouteExit(p.to) ? " route-exit" : "";
       const arrive = p.kind === "exit" && isCameFrom(p.to);
-      return `<g class="pt ${cls}${onRoute}${arrive ? " came-from" : ""}" data-pk="${ptKey(p.kind)}" data-pi="${p.i}"${p.to != null ? ` data-to="${p.to}"` : ""}${p.n ? ` data-n="${p.n}"` : ""} transform="translate(${p.x} ${p.y})">${arrive ? '<circle class="arrive-ring" r="1"/>' : ""}${shape}</g>`;
+      return `<g class="pt ${cls}${onRoute}${arrive ? " came-from" : ""}" data-pk="${ptKey(p.kind)}" data-pi="${p.i}"${p.to != null ? ` data-to="${p.to}"` : ""}${p.n ? ` data-n="${p.n}"` : ""} transform="translate(${p.x} ${p.y})"><circle class="pt-hit" r="${p.kind === "mob" ? 1.3 : 1.9}"/>${arrive ? '<circle class="arrive-ring" r="1"/>' : ""}${shape}</g>`; // (2.49.1) pt-hit: an unseen, larger target
     }).join("");
     sizePoints(svg);
     paintMobHot();
