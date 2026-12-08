@@ -365,7 +365,9 @@ import world_monitor_update as update_info
 #          only a red glow (deep red to white) at every spot you went, inside each area (fitted areas exactly, drawn
 #          areas over their outline, marker areas as a glow dot) and on the area maps; finer spots (8 game units, 4 px)
 #          with the time between two points spread along the line between them; heat.json made again from the days kept
-VERSION = "2.38.0"
+#   2.38.1 Land Kings: the NM card names the item to trade to its ??? (Savory Shank for King Behemoth...), each item
+#          paired with the NM it calls (user, 2026-12-08)
+VERSION = "2.38.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -354,7 +354,12 @@ def describe(nm, settings):
     if k == "king":
         retail = "every 21 to 24 h, in 30-minute windows"
         timed = bool(settings["LAND_KINGS_TIMED"])
-        yours = "every 21 to 24 h" if timed else "called at its ??? with the item (Land Kings on a timer is off)"
+        # (2026-12-08, user: "show what item need to use to trade to ??? to pop") the item its ??? takes
+        pop = (t.get("pops") or [{}])[0]
+        item = " or ".join(item_name(i.lower()) for i in pop.get("items") or []) or "the item"
+        yours = "every 21 to 24 h" if timed else "trade %s to its ??? (Land Kings on a timer is off)" % item
+        if timed and pop.get("items"):
+            notes.append("its ??? takes %s" % item)
         kept = timed
     elif k == "lottery":
         parts_r, parts_y, phs = [], [], []

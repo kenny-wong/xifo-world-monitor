@@ -308,6 +308,14 @@ check(nms.describe(void, dict(st, ENABLE_VOIDWALKER=0))["yours"].startswith("nev
 check("voidwalker" in nms.KINDS and "voidwalker" not in nms.OPEN_WORLD, "Voidwalker is its own kind, hidden at first")
 king = nms.describe({"kind": "king", "name": "Fafnir", "ids": [1], "time": {}}, st)
 check("???" in king["yours"] and not king["kept"], "Land Kings with the timer switch off: called at the ???")
+# (2026-12-08) the item its ??? takes, from nm_data.json's pops
+kb = {"kind": "king", "name": "King Behemoth", "ids": [1],
+      "time": {"pops": [{"npc": "qm_behemoth", "items": ["SAVORY_SHANK"], "kis": []}]}}
+check(nms.describe(kb, st)["yours"] == "trade Savory Shank to its ??? (Land Kings on a timer is off)",
+      "Land King: names the item to trade to its ???: %s" % nms.describe(kb, st)["yours"])
+kbt = nms.describe(kb, dict(st, LAND_KINGS_TIMED=1))
+check(kbt["yours"] == "every 21 to 24 h" and "its ??? takes Savory Shank" in kbt["notes"],
+      "Land King on a timer: the ??? item stays in the notes")
 # (2026-12-03) a linked NM: the hand-written words first, then what in the area's script calls it
 silk = {"kind": "linked", "name": "Silk Caterpillar", "ids": [1], "time": {"by": [], "zoneScript": True, "zoneFns": ["onGameHour"]}}
 check(nms.describe(silk, st)["yours"] == "spawned by its area's script, checked every game hour",

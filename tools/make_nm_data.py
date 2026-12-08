@@ -419,12 +419,19 @@ for folder, zid in enum.items():
         if not re.search(r"popFromQM|SpawnMob", src):
             continue
         # (2026-12-07) the items its onTrade takes (not the ones it only names, like a reward)
-        items = sorted(set(re.findall(r"xi\.item\.(\w+)", "\n".join(uses_mod.trade_bodies(src)))))
+        bodies = "\n".join(uses_mod.trade_bodies(src))
+        items = sorted(set(re.findall(r"xi\.item\.(\w+)", bodies)))
         kis = sorted(set(re.findall(r"xi\.ki\.(\w+)", src)))
+        # (2026-12-08) a ??? that calls one of two NMs by the item traded (Behemoth / King Behemoth): each NM gets
+        # only the item checked right before its popFromQM
+        paired = {}
+        for pm in re.finditer(r"xi\.item\.(\w+)\s*\)\s*and\s*npcUtil\.popFromQM\s*\([^)]*?ID\.mob\.(\w+)", bodies):
+            paired.setdefault(pm.group(2), []).append(pm.group(1))
         for key in set(re.findall(r"ID\.mob\.(\w+)", src)):
             nm = keyName.get(key)
             if nm:
-                popRefs.setdefault(nm, []).append({"npc": npc, "items": items[:4], "kis": kis[:3]})
+                own = sorted(set(paired[key])) if key in paired else items
+                popRefs.setdefault(nm, []).append({"npc": npc, "items": own[:4], "kis": kis[:3]})
                 popNpcs.setdefault((zscript, npc), []).append((nm.replace("_", " "), zid))
     refsBy = {}  # NM name -> set of 'npcs' / 'mobs' / 'zone'
     nameKeys = {}
@@ -585,7 +592,8 @@ for folder, zid in enum.items():
             rec["big"] = True  # not marked notorious: an hour or more between spawns
         if name in KINGS and folder in ("dragons_aery", "valley_of_sorrows", "behemoths_dominion"):
             kind = "king"
-            rec["time"] = {"window": [75600, 86400]}
+            # (2026-12-08) and the ??? and item that call it when Land Kings on a timer is off
+            rec["time"] = {"window": [75600, 86400], "pops": popRefs.get(name, [])}
         elif "xi.voidwalker." in src:
             # (2026-12-03) Voidwalker NMs: sensed with an Abyssite (Assai Nybaem, Ru'Lude Gardens) and /heal, placed
             # by voidwalker.lua (their spawns are at [1, 1, 1]); main.ENABLE_VOIDWALKER switches it
