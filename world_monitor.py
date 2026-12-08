@@ -501,7 +501,10 @@ import world_monitor_update as update_info
 #   2.51.2 World map: the big area map (a click on the card's map) opens full screen, the picture as big as the screen
 #          allows (user, 2026-12-08: "Click on mini map go to full screen to fit on the screen"); closing it or Esc
 #          leaves full screen; the World map tab's frame may go full screen (allow="fullscreen")
-VERSION = "2.51.2"
+#   2.52.0 World map: a monster clicked in the area card's list stands, as its picture, on each of its spawn points on the
+#          card's area map and the big map (user, 2026-12-08: "when clicked on monster, show its icon and spawn points on
+#          the map", "the mini map on the right side", "also the map in full screen mode")
+VERSION = "2.52.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

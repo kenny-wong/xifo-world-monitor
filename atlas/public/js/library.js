@@ -187,6 +187,16 @@ export function setupMonsters(ctx) {
     const other = ctx.pics?.srcs?.[ctx.pics?.nm?.[name]?.[4]];
     return other || [ctx.pics?.src || "BG Wiki", ctx.pics?.url];
   };
+  // (monitor 2.52.0) the picture of one of an area's monsters (by its row), for the area maps: a big NM's own, a mixed
+  // family's monster's own, else its family's; null when only the drawn icon exists
+  api.mobFace = (zoneId, rowIdx) => {
+    const r = (byZone.get(zoneId) || []).find((x) => x.i === rowIdx);
+    if (!r) return null;
+    const pic = picOf(r.name);
+    if (pic) return pic;
+    const fam = ctx.fams?.mob?.[r.name] || ctx.fams?.fam?.[r.fam];
+    return fam ? { src: `game/fam/${encodeURIComponent(fam[0])}`, cut: fam[2] === "cut" } : null;
+  };
   api.picHtml = (name) => {
     const pic = picOf(name);
     // (a picture given by hand carries no wiki credit)

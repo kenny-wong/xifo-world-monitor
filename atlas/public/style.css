@@ -829,6 +829,12 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .pt-ico.pt-mob { background: #f5efe2; border-color: #1c1a16; width: 8px; height: 8px; }
 .pt-ico.pt-tp { background: #7dd3fc; border-color: #0c2a3a; border-radius: 1px; transform: rotate(45deg) scale(.85); }
 .mob-spawn polygon { fill: rgba(240, 196, 106, .28); stroke: #f0c46a; stroke-width: calc(var(--u) * 1.6); stroke-linejoin: round; pointer-events: none; }
+/* (monitor 2.52.0) the clicked monster's picture standing on each of its spawn points (sized in screen px by --u) */
+.mob-faces { pointer-events: none; }
+.mob-face image { transform: scale(calc(var(--u) * 30)); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 2px 2px rgba(0, 0, 0, .6)); }
+.mob-face.box image { transform: scale(calc(var(--u) * 24)); }
+#lbPts .mob-face image { transform: scale(calc(var(--u) * 44)); }
+#lbPts .mob-face.box image { transform: scale(calc(var(--u) * 36)); }
 .mob-spawn .spot { fill: #f0c46a; stroke: #1c1a16; stroke-width: calc(var(--u) * 1); r: calc(var(--u) * 3.2); pointer-events: none; }
 .pt-tip .mob-ico { width: 16px; height: 16px; vertical-align: -3px; }
 

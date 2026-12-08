@@ -1319,7 +1319,7 @@ async function main() {
   }
   function paintMobHot() {
     const show = [...new Set([...mobHot.rows, ...mobHot.sticky])];
-    for (const [svg, d, floors, idx] of [[$("miniPts"), infoCard?.data, infoCard?.floors, infoCard?.shown], [$("lbPts"), lb.data, gameMaps?.[lb.zone?.id], lb.idx]]) {
+    for (const [svg, d, floors, idx, zone] of [[$("miniPts"), infoCard?.data, infoCard?.floors, infoCard?.shown, infoCard?.z], [$("lbPts"), lb.data, gameMaps?.[lb.zone?.id], lb.idx, lb.zone]]) {
       if (!svg || !d || !floors?.[idx]) continue;
       const map = floors[idx].map;
       for (const g of svg.querySelectorAll('.pt[data-pk="mob"]')) {
@@ -1337,6 +1337,19 @@ async function main() {
         ...(d.mobs[r]?.a || []).filter((a) => a[0] === map).map((a) => `<polygon points="${a[1].join(" ")}"/>`),
         ...(d.mobs[r]?.p || []).filter((q) => q[0] === map).map((q) => `<circle class="spot" cx="${q[1]}" cy="${q[2]}" r="1"/>`),
       ]).join("");
+      // (monitor 2.52.0, user: "when clicked on monster, show its icon and spawn points on the map") the monster
+      // clicked in the card's list stands on each of its spawn points, on top of the other marks
+      let faces = svg.querySelector(".mob-faces");
+      if (!faces) {
+        faces = document.createElementNS(SVGNS, "g");
+        faces.setAttribute("class", "mob-faces");
+      }
+      svg.append(faces);
+      faces.innerHTML = mobHot.sticky.flatMap((r) => {
+        const face = lib.ok && zone ? lib.mobFace(zone.id, r) : null;
+        if (!face) return [];
+        return (d.mobs[r]?.p || []).filter((q) => q[0] === map).map((q) => `<g class="mob-face${face.cut ? "" : " box"}" transform="translate(${q[1]} ${q[2]})"><image href="${esc(face.src)}" x="-0.5" y="-1.1" width="1" height="1" preserveAspectRatio="xMidYMid meet"/></g>`);
+      }).join("");
     }
   }
 
