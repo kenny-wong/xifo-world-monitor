@@ -7,8 +7,7 @@ area by the expansion that added it.
 - Each zone drawn on the map is a coloured area: blue for the original release, amber for
   Rise of the Zilart, violet for Chains of Promathia, red for Treasures of Aht Urhgan, pink for
   Wings of the Goddess, green for Seekers of Adoulin, and so on.
-- Turn expansions on and off, or move the **World as of** slider to see the world as it was
-  after each release. "Highlight only what that step added" fades everything older.
+- Turn expansions on and off with their buttons (the map opens on the world up to Treasures of Aht Urhgan).
 - Cities, dungeons, battlefields and areas that aren't drawn on the map (Abyssea, Dynamis,
   the sky, Escha, Reisenjima...) are markers at their entrance or beside the zone they belong to.
 - **Colour and group by** expansion, land (Quon, Mindartia, Elshimo, Aht Urhgan, Ulbuka...), region or type.

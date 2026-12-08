@@ -23,8 +23,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 const state = {
-  exps: upTo(START_STEP), // the world as of Aht Urhgan to start; the address keeps any other choice
-  newOnly: false,
+  exps: upTo(START_STEP), // the expansions up to Aht Urhgan to start; the address keeps any other choice
   selected: null,
   hover: null, // area pointed at in the list, search or info card
   query: "",
@@ -529,22 +528,11 @@ async function main() {
 
   // ---- filters ----
   function applyFilters() {
-    const tl = timelineIndex(state.exps);
-    if (tl >= 0) $("timeline").value = String(tl);
-    const step = tl >= 0 ? EXP_KEYS[tl] : null;
-    $("tlOut").textContent = step ? `${expName(step, L())} (${EXP_BY_KEY[step].year})` : tr("custom");
-    mapEl.classList.toggle("custom-tl", tl < 0);
-    for (const [k, b] of chips) {
-      b.setAttribute("aria-pressed", String(state.exps.has(k)));
-      b.classList.toggle("is-new", state.newOnly && k === step);
-    }
+    // (1.26.0, the user: "remove this part") the "World as of" timeline is gone: the expansion buttons choose
+    for (const [k, b] of chips) b.setAttribute("aria-pressed", String(state.exps.has(k)));
     for (const z of zones) {
       const on = state.exps.has(z.exp);
-      const old = state.newOnly && step != null && z.exp !== step;
-      for (const el of els.get(z.id)) {
-        el.classList.toggle("off", !on);
-        el.classList.toggle("old", on && old);
-      }
+      for (const el of els.get(z.id)) el.classList.toggle("off", !on);
     }
     if (lib.ok) lib.onFilters();
     renderList();
@@ -555,14 +543,6 @@ async function main() {
     writeHash();
   }
 
-  $("timeline").addEventListener("input", (ev) => {
-    state.exps = upTo(Number(ev.target.value));
-    applyFilters();
-  });
-  $("newOnly").addEventListener("change", (ev) => {
-    state.newOnly = ev.target.checked;
-    applyFilters();
-  });
   $("allBtn").addEventListener("click", () => {
     state.exps = new Set(EXP_KEYS);
     applyFilters();

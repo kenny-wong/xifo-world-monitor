@@ -357,7 +357,8 @@ import world_monitor_update as update_info
 #   2.35.0 World map: the atlas's side panel in pages (user, 2026-12-08: "scrollbar too long"): Live and Travels (in the
 #          monitor), Map (timeline, colours, expansions, layers, key places), Monsters (where to hunt, the library),
 #          Areas (the list); a tab bar that stays at the top, the page remembered
-VERSION = "2.35.0"
+#   2.35.1 World map: the "World as of" timeline and its highlight switch removed from the Map page (user, 2026-12-08)
+VERSION = "2.35.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
