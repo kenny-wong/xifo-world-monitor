@@ -441,7 +441,9 @@ import world_monitor_update as update_info
 #   2.46.1 the top bar credits the monitor like the Character Editor (user, 2026-12-08: "add credit on World monitor
 #          like this, and the version is linked to github repo"): "v2.46.1 · by kenny-wong" beside the title, the version
 #          a link to github.com/kenny-wong/xifo-world-monitor (still warning-coloured when the program and files differ)
-VERSION = "2.46.1"
+#   2.46.2 World map: a monster's picture on its map badges (and the "On the map" bar) sits on a light parchment disc
+#          (user, 2026-12-08: "the background is black and the monster icon is also black, it is not clear")
+VERSION = "2.46.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
