@@ -498,7 +498,10 @@ import world_monitor_update as update_info
 #          app.js replaced the top bar's "Connecting...". boot.js (no imports) loads on its own: when app.js fails to
 #          load or has not started in 15 s, the pill says so and the page loads again (4 tries in a row, then "press
 #          F5"). Restart monitor reloads the page only once the fresh copy answers /api/world too, not just /api/program
-VERSION = "2.51.1"
+#   2.51.2 World map: the big area map (a click on the card's map) opens full screen, the picture as big as the screen
+#          allows (user, 2026-12-08: "Click on mini map go to full screen to fit on the screen"); closing it or Esc
+#          leaves full screen; the World map tab's frame may go full screen (allow="fullscreen")
+VERSION = "2.51.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

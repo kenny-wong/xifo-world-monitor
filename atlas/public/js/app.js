@@ -1595,7 +1595,7 @@ async function main() {
   $("infoClose").addEventListener("click", () => select(null));
 
   // ---- the large area map (lightbox): wheel or pinch to zoom, drag to move, arrows for floors ----
-  const lb = { zone: null, idx: 0, s: 1, x: 0, y: 0, data: null, fullscreen: false }; // fullscreen: the big map put the page there (2.51.1)
+  const lb = { zone: null, idx: 0, s: 1, x: 0, y: 0, data: null, fullscreen: false }; // fullscreen: the big map put the page there (2.51.2)
   function drawLbPoints() {
     const floors = gameMaps?.[lb.zone?.id] || [];
     if (lb.data && floors[lb.idx]) drawPoints($("lbPts"), lb.data, floors[lb.idx].map);
@@ -1627,7 +1627,7 @@ async function main() {
     }
     resetLb();
     $("lbClose").focus({ preventScroll: true });
-    // (monitor 2.51.1, user: "Click on mini map go to full screen to fit on the screen") the whole page goes full
+    // (monitor 2.51.2, user: "Click on mini map go to full screen to fit on the screen") the whole page goes full
     // screen (not the lightbox alone: the marks' details box lives outside it) and the picture fills the screen
     if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
       document.documentElement.requestFullscreen().then(() => (lb.fullscreen = true)).catch(() => {});
