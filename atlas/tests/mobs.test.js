@@ -302,3 +302,11 @@ test("the pop NMs of the Abyssea areas are their own kind, drawn as cards and st
   assert.ok(KEY_KINDS.includes("aby") && BIG_KINDS.has("aby") && !BIG_KINDS.has("home"));
   assert.equal(strongestByGroup(places).get(215).name, "Glavoid");
 });
+
+test("(monitor 2.46.0) every family icon in game/fam.json has its picture, and most families have one", async () => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const fam = JSON.parse(readFileSync(new URL("../public/game/fam.json", import.meta.url), "utf8")).fam;
+  assert.ok(Object.keys(fam).length >= 150, `only ${Object.keys(fam).length} family icons`);
+  for (const [k, [file]] of Object.entries(fam)) assert.ok(existsSync(new URL(`../public/game/fam/${file}`, import.meta.url)), `${k}: ${file} missing`);
+  assert.equal(fam.skeleton?.[0], "skeleton.webp");
+});

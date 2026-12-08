@@ -433,7 +433,12 @@ import world_monitor_update as update_info
 #   2.45.0 World map Areas page: a Group by choice above the list (user, 2026-12-08: "add grouping choice in Areas
 #          tab"): Expansion, Land, Region or Type, the same choice as the Map page's Colour and group by (the map's
 #          colours follow it)
-VERSION = "2.45.0"
+#   2.46.0 World map monsters show their family's real picture as their icon (user, 2026-12-08: "use its real image
+#          with size fitted into an icon", "the single monster icon to represent the whole type"): one picture per
+#          family from BG Wiki's family pictures, cut out and fitted into a 72 px square (atlas/public/game/fam/,
+#          tools/fetch_family_pics.py), in the library's rows, the map badges, the area card's monster list and NM
+#          tooltips without a picture of their own; 173 of 184 families, the rest keep the drawn icon
+VERSION = "2.46.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

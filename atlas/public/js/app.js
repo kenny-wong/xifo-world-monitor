@@ -110,7 +110,7 @@ async function main() {
   const firstLive = askLive(); // the live layers' first answer, asked for beside the map's data
   firstPanelPage();
   // game/ is made on this PC from the FFXI client (tools/extract_game.py); the page works without it
-  const [info, data, roadsData, names, gameMaps, pointsIndex, exitsData, mobsData, picsData] = await Promise.all([
+  const [info, data, roadsData, names, gameMaps, pointsIndex, exitsData, mobsData, picsData, famsData] = await Promise.all([
     getJson("tiles/info.json"),
     getJson("data/zones.json"),
     getJson("data/roads.json"), // ways traced along the grey lines drawn on the base map (tools/make_roads.py)
@@ -120,6 +120,7 @@ async function main() {
     getJson("game/exits.json"), // {zone: [[to, map, px, py, grid, kind]]}: where each exit is on the area's map
     getJson("game/mobs.json"), // the monster library and the key places (tools/extract_mobs.py)
     getJson("game/pics.json"), // pictures of the big NMs, from BG Wiki (tools/fetch_pics.py)
+    getJson("game/fam.json"), // one picture per monster family, as icons (tools/fetch_family_pics.py)
   ]);
   const logos = new Set(names?.logos || []);
   const zones = data.zones.filter((z) => EXP_BY_KEY[z.exp]);
@@ -1870,7 +1871,7 @@ async function main() {
   // ---- start ----
   const saved = loadSettings();
   lib = setupMonsters({
-    raw: mobsData, pics: picsData, zones, byId, viewer, mapEl, els, state, tr, esc, saved, paint, nameOf, layerOn, select, focusPlace, loadPoints, regionLabel: (r) => regionName(r, names, state.lang),
+    raw: mobsData, pics: picsData, fams: famsData, zones, byId, viewer, mapEl, els, state, tr, esc, saved, paint, nameOf, layerOn, select, focusPlace, loadPoints, regionLabel: (r) => regionName(r, names, state.lang),
     flyToBox, saveSettings, setGroup: setGroupSaved, refreshGroup, lastGroup: () => lastGroup, hotMobs,
     redrawPoints: () => {
       drawMiniPoints();

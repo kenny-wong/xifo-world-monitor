@@ -20,6 +20,14 @@ const icon = (id, cls = "ico") => `<svg class="${cls}" aria-hidden="true"><use h
 export function setupMonsters(ctx) {
   const { raw, zones, byId, viewer, mapEl, els, state, tr, esc } = ctx;
   const L = () => state.lang;
+  // (monitor 2.46.0, user: "use its real image with size fitted into an icon", "the single monster icon to represent
+  // the whole type") a monster's icon: its family's picture (game/fam/, tools/fetch_family_pics.py), else the drawn
+  // family / ecosystem icon
+  const mobIcon = (fam, eco, cls = "mob-ico") => {
+    const f = ctx.fams?.fam?.[fam];
+    return f ? `<img class="${cls} fam-pic${f[2] === "cut" ? "" : " fam-box"}" src="game/fam/${encodeURIComponent(f[0])}" alt="" loading="lazy">`
+      : icon(iconOf(fam, eco), `${cls} eco-${eco}`);
+  };
   const api = { ok: false, focus: null };
   if (!raw?.zones) return api;
   api.ok = true;
@@ -289,7 +297,7 @@ export function setupMonsters(ctx) {
       const lv = p.lv ? `Lv${p.lv[0]}${p.lv[1] !== p.lv[0] ? `-${p.lv[1]}` : ""}` : "";
       const facts = [lv, p.hp ? `HP ${Number(p.hp).toLocaleString()}` : "", p.window ? `⟳ ${span(p.window, WORDS)}` : ""].filter(Boolean).join(" · ");
       const spot = `<span class="tip-kind">${esc(p.kind === "void" ? vwTierKi(p) : tr(p.exact ? "spotExact" : "spotNear"))}</span>`;
-      return (api.picHtml(p.name) || `<span class="kp-tip-pic kp-${p.kind}">${icon(iconOf(fam, eco), "kp-ico")}</span>`) + `<b>${esc(p.name)}</b>`
+      return (api.picHtml(p.name) || `<span class="kp-tip-pic kp-${p.kind}">${mobIcon(fam, eco, "kp-ico")}</span>`) + `<b>${esc(p.name)}</b>`
         + `<span class="tip-kind">${esc(tr(kindKey(p)))} · ${esc(ecoName(eco, L()))}${fam ? ` · ${esc(fam.replace(/_/g, " "))}` : ""}</span>`
         + (facts ? `<span class="tip-line">${esc(facts)}</span>` : "")
         + (isTop(p) ? `<span class="tip-line nm-top">★ ${esc(tr("nmTop", { a: topWhere(p) }))}</span>` : "")
@@ -383,7 +391,7 @@ export function setupMonsters(ctx) {
     const links = studyLinks(p.name, ctx.pics?.pages?.[p.name] || (page?.[2] === "own" ? page[1] : null))
       .map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}<span aria-hidden="true"> ↗</span></a>`).join("");
     return `<header class="nm-head">
-        <span class="nm-pic-box">${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${icon(iconOf(fam, eco), "kp-ico")}</span>`}<span id="nmTimer" class="nm-timer" hidden></span></span>
+        <span class="nm-pic-box">${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${mobIcon(fam, eco, "kp-ico")}</span>`}<span id="nmTimer" class="nm-timer" hidden></span></span>
         <div class="nm-title">
           <h3 id="nmName">${esc(p.name)}</h3>
           <p class="nm-tags"><b class="nm-tag nm-tag-${p.kind}${p.lesser ? " nm-tag-lesser" : ""}">${esc(tr(kindKey(p)))}</b>${nm?.k && p.kind !== "void" ? ` ${esc(nmKindName(nm.k, WORDS))}` : ""}</p>
@@ -543,7 +551,7 @@ export function setupMonsters(ctx) {
     const det = detectsOf(e.flags).map((d) => tr(`d_${d}`));
     const facts = [ecoName(e.eco, L()), e.fam ? e.fam.replace(/_/g, " ") : "", det.length ? tr("detectsBy", { x: det.join(", ") }) : ""].filter(Boolean).join(" · ");
     return `<div class="mob${open ? " open" : ""}" data-mob="${esc(e.name)}">
-      <button type="button" class="mob-row" aria-expanded="${open}">${icon(iconOf(e.fam, e.eco), `mob-ico eco-${e.eco}`)}<span class="mob-nm">${esc(e.name)}</span>${badges(e.flags)}<span class="mob-meta">${esc(lvText(e.lo, e.hi))} · ${e.n} · ${e.areas.length}</span></button>
+      <button type="button" class="mob-row" aria-expanded="${open}">${mobIcon(e.fam, e.eco)}<span class="mob-nm">${esc(e.name)}</span>${badges(e.flags)}<span class="mob-meta">${esc(lvText(e.lo, e.hi))} · ${e.n} · ${e.areas.length}</span></button>
       ${open ? `<div class="mob-more"><p class="mob-facts">${esc(facts)}</p><ul class="mob-areas">${areas}</ul></div>` : ""}
     </div>`;
   }
@@ -606,10 +614,10 @@ export function setupMonsters(ctx) {
     mapEl.classList.toggle("mob-focus", !!e);
     $("mobFocus").hidden = !e;
     if (!e) return;
-    $("mobFocus").innerHTML = `${icon(iconOf(e.fam, e.eco), `mob-ico eco-${e.eco}`)}<span>${esc(tr("mobOnMap", { m: e.name }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
+    $("mobFocus").innerHTML = `${mobIcon(e.fam, e.eco)}<span>${esc(tr("mobOnMap", { m: e.name }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
     $("mobUnfocus").addEventListener("click", () => setFocus(null));
     const pic = picOf(e.name);
-    const face = pic ? `<img class="mob-badge-pic${pic.cut ? " cut" : ""}" src="${esc(pic.src)}" alt="">` : icon(iconOf(e.fam, e.eco), `mob-ico eco-${e.eco}`);
+    const face = pic ? `<img class="mob-badge-pic${pic.cut ? " cut" : ""}" src="${esc(pic.src)}" alt="">` : mobIcon(e.fam, e.eco);
     let html = "";
     for (const a of e.areas) {
       const z = byId.get(a.zone);
@@ -727,7 +735,7 @@ export function setupMonsters(ctx) {
     box.innerHTML = `<details class="pt-list mob-list-area"${box.dataset.open === "0" ? "" : " open"}><summary>${esc(tr("monsters", { n: list.length }))} ${at}</summary><ul>${list.map((m, i) => {
       const con = api.conFor(m.lo, m.hi);
       const cls = [api.focus === m.name ? "sel" : "", isNm(m) ? "is-nm" : ""].filter(Boolean).join(" ");
-      return `<li data-mi="${i}" tabindex="0"${cls ? ` class="${cls}"` : ""}>${icon(iconOf(m.fam, m.eco), `mob-ico eco-${m.eco}`)}<span class="nm">${esc(m.name)}</span>${badges(m.flags)}<span class="meta">Lv${esc(levelText(m.levels))} · ×${m.n}</span>${con ? `<span class="con con-${con}" title="${esc(tr(`con_${con}`))}"></span>` : ""}</li>`;
+      return `<li data-mi="${i}" tabindex="0"${cls ? ` class="${cls}"` : ""}>${mobIcon(m.fam, m.eco)}<span class="nm">${esc(m.name)}</span>${badges(m.flags)}<span class="meta">Lv${esc(levelText(m.levels))} · ×${m.n}</span>${con ? `<span class="con con-${con}" title="${esc(tr(`con_${con}`))}"></span>` : ""}</li>`;
     }).join("")}</ul></details>`;
     box.querySelector("details").addEventListener("toggle", (ev) => (box.dataset.open = ev.target.open ? "1" : "0"));
     if (api.focus) {
@@ -753,7 +761,7 @@ export function setupMonsters(ctx) {
       m.flags & FLAG.night ? tr("nightOnly") : "",
       m.flags & FLAG.weather ? tr("weatherOnly") : "",
     ].filter(Boolean);
-    return `<b>${icon(iconOf(m.fam, m.eco), `mob-ico eco-${m.eco}`)} ${esc(m.name)}</b>`
+    return `<b>${mobIcon(m.fam, m.eco)} ${esc(m.name)}</b>`
       + `<span class="tip-kind">Lv${esc(levelText(m.levels))} · ${esc(ecoName(m.eco, L()))}${m.fam ? ` · ${esc(m.fam.replace(/_/g, " "))}` : ""}${isNm(m) ? ` · ${esc(tr("notorious"))}` : ""}</span>`
       + `<span class="tip-line">${esc(tr("spawns", { n: here != null ? `${here} / ${m.n}` : m.n }))}</span>`
       + lines.map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")
