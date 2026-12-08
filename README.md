@@ -61,7 +61,7 @@ area by the expansion that added it.
   matters more keeps its name where they overlap, and zoomed far out each is a small picture without a name; the strongest of an area with several has a gold
   star; a click pins a card with its level, HP, jobs, how it appears, behaviour and every drop with its item icon
   (pointing at a drop shows the item's type, description, gear line, uses and chance, with Treasure Hunter), and links to BG Wiki and
-  FFXIclopedia; a picture of your own for an NM goes in `source/nm-pics/<NM name>.png` (git-ignored) and is
+  FFXIclopedia; a picture of your own for an NM goes in `source/nm-pics/<NM name>.png` (committed) and is
   used before the wiki's; each NM follows the expansion filter by the expansion it came with, counted as the
   World monitor does (the content its monster is tagged with, or the newest expansion out when a later version
   update added it: Vrtra lives in an Original area but came in 2004, so it counts under Promathia);
