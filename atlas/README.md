@@ -97,6 +97,9 @@ session (`public/js/live-history.js`). On the public site nothing of that is ask
 Served by the monitor, the area maps and item icons come from your game client, so `public/game/maps/` and
 `public/game/items/` are not in git (the tools below make them on your PC for the public site's deploys).
 
+The side panel is in pages (a tab bar at its top): **Map**, **Monsters** and **Areas**, plus **Live** and **Travels**
+when the World monitor serves the page. The page shown is remembered.
+
 ## Run it
 
 Plain HTML, CSS and JavaScript modules in `public/`, no build step and no runtime dependencies.

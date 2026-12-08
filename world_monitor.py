@@ -354,7 +354,10 @@ import world_monitor_update as update_info
 #          Clear my history
 #   2.34.0 World map inside the monitor (user, 2026-12-08): the World map is a tab of the page after NMs (the atlas in a
 #          frame under the header and tabs) instead of a page of its own; it waits while another tab is shown
-VERSION = "2.34.0"
+#   2.35.0 World map: the atlas's side panel in pages (user, 2026-12-08: "scrollbar too long"): Live and Travels (in the
+#          monitor), Map (timeline, colours, expansions, layers, key places), Monsters (where to hunt, the library),
+#          Areas (the list); a tab bar that stays at the top, the page remembered
+VERSION = "2.35.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

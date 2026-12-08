@@ -5,6 +5,12 @@ export const LANGS = ["en", "ja"];
 
 export const STRINGS = {
   title: { en: "Vana'diel Atlas", ja: "ヴァナ・ディール地図帳" },
+  ptabs: { en: "Panel pages", ja: "パネルのページ" },
+  ptLive: { en: "Live", ja: "ライブ" },
+  ptTravel: { en: "Travels", ja: "移動" },
+  ptMap: { en: "Map", ja: "地図" },
+  ptMon: { en: "Monsters", ja: "モンスター" },
+  ptAreas: { en: "Areas", ja: "エリア" },
   live: { en: "Live from your world", ja: "あなたの世界をライブ表示" },
   liveFind: { en: "Find me", ja: "自分を探す" },
   liveFollow: { en: "Follow me", ja: "自分を追う" },

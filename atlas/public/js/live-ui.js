@@ -417,7 +417,7 @@ export async function setupLive(ctx) {
   replayMark.hidden = true;
 
   // ---- the panel's Live section ----
-  $("liveBox").hidden = false;
+  ctx.liveTabs?.();
   if (window.top !== window) $("liveBack").hidden = true; // (inside the World monitor's tab: its tabs are just above)
   $("liveFind").addEventListener("click", () => {
     live.autoArea = true;

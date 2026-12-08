@@ -493,6 +493,7 @@ export function setupMonsters(ctx) {
         });
       }
       $("nmLib")?.addEventListener("click", () => {
+        ctx.showPanelTab?.("mon");
         $("mobBox").open = true;
         $("mobQuery").value = p.name;
         setFocus(p.name);

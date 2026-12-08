@@ -71,8 +71,9 @@ it took, reading and writing speed), and your squad's party chat. **Start Ollama
 ### World map
 
 The **World map** tab (after NMs) shows the [Vana'diel Atlas](atlas/README.md) (the same map as
-[vanadiel-map.pages.dev](https://vanadiel-map.pages.dev)) inside the monitor's page, with your world on it. Its **Live from your world** box at
-the top of the panel:
+[vanadiel-map.pages.dev](https://vanadiel-map.pages.dev)) inside the monitor's page, with your world on it. Its side panel has pages: **Live** and **Travels** (below), **Map**
+(timeline, colours, expansions, layers, key places), **Monsters** (where to hunt, the monster library) and **Areas**.
+On the **Live** and **Travels** pages:
 
 - **You on the map**: a green mark with your name and the way you are heading, exact in the areas fitted to the game
   (dashed where only roughly placed). Other real players in blue. **Find me** flies to you; **Follow me** keeps the map

@@ -40,6 +40,7 @@ const state = {
   route: null, // { from, to, steps } (routes.js findRoute), drawn on the world map
   cameFrom: null, // the area selected before this one: its exit back is marked as where you arrive
   picking: false, // the next area clicked on the map is the route's destination
+  ptab: "map", // the panel's page: live / travel (World monitor only), map, mon (monsters), areas
 };
 
 function loadSettings() {
@@ -67,6 +68,7 @@ function saveSettings() {
     infoW: state.infoW,
     collapsed: state.collapsed,
     pts: state.pts,
+    ptab: state.ptab,
     ...(lib.settings?.() || {}),
   };
   try {
@@ -657,6 +659,37 @@ async function main() {
     setPanel(open);
     saveSettings();
   });
+  // ---- the panel's pages (1.25.0): one at a time, each keeping where it was scrolled to ----
+  const ptabScroll = {};
+  function setPanelTab(tab, { save = true } = {}) {
+    const btn = document.querySelector(`#ptabs [data-ptab="${tab}"]`);
+    if (!btn || btn.hidden) tab = "map";
+    if (state.ptab) ptabScroll[state.ptab] = $("panelBody").scrollTop;
+    state.ptab = tab;
+    for (const b of document.querySelectorAll("#ptabs [data-ptab]")) {
+      b.setAttribute("aria-selected", String(b.dataset.ptab === tab));
+      b.tabIndex = b.dataset.ptab === tab ? 0 : -1;
+    }
+    for (const p of document.querySelectorAll("[data-ptab-panel]")) p.hidden = p.dataset.ptabPanel !== tab;
+    // the Monsters page is not left as two folded headings: the library opens the first time
+    if (tab === "mon" && !$("huntBox").open && !$("mobBox").open && !$("mobBox").hidden) $("mobBox").open = true;
+    $("panelBody").scrollTop = ptabScroll[tab] || 0;
+    if (save) saveSettings();
+  }
+  $("ptabs").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-ptab]");
+    if (b) setPanelTab(b.dataset.ptab);
+  });
+  $("ptabs").addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+    const shown = [...document.querySelectorAll("#ptabs [data-ptab]")].filter((b) => !b.hidden);
+    const i = shown.findIndex((b) => b.dataset.ptab === state.ptab);
+    const next = shown[(i + (ev.key === "ArrowRight" ? 1 : shown.length - 1)) % shown.length];
+    setPanelTab(next.dataset.ptab);
+    next.focus();
+    ev.preventDefault();
+  });
+
   function setPanel(open) {
     $("panelToggle").setAttribute("aria-expanded", String(open));
     $("panel").classList.toggle("collapsed", !open);
@@ -1806,7 +1839,11 @@ async function main() {
     kpLiveTip: (p) => live?.kpTip?.(p) || "",
     nmOpened: (p, place) => live?.nmOpened?.(p, place),
     onHuntRanked: () => live?.campsChanged?.(),
+    showPanelTab: (tab) => setPanelTab(tab),
   });
+  // the Monsters page only when there is a monster library
+  document.querySelector('#ptabs [data-ptab="mon"]').hidden = $("huntBox").hidden && $("mobBox").hidden;
+  setPanelTab(saved.ptab || "map", { save: false });
   state.lang = pickLang(saved.lang, navigator.languages || [navigator.language]);
   if (saved.opacity) $("opacity").value = saved.opacity;
   mapEl.style.setProperty("--fill", $("opacity").value);
@@ -1844,6 +1881,11 @@ async function main() {
   setupLive({
     viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area, L,
     card: () => infoCard, lib: () => lib,
+    // the Live and Travels pages appear; the panel opens on Live unless another page was chosen before
+    liveTabs: () => {
+      for (const t of ["live", "travel"]) document.querySelector(`#ptabs [data-ptab="${t}"]`).hidden = false;
+      setPanelTab(saved.ptab || "live", { save: false });
+    },
     route: (from, to) => findRoute(graph, from, to), setRoute,
     // a world point in the middle of the free map (between the panel and the info card), at once and at this zoom
     centreAt: (wx, wy) => {

@@ -1145,3 +1145,22 @@ body.lb-open .pt-tip { display: flex; }
 /* a replay shows that time, not now: the live NM chips, HP bars and glows step aside */
 #map.replaying .kp-live, #map.replaying .kp-hp { display: none; }
 #map.replaying .kp.live-up .kp-pic, #map.replaying .kp.live-up .kp-face, #map.replaying .kp.live-killed .kp-pic, #map.replaying .kp.live-killed .kp-face { filter: none; animation: none; opacity: 1; }
+
+/* the panel's pages (1.25.0): a tab bar that stays at the top of the panel while it scrolls */
+.ptabs {
+  position: sticky; top: 0; z-index: 3; display: flex; gap: 2px; margin: 0 -16px; padding: 8px 16px 0;
+  background: var(--panel); border-bottom: 1px solid var(--panel-line); backdrop-filter: blur(6px);
+}
+.ptabs button {
+  flex: 1 1 0; min-width: 0; padding: 7px 4px 8px; border: 0; border-bottom: 2.5px solid transparent; background: none;
+  color: var(--ink-2); font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ptabs button:hover { color: var(--ink); background: rgba(255, 255, 255, .05); }
+.ptabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.ptabs button[hidden] { display: none; }
+.ptab[hidden] { display: none; }
+.ptab > section:first-child, .ptab > details:first-child { border-top: 0; }
+.ptab > details.list-box { padding-top: 10px; }
+.live-title { display: flex; align-items: center; gap: 8px; }
+.live-box h2 { margin-bottom: 4px; }
+@media (max-width: 720px) { .ptabs { margin: 0 -12px; padding: 6px 12px 0; } .ptabs button { font-size: 12px; } }

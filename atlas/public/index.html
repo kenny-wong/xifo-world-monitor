@@ -15,7 +15,7 @@
   <section id="panel" class="panel" aria-label="Map controls">
     <div class="brand">
       <h1 data-i18n="title">Vana'diel Atlas</h1>
-      <span class="ver" id="version">v1.24.0</span>
+      <span class="ver" id="version">v1.25.0</span>
       <button id="panelToggle" class="icon-btn" aria-expanded="true" aria-controls="panelBody" data-i18n-title="panel" title="Show or hide the controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -31,8 +31,16 @@
     </div>
 
     <div id="panelBody" class="panel-body">
-      <details id="liveBox" class="list-box live-box" hidden open>
-        <summary><span data-i18n="live">Live from your world</span> <i id="liveDot" class="live-dot" aria-hidden="true"></i></summary>
+      <div id="ptabs" class="ptabs" role="tablist" data-i18n-aria="ptabs" aria-label="Panel pages">
+        <button type="button" role="tab" data-ptab="live" aria-selected="false" hidden data-i18n="ptLive">Live</button>
+        <button type="button" role="tab" data-ptab="travel" aria-selected="false" hidden data-i18n="ptTravel">Travels</button>
+        <button type="button" role="tab" data-ptab="map" aria-selected="true" data-i18n="ptMap">Map</button>
+        <button type="button" role="tab" data-ptab="mon" aria-selected="false" data-i18n="ptMon">Monsters</button>
+        <button type="button" role="tab" data-ptab="areas" aria-selected="false" data-i18n="ptAreas">Areas</button>
+      </div>
+      <div class="ptab" data-ptab-panel="live" role="tabpanel" hidden>
+      <section id="liveBox" class="live-box">
+        <h2 class="live-title"><span data-i18n="live">Live from your world</span> <i id="liveDot" class="live-dot" aria-hidden="true"></i></h2>
         <div class="live-body">
           <p id="liveStatus" class="live-status"></p>
           <div class="live-row">
@@ -54,7 +62,15 @@
           <ol id="liveCamps" class="live-camps-list"></ol>
           <h3 class="live-h" data-i18n="liveFeedH">NM log</h3>
           <ul id="liveFeed" class="live-feed"></ul>
-          <h3 class="live-h" data-i18n="travelH">Your travels</h3>
+          <p id="liveRecord" class="note live-record"></p>
+          <p class="live-links" id="liveBack"><a href="/" data-i18n="liveBack">Back to the World monitor</a></p>
+        </div>
+      </section>
+      </div>
+      <div class="ptab" data-ptab-panel="travel" role="tabpanel" hidden>
+      <section id="travelBox" class="live-box">
+        <h2 data-i18n="travelH">Your travels</h2>
+        <div class="live-body">
           <div class="live-switches">
             <label class="check"><input type="checkbox" id="liveShow_trail" checked> <span data-i18n="liveShowTrail">Travel lines</span></label>
             <label class="check"><input type="checkbox" id="liveShow_deaths" checked> <span data-i18n="liveShowDeaths">Where you were knocked out</span></label>
@@ -78,11 +94,10 @@
           <ul id="liveSessions" class="live-sessions"></ul>
           <button type="button" id="liveMoreSessions" class="link-btn" hidden>More</button>
           <p class="live-row"><button type="button" id="liveClear" class="link-btn danger" data-i18n="clearHist">Clear my history</button> <span id="liveClearMsg" class="note"></span></p>
-          <p id="liveRecord" class="note live-record"></p>
-          <p class="live-links" id="liveBack"><a href="/" data-i18n="liveBack">Back to the World monitor</a></p>
         </div>
-      </details>
-
+      </section>
+      </div>
+      <div class="ptab" data-ptab-panel="map" role="tabpanel">
       <section class="timeline">
         <div class="label-row">
           <label for="timeline" data-i18n="worldAsOf">World as of</label>
@@ -151,6 +166,14 @@
           <input type="range" id="kpSize" min="24" max="80" step="2" value="50"></label>
       </section>
 
+      <p class="credit" data-i18n="credit">
+        Base map: a fan-made world map of Vana'diel. Areas sorted by the
+        expansion that added them. Final Fantasy XI is &copy; Square Enix;
+        this is an unofficial fan page.
+      </p>
+      <p class="credit" id="picCredit" hidden></p>
+      </div>
+      <div class="ptab" data-ptab-panel="mon" role="tabpanel" hidden>
       <details id="huntBox" class="list-box hunt-box" hidden>
         <summary><span data-i18n="hunt">Where to hunt</span></summary>
         <div class="hunt-tools">
@@ -169,7 +192,6 @@
         <ol id="huntList" class="hunt-list"></ol>
         <p class="note hunt-note" data-i18n="huntNote">Ranked by the experience each monster gives.</p>
       </details>
-
       <details id="mobBox" class="list-box mob-box" hidden>
         <summary><span data-i18n="library">Monster library</span> <span id="mobCount" class="count"></span></summary>
         <div class="mob-tools">
@@ -194,8 +216,9 @@
         </div>
         <div id="mobList" class="mob-list"></div>
       </details>
-
-      <details id="listBox" class="list-box">
+      </div>
+      <div class="ptab" data-ptab-panel="areas" role="tabpanel" hidden>
+      <details id="listBox" class="list-box" open>
         <summary><span data-i18n="allAreas">All areas</span> <span id="listCount" class="count"></span></summary>
         <div class="list-tools">
           <button type="button" id="expandAll" class="link-btn" data-i18n="expandAll">Expand all</button> ·
@@ -203,13 +226,7 @@
         </div>
         <div id="list" class="list"></div>
       </details>
-
-      <p class="credit" data-i18n="credit">
-        Base map: a fan-made world map of Vana'diel. Areas sorted by the
-        expansion that added them. Final Fantasy XI is &copy; Square Enix;
-        this is an unofficial fan page.
-      </p>
-      <p class="credit" id="picCredit" hidden></p>
+      </div>
     </div>
     <div id="panelResize" class="panel-resize" role="separator" aria-orientation="vertical" aria-valuemin="280" aria-valuemax="720" aria-valuenow="316" tabindex="0" data-i18n-aria="resize" aria-label="Drag to change the panel's width" data-i18n-title="resize" title="Drag to change the panel's width"></div>
   </section>
