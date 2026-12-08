@@ -1010,18 +1010,18 @@ class Nms:
     # (2.11.1) An area's placements take 0.3 s to work out (up to 3 s: every floor's picture is decoded and scored),
     # 60 s for all of them, and a region's cards waited for all its areas: kept on disk beside the map pictures, so
     # they are worked out once, not after every start. They depend only on the NM data, the map table and the client.
-    PLACES_FORMAT = 1
+    # (2.40.1) Only on the NMs' order, areas and spawns of the NM data: the whole file was in the key, so a change to the
+    # cards' text (2.38.1 and 2.39.0: pop items, where to get them) threw every placement away at the next start.
+    PLACES_FORMAT = 2
 
     def places_path(self):
         return os.path.join(self.maps.cache_dir, "places.json") if self.maps else None
 
     def places_signature(self):
         h = hashlib.sha1(b"%d|" % self.PLACES_FORMAT)
-        try:
-            with open(self.data_path, "rb") as f:
-                h.update(f.read())
-        except OSError:
-            h.update(b"-")
+        # (what area() reads: an NM's index, its area and its spawns' ids, points and heights)
+        spawns = [[nm.get("zone"), nm.get("spawn") or []] for nm in self._data().get("nms") or []]
+        h.update(json.dumps(spawns, sort_keys=True, default=str).encode("utf-8"))
         h.update(json.dumps(self.maps.table if self.maps else None, sort_keys=True, default=str).encode("utf-8"))
         h.update(("|%s|%s" % (self.maps.game if self.maps else "", bool(self.maps and self.maps.available()))).encode("utf-8"))
         return h.hexdigest()

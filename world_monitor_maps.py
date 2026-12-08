@@ -18,6 +18,7 @@ so with the Remapster maps the game shows 2048 x 2048 pictures drawn over the sa
 shows what the game shows: the picture comes from the first pack that has the file. Which floor a spawn area is on
 is still worked out from the game's own pictures (their parchment colours are what by_height expects).
 """
+import collections
 import hashlib
 import itertools
 import json
@@ -291,13 +292,26 @@ def crop(width, rgba, x, y, w, h):
     return b"".join(rgba[((y + row) * width + x) * 4:((y + row) * width + x + w) * 4] for row in range(h))
 
 
+def _rgba_reader(width, rgba):
+    """rgb(x, y) of decoded RGBA bytes."""
+    def rgb(x, y):
+        o = (y * width + x) * 4
+        return rgba[o], rgba[o + 1], rgba[o + 2]
+    return rgb
+
+
 def background(width, height, rgba):
     """The picture's most common colour (the parchment), from a coarse sample."""
+    return background_of(width, height, _rgba_reader(width, rgba))
+
+
+def background_of(width, height, rgb):
+    """background() from a pixel reader rgb(x, y) -> (r, g, b) (decoded bytes, or MapPixels)."""
     counts = {}
     for y in range(0, height, 8):
         for x in range(0, width, 8):
-            o = (y * width + x) * 4
-            key = (rgba[o] >> 4, rgba[o + 1] >> 4, rgba[o + 2] >> 4)
+            r, g, b = rgb(x, y)
+            key = (r >> 4, g >> 4, b >> 4)
             counts[key] = counts.get(key, 0) + 1
     r, g, b = max(counts, key=counts.get)
     return r * 16 + 8, g * 16 + 8, b * 16 + 8
@@ -306,15 +320,73 @@ def background(width, height, rgba):
 def ink_at(width, height, rgba, bg, px, py, size=512):
     """How much is drawn at and right around (px, py) on a picture scaled to size x size: the mean distance from the
     parchment colour bg (0 = plain parchment). A spawn area on another floor lands on plain parchment."""
+    return ink_of(width, height, _rgba_reader(width, rgba), bg, px, py, size)
+
+
+def ink_of(width, height, rgb, bg, px, py, size=512):
+    """ink_at() from a pixel reader rgb(x, y) -> (r, g, b) (decoded bytes, or MapPixels)."""
     sx, sy = width / float(size), height / float(size)
     total = n = 0
     for dx, dy in ((0, 0), (-3, 0), (3, 0), (0, -3), (0, 3)):
         x, y = int((px + dx) * sx), int((py + dy) * sy)
         if 0 <= x < width and 0 <= y < height:
-            o = (y * width + x) * 4
-            total += abs(rgba[o] - bg[0]) + abs(rgba[o + 1] - bg[1]) + abs(rgba[o + 2] - bg[2])
+            r, g, b = rgb(x, y)
+            total += abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2])
             n += 1
     return total / n if n else 0
+
+
+class MapPixels:
+    """(2.40.1) Single pixels of a map DAT, each decoded only when asked for. Finding an area's floor (Maps.scores)
+    looks at 5 pixels per point and the parchment colour at every 8th pixel, but decoded whole pictures in plain
+    Python, 0.3 s each: the NMs tab's start-up work decoded 341 of them (about 100 s) and the World map's live layer
+    155 at its first answer (about 45 s), and while they ran the program answered nothing else, so the page waited
+    (user, 2026-12-08: "why it suddenly happens"). A DXT3 picture is 4 x 4 blocks of 16 bytes each, so one pixel needs
+    one block; a palette picture is one byte per pixel. Gives exactly the colours decode_map() gives (tested).
+    Raises ValueError for anything decode_map() refuses, or a picture shorter than its size says."""
+
+    def __init__(self, data):
+        if len(data) < HEADER_AT + 40:
+            raise ValueError("too short for a map")
+        flag = data[0x30]
+        _, width, height, _, _ = struct.unpack_from("<IiiHH", data, HEADER_AT)
+        width, height = abs(width), abs(height)
+        if not (16 <= width <= 4096 and 16 <= height <= 4096):
+            raise ValueError("odd picture size %dx%d" % (width, height))
+        at = HEADER_AT + 40
+        self.data, self.width, self.height = data, width, height
+        if flag == 0xB1:
+            self.palette, self.at, self.dxt = data[at:at + 1024], at + 1024, False
+            if len(data) < self.at + width * height:
+                raise ValueError("picture cut short")
+        elif flag == 0xA1:
+            if data[at:at + 4] != b"3TXD":
+                raise ValueError("no 3TXD mark")
+            self.at, self.dxt = at + 12, True
+            self.bw, self.bh = max(1, width // 4), max(1, height // 4)
+            if len(data) < self.at + self.bw * self.bh * 16:
+                raise ValueError("picture cut short")
+        else:
+            raise ValueError("unknown map format 0x%02X" % flag)
+
+    def rgb(self, x, y):
+        """(r, g, b) of pixel (x, y), rows top-down as decode_map() gives them."""
+        if not self.dxt:
+            p = self.data[self.at + (self.height - 1 - y) * self.width + x] * 4
+            return self.palette[p + 2], self.palette[p + 1], self.palette[p]
+        bx, by = x >> 2, y >> 2
+        if bx >= self.bw or by >= self.bh:      # (decode_dxt3 leaves a ragged edge black)
+            return 0, 0, 0
+        c0, c1, bits = struct.unpack_from("<HHI", self.data, self.at + (by * self.bw + bx) * 16 + 8)
+        shade = (bits >> (2 * ((y & 3) * 4 + (x & 3)))) & 3
+        if shade == 0:
+            return _rgb565(c0)
+        if shade == 1:
+            return _rgb565(c1)
+        (r0, g0, b0), (r1, g1, b1) = _rgb565(c0), _rgb565(c1)
+        if shade == 2:
+            return (2 * r0 + r1) // 3, (2 * g0 + g1) // 3, (2 * b0 + b1) // 3
+        return (r0 + 2 * r1) // 3, (g0 + 2 * g1) // 3, (b0 + 2 * b1) // 3
 
 
 FRAME = 16          # the picture's frame with its grid letters, in pixels of the 512 map (grid() starts inside it)
@@ -448,6 +520,8 @@ class Maps:
         self.backgrounds = {}  # file id -> parchment colour
         self.pngs = {}       # file id -> PNG bytes
         self.textures = {}   # (path, texture name) -> texture, while logos are made (several share one texture)
+        self.pixel_lock = threading.Lock()
+        self.pixel_files = collections.OrderedDict()  # (2.40.1) file id -> MapPixels or None, the newest PIXEL_FILES
 
     def available(self):
         return bool(self.table) and os.path.isfile(os.path.join(self.game, "VTABLE.DAT"))
@@ -470,6 +544,29 @@ class Maps:
                     pic = None
             self.decoded[file_id] = pic
             return pic
+
+    PIXEL_FILES = 64     # map files kept for scores() (about 260 KB each)
+
+    def pixels(self, file_id):
+        """(2.40.1) A map picture's pixels read one at a time (MapPixels), or None when the client does not have it.
+        For finding floors: no whole picture is decoded."""
+        with self.pixel_lock:
+            if file_id in self.pixel_files:
+                self.pixel_files.move_to_end(file_id)
+                return self.pixel_files[file_id]
+        pix = None
+        path = dat_path(self.game, file_id)
+        if path:
+            try:
+                with open(path, "rb") as f:
+                    pix = MapPixels(f.read())
+            except (OSError, ValueError, struct.error):
+                pix = None
+        with self.pixel_lock:
+            self.pixel_files[file_id] = pix
+            while len(self.pixel_files) > self.PIXEL_FILES:
+                self.pixel_files.popitem(last=False)
+        return pix
 
     def png(self, file_id):
         """PNG bytes of a map picture (from the disk cache when it was made before), or None."""
@@ -673,14 +770,14 @@ class Maps:
             if not inside:
                 ranked.append((m["map"], -0.5))
                 continue
-            pic = self.picture(m["file"])
-            if pic is None:
+            pix = self.pixels(m["file"])     # (2.40.1) only the pixels looked at, not the whole picture
+            if pix is None:
                 score = 0.0
             else:
                 bg = self.backgrounds.get(m["file"])
                 if bg is None:
-                    bg = self.backgrounds[m["file"]] = background(*pic)
-                score = sum(ink_at(pic[0], pic[1], pic[2], bg, px, py) for px, py in inside) / len(points)
+                    bg = self.backgrounds[m["file"]] = background_of(pix.width, pix.height, pix.rgb)
+                score = sum(ink_of(pix.width, pix.height, pix.rgb, bg, px, py) for px, py in inside) / len(points)
             ranked.append((m["map"], score))
         ranked.sort(key=lambda r: -r[1])
         return ranked

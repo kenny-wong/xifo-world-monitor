@@ -390,7 +390,11 @@ import world_monitor_update as update_info
 #   2.40.0 World map NM card: the Pop item line too (user, 2026-12-08: "do the same on the World map NM card"): under
 #          "Comes up", each item pointing shows its box (where to get it, used for) in English and Japanese, a click opens
 #          its BG-Wiki page; /api/atlas/nm adds "pops" (Nms.pops_of, shared with the NMs tab) (atlas 1.30.0)
-VERSION = "2.40.0"
+#   2.40.1 the monitor answers at once after a start again (user, 2026-12-08: "why it suddenly happens"): finding an
+#          area's floor reads only the pixels it looks at (world_monitor_maps.MapPixels) instead of decoding whole map
+#          pictures in Python (all 230 areas in 2 s, was about 100 s; the World map's first live answer about 45 s),
+#          and the NMs tab's kept placements depend only on the NMs' order, areas and spawns, not on the cards' text
+VERSION = "2.40.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -969,14 +973,14 @@ class Monitor:
     def world_file(self):
         """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""
         maps = getattr(self, "maps", None)
-        if maps is None or not maps.available() or maps.picture(maps.WORLD) is None:
+        if maps is None or not maps.available() or maps.pixels(maps.WORLD) is None:   # (2.40.1) no whole decode to see it is there
             return None
         return maps.WORLD
 
     def east_file(self):
         """(2.25.0) the game's Near East map picture, for Aht Urhgan's map (both tabs), or None without the client."""
         maps = getattr(self, "maps", None)
-        if maps is None or not maps.available() or maps.picture(maps.EAST) is None:
+        if maps is None or not maps.available() or maps.pixels(maps.EAST) is None:
             return None
         return maps.EAST
 

@@ -116,6 +116,38 @@ check((w, h) == (4, 4) and all(120 <= v <= 135 for v in rgba[:3]) and rgba[3] ==
 w, h, rgba = maps.decode_map(mixed, 8)
 check((w, h) == (2, 2) and all(120 <= v <= 135 for v in rgba[:3]), "  and step 8: the average of 2 x 2 blocks")
 
+
+def same_pixels(data):
+    """MapPixels gives decode_map's colour at every pixel."""
+    w, h, rgba = maps.decode_map(data)
+    pix = maps.MapPixels(data)
+    return (pix.width, pix.height) == (w, h) and all(
+        pix.rgb(x, y) == tuple(rgba[(y * w + x) * 4:(y * w + x) * 4 + 3]) for y in range(h) for x in range(w))
+
+
+# (2.40.1) one pixel at a time, for finding floors: every shade of a DXT3 block, a ragged edge, a palette map
+shades = bytes(0x30) + bytes([0xA1]) + b"menumap m_230_00" + bmp_header(16, 16) + b"3TXD" + bytes(8) + b"".join(
+    bytes([0xFF] * 8) + struct.pack("<HHI", 0x1234 + 977 * i, 0xFEDC - 613 * i, 0x1B1BE4E4 ^ (i * 0x01010101)) for i in range(16))
+ragged = bytes(0x30) + bytes([0xA1]) + b"menumap m_230_00" + bmp_header(18, 17) + b"3TXD" + bytes(8) + b"".join(
+    bytes([0xFF] * 8) + struct.pack("<HHI", 0xF800 + i, 0x07E0, 0x9C9C9C9C) for i in range(16))
+check(same_pixels(shades) and same_pixels(ragged) and same_pixels(half) and same_pixels(map_a1()),
+      "(2.40.1) MapPixels: the same colours as decode_map at every pixel of a DXT3 map (all four shades, ragged edge)")
+check(same_pixels(ink_left) and same_pixels(map_b1(24, 20, lambda x, y: (x * 7 + y * 3) % 2)),
+      "(2.40.1) MapPixels: the same at every pixel of a palette map (rows stored bottom-up)")
+_, _, rgba = maps.decode_map(shades)
+pix = maps.MapPixels(shades)
+check(maps.background(16, 16, rgba) == maps.background_of(16, 16, pix.rgb)
+      and all(maps.ink_at(16, 16, rgba, (40, 50, 60), px, py, 16) == maps.ink_of(16, 16, pix.rgb, (40, 50, 60), px, py, 16)
+              for px in range(16) for py in range(16)),
+      "(2.40.1) background and ink: the same from single pixels as from the decoded picture")
+for bad, why in ((shades[:-20], "cut short"), (bytes(0x30) + b"\xC3" + bytes(80), "unknown format"),
+                 (shades[:0x41 + 39], "too short")):
+    try:
+        maps.MapPixels(bad)
+        check(False, "(2.40.1) MapPixels refuses a picture %s" % why)
+    except ValueError:
+        check(True, "(2.40.1) MapPixels refuses a picture %s" % why)
+
 data = maps.png(2, 1, bytes([1, 2, 3, 4, 5, 6, 7, 8]))
 check(data.startswith(b"\x89PNG\r\n\x1a\n") and b"IHDR" in data and b"IEND" in data, "PNG file made without a library")
 idat = data[data.index(b"IDAT") + 4:]
@@ -195,6 +227,10 @@ check(len([n for n in os.listdir(os.path.join(tmp, "cache-hd")) if n.startswith(
       "both kept on disk under names of their own")
 check(hd.shown_png(0x14C0 + 430) == mp.png(0x14C0 + 430), "a pack file that is not a map: the game's own picture")
 check(hd.shown_png(0x14C0 + 430, 512) == mp.png(0x14C0 + 430), "a game picture already small enough is not copied")
+hd.decoded.clear()
+placed = hd.place(2, [(-1000, -100), (-990, -110)])
+check(placed == 0 and not hd.decoded and hd.pixels(0x14C0 + 377) is not None,
+      "(2.40.1) finding a floor reads single pixels: no whole picture decoded")
 check(hd.place(2, [(-1000, -100), (-990, -110)]) == 0 and hd.picture(0x14C0 + 377)[0] == 64,
       "floors are still found on the game's own pictures")
 check(hd.version() != mp.version() == "game" and len(hd.version()) == 8, "a mark of the packs in use for the page's addresses")
@@ -806,6 +842,28 @@ try:
     check(other.area(2) == ar and worked, "placements kept from other data are worked out again")
 finally:
     mp.scores = orig_scores
+# (2.40.1) only the spawns are in the key: a card's text changing (2.38.1, 2.39.0) keeps the placements
+with open(data_file, encoding="utf-8") as f:
+    nm_data = json.load(f)
+
+
+def key_of(change):
+    d = json.loads(json.dumps(nm_data))
+    change(d)
+    path = os.path.join(tmp, "nm_data_key.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    return nms.Nms(server, None, mp, data_path=path, checklist_path=checklist_file).places_signature()
+
+
+base_key = key_of(lambda d: None)
+spawned = next(nm for nm in nm_data["nms"] if nm.get("spawn"))
+check(key_of(lambda d: d["nms"][nm_data["nms"].index(spawned)].update({"notes": ["a new line on the card"], "pops": ["x"]})) == base_key
+      and key_of(lambda d: d.setdefault("items", {}).update({"new_item": {"id": 1}})) == base_key,
+      "(2.40.1) the placements' key is the same after a change to the cards' text or the items")
+check(key_of(lambda d: d["nms"][nm_data["nms"].index(spawned)]["spawn"][0].update({"y": 12345})) != base_key
+      and key_of(lambda d: d["nms"].insert(0, {"zone": 1, "name": "first", "spawn": []})) != base_key,
+      "(2.40.1) and different after a spawn changes or the NMs' order (placements name an NM by its index)")
 warm = nms.Nms(server, None, mp, data_path=data_file, checklist_path=checklist_file)
 warm.places_key = None
 os.remove(places_file)
