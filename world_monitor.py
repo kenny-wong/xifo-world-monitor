@@ -60,6 +60,7 @@ from urllib.parse import parse_qs, urlparse
 import world_monitor_paths as paths  # (first: it finds the kit and its launcher modules)
 import world_monitor_addon as addon_info
 import world_monitor_ai as ai_info
+import world_monitor_atlas as atlas_info
 import world_monitor_commands as commands_info
 import world_monitor_control as control_info
 import world_monitor_features as features_info
@@ -334,7 +335,13 @@ import world_monitor_update as update_info
 #          card; quests, missions, battlefields it opens, NPCs that take it), read from the server's onTrade scripts by
 #          tools/nm_item_uses.py; every piece of equipment shows its level (item_equipment matched by item id: 42 had
 #          none) (user, 2026-12-07)
-VERSION = "2.30.0"
+#   2.31.0 World map (user, 2026-12-08): the Vana'diel Atlas joins this repo (atlas/) and opens as the World map tab
+#          (/atlas/), its area maps and item icons read from your game client. Live from your world: you and the other
+#          real players on the world map and the area maps (heading, Find me, Follow me), the area you are in opened on
+#          your floor. The server add-on's new player_trail.lua records where you go (moves, logouts, knockouts) and the
+#          monitor keeps it in the kit's logs/atlas/ (3,000 hours of play, the heatmap for good); the NM log's kills
+#          now say where the NM fell
+VERSION = "2.31.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -815,6 +822,8 @@ class Monitor:
         self.perf = perf.PerfSampler(perf_csv or paths.kit_file("logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online, db_port=db_port)
         self.control = control_info.Control(paths.kit_dir(), players=self.players_online, cfg=cfg)   # the Server tab's Start / Stop
+        self.atlas = None                           # (2.31.0) the World map's travel history (atlas_store())
+        self.atlas_lock = threading.Lock()
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -1025,6 +1034,75 @@ class Monitor:
         lines = read_story(self.paths["story"])[-limit:]
         return [{"t": t, "name": n, "text": text} for t, n, text in reversed(lines)]
 
+    # ---------------------------------------------------------------- (2.31.0) the World map (atlas/)
+    def nm_ids(self):
+        """{mob id: (NM index, NM name)} from the NM list, for the travel history's NM events."""
+        out = {}
+        for i, nm in enumerate(self.nms._data().get("nms") or []):
+            for mid in nm.get("ids") or []:
+                out.setdefault(int(mid), (i, nm["name"]))
+        return out
+
+    def atlas_store(self):
+        """The travel history and heatmap in the kit's logs/atlas/ (world_monitor_atlas.Store), made once."""
+        with self.atlas_lock:
+            if self.atlas is None:
+                maps = self.maps if self.maps.available() else None
+                self.atlas = atlas_info.Store(self.paths["server"], maps=maps, floors=self.nms.floor_heights,
+                                              nm_index=self.nm_ids)
+            return self.atlas
+
+    def warm_atlas(self):
+        """Reads the travel log's backlog into the store in the background at start."""
+        try:
+            self.atlas_store().ingest()
+        except Exception as e:
+            print("[world monitor] reading the travel log failed: %s" % e, file=sys.stderr)
+
+    def atlas_live(self, since=0):
+        """What the World map shows live, asked every few seconds: the real players at their spots, every NM's state
+        (the up ones placed on their area's map), the NM log since `since`, and which feeds the server writes."""
+        live = read_live(self.paths["live"])
+        server = self.status.server()
+        server_up = server["up"] if server else None
+        fresh = bool(live.get("ok")) and not live.get("stale") and server_up is not False
+        players = self.placed_players(live.get("players") or []) if fresh else []
+        nml = self.nms_live()
+        rows = atlas_info.nm_rows(self.nms._data().get("nms") or [], nml.get("states") or {})
+        ups = [r for r in rows if r["s"] == "up" and r.get("x") is not None and r.get("z") is not None]
+        maps = self.maps if self.maps.available() else None
+        for r, p in zip(ups, maps_info.place_players([{"zone": r["zone"], "x": r["x"], "z": r["z"]} for r in ups], maps)):
+            if p.get("c"):
+                r["map"], r["c"] = p["map"], p["c"]
+        events = self.nms.events(since, atlas_info.LIVE_EVENTS)
+        recent = []
+        try:
+            store = self.atlas_store()
+            store.ingest()
+            recent = store.names()[:8]
+        except Exception as e:
+            print("[world monitor] travel log: %s" % e, file=sys.stderr)
+        feats = self.features()
+        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time")}
+        if server_up is False:
+            live_info.update({"ok": False, "reason": "the server is stopped"})
+        return {"v": 1, "version": VERSION, "now": int(time.time()), "server_up": server_up, "live": live_info,
+                "players": players, "recent": recent, "nms": rows, "nm_live": nml.get("live"), "events": events["events"],
+                "history": events.get("history"),
+                "features": {k: feats.get(k) for k in ("world_status", "nm_status", "nm_events", "player_trail")},
+                "addon": {"pending": self.addon_state().get("pending")}, "maps": maps is not None}
+
+    def atlas_kills(self):
+        """The newest kill of each NM, from the NM history (kept for ever)."""
+        self.nms.sync_history()
+        hist = self.nms.history or nms_info.load_history(self.nms.history_path)
+        return atlas_info.last_kills(hist, self.nms._id_keys()[1])
+
+    def atlas_nm(self, i):
+        """One NM's kills, drops and your deaths to it, for its card on the World map."""
+        nms = self.nms._data().get("nms") or []
+        return self.nms.history_of(nms[i]) if 0 <= i < len(nms) else None
+
 
 def make_handler(monitor):
     class Handler(BaseHTTPRequestHandler):
@@ -1048,6 +1126,8 @@ def make_handler(monitor):
             try:
                 if url.path == "/api/world":
                     return self.send(200, monitor.world())
+                if url.path.startswith("/api/atlas/"):        # (2.31.0) the World map's live data and history
+                    return self.atlas_get(url)
                 if url.path == "/api/update":
                     return self.send(200, monitor.updater.status())
                 if url.path == "/api/program":
@@ -1152,6 +1232,10 @@ def make_handler(monitor):
                 print("[world monitor] %s: %s" % (url.path, e), file=sys.stderr)
                 return self.send(500, {"error": str(e)})
 
+            if url.path == "/atlas":
+                return self.redirect("/atlas/")
+            if url.path.startswith("/atlas/"):
+                return self.atlas_file(url.path[len("/atlas/"):])
             name = "index.html" if url.path in ("", "/") else url.path.lstrip("/")
             path = os.path.normpath(os.path.join(PAGE_DIR, name))
             if not path.startswith(PAGE_DIR + os.sep) or not os.path.isfile(path):
@@ -1159,10 +1243,71 @@ def make_handler(monitor):
             with open(path, "rb") as f:
                 return self.send(200, f.read(), STATIC_TYPES.get(os.path.splitext(path)[1], "application/octet-stream"))
 
+        def redirect(self, where):
+            self.send_response(301)
+            self.send_header("Location", where)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def atlas_file(self, rel):
+            """(2.31.0) The atlas's page (atlas/public); its area maps and item icons from the game client."""
+            want = atlas_info.map_request(rel)
+            if want is not None:
+                data = atlas_info.area_map_png(monitor.maps, *want)
+                return self.send(200, data, "image/png", "max-age=300") if data else self.send(404, b"no such map", "text/plain; charset=utf-8")
+            item = atlas_info.icon_request(rel)
+            if item is not None:
+                data = monitor.nms.items.icon_png(item)
+                return self.send(200, data, "image/png", "max-age=86400") if data else self.send(404, b"no icon", "text/plain; charset=utf-8")
+            path = atlas_info.atlas_path(rel)
+            if path is None:
+                return self.send(404, b"not found", "text/plain; charset=utf-8")
+            ext = os.path.splitext(path)[1].lower()
+            cache = "max-age=86400" if rel.startswith(("tiles/", "game/pics/")) else "no-cache"
+            with open(path, "rb") as f:
+                return self.send(200, f.read(), atlas_info.STATIC_TYPES.get(ext, "application/octet-stream"), cache)
+
+        def atlas_get(self, url):
+            q = parse_qs(url.query)
+
+            def num(key, default=None):
+                try:
+                    return int(float((q.get(key) or [""])[0]))
+                except ValueError:
+                    return default
+
+            name = (q.get("name") or [""])[0] or None
+            if url.path == "/api/atlas/live":
+                return self.send(200, monitor.atlas_live(num("since", 0) or 0))
+            store = monitor.atlas_store()
+            store.ingest()
+            if url.path == "/api/atlas/sessions":
+                return self.send(200, {"names": store.names(), "sessions": store.sessions(name), "kept": store.kept()})
+            if url.path == "/api/atlas/trail":
+                if not name:
+                    return self.send(400, {"error": "name is needed"})
+                t1 = num("to") or atlas_info.FAR_T
+                return self.send(200, store.trail(name, num("from", 0) or 0, t1, with_events=(q.get("events") or [""])[0] == "1"))
+            if url.path == "/api/atlas/heat":
+                if not name:
+                    return self.send(400, {"error": "name is needed"})
+                return self.send(200, store.heat_of(name))
+            if url.path == "/api/atlas/kills":
+                return self.send(200, monitor.atlas_kills())
+            if url.path == "/api/atlas/nm":
+                row = monitor.atlas_nm(num("i", -1))
+                return self.send(200, row) if row is not None else self.send(404, {"error": "no such NM"})
+            return self.send(404, {"error": "no such route"})
+
         def do_POST(self):
             url = urlparse(self.path)
             length = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(length) if 0 < length <= 16384 else b""
+            if url.path == "/api/atlas/clear":     # (2.31.0) the World map's "Clear my history"
+                if not page_allowed(self.headers, self.server.server_address[1], "atlas"):
+                    return self.send(403, {"error": "only the World map on this PC can clear the history"})
+                monitor.atlas_store().clear()
+                return self.send(200, {"ok": True})
             if url.path == "/api/nms/checklist":
                 if not page_allowed(self.headers, self.server.server_address[1], "checklist"):
                     return self.send(403, {"error": "only the World monitor page on this PC can change the checklist"})
@@ -1298,6 +1443,7 @@ def main(argv=None):
     monitor.status.start()
     threading.Thread(target=monitor.warm_commands, daemon=True).start()    # (2.10.7) the Commands tab ready to open
     threading.Thread(target=monitor.warm_nms, daemon=True).start()         # (2.10.8) and the NMs tab
+    threading.Thread(target=monitor.warm_atlas, daemon=True).start()       # (2.31.0) the travel log's backlog
     url = "http://127.0.0.1:%d/" % args.port
     print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
     if not args.no_browser:

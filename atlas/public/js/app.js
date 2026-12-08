@@ -13,6 +13,7 @@ import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
 import { linkPath, routeChain, smoothPath } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
 import { setupMonsters } from "./library.js";
+import { setupLive } from "./live-ui.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const SETTINGS_KEY = "vanadiel-map:settings:v1";
@@ -85,6 +86,7 @@ function markerGroup(z) {
 }
 
 let lib = { ok: false }; // the monster library (library.js), once the data is in
+let live = null; // the live layers (live-ui.js), only when the World monitor serves the page
 
 async function main() {
   // game/ is made on this PC from the FFXI client (tools/extract_game.py); the page works without it
@@ -509,6 +511,7 @@ async function main() {
     renderChips();
     renderLabelTexts();
     if (lib.ok) lib.applyLanguage();
+    live?.applyLanguage();
     applyFilters();
     if (state.selected != null) renderInfo(byId.get(state.selected));
     if (lb.zone) openLightbox(lb.zone, lb.idx);
@@ -952,6 +955,7 @@ async function main() {
       const c = $("infoBody").querySelector("h3 .count");
       if (c) c.textContent = tr("floor", { n: `${i + 1}/${floors.length}` });
       drawMiniPoints();
+      if (!card.data) live?.drawArea($("miniPts"), z.id, floors[i].map);
     };
     $("miniMap")?.addEventListener("click", (ev) => {
       if (ev.target.closest(".pt")) return; // a mark shows its details instead
@@ -966,6 +970,7 @@ async function main() {
     }
     mobHot = { rows: [], sticky: [] };
     if (lib.ok) lib.renderArea(z);
+    if (floors.length) live?.drawArea($("miniPts"), z.id, floors[card.shown].map);
     if (floors.length && hasAreaData(z.id)) {
       loadAreaData(z.id).then((d) => {
         if (infoCard !== card) return;
@@ -1212,6 +1217,7 @@ async function main() {
     }).join("");
     sizePoints(svg);
     paintMobHot();
+    live?.drawArea(svg, d.zone, map);
   }
 
   // ---- one monster's spawns on the area maps: its marks stand out and its spawn areas are drawn ----
@@ -1511,6 +1517,7 @@ async function main() {
     document.body.classList.add("lb-open");
     lb.data = null;
     $("lbPts").innerHTML = "";
+    lbImg.decode().catch(() => {}).then(() => lb.zone === z && !lb.data && live?.drawArea($("lbPts"), z.id, floors[lb.idx].map));
     if (hasAreaData(z.id)) {
       // the same marks as the card's map: NMs and NPCs, exits, monsters and teleports
       loadAreaData(z.id).then((d) => {
@@ -1828,6 +1835,19 @@ async function main() {
   if (h.area != null && byId.has(h.area)) select(h.area, { fly: !h.s });
   if (h.area != null && h.route != null && byId.has(h.area) && byId.has(h.route)) setRoute(h.area, h.route, { fly: !h.s });
   drawMinimap();
+
+  // the live layers, when the World monitor serves the page (nothing is asked for on the public site)
+  setupLive({
+    viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area,
+    card: () => infoCard,
+    // the area maps shown now: the info card's floor, and the large map's
+    areaTargets: () => [
+      infoCard && infoCard.floors[infoCard.shown] ? { svg: $("miniPts"), zone: infoCard.z.id, map: infoCard.floors[infoCard.shown].map } : null,
+      lb.zone && gameMaps?.[lb.zone.id]?.[lb.idx] ? { svg: $("lbPts"), zone: lb.zone.id, map: gameMaps[lb.zone.id][lb.idx].map } : null,
+    ].filter(Boolean),
+  }).then((api) => {
+    live = api;
+  }).catch((err) => console.error(err));
 }
 
 main().catch((err) => {

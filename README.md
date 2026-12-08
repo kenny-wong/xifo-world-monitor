@@ -68,6 +68,23 @@ Ollama, its models and their memory use on your graphics card, every AI answer w
 it took, reading and writing speed), and your squad's party chat. **Start Ollama** and **Stop Ollama** buttons, a
 **Load** picker to load any installed model ahead of play, and **Unload** to free a model's graphics memory.
 
+### World map
+
+The **World map** tab opens the [Vana'diel Atlas](atlas/README.md) (the same map as
+[vanadiel-map.pages.dev](https://vanadiel-map.pages.dev)) with your world on it. Its **Live from your world** box at
+the top of the panel:
+
+- **You on the map**: a green mark with your name and the way you are heading, exact in the areas fitted to the game
+  (dashed where only roughly placed). Other real players in blue. **Find me** flies to you; **Follow me** keeps the map
+  on you until you drag it.
+- **The area map where you are**: opened with no area in the address, the map selects your area and its card shows
+  your floor with your dot. It follows you from area to area until you pick another area yourself.
+- **Your travels are recorded** by the server add-on (`player_trail.lua`), for the travel lines, the heatmap and
+  replays. The monitor keeps them in the kit folder (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for
+  good.
+
+The atlas's area maps and item icons come from your game client through the monitor, as on the NMs tab.
+
 ### Commands
 
 Every `!` command of the server by GM level, where it comes from (LSB, Phoenix, XIFO) and how to use it. Pick one of
@@ -85,6 +102,8 @@ The monitor works with a plain XI: Forever Offline server. Its live data comes f
 | Commands, server programs and performance, local AI | yes | yes |
 | Live NM state (up, HP, place, respawn, cooldown) and the NM log, where you are on the NM maps | no | yes |
 | Live bots: positions on the map, HP/MP, level, party, what each is doing | no | yes |
+| World map: the atlas with its NMs, areas, routes and monster library | yes | yes |
+| World map: you on the map, live NMs, your travel history and heatmap | no | yes |
 
 When a feed is missing, the tab that needs it says why. `python tools/install_server_addon.py <server> --status`
 lists what a server writes.
@@ -150,9 +169,10 @@ only when it starts). The page says so until you do.
 | Path | What |
 |---|---|
 | `world_monitor.py` | the web server and the World tab's data |
-| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is) |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
-| `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua` |
+| `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` and published on its own at vanadiel-map.pages.dev ([its README](atlas/README.md)) |
+| `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `player_trail.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
 | `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
 | `tests/` | one script per part |
@@ -166,12 +186,15 @@ python tests/test_world_monitor_nms.py        # one file
 ```
 
 The tests need no running server. Some also check a real game server folder when it is given (or `XIFO_SERVER`), and a
-few use Node to test the page's DOM-free modules.
+few use Node to test the page's DOM-free modules. With Node installed the runner also runs the atlas's own tests
+(`atlas/tests`, `npm test` in `atlas/`).
 They pass with the kit as it is. Checks of launcher parts a kit may not have (the launcher's World monitor button,
 a world's stop request) run only when the kit has them, and print a "skipped" line otherwise.
 
 ## License
 
-GNU GPL v3 (see `LICENSE`). Final Fantasy XI and its pictures belong to Square Enix. The monitor reads the map
-pictures from your own game client and ships none of them. The screenshots above show those pictures as the page
-draws them.
+GNU GPL v3 (see `LICENSE`). Final Fantasy XI and its pictures belong to Square Enix. The monitor reads the area map
+pictures and item icons from your own game client. The atlas (`atlas/`) carries a fan-made world map of Vana'diel
+(author unknown), the expansion logos and area names read from the game client, and NM pictures from BG Wiki,
+FFXIclopedia and the Final Fantasy Wiki (credited on the page); this is an unofficial fan project, not affiliated with
+Square Enix. The screenshots above show those pictures as the page draws them.

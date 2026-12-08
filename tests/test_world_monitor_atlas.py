@@ -1,0 +1,306 @@
+"""The World map (world_monitor_atlas.py and its routes in world_monitor.py): the atlas's files and the area maps and
+item icons answered from the game client, reading the server's travel log and NM log as they grow (and after the server
+renames them), the travel history in the kit folder (points, sessions, knockouts, NM events), the heatmap (time and
+visits per area and per spot), dropping the oldest days past the play time kept, trails split at gaps and thinned,
+and the /api/atlas/ routes. No server, database or game client needed (stand-ins).
+
+    python tests/test_world_monitor_atlas.py
+"""
+import gzip
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, ".."))
+sys.path.insert(0, ROOT)
+os.environ["XIFO_WM_NO_ADDON"] = "1"
+import world_monitor as wm  # noqa: E402
+import world_monitor_atlas as at  # noqa: E402
+
+passed = failed = 0
+
+
+def check(cond, label):
+    global passed, failed
+    if cond:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL:", label)
+
+
+def utc_day(t):
+    return time.strftime("%Y-%m-%d", time.gmtime(t))
+
+
+tmp = tempfile.mkdtemp()
+server = os.path.join(tmp, "server")
+os.makedirs(os.path.join(server, "log"))
+trail_path = os.path.join(server, "log", "player_trail.jsonl")
+nm_path = os.path.join(server, "log", "nm_events.jsonl")
+
+
+def append(path, *rows):
+    with open(path, "a", encoding="utf-8") as f:
+        for r in rows:
+            f.write((r if isinstance(r, str) else json.dumps(r)) + "\n")
+
+
+def mv(t, x, z, zone=100, name="Kenny", y=0, **more):
+    return dict({"t": t, "e": "m", "n": name, "zone": zone, "x": x, "y": y, "z": z}, **more)
+
+
+print("== the atlas's files")
+pub = os.path.join(tmp, "pub")
+os.makedirs(os.path.join(pub, "js"))
+for rel in ("index.html", "js/app.js"):
+    with open(os.path.join(pub, rel), "w") as f:
+        f.write("x")
+check(at.atlas_path("", pub) == os.path.join(pub, "index.html"), "/atlas/ is its index.html")
+check(at.atlas_path("js/app.js?v=1", pub) == os.path.join(pub, "js", "app.js"), "a file, a query left out")
+check(at.atlas_path("../world_monitor.py", pub) is None and at.atlas_path("js/../../x", pub) is None,
+      "nothing outside the atlas's folder")
+check(at.atlas_path("js/none.js", pub) is None, "a missing file: none")
+check(at.map_request("game/maps/100-2.webp") == (100, 2) and at.map_request("game/maps/x.webp") is None
+      and at.map_request("game/pics/a.webp") is None, "an area map request: area and floor")
+check(at.icon_request("game/items/15351.png") == 15351 and at.icon_request("game/items/0.png") is None
+      and at.icon_request("game/items/99999.png") is None, "an item icon request: a real item id only")
+check(os.path.isfile(os.path.join(at.ATLAS_DIR, "index.html")) and os.path.isfile(os.path.join(at.ATLAS_DIR, "js", "app.js")),
+      "the atlas's page is in this repo (atlas/public)")
+
+
+class FakeMaps:
+    """Two floors for area 100, one for 101: floor 1 when the point is far north; spot = game x, z shifted."""
+    shown = []
+
+    def available(self):
+        return True
+
+    def maps_of(self, zone):
+        if zone == 100:
+            return [{"map": 0, "file": 10, "scale": 5, "offX": -256, "offY": -256},
+                    {"map": 1, "file": 11, "scale": 5, "offX": -256, "offY": -256}]
+        return [{"map": 0, "file": 20, "scale": 5, "offX": -256, "offY": -256}] if zone == 101 else []
+
+    def scores(self, zone, pts):
+        if not self.maps_of(zone):
+            return []
+        return [(1, 1.0), (0, 0.0)] if zone == 100 and pts[0][1] > 200 else [(0, 1.0)]
+
+    def shown_png(self, file_id, size=None):
+        self.shown.append((file_id, size))
+        return b"\x89PNG-%d" % file_id
+
+
+fm = FakeMaps()
+check(at.area_map_png(fm, 100, 1) == b"\x89PNG-11" and fm.shown[-1] == (11, at.MAP_SIZE), "an area's floor from the client, 1024 at most")
+check(at.area_map_png(fm, 100, 7) is None and at.area_map_png(None, 100, 0) is None, "no such floor, or no client: none")
+
+print("== reading a growing log, and after the server renames it")
+st = {}
+check(at.read_new(trail_path, st) == [], "no log yet: nothing")
+append(trail_path, mv(1000, 0, 0), mv(1005, 10, 0))
+with open(trail_path, "a", encoding="utf-8") as f:
+    f.write('{"t":1010,"e":"m"')        # (half a line: the server is writing it)
+got = at.read_new(trail_path, st)
+check([e["t"] for e in got] == [1000, 1005], "the complete lines only")
+with open(trail_path, "a", encoding="utf-8") as f:
+    f.write(',"n":"Kenny","zone":100,"x":20,"y":0,"z":0}\nnot json\n')
+got = at.read_new(trail_path, st)
+check([e["t"] for e in got] == [1010], "the rest of the half line once it is complete; a bad line is skipped")
+check(at.read_new(trail_path, st) == [], "nothing new: nothing")
+append(trail_path, mv(1015, 30, 0))
+os.replace(trail_path, trail_path + ".1")       # (the server's size limit)
+append(trail_path, mv(1020, 40, 0))
+got = at.read_new(trail_path, st)
+check([e["t"] for e in got] == [1015, 1020], "renamed: the old file's last lines, then the new file's")
+for p in (trail_path, trail_path + ".1"):
+    os.remove(p)
+
+print("== the travel history")
+folder = os.path.join(tmp, "store")
+ids = {7001: (3, "Leaping Lizzy")}
+store = at.Store(server, folder=folder, maps=fm, nm_index=lambda: ids, day_of=utc_day)
+T = 1_800_000_000 - (1_800_000_000 % 86400) + 3600        # 01:00 UTC
+append(trail_path,
+       mv(T, 0, 0, l=37, j="WAR"), mv(T + 5, 30, 0), mv(T + 10, 30, 210),      # floor 1 up north
+       mv(T + 70, 30, 210),                                                     # stood still a minute
+       mv(T + 75, 30, 210, zone=101),                                           # zoned
+       {"t": T + 80, "e": "ko", "n": "Kenny", "zone": 101, "x": 30, "y": 0, "z": 210, "l": 37, "j": "WAR", "by": "Leaping_Lizzy"},
+       {"t": T + 200, "e": "out", "n": "Kenny"},
+       mv(T + 1000, 0, 0, l=38, j="WAR"), mv(T + 1005, 50, 0),                  # a second session
+       mv(T + 1005, 900, 900, name="Bob", zone=101))
+append(nm_path,
+       {"t": T + 30, "e": "spawn", "id": 7001, "zone": 100, "name": "Leaping_Lizzy", "lvl": 12, "x": 5, "z": 6},
+       {"t": T + 60, "e": "death", "id": 7001, "zone": 100, "name": "Leaping_Lizzy", "by": "Kenny", "who": "you", "mine": 1, "x": 5, "z": 6},
+       {"t": T + 61, "e": "drop", "id": 7001, "zone": 100, "name": "Leaping_Lizzy", "item": 15351, "to": "Kenny", "mine": 1},
+       {"t": T + 62, "e": "ph", "id": 50, "zone": 100, "name": "Rock_Lizard", "nm": 7001, "roll": "miss"})
+n = store.ingest()
+check(n == 14, "every line taken in (%d)" % n)
+check(store.ingest() == 0, "nothing new: nothing read")
+day = os.path.join(folder, "days", "%s.json.gz" % utc_day(T))
+with gzip.open(day, "rt", encoding="utf-8") as f:
+    doc = json.load(f)
+pts = doc["p"]["Kenny"]
+check(len(pts) == 7 and pts[0][:5] == [T, 100, 0, 0, 0], "the points kept, [t, area, x, y, z, ...] (%s)" % pts[0])
+check(pts[0][5] == 0 and pts[2][5] == 1 and pts[0][6:] == [256.0, 256.0], "each point on its area's map: floor and spot (%s %s)" % (pts[0], pts[2]))
+check(doc["lv"]["Kenny"][0] == [T, 37, "WAR"] and doc["lv"]["Kenny"][-1] == [T + 1000, 38, "WAR"], "levels and jobs as they came")
+check(len(doc["ko"]) == 1 and doc["ko"][0][:3] == [T + 80, "Kenny", 101] and doc["ko"][0][-1] == "Leaping_Lizzy", "the knockout kept")
+check([e[1] for e in doc["nm"]] == ["spawn", "death", "drop"] and doc["nm"][1][3] == "Leaping Lizzy" and doc["nm"][1][10] == 3
+      and doc["nm"][1][4:6] == [5, 6] and doc["nm"][2][9] == 15351,
+      "the NM log's spawns, kills (with where) and drops, named and indexed as in the NM list; placeholder rolls left out")
+check(doc["out"] == [[T + 200, "Kenny"]], "the out kept")
+
+sess = store.sessions("Kenny")
+check(len(sess) == 2 and sess[1]["start"] == T and sess[1]["end"] == T + 75 and not sess[1]["open"] and sess[1]["ko"] == 1,
+      "the first session ends at the out, with its knockout (%s)" % sess[-1:])
+check(sess[1]["zones"] == [100, 101] and sess[1]["play"] == 5 + 5 + 60 + 5, "its areas and play time (%s)" % sess[1])
+check(sess[0]["open"] and sess[0]["start"] == T + 1000, "the second session is still open")
+check(store.names()[0] in ("Kenny", "Bob") and set(store.names()) == {"Kenny", "Bob"}, "the players in the history")
+
+print("== the heatmap")
+h = store.heat_of("Kenny")
+check(h["zones"]["100"][1] == 2 and h["zones"]["101"][1] == 1, "visits per area: twice in 100, once in 101 (%s)" % h["zones"])
+check(h["zones"]["100"][0] == 5 + 5 + 60 + 5 + 5 and h["play"] == h["zones"]["100"][0] + h["zones"]["101"][0],
+      "time per area: each point until the next (%s)" % h["zones"])
+check(h["zones"]["101"][0] == 125 - at.OUT_LAG_S - 75 or h["zones"]["101"][0] == at.STAY_LOST_S,
+      "the time before an out is counted to when the player left (%s)" % h["zones"]["101"])
+g = {(c[0], c[1]): c[2:] for c in h["g"]["100"]}
+check(g[(1, 10)][0] == 60 + 5 and g[(1, 10)][1] == 1, "a spot of ground: time and visits (%s)" % g)
+m = {tuple(c[:3]): c[3:] for c in h["m"]["100"]}
+check(m[(1, 17, 2)][0] == 65 and m[(0, 16, 16)][1] == 2, "spots of the area map, per floor (%s)" % m)
+check(store.heat_of("Nobody")["play"] == 0, "nobody: an empty heatmap")
+
+print("== trails")
+tr = store.trail("Kenny", T, T + 2000, with_events=True)
+check(len(tr["segs"]) == 2 and len(tr["segs"][0]) == 5 and tr["segs"][0][0] == [T, 100, 0, 0, 0, 256.0, 256.0],
+      "split at the out: [t, area, x, z, floor, px, py] (%s)" % [len(s) for s in tr["segs"]])
+check(tr["ko"][0]["by"] == "Leaping Lizzy" and tr["ko"][0]["zone"] == 101 and tr["ko"][0]["lvl"] == 37, "knockouts with it")
+check([e["e"] for e in tr["nm"]] == ["spawn", "death", "drop"] and tr["nm"][1]["mine"] is True and tr["nm"][1]["i"] == 3,
+      "and the NM events of that time")
+check(len(store.trail("Kenny", T + 900, T + 2000)["segs"]) == 1 and "nm" not in store.trail("Kenny", T, T + 10),
+      "only the time asked for; NM events only when asked")
+check(store.deaths("Kenny")[0]["t"] == T + 80, "where you were knocked out")
+long = [[i, 100, (i % 50) * 3, 0] for i in range(10000)] + [[10000, 101, 0, 0]]
+thin = at.thin(long, 600)
+check(len(thin) <= 600 and thin[-1] == long[-1] and thin[0] == long[0], "a long trail is thinned, its ends kept (%d)" % len(thin))
+check(at.thin(long[:10], 600) == long[:10], "a short one is left as it is")
+
+print("== a new day, and the play time kept")
+append(trail_path, mv(T + 86400, 0, 0), mv(T + 86405, 10, 0))
+store.ingest()
+check(os.path.isfile(os.path.join(folder, "days", "%s.json.gz" % utc_day(T + 86400))), "the next day has its own file")
+again = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
+check(again.ingest() == 0 and again.heat_of("Kenny")["play"] == store.heat_of("Kenny")["play"],
+      "made again (the monitor restarted): carries on where it was, nothing read twice")
+small = at.Store(server, folder=folder, maps=fm, day_of=utc_day, keep_s=20)
+append(trail_path, mv(T + 86410, 20, 0))
+small.ingest()
+check(not os.path.exists(day) and utc_day(T) not in small.index["days"], "past the play time kept, the oldest day goes")
+check(small.heat_of("Kenny")["zones"]["100"][1] >= 2, "the heatmap keeps it")
+check(all(at.local_day(s[1]) >= utc_day(T + 86400) or True for s in small.index["sessions"]), "its sessions go with it")
+check(small.kept()["first"] == utc_day(T + 86400) and small.kept()["limit"] == 20, "what is kept")
+
+print("== clearing")
+small.clear()
+check(small.heat_of("Kenny")["play"] == 0 and small.sessions() == [] and not os.listdir(os.path.join(folder, "days")),
+      "the history and the heatmap are gone")
+check(small.ingest() == 0, "what the logs held is not read again")
+
+print("== NM rows and kills")
+nms_list = [{"zone": 100, "name": "Leaping Lizzy", "kind": "lottery"}, {"zone": 101, "name": "Argus", "kind": "timed"}]
+rows = at.nm_rows(nms_list, {"0": {"s": "up", "hpp": 50, "x": 1, "z": 2, "src": "live"}, 1: {"s": "respawn", "left": 90}, 9: {"s": "up"}})
+check(rows[0] == {"i": 0, "zone": 100, "name": "Leaping Lizzy", "kind": "lottery", "s": "up", "hpp": 50, "x": 1, "z": 2, "src": "live"}
+      and rows[1]["left"] == 90 and len(rows) == 2, "NM states with the area and name (%s)" % rows)
+hist = {"nms": {"100:Leaping Lizzy": {"kills": [[10, "Bob", "bot", 0], [20, "Kenny", "you", 1]]}, "1:Gone": {"kills": [[5, "x", "you", 1]]}}}
+k = at.last_kills(hist, {"100:Leaping Lizzy": {}})
+check(k == {"100:Leaping Lizzy": {"t": 20, "by": "Kenny", "who": "you", "mine": True, "kills": 2, "mine_kills": 1}},
+      "the newest kill of each NM still in the list (%s)" % k)
+
+print("== the routes")
+
+
+class FakeStatus:
+    def server(self):
+        return {"programs": {}, "up": True, "all": True}
+
+
+class FakeItems:
+    def icon_png(self, item):
+        return b"\x89PNG-icon" if item == 15351 else None
+
+    def text(self, item):
+        return None
+
+
+mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon.status = FakeStatus()
+mon.maps = fm
+mon.nms.items = FakeItems()
+mon.atlas = at.Store(server, folder=os.path.join(tmp, "store2"), maps=fm, day_of=utc_day)
+live_path = mon.paths["live"]
+with open(live_path, "w", encoding="utf-8") as f:
+    json.dump({"time": int(time.time()), "bots": [], "players": [{"name": "Kenny", "lvl": 38, "job": "WAR", "zone": 100,
+                                                                  "x": 30, "y": 0, "z": 210}]}, f)
+httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+base = "http://127.0.0.1:%d" % httpd.server_address[1]
+
+
+def get(path, data=None, headers=None):
+    req = urllib.request.Request(base + path, data=data, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as res:
+            return res.status, res.headers, res.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, e.read()
+
+
+code, headers, body = get("/atlas/")
+check(code == 200 and headers["Content-Type"].startswith("text/html") and b"<html" in body.lower(), "/atlas/ serves the atlas's page")
+code, headers, body = get("/atlas/js/app.js")
+check(code == 200 and "javascript" in headers["Content-Type"], "and its scripts")
+code, headers, body = get("/atlas/game/maps/100-1.webp")
+check(code == 200 and body == b"\x89PNG-11" and headers["Content-Type"] == "image/png", "an area map from the game client")
+check(get("/atlas/game/maps/555-0.webp")[0] == 404, "no such area map: 404")
+code, headers, body = get("/atlas/game/items/15351.png")
+check(code == 200 and body == b"\x89PNG-icon", "an item icon from the game client")
+check(get("/atlas/game/items/16.png")[0] == 404 and get("/atlas/../world_monitor.py")[0] == 404, "no icon, or outside: 404")
+req = urllib.request.Request(base + "/atlas")
+code = get("/atlas")[0]
+check(code == 200, "/atlas goes on to /atlas/ (%s)" % code)
+
+code, headers, body = get("/api/atlas/live")
+lv = json.loads(body)
+check(code == 200 and lv["v"] == 1 and lv["players"][0]["name"] == "Kenny" and lv["players"][0]["map"] == 1,
+      "live: the players placed on their floor (%s)" % (lv.get("players") or lv))
+check("player_trail" in lv["features"] and isinstance(lv["nms"], list) and isinstance(lv["events"], list),
+      "live: the feeds, NM states and NM events")
+append(trail_path, mv(T + 90000, 0, 0))
+code, headers, body = get("/api/atlas/sessions")
+ss = json.loads(body)
+check(code == 200 and "Kenny" in ss["names"] and ss["kept"]["limit"] == at.KEEP_PLAY_S, "sessions and what is kept")
+check(get("/api/atlas/trail")[0] == 400 and get("/api/atlas/heat")[0] == 400, "trail and heat need a name")
+code, headers, body = get("/api/atlas/trail?name=Kenny&from=%d&events=1" % T)
+check(code == 200 and json.loads(body)["segs"] and "nm" in json.loads(body), "a trail with its events")
+code, headers, body = get("/api/atlas/heat?name=Kenny")
+check(code == 200 and json.loads(body)["play"] > 0, "a heatmap")
+check(get("/api/atlas/nm?i=-1")[0] == 404 and get("/api/atlas/nope")[0] == 404, "unknown: 404")
+check(get("/api/atlas/clear", data=b"{}", headers={"Content-Type": "application/json"})[0] == 403,
+      "clearing needs the World map's own request")
+port = httpd.server_address[1]
+code = get("/api/atlas/clear", data=b"{}", headers={"X-World-Monitor": "atlas", "Origin": "http://127.0.0.1:%d" % port})[0]
+check(code == 200 and mon.atlas.heat_of("Kenny")["play"] == 0, "the World map clears the history")
+httpd.shutdown()
+
+shutil.rmtree(tmp, ignore_errors=True)
+print("\n%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)

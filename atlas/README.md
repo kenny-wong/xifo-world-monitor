@@ -85,6 +85,15 @@ fan-made world map; see `source/` for where it came from.
 
 Live: https://vanadiel-map.pages.dev (deployed with the client's names, logos and maps from `public/game/`).
 
+## In the World monitor
+
+The atlas lives in the [XI: Forever Offline World monitor](../README.md)'s `atlas/` folder. The monitor serves it as
+its **World map** tab at `/atlas/`, and only there the page turns on its live layers (`public/js/live.js`,
+`public/js/live-ui.js`): it finds the monitor's `/api/atlas/` routes and shows you and the other real players, with
+Find me and Follow me, and opens the area you are in on your floor. On the public site nothing of that is asked for.
+Served by the monitor, the area maps and item icons come from your game client, so `public/game/maps/` and
+`public/game/items/` are not in git (the tools below make them on your PC for the public site's deploys).
+
 ## Run it
 
 Plain HTML, CSS and JavaScript modules in `public/`, no build step and no runtime dependencies.
@@ -99,8 +108,9 @@ npm run deploy     # Cloudflare Pages: uploads public/, including the game/ fold
 ## The game's names, logos and maps (from your client)
 
 These are Square Enix's. `tools/extract_game.py` reads them from the FFXI client named in the XIFO kit's
-`config.json` (and the HD map packs Ashita's XIPivot uses) into `public/game/` (about 70 MB with the files below),
-which is committed so a fresh checkout has them; run the tools again only to refresh them. It uses the XIFO World monitor's client reader (`../world_monitor_maps.py`: the atlas lives in the World monitor's `atlas/` folder). Without it the
+`config.json` (and the HD map packs Ashita's XIPivot uses) into `public/game/` (about 70 MB with the files below).
+Everything there is committed except the area maps (`maps/`) and item icons (`items/`), which a deploy needs on the
+PC that deploys: run `extract_game.py` and `extract_points.py` once on a fresh checkout. It uses the XIFO World monitor's client reader (`../world_monitor_maps.py`: the atlas lives in the World monitor's `atlas/` folder). Without it the
 page still works, in English names only, with text in place of logos and no area maps.
 
 ```sh

@@ -15,7 +15,7 @@
   <section id="panel" class="panel" aria-label="Map controls">
     <div class="brand">
       <h1 data-i18n="title">Vana'diel Atlas</h1>
-      <span class="ver" id="version">v1.20.1</span>
+      <span class="ver" id="version">v1.21.0</span>
       <button id="panelToggle" class="icon-btn" aria-expanded="true" aria-controls="panelBody" data-i18n-title="panel" title="Show or hide the controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -31,6 +31,24 @@
     </div>
 
     <div id="panelBody" class="panel-body">
+      <details id="liveBox" class="list-box live-box" hidden open>
+        <summary><span data-i18n="live">Live from your world</span> <i id="liveDot" class="live-dot" aria-hidden="true"></i></summary>
+        <div class="live-body">
+          <p id="liveStatus" class="live-status"></p>
+          <div class="live-row">
+            <button type="button" id="liveFind" class="btn" data-i18n="liveFind">Find me</button>
+            <label class="check"><input type="checkbox" id="liveFollow"> <span data-i18n="liveFollow">Follow me</span></label>
+            <select id="liveWho" data-i18n-aria="liveWho" aria-label="Which player is you" hidden></select>
+          </div>
+          <div class="live-switches">
+            <label class="check"><input type="checkbox" id="liveShow_me" checked> <span data-i18n="liveShowMe">You</span></label>
+            <label class="check"><input type="checkbox" id="liveShow_players" checked> <span data-i18n="liveShowPlayers">Other players</span></label>
+          </div>
+          <p id="liveRecord" class="note live-record"></p>
+          <p class="live-links"><a href="/" data-i18n="liveBack">Back to the World monitor</a></p>
+        </div>
+      </details>
+
       <section class="timeline">
         <div class="label-row">
           <label for="timeline" data-i18n="worldAsOf">World as of</label>

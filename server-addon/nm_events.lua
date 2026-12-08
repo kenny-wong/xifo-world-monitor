@@ -5,7 +5,8 @@
 -- Each event is one JSON line appended to log/nm_events.jsonl, written at once, whether the World monitor is open or
 -- not:
 --   {"t":time,"e":"spawn","id":mob id,"zone":zone id,"name":"Leaping_Lizzy","lvl":12,"x":-300,"z":150}
---   {"t":time,"e":"death","id":...,"zone":...,"name":...,"by":"Kenny","who":"you","mine":1}
+--   {"t":time,"e":"death","id":...,"zone":...,"name":...,"by":"Kenny","who":"you","mine":1,"x":-300,"z":150}
+--      x, z (2026-12-08): where the NM fell, for the World map's kill marks
 --      who: you, bot, squad, pet, mob; mine (2026-12-05): 1 when the killer is you, or your squad member or pet (its
 --      master is a player who is not a bot), else 0. The World monitor marks your checklist from it.
 --   {"t":time,"e":"drop","id":...,"zone":...,"name":...,"item":item id,"to":"Kenny","mine":1}
@@ -195,8 +196,10 @@ function xi.nmEvents.attach()
                 end
 
                 diedAt[nm:getID()] = now
+                local pos = nm:getPos()
                 xi.nmEvents.write({ { 't', now }, { 'e', 'death' }, { 'id', nm:getID() }, { 'zone', nm:getZoneID() },
-                    { 'name', nm:getName() }, { 'by', by }, { 'who', who }, { 'mine', xi.nmEvents.mine(killer) } })
+                    { 'name', nm:getName() }, { 'by', by }, { 'who', who }, { 'mine', xi.nmEvents.mine(killer) },
+                    { 'x', pos.x }, { 'z', pos.z } })
             end)
 
             mob:addListener('TREASUREPOOL', 'NM_EVENTS_DROP', function(nm, player, itemId)

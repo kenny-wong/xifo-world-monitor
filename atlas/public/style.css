@@ -988,3 +988,37 @@ body.lb-open .pt-tip { display: flex; }
 @media (max-width: 720px) {
   .item-tip { max-width: calc(100vw - 16px); }
 }
+
+/* ---- live layers (only when the World monitor serves the page: live-ui.js) ---- */
+.live-box summary { display: flex; align-items: center; gap: 8px; }
+.live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); }
+.live-dot.on { background: #4ade80; box-shadow: 0 0 0 0 rgba(74, 222, 128, .7); animation: live-pulse 2s ease-out infinite; }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, .6); } 100% { box-shadow: 0 0 0 9px rgba(74, 222, 128, 0); } }
+.live-body { display: grid; gap: 8px; padding: 4px 0 6px; }
+.live-status { margin: 0; font-weight: 600; }
+.live-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.live-row select { max-width: 160px; }
+.live-switches { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.live-record { margin: 0; }
+.live-links { margin: 0; font-size: .9em; }
+.live-links a { color: var(--accent); }
+
+.live-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
+.live-mark { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 6; }
+.live-mark .lm-dot { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #38bdf8; border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.live-mark.me .lm-dot { left: -9px; top: -9px; width: 18px; height: 18px; background: #22c55e; }
+.live-mark.me .lm-dot::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 2px solid rgba(34, 197, 94, .8); animation: me-ring 1.8s ease-out infinite; }
+@keyframes me-ring { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+.live-mark.rough .lm-dot { border-style: dashed; }
+.live-mark .lm-arrow { position: absolute; left: -7px; top: -30px; width: 14px; height: 30px; transform-origin: 7px 30px; transform: rotate(var(--h, 0deg)); }
+.live-mark .lm-arrow::before { content: ""; position: absolute; left: 0; top: 0; border: 7px solid transparent; border-bottom: 13px solid #fff; border-top: 0; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.live-mark .lm-name { position: absolute; left: 0; top: 12px; transform: translateX(-50%); white-space: nowrap; font: 600 12px/1.2 system-ui, sans-serif; color: #fff; background: rgba(15, 23, 42, .78); padding: 1px 6px; border-radius: 6px; }
+.live-mark.me .lm-name { top: 14px; background: #166534; }
+
+.pts .live-pts { pointer-events: none; }
+.lp > * { transform: scale(calc(var(--u) * 5.5)); }
+.lp .lp-dot { fill: #38bdf8; stroke: #fff; stroke-width: .35; }
+.lp .lp-ring { fill: none; stroke: #38bdf8; stroke-width: .25; opacity: .8; }
+.lp.me .lp-dot { fill: #22c55e; }
+.lp.me .lp-ring { stroke: #22c55e; animation: lp-ring 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes lp-ring { 0% { opacity: 1; } 100% { opacity: 0; } }

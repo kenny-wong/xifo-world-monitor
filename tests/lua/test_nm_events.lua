@@ -134,6 +134,7 @@ local you = newEntity(10, { name = 'Kenny', objType = 1 })
 lizzy.listeners.DEATH.NM_EVENTS_DEATH(lizzy, you)
 ok(last():find('"e":"death","id":1,"zone":100,"name":"Leaping_Lizzy","by":"Kenny","who":"you"', 1, true) ~= nil,
     string.format('killed by you (%s)', last()))
+ok(last():find('"mine":1,"x":-300,"z":151}', 1, true) ~= nil, string.format('a death says where the NM fell (%s)', last()))
 
 local count = #lines()
 now = now + 30
@@ -210,12 +211,12 @@ argus.listeners.DEATH.NM_EVENTS_DEATH(argus, newEntity(13, { name = 'Goblin "Pat
 ok(last():find('"by":"Goblin \\u0022Pathfinder\\u0022","who":"mob"', 1, true) ~= nil,
     string.format('killed by a monster, quotes escaped (%s)', last()))
 argus.listeners.DEATH.NM_EVENTS_DEATH(argus, nil)
-ok(last():find('"by":"","who":"","mine":0}', 1, true) ~= nil, 'no killer known: not yours')
+ok(last():find('"by":"","who":"","mine":0,', 1, true) ~= nil, 'no killer known: not yours')
 
 -- (2026-12-05) mine: you, your squad member or your pet; not a bot, a bot's squad member or a monster
 local function mineOf(killer)
     argus.listeners.DEATH.NM_EVENTS_DEATH(argus, killer)
-    return last():match('"mine":(%d)}$')
+    return last():match('"mine":(%d)[,}]')
 end
 
 local botty = newEntity(77, { name = 'Botty', objType = 1 })

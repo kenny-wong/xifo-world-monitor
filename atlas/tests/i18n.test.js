@@ -61,9 +61,13 @@ test("search finds areas by either language's name", () => {
   assert.deepEqual(filterZones(zones, { query: "west" }).map((z) => z.id), [100]);
 });
 
-test("the game's files are in git, so a fresh checkout deploys them", () => {
+test("the game's data is in git; only the area maps and item icons are left out (the World monitor reads them from the client)", () => {
   const ignore = readFileSync(new URL("../.gitignore", import.meta.url), "utf8");
   assert.doesNotMatch(ignore, /^\/?public\/(game\/?)?$/m);
+  const outer = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8");
+  assert.match(outer, /^atlas\/public\/game\/maps\/$/m);
+  assert.match(outer, /^atlas\/public\/game\/items\/$/m);
+  assert.doesNotMatch(outer, /^atlas\/public\/game\/$/m);
 });
 
 test("the other language's name, and English back after the page swapped names", async () => {

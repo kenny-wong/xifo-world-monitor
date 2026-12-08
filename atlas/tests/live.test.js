@@ -1,0 +1,170 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, HEAT_RAMP, hoursText,
+  lastEvents, nextUp, nmChip, nmKey, pickMe, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft,
+  trailOnMap, trailOnWorld, worldSpot,
+} from "../public/js/live.js";
+
+const fitted = { id: 100, fit: [0.3, 1000, -0.3, 500], at: [1000, 500], shape: [[[900, 400], [1100, 400], [1100, 600], [900, 600]]] };
+const drawn = { id: 101, at: [2000, 2000], shape: [[[1900, 1900], [2100, 1900], [2100, 2100], [1900, 2100]]] };
+const marker = { id: 102, at: [3000, 3000] };
+const aby = { id: 215, at: [1000, 500], layoutFit: [0.3, 1000, -0.3, 500] };
+const byId = new Map([fitted, drawn, marker, aby].map((z) => [z.id, z]));
+
+test("live mode only when the World monitor serves the atlas", () => {
+  assert.equal(servedByMonitor("/atlas/"), true);
+  assert.equal(servedByMonitor("/atlas/index.html"), true);
+  assert.equal(servedByMonitor("/"), false);
+  assert.equal(servedByMonitor(undefined), false);
+  assert.equal(nmKey(100, "Leaping Lizzy"), "100:Leaping Lizzy");
+});
+
+test("a game position on the world map: exact when fitted, rough in a drawn area, else the marker", () => {
+  assert.deepEqual(worldSpot(fitted, 100, 100), { at: [1030, 470], exact: true });
+  assert.deepEqual(worldSpot(aby, 100, 100), { at: [1030, 470], exact: true }, "an Abyssea area uses its field's fit");
+  const r = worldSpot(drawn, 50, 50, [0, 0, 100, 100]);
+  assert.equal(r.exact, false);
+  assert.ok(r.at[0] > 1900 && r.at[0] < 2100 && r.at[1] > 1900 && r.at[1] < 2100);
+  assert.deepEqual(worldSpot(marker, 1, 2), { at: [3000, 3000], exact: false, marker: true });
+  assert.equal(worldSpot(null, 1, 2), null);
+  assert.deepEqual(worldSpot(drawn, 1, 2, null), { at: [2000, 2000], exact: false, marker: true }, "no extent: its anchor");
+});
+
+test("me: the saved name when logged in, else the only one, else the first by name", () => {
+  const ps = [{ name: "Zed" }, { name: "Amy" }];
+  assert.equal(pickMe(ps, "Zed").name, "Zed");
+  assert.equal(pickMe(ps, "Bob").name, "Amy");
+  assert.equal(pickMe([{ name: "Kenny" }], null).name, "Kenny");
+  assert.equal(pickMe([], "Kenny"), null);
+  assert.equal(pickMe(ps, null, ["Bob", "Zed"]).name, "Zed", "the one the travel history saw last");
+  assert.equal(pickMe(ps, "Amy", ["Zed"]).name, "Amy", "a saved choice wins");
+});
+
+test("heading from two positions; none when standing still or zoning", () => {
+  assert.equal(heading({ zone: 1, x: 0, z: 0 }, { zone: 1, x: 0, z: 10 }), 0);
+  assert.equal(heading({ zone: 1, x: 0, z: 0 }, { zone: 1, x: 10, z: 0 }), 90);
+  assert.equal(heading({ zone: 1, x: 0, z: 0 }, { zone: 1, x: 0, z: -10 }), 180);
+  assert.equal(heading({ zone: 1, x: 0, z: 0 }, { zone: 1, x: 0.2, z: 0.2 }), null);
+  assert.equal(heading({ zone: 1, x: 0, z: 0 }, { zone: 2, x: 9, z: 9 }), null);
+});
+
+test("durations and hours in both languages", () => {
+  assert.equal(shortTime(45), "45 s");
+  assert.equal(shortTime(12 * 60 + 5), "12 m");
+  assert.equal(shortTime(2 * 3600 + 14 * 60), "2 h 14 m");
+  assert.equal(shortTime(3 * 3600), "3 h");
+  assert.equal(shortTime(3 * 86400 + 4 * 3600), "3 d 4 h");
+  assert.equal(shortTime(2 * 3600 + 14 * 60, "ja"), "2時間14分");
+  assert.equal(shortTime(-5), "0 s");
+  assert.equal(hoursText(45000), "13 h");
+  assert.equal(hoursText(1800), "0.5 h");
+  assert.equal(hoursText(3000 * 3600), "3,000 h");
+  assert.equal(hoursText(7200, "ja"), "2時間");
+});
+
+test("NM timers count down from when the monitor answered; the chip says what comes next", () => {
+  assert.equal(timeLeft({ left: 100 }, 1000, 1030), 70);
+  assert.equal(timeLeft({ left: 100, paused: true }, 1000, 1030), 100, "a paused timer (server off) stays");
+  assert.equal(timeLeft({ left: 10 }, 1000, 1030), 0);
+  assert.equal(timeLeft({}, 1000, 1030), null);
+  assert.deepEqual(nmChip({ s: "up" }, 0, 0), { cls: "up", key: "nmUp", left: null });
+  assert.deepEqual(nmChip({ s: "respawn", left: 7200 }, 0, 0), { cls: "respawn", key: "nmRespawn", left: 7200 });
+  assert.deepEqual(nmChip({ s: "respawn", left: 7200 }, 0, 7200 - 600), { cls: "soon", key: "nmRespawn", left: 600 });
+  assert.deepEqual(nmChip({ s: "respawn", left: 60 }, 0, 100), { cls: "soon", key: "nmDue", left: 0 });
+  assert.deepEqual(nmChip({ s: "cooldown", left: 3600 }, 0, 0), { cls: "cooldown", key: "nmCooldown", left: 3600 });
+  assert.equal(nmChip({ s: "ready" }, 0, 0).key, "nmReady");
+  assert.equal(nmChip({ s: "waiting" }, 0, 0).key, "nmWaiting");
+  assert.equal(nmChip({ s: "down" }, 0, 0).key, "nmDown");
+  assert.equal(nmChip({ s: "unknown" }, 0, 0), null);
+  assert.equal(nmChip(null, 0, 0), null);
+});
+
+test("next up: up NMs first, then the timers ending soonest", () => {
+  const rows = [{ name: "a", s: "respawn", left: 500 }, { name: "b", s: "up" }, { name: "c", s: "cooldown", left: 100 },
+    { name: "d", s: "down" }, { name: "e", s: "respawn", left: 50, zone: 9 }];
+  assert.deepEqual(nextUp(rows, 0, 0).map((r) => r.row.name), ["b", "e", "c", "a"]);
+  assert.deepEqual(nextUp(rows, 0, 0, (r) => r.zone !== 9, 2).map((r) => r.row.name), ["b", "c"]);
+});
+
+test("a trail on the world map: lines within areas, jumps between them, marker areas as one point", () => {
+  const segs = [[[0, 100, 0, 0], [5, 100, 100, 0], [10, 102, 1, 1], [15, 102, 2, 2], [20, 100, 100, 100]]];
+  const { lines, jumps } = trailOnWorld(segs, byId, () => null);
+  assert.deepEqual(lines, [[[1000, 500], [1030, 500]]]);
+  assert.deepEqual(jumps, [[[1030, 500], [3000, 3000]], [[3000, 3000], [1030, 470]]]);
+  assert.deepEqual(trailOnWorld([[[0, 999, 0, 0]]], byId).lines, [], "an unknown area is skipped");
+});
+
+test("a trail on an area's map: one floor's points, split where it left the floor", () => {
+  const segs = [[[0, 100, 0, 0, 0, 10, 10], [5, 100, 0, 0, 0, 20, 20], [10, 100, 0, 0, 1, 30, 30], [15, 100, 0, 0, 0, 40, 40], [20, 100, 0, 0, 0, 50, 50]]];
+  assert.deepEqual(trailOnMap(segs, 100, 0), [[[10, 10], [20, 20]], [[40, 40], [50, 50]]]);
+  assert.deepEqual(trailOnMap(segs, 100, 1), [[[30, 30]]], "a single point alone is kept (you are here)");
+  assert.deepEqual(trailOnMap(segs, 101, 0), []);
+  assert.equal(polyPath([[1, 2], [3.14159, 4]]), "M1 2L3.1 4");
+  assert.equal(polyPath([]), "");
+});
+
+test("the heatmap's colours and levels (log scale)", () => {
+  assert.equal(heatColor(0), HEAT_RAMP[0]);
+  assert.equal(heatColor(1), HEAT_RAMP[HEAT_RAMP.length - 1]);
+  assert.equal(heatColor(2), HEAT_RAMP[HEAT_RAMP.length - 1]);
+  assert.equal(heatLevel(0, 10), 0);
+  assert.equal(heatLevel(10, 10), 1);
+  assert.ok(heatLevel(1, 1000) > 0.09 && heatLevel(1, 1000) < 0.2, "a short stay still shows");
+});
+
+test("the heatmap on the world map and on an area's map, by time or visits", () => {
+  const heat = { zones: { 100: [3600, 2], 102: [60, 5], 999: [10, 1] }, g: { 100: [[0, 0, 600, 1], [1, 0, 60, 3]], 101: [[0, 0, 5, 1]] },
+    m: { 100: [[0, 1, 2, 600, 1], [1, 3, 3, 10, 4]] }, cell_g: 20, cell_m: 16 };
+  const w = heatOnWorld(heat, byId);
+  assert.deepEqual(w.areas.map((a) => [a.zone, a.v]), [[100, 3600], [102, 60]], "unknown areas left out");
+  assert.equal(w.areas[0].level, 1);
+  assert.equal(w.cells.length, 2, "spots only in fitted areas");
+  assert.deepEqual([w.cells[0].x, w.cells[0].y, w.cells[0].w, w.cells[0].h], [1000, 494, 6, 6]);
+  const v = heatOnWorld(heat, byId, "visits");
+  assert.equal(v.areas.find((a) => a.zone === 102).level, 1, "by visits the busiest is another");
+  const m = heatOnMap(heat, 100, 0);
+  assert.deepEqual(m, [{ x: 16, y: 32, size: 16, v: 600, level: 1 }]);
+  assert.equal(heatOnMap(heat, 100, 1, "visits")[0].v, 4);
+  assert.deepEqual(heatOnMap(heat, 555, 0), []);
+});
+
+test("replay: where the player was at a time, moved between close points of one floor", () => {
+  const pts = flatPoints([[[10, 100, 0, 0, 0, 0, 0], [20, 100, 10, 20, 0, 100, 200]], [[200, 100, 50, 50, 1, 5, 5], [210, 101, 0, 0, 0, 1, 1]]]);
+  assert.equal(replayAt(pts, 5), null);
+  assert.deepEqual(replayAt(pts, 15), { zone: 100, x: 5, z: 10, floor: 0, px: 50, py: 100, i: 0 });
+  assert.equal(replayAt(pts, 100).x, 10, "a gap: stays at the last point");
+  assert.equal(replayAt(pts, 205).x, 50, "another floor next: no moving between");
+  assert.equal(replayAt(pts, 999).zone, 101);
+  assert.equal(replayAt([], 1), null);
+});
+
+test("the trail's time range", () => {
+  const now = 1_800_000_000;
+  assert.deepEqual(rangeOf("session", [{ start: 100, end: 200, open: false }], now), [100, 200]);
+  assert.deepEqual(rangeOf("session", [{ start: 100, end: 200, open: true }], now), [100, now + 60]);
+  assert.deepEqual(rangeOf("week", [], now), [now - 7 * 86400, now + 60]);
+  assert.deepEqual(rangeOf("all", [], now), [0, now + 60]);
+  const [a] = rangeOf("today", [], now);
+  assert.ok(now - a < 86400 && now >= a);
+});
+
+test("camping places: the top ranks with how many areas away", () => {
+  const ranked = [{ zone: 1 }, { zone: 2 }, { zone: 3 }];
+  const route = (a, b) => (b === 3 ? null : Array.from({ length: b + 1 }, (_, i) => ({ id: i })));
+  assert.deepEqual(campsFrom(ranked, 7, route, 2), [{ zone: 1, n: 1, hops: 1 }, { zone: 2, n: 2, hops: 2 }]);
+  assert.equal(campsFrom(ranked, 7, route)[2].hops, null);
+  assert.equal(campsFrom(ranked, null, route)[0].hops, null);
+});
+
+test("the NM log: newest event per NM, and each as a line", () => {
+  const ev = [{ zone: 1, name: "A", e: "spawn", t: 1 }, { zone: 1, name: "A", e: "death", t: 2, by: "Kenny", mine: true }, { zone: 1, name: "A", e: "spawn", t: 3 }];
+  const last = lastEvents(ev);
+  assert.equal(last["1:A"].spawn.t, 3);
+  assert.equal(last["1:A"].death.by, "Kenny");
+  assert.deepEqual(eventLine(ev[1]), { key: "evKillMine", vars: { n: "A", by: "Kenny" } });
+  assert.deepEqual(eventLine({ e: "death", name: "A", by: "Bob" }), { key: "evKill", vars: { n: "A", by: "Bob" } });
+  assert.equal(eventLine({ e: "drop", name: "A", itemName: "Ring", mine: true }).key, "evDropMine");
+  assert.equal(eventLine({ e: "ko", by: "Lizzy" }).vars.by, "Lizzy");
+  assert.equal(eventLine({ e: "ph" }), null);
+});

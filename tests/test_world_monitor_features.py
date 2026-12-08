@@ -64,7 +64,7 @@ try:
     write(os.path.join(base, "modules", "custom", "lua", "bots.lua"), "-- bots, plans kept to itself\n")
     write(os.path.join(base, "modules", "custom", "late", "fast_travel.lua"), "-- something else\n")
     f = feats.server_features(base)
-    check(set(f) == {"world_status", "party_feed", "nm_status", "nm_events"}, "the four feeds (%s)" % sorted(f))
+    check(set(f) == {"world_status", "party_feed", "nm_status", "nm_events", "player_trail"}, "the five feeds (%s)" % sorted(f))
     check(not any(v["on"] for v in f.values()), "all off (%s)" % on(base))
     check(f["nm_status"]["why"].startswith("This server does not write live NM state") and "add-on" in f["nm_status"]["why"],
           "why: the add-on is not installed (%s)" % f["nm_status"]["why"])
@@ -116,11 +116,13 @@ try:
     for name in ("nm_status.lua", "nm_events.lua"):
         write(os.path.join(old, "modules", "custom", "late", name), "-- its own\n")
     write(os.path.join(old, "modules", "custom", "disabled", "nm_status.lua"), "-- not loaded\n")
-    check(all(v["on"] and v["via"] == "server" and not v["twice"] for v in feats.server_features(old).values()),
-          "all four from its own modules (%s)" % on(old))
+    check(all(v["on"] and v["via"] == "server" and not v["twice"] for k, v in feats.server_features(old).items()
+              if k != "player_trail"), "all four from its own modules (%s)" % on(old))
+    # (2.31.0) such a server has no travel log of its own: the add-on brings just that one
     code, message, changed = addon.ensure(old)
-    check(code == 1 and not os.path.exists(os.path.join(old, "modules", "custom", "late", "world_monitor")),
-          "the add-on is not needed: nothing installed (%s)" % message)
+    dest = os.path.join(old, "modules", "custom", "late", "world_monitor")
+    check(os.listdir(dest) == ["player_trail.lua"] and "Left out" in message,
+          "only the travel log is installed, the rest is the server's own (%s)" % message)
 
     print("== moved from its 2.0.0-2.2.0 place (modules/world_monitor + a line in init.txt)")
     moved = os.path.join(tmp, "moved")
