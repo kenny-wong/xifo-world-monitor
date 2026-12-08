@@ -563,7 +563,11 @@ export function setupMonsters(ctx) {
     found = filterNow();
     $("mobCount").textContent = String(found.length);
     for (const b of document.querySelectorAll("[data-mob-order]")) b.setAttribute("aria-pressed", String(b.dataset.mobOrder === state.mobOrder));
-    $("mobFold").hidden = state.mobOrder !== "fam";
+    // (2.50.1, user: "Level and Family switch should keep on same side") the links keep their room while hidden
+    $("mobFold").classList.toggle("off", state.mobOrder !== "fam");
+    // (2.50.1, user: "add clear filter button") shown while any filter is set
+    $("mobClearFilters").hidden = !($("mobQuery").value || $("mobLo").value || $("mobHi").value || eco.value
+      || $("mobAggro").checked || $("mobNm").value !== "both");
     if (!$("mobBox").open) return;
     if (!found.length) {
       $("mobList").innerHTML = `<p class="empty">${esc(tr("mobNone"))}</p>`;
@@ -617,6 +621,14 @@ export function setupMonsters(ctx) {
   };
   for (const id of ["mobQuery", "mobLo", "mobHi"]) $(id).addEventListener("input", relist);
   for (const id of ["mobEco", "mobAggro", "mobNm"]) $(id).addEventListener("change", relist);
+  $("mobClearFilters").addEventListener("click", () => {
+    for (const id of ["mobQuery", "mobLo", "mobHi"]) $(id).value = "";
+    eco.value = "";
+    $("mobAggro").checked = false;
+    $("mobNm").value = "both";
+    shownN = PAGE;
+    renderLibrary();
+  });
   $("mobBox").addEventListener("toggle", renderLibrary);
   $("mobList").addEventListener("click", (ev) => {
     if (ev.target.closest("#mobPage")) {

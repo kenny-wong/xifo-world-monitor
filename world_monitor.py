@@ -470,7 +470,10 @@ import world_monitor_update as update_info
 #          (user, 2026-12-08: "click on where to hunt camp, should show like Mon lib, all the mons will be shown on that
 #          area"): every monster worth hunting there at your level as a badge (picture, check colour, name, level,
 #          spawns) in an oval round the area; the area opens as before; again to stop
-VERSION = "2.50.0"
+#   2.50.1 World map Monster library: the Level / Family switch stays beside "Order" in both modes (user, 2026-12-08:
+#          "should keep on same side and not moving after switch"); a Clear filters button on the Level row while any
+#          filter is set ("add clear filter button")
+VERSION = "2.50.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

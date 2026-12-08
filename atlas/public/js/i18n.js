@@ -390,6 +390,7 @@ export const STRINGS = {
   mobShow: { en: "Show where it lives", ja: "生息地を地図に表示" },
   mobNoData: { en: "The monster library needs the files made from the game data (tools/extract_mobs.py).", ja: "モンスター図鑑にはゲームデータから作るファイルが必要です（tools/extract_mobs.py）。" },
   mobHint: { en: "Lv · spawns · areas. Click a monster for its areas.", ja: "レベル・出現数・エリア数。クリックで生息エリアを表示。" },
+  mobClearFilters: { en: "Clear filters", ja: "絞り込みを解除" },
   mobOrder: { en: "Order", ja: "並び順" },
   mobOrderLv: { en: "Level", ja: "レベル" },
   mobOrderFam: { en: "Family", ja: "種族" },

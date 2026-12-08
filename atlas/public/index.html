@@ -197,6 +197,7 @@
             <span aria-hidden="true">&ndash;</span>
             <input id="mobHi" type="number" min="1" max="99" placeholder="99" inputmode="numeric" data-i18n-aria="mobLevel" aria-label="Level">
             <select id="mobEco" data-i18n-aria="mobEcoAll" aria-label="All types"></select>
+            <button type="button" id="mobClearFilters" class="link-btn mob-clear" data-i18n="mobClearFilters" hidden>Clear filters</button>
           </div>
           <div class="lv-row">
             <label class="check" data-i18n-title="tip_mobAggro" title="Only monsters that attack on sight, sound and so on"><input type="checkbox" id="mobAggro"> <span data-i18n="mobAggro">Aggressive only</span></label>
@@ -213,7 +214,7 @@
               <button type="button" data-mob-order="lv" aria-pressed="true" data-i18n="mobOrderLv">Level</button>
               <button type="button" data-mob-order="fam" aria-pressed="false" data-i18n="mobOrderFam" data-i18n-title="tip_mobOrderFam" title="Grouped by family (bats, birds...), each family by level">Family</button>
             </div>
-            <span id="mobFold" class="mob-fold" hidden><button type="button" class="link-btn" id="mobOpenAll" data-i18n="expandAll">Expand all</button> · <button type="button" class="link-btn" id="mobCloseAll" data-i18n="collapseAll">Collapse all</button></span>
+            <span id="mobFold" class="mob-fold off"><button type="button" class="link-btn" id="mobOpenAll" data-i18n="expandAll">Expand all</button> · <button type="button" class="link-btn" id="mobCloseAll" data-i18n="collapseAll">Collapse all</button></span>
           </div>
           <p id="mobFocus" class="mob-focus" hidden></p>
           <p class="note mob-hint" data-i18n="mobHint">Lv · spawns · areas.</p>
