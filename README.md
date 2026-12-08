@@ -30,8 +30,9 @@ instead: every bot's level, jobs and last area.
 
 Every notorious monster on Vana'diel's map and on each area's own map, filtered by expansion and by how it spawns.
 For each NM: its level, family, drops with the retail chance and yours (equipment with its level, and what each drop
-is used for: the NM it calls at a ???, quests, missions, battlefields, NPC trades), steal, how it spawns (a lottery NM's
-placeholder and when its roll comes), and live from the game whether it is up, its HP, its respawn timer and its
+is used for: the NM it calls at a ???, quests, missions, battlefields, NPC trades; an item the list rolls more than
+once is one block with each roll's chance), steal, how it spawns (a lottery NM's placeholder and when its roll comes;
+for a pop NM, the item to trade to its ??? and, on pointing at it, where to get that item), and live from the game whether it is up, its HP, its respawn timer and its
 lottery cooldown. The area maps and the region's small maps mark where each NM that is up stands now, and where each
 lottery NM's placeholders are. The NM log lists spawns, kills (and who killed them), drops, despawns and
 placeholder rolls, and says why an NM left or how it came. Your checklist of beaten NMs and drops marks itself when
@@ -80,20 +81,27 @@ On the **Live** and **Travels** pages:
   on you until you drag it.
 - **The area map where you are**: opened with no area in the address, the map selects your area and its card shows
   your floor with your dot. It follows you from area to area until you pick another area yourself.
-- **NMs live**: a big NM's card lights up when it pops, stands where the NM is (in the fitted areas) and shows its HP;
-  the others carry a countdown chip (respawn, placeholder cooldown, ready). An NM killed in the last day is greyed with
-  who killed it and when. Other NMs that are up are red marks; the NMs up on an area map pulse there. The **NM log**
-  lists the newest spawns, kills and drops. A big NM's card (click it) shows its state now and its **History**: kills,
-  drops (with their icons) and the times it knocked you out, for today, 7 days or all.
-- **Where to camp**: the atlas's Where to hunt ranking at your level (solo or party), the best five numbered on the map,
-  each with how many areas away it is and **Route there** from where you stand.
+- **NMs live**: when a big NM pops, red sonar rings pulse on the ground where it stands (at its card's feet when its
+  exact spot is not known) and a green dot beats before its name; its HP is in the tooltip. The others carry a
+  countdown chip (respawn, placeholder cooldown, ready). An NM killed in the last day is greyed with who killed it and
+  when. Other NMs that are up are red marks; the NMs up on an area map pulse there. **Hide NMs that are not up** leaves
+  only the ones up now. The **NM log** lists the newest spawns, kills and drops.
+- **A big NM's card** (click it): its state now and how it comes up with your server's rules ("Not up - Comes up:
+  called at its ??? with ..."), a countdown beside its picture while a timer runs, the **pop items** (point at one for
+  what it is, where to get it and what it is used for, in English and Japanese; a click opens its BG-Wiki page), and
+  its **History**: kills, drops (with their icons) and the times it knocked you out, for today, 7 days or all.
+- **Where to camp**: the atlas's Where to hunt ranking at your level, **Solo** or **Party (6)**, the best five numbered
+  on the map, each with how many areas away it is and **Route there** from where you stand (also on each area's card).
 - **Your travels**: your travel lines (this session, today, the last 7 days or everything kept) on the world map and
   on each area's map, joined by dashes where you changed area; a mark where you were knocked out (when, by what, at
-  what level); the **heatmap** of where you go and stay, by time or by visits, as area tints and spots on the world map
-  and squares on the area maps, with its legend.
-- **Replay a session**: pick one of your play sessions (when, how long, which areas, knockouts) and watch your dot
-  move at 1x to 300x, the map following it, with the NM pops, kills, drops and your knockouts of that time flashing
-  where they happened. Drag the bar to any moment; **Back to live** ends it.
+  what level).
+- **Heatmap**: a switch at the bottom of the map (or on the Travels page). While it is on, the map is darkened and
+  shows only a red glow, deep red to white, at every spot you went, inside each area and on the area maps, from all
+  your kept history; brightest where you spend the most time or, with **Visits**, where you pass most often.
+- **Replay**: pick one of your play sessions (when, how long, which areas, knockouts), or **Replay everything** to play
+  all your kept travels from the first to now with the time away from the game skipped (each break cut to 5 s).
+  Watch your dot move at 1x to 300x, the map following it, with the NM pops, kills, drops and your knockouts of that
+  time flashing where they happened. Drag the bar to any moment; **Back to live** ends it.
 - **Recorded by the server add-on** (`player_trail.lua`). The monitor keeps your travels in the kit folder
   (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for good. **Clear my history** forgets them.
 
