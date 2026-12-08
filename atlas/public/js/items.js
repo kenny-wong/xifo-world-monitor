@@ -190,6 +190,13 @@ const W = {
   pop: ["Pops", "呼び出し"], quest: ["Quest", "クエスト"], mission: ["Mission", "ミッション"], battle: ["Opens", "BF"],
   trade: ["Trade", "トレード"], atQ: ["at a ???", "???に"], to: ["to {x}", "{x}に"], inAreas: ["in {n} areas", "{n}エリア"],
   at: ["at {x}", "{x}で"],
+  // (1.30.0) where to get a pop item (the World monitor's /api/atlas/nm pops)
+  whereGet: ["Where to get it", "入手方法"], noSource: ["Not in the server's data: see its BG-Wiki page", "サーバーのデータにありません：BG-Wikiを参照"],
+  s_drop: ["Drop", "ドロップ"], s_battle: ["Battlefield", "BF"], s_zeni: ["Zeni", "ジェン"], s_craft: ["Craft", "合成"],
+  s_desynth: ["Desynth", "分解"], s_shop: ["Shop", "ショップ"], s_fish: ["Fishing", "釣り"], s_box: ["Box", "使用"],
+  sanraku: ["from Sanraku (Aht Urhgan Whitegate)", "サンラク（アトルガン白門）"], zeniPrice: ["{a}-{b} zeni", "{a}～{b}ジェン"],
+  needs: ["needs {x}", "{x}が必要"], gil: ["{n} gil", "{n}ギル"], using: ["using {x}", "{x}を使用"],
+  moreMobs: ["and {n} more monsters", "ほか{n}体"], inArea: ["in {x}", "{x}"], wikiClick: ["Click it to open its BG-Wiki page", "クリックでBG-Wikiのページを開く"],
 };
 const word = (k, lang, vars = {}) => (W[k][lang === "ja" ? 1 : 0] || W[k][0]).replace(/\{(\w+)\}/g, (m, v) => (v in vars ? vars[v] : m));
 export const itemWord = word;
@@ -225,6 +232,70 @@ export function usesLines(uses, lang, esc, areaOf = () => "") {
     const k = W[u[0]] ? u[0] : "trade";
     return { k, html: `${tag(k)} ${esc(u[1])}${u[2] ? ` (${esc(u[2])})` : ""}` };
   });
+}
+
+// (1.30.0) Where to get a pop item, one line each, from the World monitor's sources (world_monitor_nms.py sources_of):
+// monster drops with their chance, battlefields, Sanraku's Zeni, recipes, shops, fishing (all spots on one line), item
+// boxes. Names and areas come in English from the monitor. Returns html strings; esc escapes text.
+export function sourceLines(sources, lang, esc) {
+  const tag = (k) => `<span class="iuse-k iuse-src">${esc(word(`s_${k}`, lang))}</span>`;
+  const num = (n) => Number(n || 0).toLocaleString("en");
+  const fish = (sources || []).filter((s) => s.k === "fish").map((s) => s.area);
+  const sep = lang === "ja" ? "、" : ", ";
+  const out = [];
+  for (const s of sources || []) {
+    if (s.k === "drop") out.push(`${tag("drop")} ${esc(s.mob)}${s.area ? ` (${esc(s.area)})` : ""}${sep}${pct(s.rate)}`);
+    else if (s.k === "battle") out.push(`${tag("battle")} ${esc(s.name)} (${esc(s.area)})`);
+    else if (s.k === "zeni") {
+      out.push(`${tag("zeni")} ${esc(word("sanraku", lang))}${s.price ? `${sep}${esc(word("zeniPrice", lang, { a: num(s.price[0]), b: num(s.price[1]) }))}` : ""}`
+        + `${s.seals?.length ? `${lang === "ja" ? "、" : "; "}${esc(word("needs", lang, { x: s.seals.join(" + ") }))}` : ""}`);
+    } else if (s.k === "craft" || s.k === "desynth") {
+      out.push(`${tag(s.k)} ${esc(s.craft)} ${s.lvl}${s.with?.length ? `: ${esc(s.with.join(", "))}` : ""}`);
+    } else if (s.k === "shop") out.push(`${tag("shop")} ${esc(s.name)} (${esc(s.area)})${sep}${esc(word("gil", lang, { n: num(s.price) }))}`);
+    else if (s.k === "fish" && s.area === fish[0]) {
+      out.push(`${tag("fish")} ${fish.length > 1 ? `<span title="${esc(fish.join(", "))}">${esc(word("inAreas", lang, { n: fish.length }))}</span>`
+        : esc(word("inArea", lang, { x: fish[0] }))}`);
+    } else if (s.k === "box") out.push(`${tag("box")} ${esc(word("using", lang, { x: s.item }))}`);
+    else if (s.k === "more") out.push(`<span class="itip-more">${esc(word("moreMobs", lang, { n: s.n }))}</span>`);
+  }
+  return out;
+}
+
+// (1.30.0) The hover box of a pop item on the NM card's live part: the World monitor's item (name, ja, desc, rare, ex,
+// id, icon, sources, uses as {k: "pop", nm, npc, area} or {k, name, area}, link), in the drops' box style.
+export function popTipHtml(it, lang, esc) {
+  const main = (lang === "ja" && it.ja) || it.name;
+  const other = lang === "ja" ? (it.ja ? it.name : "") : it.ja;
+  const badges = [it.rare ? word("rare", lang) : "", it.ex ? word("ex", lang) : ""].filter(Boolean).join(" · ");
+  const tag = (k) => `<span class="iuse-k iuse-${k}">${esc(word(k, lang))}</span>`;
+  const uses = (it.uses || []).map((u) => (u.k === "pop"
+    ? `${tag("pop")} <b>${esc(u.nm)}</b> ${word("at", lang, { x: esc(u.npc) })}${u.area ? ` (${esc(u.area)})` : ""}`
+    : `${tag(W[u.k] ? u.k : "trade")} ${esc(u.name || "")}${u.area ? ` (${esc(u.area)})` : ""}`));
+  const where = sourceLines(it.sources, lang, esc);
+  return `<div class="itip">${iconHtml({ ic: it.icon, id: it.id }, "itip-icon")}<div><b>${esc(main)}</b>${other ? `<span class="itip-sub">${esc(other)}</span>` : ""}`
+    + `${badges ? `<span class="itip-kind">${esc(badges)}</span>` : ""}</div></div>`
+    + (it.desc ? `<div class="itip-desc">${esc(it.desc)}</div>` : "")
+    + `<div class="itip-uses"><span class="itip-h">${esc(word("whereGet", lang))}</span>${where.length
+      ? where.map((l) => `<span>${l}</span>`).join("") : `<span>${esc(word("noSource", lang))}</span>`}</div>`
+    + (uses.length ? `<div class="itip-uses"><span class="itip-h">${esc(word("usedFor", lang))}</span>${uses.map((u) => `<span>${u}</span>`).join("")}</div>` : "")
+    + (it.link ? `<div class="itip-rate"><span>${esc(word("wikiClick", lang))}</span></div>` : "");
+}
+
+// (1.30.0) The NM card's pop item line: each item a link to its BG-Wiki page carrying data-pi (its index in the flat
+// list of the pops' items, for the hover box), then the key items it needs as links.
+export function popLineHtml(pops, esc) {
+  let n = 0;
+  const parts = [];
+  for (const p of pops || []) {
+    for (const it of p.items || []) {
+      parts.push(`<a class="pop-item" data-pi="${n++}" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">`
+        + `${it.icon && it.id ? `<img class="ic" src="game/items/${it.id}.png" alt="" loading="lazy">` : ""}${esc(it.name)}</a>`);
+    }
+    for (const ki of p.kis || []) {
+      parts.push(`<a class="pop-ki" href="${esc(ki.link)}" target="_blank" rel="noopener noreferrer">${esc(ki.name)}</a>`);
+    }
+  }
+  return parts.join(", ");
 }
 
 // An item's icon (game/items/<id>.png), or an empty box of the same size when the client has none.

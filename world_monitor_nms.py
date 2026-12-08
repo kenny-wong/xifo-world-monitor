@@ -1300,7 +1300,7 @@ class Nms:
         d = describe(nm, settings)
         zone = (self._data().get("zones") or {}).get(str(nm["zone"])) or {}
         out = {"how": d.get("yours") or d.get("retail") or "", "notes": d.get("notes") or [],
-               "on": zone_on(zone, settings) if zone else True}
+               "on": zone_on(zone, settings) if zone else True, "pops": self.pops_of(nm)}
         if not content_on(nm.get("content"), settings):
             name = next((en for key, en, _, _, _ in EXPANSIONS if key == nm["content"]), nm["content"])
             out.update({"on": False, "how": "not on your server: %s content is off, so the server leaves it out" % name})
@@ -1362,20 +1362,7 @@ class Nms:
         if not (0 <= i < len(nms)):
             return None
         nm = nms[i]
-        items = self._data().get("items") or {}
-        reader = getattr(self, "items", None)
-
-        def info(slug):
-            # (2026-12-03) with the client's own name and description when the client is there
-            row = item_info(slug, items)
-            client = reader.text(row["id"]) if reader is not None and row.get("id") else None
-            if client:
-                row["name"], row["desc"], row["icon"] = client["name"], client["desc"], True
-            # (2026-12-07) what it is used for: the NM it calls at a ???, quests, missions, battlefields, trades
-            used = self.uses_of(slug)
-            if used:
-                row["uses"] = used
-            return row
+        info = self.item_card
 
         out = {"i": i, "hp": nm.get("hp"), "mp": nm.get("mp"), "behave": nm.get("behave") or [],
                "detects": nm.get("detects") or [], "steal": [info(k) for k in nm.get("steal") or []],
@@ -1421,21 +1408,40 @@ class Nms:
                     it["rolls"] = [chances(r, share) for r in rates]
             out["drops"].append(row)
         out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
-        # (2026-12-08, user: "hover on the item will show what it is and where to get it, click on it link to online
-        # link") the items and key items its ??? or NPC takes, each with where to get it and its wiki page
-        out["pops"] = []
+        out["pops"] = self.pops_of(nm)
+        out["history"] = self.history_of(nm)
+        return out
+
+    def item_card(self, slug):
+        """One item for a card: item_info with the client's own name and description when the client is there
+        (2026-12-03) and what it is used for (2026-12-07: the NM it calls at a ???, quests, missions, battlefields,
+        trades)."""
+        row = item_info(slug, self._data().get("items") or {})
+        reader = getattr(self, "items", None)
+        client = reader.text(row["id"]) if reader is not None and row.get("id") else None
+        if client:
+            row["name"], row["desc"], row["icon"] = client["name"], client["desc"], True
+        used = self.uses_of(slug)
+        if used:
+            row["uses"] = used
+        return row
+
+    def pops_of(self, nm):
+        """(2026-12-08, user: "hover on the item will show what it is and where to get it, click on it link to online
+        link") the items and key items an NM's ??? or NPC takes, each with where to get it and its wiki page: for the
+        NMs tab's card (detail) and the World map's (how_of)."""
+        out = []
         for p in (nm.get("time") or {}).get("pops") or []:
             row = {"npc": npc_label(p.get("npc") or ""), "items": [], "kis": []}
             for slug in p.get("items") or []:
-                it = info(slug)
+                it = self.item_card(slug)
                 it["sources"] = self.sources_of(slug)
                 it["link"] = item_link(it["name"])
                 row["items"].append(it)
             for ki in p.get("kis") or []:
                 name = item_name(ki.lower())
                 row["kis"].append({"name": name, "link": item_link(name)})
-            out["pops"].append(row)
-        out["history"] = self.history_of(nm)
+            out.append(row)
         return out
 
     def checklist(self):

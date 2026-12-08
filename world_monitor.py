@@ -387,7 +387,10 @@ import world_monitor_update as update_info
 #          read both logs again from the start (every point and NM event kept 8 to 11 times). Monitor(atlas_dir=) gives
 #          tests their own folder; one process at a time writes the store (logs/atlas/owner.lock, the others read
 #          it); a log read again from its start takes nothing older than the newest second already taken
-VERSION = "2.39.2"
+#   2.40.0 World map NM card: the Pop item line too (user, 2026-12-08: "do the same on the World map NM card"): under
+#          "Comes up", each item pointing shows its box (where to get it, used for) in English and Japanese, a click opens
+#          its BG-Wiki page; /api/atlas/nm adds "pops" (Nms.pops_of, shared with the NMs tab) (atlas 1.30.0)
+VERSION = "2.40.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

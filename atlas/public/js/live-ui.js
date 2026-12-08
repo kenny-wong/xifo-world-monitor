@@ -3,6 +3,7 @@
 // floor; the NMs that are up (moving where they stand, with their HP; the others can be hidden), their timers, the ones killed and by whom, and
 // each NM card's history. The words and maths are in live.js; the data comes from the monitor's /api/atlas/ routes every few seconds.
 import { setupHistory } from "./live-history.js";
+import { popLineHtml, popTipHtml } from "./items.js";
 import { API, campsFrom, eventLine, heading, lastEvents, nmChip, nmKey, pickMe, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
 
 const SETTINGS_KEY = "vanadiel-map:live:v1";
@@ -277,10 +278,14 @@ export async function setupLive(ctx) {
     const chip = nmChip(row, live.at, now);
     // (1.28.0) how it comes up with this server's rules, beside its state while it is not up
     const how = h?.how && chip?.cls !== "up" ? `<small class="nm-live-how">${esc(tr("nmHow", { x: h.how }))}</small>` : "";
+    // (1.30.0) the items its ??? or NPC takes: pointing at one shows what it is and where to get it, a click opens its
+    // BG-Wiki page (the hover box is library.js's #itemTip, through api.popTip)
+    const popLine = popLineHtml(h?.pops, esc);
+    const pop = popLine ? `<small class="nm-live-pop">${esc(tr("nmPop"))} ${popLine}</small>` : "";
     const since = opts.hist === "today" ? new Date().setHours(0, 0, 0, 0) / 1000 : opts.hist === "week" ? now - 7 * 86400 : 0;
     const list = (rows, line) => rows.filter((r) => r.t >= since).map(line).join("") || `<li class="empty">${esc(tr("hNone"))}</li>`;
     const icon = (id) => (id ? `<img class="ic" src="game/items/${id}.png" alt="" loading="lazy">` : "");
-    box.innerHTML = `<p class="nm-live-state" data-cls="${esc(chip?.cls || "none")}"><span class="nm-live-row"><span class="nm-live-st">${esc(st)}</span>${how}</span>${k ? `<small>${esc(tr("killedBy", { when: clock(k.t), by: whoText(k.by, k.mine) }))}</small>` : ""}</p>
+    box.innerHTML = `<p class="nm-live-state" data-cls="${esc(chip?.cls || "none")}"><span class="nm-live-row"><span class="nm-live-st">${esc(st)}</span>${how}</span>${pop}${k ? `<small>${esc(tr("killedBy", { when: clock(k.t), by: whoText(k.by, k.mine) }))}</small>` : ""}</p>
       ${h ? `<div class="nm-hist">
         <div class="seg seg-sm" role="group">${["today", "week", "all"].map((x) => `<button type="button" data-hist="${x}" aria-pressed="${opts.hist === x}">${esc(tr(`h_${x}`))}</button>`).join("")}</div>
         <p class="nm-hist-sum">${esc(tr("hSum", { k: h.kill_count, m: h.mine_count, d: h.drop_count, x: h.death_count }))}</p>
@@ -311,6 +316,11 @@ export async function setupLive(ctx) {
     t.dataset.cls = chip.cls;
     t.title = tr(chip.key, { t: shortTime(chip.left, ctx.L()) });
   }
+  // (1.30.0) the hover box of the open card's pop item number i (data-pi), or "" when it has none
+  api.popTip = (i) => {
+    const it = (live.nm?.hist?.pops || []).flatMap((p) => p.items || [])[i];
+    return it ? popTipHtml(it, ctx.L(), esc) : "";
+  };
   api.nmOpened = (p, place) => {
     const same = live.nm?.p === p;
     live.nm = { p, place, hist: same ? live.nm.hist : null };

@@ -963,6 +963,11 @@ body.lb-open .pt-tip { display: flex; }
 .nm-facts dd .drops span { display: inline; }
 .drop, .drop-grp { display: grid; grid-template-columns: 12px auto 1fr auto; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; }
 .drop { cursor: help; }
+/* (1.30.0) the NM card's pop items (World monitor): hover for the box, click for BG-Wiki */
+.nm-live-pop { display: block; }
+.nm-live-pop .pop-item, .nm-live-pop .pop-ki { color: var(--accent); white-space: nowrap; }
+.nm-live-pop .pop-item.on { text-decoration: underline; }
+.nm-live-pop .ic { width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
 .drop:hover, .drop.on, .drop:focus-visible { background: rgba(255, 255, 255, .08); outline: none; }
 .drop:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
 .drop-grp { grid-template-columns: 12px 1fr auto; color: var(--ink-3); font-size: 12px; padding-top: 4px; }

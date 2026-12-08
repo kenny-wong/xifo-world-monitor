@@ -427,12 +427,16 @@ export function setupMonsters(ctx) {
   // the drops on the open card, and the box with one drop's details (hover, keyboard focus, or a tap on phones)
   let nmDrops = { rows: [], items: null };
   const itemTip = $("itemTip");
+  // (1.30.0) a drop row or a pop item on the card's live part (the World monitor's, its box from ctx.popTip)
+  const TIPPED = ".drop, .pop-item";
   function showItemTip(li) {
+    const pop = li.dataset.pi != null ? ctx.popTip?.(Number(li.dataset.pi)) : null;
     const row = nmDrops.rows[Number(li.dataset.di)];
-    if (!row) return hideItemTip();
-    itemTip.innerHTML = itemTipHtml(row, nmDrops.items, L(), esc, (z) => (byId.get(z) ? ctx.nameOf(byId.get(z)) : ""));
+    if (pop == null && !row) return hideItemTip();
+    if (pop === "") return hideItemTip();
+    itemTip.innerHTML = pop || itemTipHtml(row, nmDrops.items, L(), esc, (z) => (byId.get(z) ? ctx.nameOf(byId.get(z)) : ""));
     itemTip.hidden = false;
-    for (const x of nmCard.querySelectorAll(".drop.on")) x.classList.toggle("on", x === li);
+    for (const x of nmCard.querySelectorAll(".drop.on, .pop-item.on")) x.classList.toggle("on", x === li);
     li.classList.add("on");
     // beside the card, on the side with room; level with the row, kept on screen
     const r = li.getBoundingClientRect(), c = nmCard.getBoundingClientRect(), t = itemTip.getBoundingClientRect();
@@ -445,21 +449,21 @@ export function setupMonsters(ctx) {
   }
   function hideItemTip() {
     itemTip.hidden = true;
-    for (const x of nmCard.querySelectorAll(".drop.on")) x.classList.remove("on");
+    for (const x of nmCard.querySelectorAll(".drop.on, .pop-item.on")) x.classList.remove("on");
   }
   nmCard.addEventListener("pointerover", (e) => {
-    const li = e.target.closest?.(".drop");
+    const li = e.target.closest?.(TIPPED);
     if (li && e.pointerType !== "touch") showItemTip(li);
   });
   nmCard.addEventListener("pointerout", (e) => {
-    const li = e.target.closest?.(".drop");
+    const li = e.target.closest?.(TIPPED);
     if (li && e.pointerType !== "touch" && !li.contains(e.relatedTarget)) hideItemTip();
   });
-  nmCard.addEventListener("focusin", (e) => { const li = e.target.closest?.(".drop"); if (li) showItemTip(li); });
-  nmCard.addEventListener("focusout", (e) => { if (e.target.closest?.(".drop") && !e.relatedTarget?.closest?.(".drop")) hideItemTip(); });
+  nmCard.addEventListener("focusin", (e) => { const li = e.target.closest?.(TIPPED); if (li) showItemTip(li); });
+  nmCard.addEventListener("focusout", (e) => { if (e.target.closest?.(TIPPED) && !e.relatedTarget?.closest?.(TIPPED)) hideItemTip(); });
   nmCard.addEventListener("click", (e) => {
     // a tap (phones): the row's box opens, a second tap on the same row closes it
-    const li = e.target.closest?.(".drop");
+    const li = e.target.closest?.(".drop");   // (a pop item is a link: its click opens BG-Wiki)
     if (!li) return;
     if (li.classList.contains("on") && !itemTip.hidden && e.pointerType === "touch") hideItemTip();
     else showItemTip(li);

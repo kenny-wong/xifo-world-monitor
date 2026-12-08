@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { atLeastOnce, dropChance, dropRows, mergeDrops, mergeSets, chancesText, dropsHtml, gearText, iconHtml, isKey, itemTipHtml, jobsText, pct, slotText, typeText, usesLines } from "../public/js/items.js";
+import { atLeastOnce, dropChance, dropRows, mergeDrops, mergeSets, chancesText, dropsHtml, gearText, iconHtml, isKey, itemTipHtml, jobsText, pct, popLineHtml, popTipHtml, slotText, sourceLines, typeText, usesLines } from "../public/js/items.js";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -131,4 +131,54 @@ test("the same set at two rates is one block with both chances (King Behemoth's 
   const hide = itemTipHtml(rows.find((r) => r.key === "behemoth_hide"), {}, "en", esc);
   assert.match(hide, /TH1 100% \+ 30%/, "Treasure Hunter raises the low roll");
   assert.ok(Math.abs(atLeastOnce([25, 2.5]) - 26.875) < 1e-9);
+});
+
+// (1.30.0) the World monitor's pop items on the NM card: where to get them, the line, the hover box
+const shank = { slug: "savory_shank", id: 3342, name: "Savory Shank", ja: "麝香牛肉", rare: true, ex: false, icon: true,
+  desc: "A known favorite of the notorious King Behemoth.", link: "https://www.bg-wiki.com/index.php?search=Savory+Shank",
+  uses: [{ k: "pop", nm: "King Behemoth", zone: 127, area: "Behemoth's Dominion", npc: "???", i: 2242 }],
+  sources: [{ k: "drop", mob: "Behemoth", zone: 127, rate: 10, area: "Behemoth's Dominion", i: 2239 }] };
+
+test("sourceLines: one line a source in EN and JA, fishing spots on one line", () => {
+  const all = [{ k: "drop", mob: "Behemoth", area: "Behemoth's Dominion", rate: 10 }, { k: "battle", name: "Horns of War", area: "Horlais Peak" },
+    { k: "zeni", price: [2000, 5000], seals: ["Maroon Seal"] }, { k: "craft", craft: "Cooking", lvl: 41, with: ["Salt", "Meat"] },
+    { k: "shop", name: "Bajahb", area: "Whitegate", price: 1200 }, { k: "fish", area: "Lake A" }, { k: "fish", area: "Lake B" },
+    { k: "box", item: "Behemoth Suit +1" }, { k: "more", n: 3 }];
+  const en = sourceLines(all, "en", esc);
+  assert.equal(en.length, 8);
+  assert.match(en[0], /Drop<\/span> Behemoth \(Behemoth's Dominion\), 10%/);
+  assert.match(en[1], /Battlefield<\/span> Horns of War \(Horlais Peak\)/);
+  assert.match(en[2], /from Sanraku \(Aht Urhgan Whitegate\), 2,000-5,000 zeni; needs Maroon Seal/);
+  assert.match(en[3], /Cooking 41: Salt, Meat/);
+  assert.match(en[4], /1,200 gil/);
+  assert.match(en[5], /title="Lake A, Lake B">in 2 areas/);
+  assert.match(en[6], /using Behemoth Suit \+1/);
+  assert.match(en[7], /and 3 more monsters/);
+  const ja = sourceLines(all, "ja", esc);
+  assert.match(ja[0], /ドロップ<\/span> Behemoth/);
+  assert.match(ja[2], /2,000～5,000ジェン、Maroon Sealが必要/);
+  assert.deepEqual(sourceLines(null, "en", esc), []);
+});
+
+test("popLineHtml: each pop item a BG-Wiki link with its hover index, then key items", () => {
+  const html = popLineHtml([{ npc: "???", items: [shank, { ...shank, slug: "x", name: "X", icon: false }], kis: [{ name: "Some Key", link: "https://k" }] }], esc);
+  assert.match(html, /<a class="pop-item" data-pi="0" href="https:\/\/www.bg-wiki.com\/index.php\?search=Savory\+Shank" target="_blank" rel="noopener noreferrer"><img class="ic" src="game\/items\/3342.png"/);
+  assert.match(html, /data-pi="1"[^>]*>X<\/a>/);
+  assert.match(html, /<a class="pop-ki" href="https:\/\/k"[^>]*>Some Key<\/a>/);
+  assert.equal(popLineHtml([], esc), "");
+  assert.equal(popLineHtml(undefined, esc), "");
+});
+
+test("popTipHtml: names, Rare, description, where to get it, used for, the click hint", () => {
+  const en = popTipHtml(shank, "en", esc);
+  assert.match(en, /<b>Savory Shank<\/b><span class="itip-sub">麝香牛肉<\/span>/);
+  assert.match(en, /itip-kind">Rare</);
+  assert.match(en, /A known favorite/);
+  assert.match(en, /Where to get it<\/span><span><span class="iuse-k iuse-src">Drop<\/span> Behemoth/);
+  assert.match(en, /Pops<\/span> <b>King Behemoth<\/b> at \?\?\? \(Behemoth's Dominion\)/);
+  assert.match(en, /Click it to open its BG-Wiki page/);
+  const ja = popTipHtml(shank, "ja", esc);
+  assert.match(ja, /<b>麝香牛肉<\/b><span class="itip-sub">Savory Shank<\/span>/);
+  assert.match(ja, /入手方法/);
+  assert.match(popTipHtml({ ...shank, sources: [] }, "en", esc), /Not in the server's data: see its BG-Wiki page/);
 });

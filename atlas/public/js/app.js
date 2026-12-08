@@ -1838,6 +1838,7 @@ async function main() {
     // (1.22.0) the live layer's words on a big NM's tooltip and its pinned card
     kpLiveTip: (p) => live?.kpTip?.(p) || "",
     nmOpened: (p, place) => live?.nmOpened?.(p, place),
+    popTip: (i) => live?.popTip?.(i) ?? "",
     onHuntRanked: () => live?.campsChanged?.(),
     showPanelTab: (tab) => setPanelTab(tab),
   });
