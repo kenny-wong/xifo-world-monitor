@@ -1,6 +1,6 @@
 // The World map's live layers, drawn when the World monitor serves the atlas (/atlas/): you and the other real
 // players on the world map and on the area maps, Find me and Follow, and the info card opening on your area and
-// floor; the NMs that are up (moving where they stand, with their HP), their timers, the ones killed and by whom, and
+// floor; the NMs that are up (moving where they stand, with their HP; the others can be hidden), their timers, the ones killed and by whom, and
 // each NM card's history. The words and maths are in live.js; the data comes from the monitor's /api/atlas/ routes every few seconds.
 import { setupHistory } from "./live-history.js";
 import { API, campsFrom, eventLine, heading, lastEvents, nmChip, nmKey, pickMe, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
@@ -28,13 +28,15 @@ export async function setupLive(ctx) {
   const opts = {
     me: typeof saved.me === "string" ? saved.me : null,
     follow: saved.follow === true,
-    show: { me: true, players: true, nms: true, timers: true, kills: true, camps: true, trail: true, deaths: true, heat: false, ...(saved.show || {}) },
+    show: { me: true, players: true, nms: true, kills: true, camps: true, trail: true, deaths: true, heat: false, ...(saved.show || {}) },
     range: ["session", "today", "week", "all"].includes(saved.range) ? saved.range : "session",
     heatMode: saved.heatMode === "visits" ? "visits" : "time",
     rpSpeed: [1, 10, 60, 300].includes(saved.rpSpeed) ? saved.rpSpeed : 60,
     hist: ["today", "week", "all"].includes(saved.hist) ? saved.hist : "week",
     myLevel: saved.myLevel !== false,
+    hideDown: saved.hideDown === true, // (1.27.0) only the NMs that are up keep their cards on the world map
   };
+  delete opts.show.timers; // (1.27.0) the timers always show
   const save = () => {
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(opts));
@@ -109,7 +111,7 @@ export async function setupLive(ctx) {
       if ((mine ? !opts.show.me : !opts.show.players) || p.zone !== zone || p.map !== map || !p.c) continue;
       html += `<g class="lp${mine ? " me" : ""}" transform="translate(${p.c[0]} ${p.c[1]})"><circle class="lp-ring" r="1.9"/><circle class="lp-dot" r="1"/><title>${esc(p.name)}${p.grid ? ` (${p.grid})` : ""}</title></g>`;
     }
-    if ((opts.show.timers || opts.show.nms) && !live.replay) {
+    if (!live.replay) {
       for (const r of live.data?.nms || []) {
         if (r.s !== "up" || r.zone !== zone || r.map !== map || !r.c) continue;
         html += `<g class="ln-up" transform="translate(${r.c[0]} ${r.c[1]})"><circle class="ln-ring" r="1.6"/><path class="ln-dot" d="M0 -1.15L1.15 0 0 1.15-1.15 0Z"/><title>${esc(r.name)}${r.hpp != null ? ` · ${r.hpp}%` : ""}</title></g>`;
@@ -182,9 +184,10 @@ export async function setupLive(ctx) {
     for (const { p, el } of L.kpList()) {
       if (!L.isBig(p)) continue;
       const key = nmKey(p.zone, p.name), row = live.rows.get(key);
-      const chip = opts.show.timers ? nmChip(row, live.at, now) : null;
+      const chip = nmChip(row, live.at, now);
       const killed = opts.show.kills ? killOf(key, row, now) : null;
       const up = !!chip && chip.cls === "up";
+      el.classList.toggle("live-hide", opts.hideDown && !up);
       el.classList.toggle("live-up", up);
       el.classList.toggle("live-soon", chip?.cls === "soon");
       el.classList.toggle("live-killed", !!killed && !up);
@@ -346,7 +349,7 @@ export async function setupLive(ctx) {
     const here = live.me?.zone;
     camps = campsFrom(L.huntTop(), here, ctx.route, 5);
     const lvl = state.hunt ? (state.hunt.lo === state.hunt.hi ? `${state.hunt.lo}` : `${state.hunt.lo}-${state.hunt.hi}`) : "";
-    $("liveCampLv").textContent = tr("campFor", { lv: lvl, mode: tr(state.hunt?.mode === "party" ? "huntParty" : "huntSolo") });
+    $("liveCampLv").textContent = tr("campFor", { lv: lvl });
     box.innerHTML = camps.map((c) => {
       const z = byId.get(c.zone);
       if (!z) return "";
@@ -385,6 +388,23 @@ export async function setupLive(ctx) {
       ctx.select(live.me.zone, { fly: false });
       ctx.setRoute(live.me.zone, Number(to.dataset.campRoute));
     }
+  });
+  // (1.27.0) the info card's "Route there": the way from where you are now to the area opened, as the camps give it
+  function fillRouteMe() {
+    const b = $("routeMe"), z = ctx.card()?.z;
+    if (!b || !z) return;
+    const me = live.replay ? null : live.me;
+    const steps = me && me.zone !== z.id && byId.has(me.zone) ? ctx.route(me.zone, z.id) : null;
+    b.hidden = !steps || steps.length < 2;
+    if (!b.hidden) b.title = tr("routeMeTip", { a: nameOf(byId.get(me.zone)) });
+  }
+  api.infoOpened = () => fillRouteMe();
+  $("infoBody").addEventListener("click", (ev) => {
+    const z = ctx.card()?.z;
+    if (!ev.target.closest("#routeMe") || !live.me || !z) return;
+    live.autoArea = false;
+    ctx.select(live.me.zone, { fly: false });
+    ctx.setRoute(live.me.zone, z.id);
   });
   $("liveMyLevel").checked = opts.myLevel;
   $("liveMyLevel").addEventListener("change", (ev) => {
@@ -435,7 +455,14 @@ export async function setupLive(ctx) {
     save();
     update(live.data);
   });
-  for (const key of ["me", "players", "nms", "timers", "kills", "camps"]) {
+  $("liveHideDown").checked = opts.hideDown;
+  $("liveHideDown").addEventListener("change", (ev) => {
+    opts.hideDown = ev.target.checked;
+    save();
+    applyNms();
+    lib()?.declutterSoon?.();
+  });
+  for (const key of ["me", "players", "nms", "kills", "camps"]) {
     const box = $(`liveShow_${key}`);
     box.checked = opts.show[key] !== false;
     box.addEventListener("change", () => {
@@ -508,6 +535,7 @@ export async function setupLive(ctx) {
       renderCamps();
     }
     if (live.nm && !$("nmCard").hidden) fillNmCard();
+    fillRouteMe();
     history?.tick();
     const me = live.me;
     if (me && !live.replay) {

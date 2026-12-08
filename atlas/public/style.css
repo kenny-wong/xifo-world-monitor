@@ -233,6 +233,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 }
 .info .close { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; }
 .info h2 { font-size: 19px; padding-right: 36px; line-height: 1.25; }
+.info-title { display: flex; align-items: center; gap: 8px; padding-right: 36px; }
+.info-title h2 { padding-right: 0; margin-right: auto; min-width: 0; }
+.pt-f.route-me { opacity: 1; flex: none; border-color: rgba(163, 230, 53, .55); color: #d9f99d; }
+.pt-f.route-me:hover { background: rgba(163, 230, 53, .14); }
 .badge { display: inline-flex; align-items: center; gap: 7px; margin: 8px 0 4px; padding: 3px 10px 3px 6px; border-radius: 999px; background: color-mix(in srgb, var(--c) 28%, transparent); border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); font-weight: 600; font-size: 13px; }
 .info dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 10px 0; }
 .info dt { color: var(--ink-3); }
@@ -1083,6 +1087,10 @@ body.lb-open .pt-tip { display: flex; }
 .live-camps-list .empty { display: block; color: var(--ink-3); }
 .camp-n, .live-camp { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #a3e635; color: #1a2e05; font: 800 11.5px/1 system-ui, sans-serif; border: 2px solid #fff; }
 .camp-route { white-space: nowrap; }
+.camp-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.camp-mode .seg-sm { margin-top: 0; }
+/* (1.27.0) "Hide NMs that are not up" */
+.kp.live-hide, .kp.kp-card.live-hide { display: none; }
 .live-camps .live-camp { position: absolute; width: 22px; height: 22px; transform: translate(-50%, -50%) scale(var(--inv)) translate(16px, -16px); box-shadow: 0 1px 4px rgba(0, 0, 0, .6); z-index: 6; }
 
 /* your travels: lines, knockouts, heatmap (world map and area maps), the sessions, the replay bar */

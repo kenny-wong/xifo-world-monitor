@@ -15,7 +15,7 @@
   <section id="panel" class="panel" aria-label="Map controls">
     <div class="brand">
       <h1 data-i18n="title">Vana'diel Atlas</h1>
-      <span class="ver" id="version">v1.26.0</span>
+      <span class="ver" id="version">v1.27.0</span>
       <button id="panelToggle" class="icon-btn" aria-expanded="true" aria-controls="panelBody" data-i18n-title="panel" title="Show or hide the controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -45,20 +45,26 @@
           <p id="liveStatus" class="live-status"></p>
           <div class="live-row">
             <button type="button" id="liveFind" class="btn" data-i18n="liveFind">Find me</button>
-            <label class="check"><input type="checkbox" id="liveFollow"> <span data-i18n="liveFollow">Follow me</span></label>
+            <label class="check" data-i18n-title="tip_liveFollow" title="Keep the map centred on you as you move (dragging the map stops it)"><input type="checkbox" id="liveFollow"> <span data-i18n="liveFollow">Follow me</span></label>
             <select id="liveWho" data-i18n-aria="liveWho" aria-label="Which player is you" hidden></select>
           </div>
           <div class="live-switches">
-            <label class="check"><input type="checkbox" id="liveShow_me" checked> <span data-i18n="liveShowMe">You</span></label>
-            <label class="check"><input type="checkbox" id="liveShow_players" checked> <span data-i18n="liveShowPlayers">Other players</span></label>
-            <label class="check"><input type="checkbox" id="liveShow_timers" checked> <span data-i18n="liveShowTimers">NMs up and their timers</span></label>
-            <label class="check"><input type="checkbox" id="liveShow_kills" checked> <span data-i18n="liveShowKills">NMs killed</span></label>
-            <label class="check"><input type="checkbox" id="liveShow_nms" checked> <span data-i18n="liveShowNms">Other NMs that are up</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_me" title="Your own mark and heading on the world map and the area maps"><input type="checkbox" id="liveShow_me" checked> <span data-i18n="liveShowMe">You</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_players" title="The other real players logged in to your world, with their level"><input type="checkbox" id="liveShow_players" checked> <span data-i18n="liveShowPlayers">Other players</span></label>
+            <label class="check" data-i18n-title="tip_liveHideDown" title="Show only the NMs that are up now on the world map; the other NM cards are hidden. Timers always show on the cards"><input type="checkbox" id="liveHideDown"> <span data-i18n="liveHideDown">Hide NMs that are not up</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_kills" title="Grey out NMs killed in the last 24 hours, with who killed them and when"><input type="checkbox" id="liveShow_kills" checked> <span data-i18n="liveShowKills">NMs killed</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_nms" title="Red marks for the other NMs that are up now (the ones without a card)"><input type="checkbox" id="liveShow_nms" checked> <span data-i18n="liveShowNms">Other NMs that are up</span></label>
           </div>
           <h3 class="live-h" data-i18n="campH">Where to camp</h3>
-          <label class="check"><input type="checkbox" id="liveMyLevel" checked> <span data-i18n="liveMyLevel">Rank the hunting areas for my level</span></label>
-          <label class="check"><input type="checkbox" id="liveShow_camps" checked> <span data-i18n="liveShowCamps">Number the best five on the map</span></label>
-          <p id="liveCampLv" class="note live-camp-lv"></p>
+          <label class="check" data-i18n-title="tip_liveMyLevel" title="Use your character's level from the game as the hunting level, so the list follows you as you level"><input type="checkbox" id="liveMyLevel" checked> <span data-i18n="liveMyLevel">Rank the hunting areas for my level</span></label>
+          <label class="check" data-i18n-title="tip_liveShow_camps" title="Numbered pins 1 to 5 on the best hunting areas on the world map"><input type="checkbox" id="liveShow_camps" checked> <span data-i18n="liveShowCamps">Number the best five on the map</span></label>
+          <div class="camp-mode">
+            <p id="liveCampLv" class="note live-camp-lv"></p>
+            <div class="seg seg-sm" role="group" data-i18n-aria="huntMode" aria-label="Solo or party">
+              <button type="button" data-hunt="solo" aria-pressed="true" data-i18n="huntSolo" data-i18n-title="huntSoloTip" title="Ranked for playing alone">Solo</button>
+              <button type="button" data-hunt="party" aria-pressed="false" data-i18n="huntParty" data-i18n-title="huntPartyTip" title="Ranked for a full party of six">Party (6)</button>
+            </div>
+          </div>
           <ol id="liveCamps" class="live-camps-list"></ol>
           <h3 class="live-h" data-i18n="liveFeedH">NM log</h3>
           <ul id="liveFeed" class="live-feed"></ul>
@@ -72,9 +78,9 @@
         <h2 data-i18n="travelH">Your travels</h2>
         <div class="live-body">
           <div class="live-switches">
-            <label class="check"><input type="checkbox" id="liveShow_trail" checked> <span data-i18n="liveShowTrail">Travel lines</span></label>
-            <label class="check"><input type="checkbox" id="liveShow_deaths" checked> <span data-i18n="liveShowDeaths">Where you were knocked out</span></label>
-            <label class="check"><input type="checkbox" id="liveShow_heat"> <span data-i18n="liveShowHeat">Heatmap: where you go and stay</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_trail" title="Lines of where you went, for the period chosen below"><input type="checkbox" id="liveShow_trail" checked> <span data-i18n="liveShowTrail">Travel lines</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_deaths" title="A mark where you were knocked out"><input type="checkbox" id="liveShow_deaths" checked> <span data-i18n="liveShowDeaths">Where you were knocked out</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_heat" title="Colour the map by where you go and stay most (by time or by visits), from all your kept history"><input type="checkbox" id="liveShow_heat"> <span data-i18n="liveShowHeat">Heatmap: where you go and stay</span></label>
           </div>
           <div class="live-row">
             <select id="liveRange" data-i18n-aria="rangeH" aria-label="Which travels">
@@ -120,12 +126,12 @@
 
       <section class="layers">
         <h2 data-i18n="show">Show</h2>
-        <label class="check"><input type="checkbox" id="showShapes" checked> <span data-i18n="shapes">Coloured areas</span></label>
-        <label class="check"><input type="checkbox" id="showCities" checked> <span data-i18n="cities">Cities</span></label>
-        <label class="check"><input type="checkbox" id="showDungeons" checked> <span data-i18n="dungeons">Dungeons</span></label>
-        <label class="check"><input type="checkbox" id="showOther" checked> <span data-i18n="other">Battlefields, instances, other</span></label>
-        <label class="check"><input type="checkbox" id="showLinks" checked> <span data-i18n="links">Connections between areas</span></label>
-        <label class="check sub-check"><input type="checkbox" id="showGates" checked> <span data-i18n="gates">Each zone line where it really is</span></label>
+        <label class="check" data-i18n-title="tip_showShapes" title="Fill each drawn area with its colour (expansion, land, region or type)"><input type="checkbox" id="showShapes" checked> <span data-i18n="shapes">Coloured areas</span></label>
+        <label class="check" data-i18n-title="tip_showCities" title="City markers and their names"><input type="checkbox" id="showCities" checked> <span data-i18n="cities">Cities</span></label>
+        <label class="check" data-i18n-title="tip_showDungeons" title="Dungeon markers and their names"><input type="checkbox" id="showDungeons" checked> <span data-i18n="dungeons">Dungeons</span></label>
+        <label class="check" data-i18n-title="tip_showOther" title="Battlefields, instanced areas and the other areas shown as markers"><input type="checkbox" id="showOther" checked> <span data-i18n="other">Battlefields, instances, other</span></label>
+        <label class="check" data-i18n-title="tip_showLinks" title="Lines between neighbouring areas (zone lines, boats, warps)"><input type="checkbox" id="showLinks" checked> <span data-i18n="links">Connections between areas</span></label>
+        <label class="check sub-check" data-i18n-title="tip_showGates" title="One line per zone line, from where it really is in each area, instead of one curve per pair of areas"><input type="checkbox" id="showGates" checked> <span data-i18n="gates">Each zone line where it really is</span></label>
         <details id="lineLegend" class="line-legend">
           <summary data-i18n="lineLegend">What the lines mean</summary>
           <ul>
@@ -173,12 +179,12 @@
             <input id="huntLo" type="number" min="1" max="99" value="10" inputmode="numeric" data-i18n-aria="huntLevel" aria-label="Your level">
             <span aria-hidden="true">&ndash;</span>
             <input id="huntHi" type="number" min="1" max="99" value="15" inputmode="numeric" data-i18n-aria="huntLevel" aria-label="Your level">
-            <div id="huntMode" class="seg seg-sm" role="group">
-              <button type="button" data-hunt="solo" aria-pressed="true" data-i18n="huntSolo">Solo</button>
-              <button type="button" data-hunt="party" aria-pressed="false" data-i18n="huntParty">Party</button>
+            <div id="huntMode" class="seg seg-sm" role="group" data-i18n-aria="huntMode" aria-label="Solo or party">
+              <button type="button" data-hunt="solo" aria-pressed="true" data-i18n="huntSolo" data-i18n-title="huntSoloTip" title="Ranked for playing alone">Solo</button>
+              <button type="button" data-hunt="party" aria-pressed="false" data-i18n="huntParty" data-i18n-title="huntPartyTip" title="Ranked for a full party of six">Party (6)</button>
             </div>
           </div>
-          <label class="check"><input type="checkbox" id="huntMap"> <span data-i18n="huntOnMap">Colour the map by it</span></label>
+          <label class="check" data-i18n-title="tip_huntMap" title="Colour the world map by how good each area is for hunting at this level"><input type="checkbox" id="huntMap"> <span data-i18n="huntOnMap">Colour the map by it</span></label>
         </div>
         <ol id="huntList" class="hunt-list"></ol>
         <p class="note hunt-note" data-i18n="huntNote">Ranked by the experience each monster gives.</p>
@@ -195,7 +201,7 @@
             <select id="mobEco" data-i18n-aria="mobEcoAll" aria-label="All types"></select>
           </div>
           <div class="lv-row">
-            <label class="check"><input type="checkbox" id="mobAggro"> <span data-i18n="mobAggro">Aggressive only</span></label>
+            <label class="check" data-i18n-title="tip_mobAggro" title="Only monsters that attack on sight, sound and so on"><input type="checkbox" id="mobAggro"> <span data-i18n="mobAggro">Aggressive only</span></label>
             <select id="mobNm" data-i18n-aria="ptNm" aria-label="NMs">
               <option value="both" data-i18n="nmBoth">With NMs</option>
               <option value="hide" data-i18n="nmHide">No NMs</option>
@@ -257,7 +263,7 @@
         <button type="button" data-speed="60" aria-pressed="true">60×</button>
         <button type="button" data-speed="300" aria-pressed="false">300×</button>
       </div>
-      <label class="check"><input type="checkbox" id="rpFollow" checked> <span data-i18n="rpFollow">Follow</span></label>
+      <label class="check" data-i18n-title="tip_rpFollow" title="Keep the map on the replayed position as it moves"><input type="checkbox" id="rpFollow" checked> <span data-i18n="rpFollow">Follow</span></label>
     </div>
     <ul id="rpEvents" class="rp-events"></ul>
   </div>

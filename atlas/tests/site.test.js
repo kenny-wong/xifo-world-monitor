@@ -75,3 +75,18 @@ test("every NM card kind has its colour, switch colour and card tag in the style
   }
   assert.ok(!/data-zoom="far"\][^{]*kp-lesser[^{]*\{[^}]*display: none/.test(css), "lesser NMs hidden on the far band");
 });
+
+test("every checkbox on the page has a tooltip in English and Japanese (1.27.0)", async () => {
+  const { STRINGS } = await import("../public/js/i18n.js");
+  const html = read("public/index.html");
+  const boxes = [...html.matchAll(/<label([^>]*)>\s*<input type="checkbox" id="([^"]+)"/g)];
+  assert.ok(boxes.length >= 20, `only ${boxes.length} checkboxes found`);
+  for (const [, attrs, id] of boxes) {
+    const key = attrs.match(/data-i18n-title="([^"]+)"/)?.[1];
+    assert.ok(key, `${id}: no data-i18n-title on its label`);
+    assert.match(attrs, /\stitle="[^"]+"/, `${id}: no title`);
+    assert.ok(STRINGS[key]?.en && STRINGS[key]?.ja, `${id}: ${key} missing a language`);
+  }
+  assert.ok(!html.includes('type="checkbox" id="liveShow_timers"'), "the timers switch was replaced");
+  assert.match(html, /<input type="checkbox" id="liveHideDown">/, "Hide NMs that are not up starts off");
+});

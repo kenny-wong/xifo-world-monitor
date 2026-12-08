@@ -126,7 +126,7 @@ export function setupMonsters(ctx) {
     const box = (r) => ({ x: r.left, y: r.top, w: r.width, h: r.height });
     const fixed = [];
     for (const k of kpEls) {
-      if (!isBig(k.p) || k.p.ring != null || k.el.classList.contains("off")) continue;
+      if (!isBig(k.p) || k.p.ring != null || k.el.classList.contains("off") || k.el.classList.contains("live-hide")) continue;
       const r = k.el.getBoundingClientRect();
       if (onScreen(r)) fixed.push(box(r));
     }
@@ -260,7 +260,7 @@ export function setupMonsters(ctx) {
   let declutterTimer = 0;
   api.declutter = () => {
     avoidRings();
-    const cards = kpEls.filter(({ p, el }) => isBig(p) && !el.classList.contains("off"));
+    const cards = kpEls.filter(({ p, el }) => isBig(p) && !el.classList.contains("off") && !el.classList.contains("live-hide"));
     for (const { el } of cards) el.classList.remove("no-name");
     // zoomed in, every card keeps its name; farther out the names give way (and on the far band none show)
     if (mapEl.dataset.zoom === "near") return;

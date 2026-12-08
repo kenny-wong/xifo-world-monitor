@@ -358,7 +358,8 @@ import world_monitor_update as update_info
 #          monitor), Map (timeline, colours, expansions, layers, key places), Monsters (where to hunt, the library),
 #          Areas (the list); a tab bar that stays at the top, the page remembered
 #   2.35.1 World map: the "World as of" timeline and its highlight switch removed from the Map page (user, 2026-12-08)
-VERSION = "2.35.1"
+#   2.36.0 World map: "Hide NMs that are not up" (off) replaces the timers switch; Route there on the area card; Solo / Party (6) on Where to camp; tooltips on every checkbox (user, 2026-12-08)
+VERSION = "2.36.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

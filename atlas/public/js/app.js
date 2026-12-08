@@ -935,7 +935,7 @@ async function main() {
     else where = tr("notOnMap");
     const other = otherName(z, names, L());
     $("infoBody").innerHTML = `
-      <h2>${esc(nameOf(z))}</h2>
+      <div class="info-title"><h2>${esc(nameOf(z))}</h2><button type="button" id="routeMe" class="pt-f camp-route route-me" hidden>${esc(tr("campRoute"))}</button></div>
       ${other ? `<p class="alt-name">${esc(other)}</p>` : ""}
       <p class="badge" data-exp="${e.key}">${logo(e.key, "badge-logo")}<span>${esc(expName(e.key, L()))} &middot; ${e.year}</span></p>
       <dl>
@@ -976,6 +976,7 @@ async function main() {
     });
     for (const b of $("infoBody").querySelectorAll("[data-floor]")) b.addEventListener("click", () => card.setFloor(Number(b.dataset.floor)));
     wireRoute(z);
+    live?.infoOpened?.(); // (1.27.0) "Route there" from where you are now
     const arrive = arrivalExits(z)[0];
     if (arrive) {
       const idx = floors.findIndex((f) => f.map === arrive[1]);
