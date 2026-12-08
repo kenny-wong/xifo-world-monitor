@@ -10,7 +10,7 @@ Writes into public/game/ (git-ignored, deployed with the maps):
     mobs.json           the library and the key places (see build_index)
     mobs/<zone>.json    where each monster of the area is on its maps, and its teleports
 
-    python tools/extract_mobs.py [--server ../xifo-server] [--kit ../xifo-kit]
+    python tools/extract_mobs.py [--server <server folder>] [--kit <kit folder>]
 
 Needs PyYAML and the FFXI client (the kit's config.json ffxi_client_dir). Run it again whenever the zone data changes.
 """
@@ -24,6 +24,10 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parents[2]))  # the World monitor
+import world_monitor_paths as wmp  # noqa: E402  (kit folder: --kit, XIFO_KIT or found; server: XIFO_SERVER or the kit's config)
+KIT_DEFAULT = wmp.kit_dir()
+SERVER_DEFAULT = wmp.server_dir() or ""
 import extract_points as xp  # noqa: E402  (place(), and the World monitor's map reader as xp.wm)
 
 wm = xp.wm
@@ -281,8 +285,8 @@ def pretty(key):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--server", default=str(ROOT.parent / "xifo-server"))
-    ap.add_argument("--kit", default=str(ROOT.parent / "xifo-kit"))
+    ap.add_argument("--server", default=SERVER_DEFAULT)
+    ap.add_argument("--kit", default=KIT_DEFAULT)
     args = ap.parse_args()
     server = args.server
     sys.path.insert(1, args.kit)

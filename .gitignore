@@ -5,3 +5,10 @@ config.json
 nm_checklist.json
 .env*
 .dev.vars*
+# the Vana'diel Atlas (atlas/): its dev tools' files, and the area maps and item icons, which the World monitor reads
+# from the game client and the atlas's tools/extract_game.py / extract_points.py write for the public site
+atlas/node_modules/
+atlas/.wrangler/
+atlas/.cache/
+atlas/public/game/maps/
+atlas/public/game/items/

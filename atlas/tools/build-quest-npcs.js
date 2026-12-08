@@ -1,17 +1,18 @@
 // Build tools/quest-npcs.json: the NPCs that quests and missions use, with where they stand, from a LandSandBoat
 // server tree (scripts/quests, scripts/missions, scripts/zones/*/npcs, data/zones/*/npcs.yaml).
 //
-//   node tools/build-quest-npcs.js [server folder]     (default: XIFO_SERVER, else ../xifo-server)
+//   node tools/build-quest-npcs.js [server folder]     (default: XIFO_SERVER, else the kit's config.json server_dir)
 //
 // Then `python tools/extract_points.py` puts them (and the NMs) on each area's in-game map.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { serverFolder } from "./server-folder.js";
 import { parseZoneEnum } from "./links-build.js";
 import { npcRefs, parseInteraction, parseNpcsYaml, prettyEnum } from "./quests-build.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const server = resolve(process.argv[2] || process.env.XIFO_SERVER || join(here, "../../xifo-server"));
+const server = resolve(serverFolder(process.argv[2]) || ".");
 if (!existsSync(join(server, "data/zones"))) {
   console.error(`No data/zones in ${server}: pass the server folder.`);
   process.exit(1);

@@ -6,10 +6,10 @@ Writes public/game/ (git-ignored: these are Square Enix's pictures and stay on t
     logos/<exp>-<lang>.png
     maps/<zone>-<map>.webp, maps.json  {zone: [{"map", "w", "h"}, ...]} (floors by map number)
 
-Uses the World monitor's client reader (../xifo-world-monitor/world_monitor_maps.py and its map_table.json) and
+Uses the World monitor's client reader (../world_monitor_maps.py and its map_table.json) and
 pillow. The client and Ashita folders come from the kit's config.json:
 
-    python tools/extract_game.py [--kit ../xifo-kit] [--size 1024] [--jobs 8]
+    python tools/extract_game.py [--kit <kit folder>] [--size 1024] [--jobs 8]
 """
 import argparse
 import io
@@ -22,7 +22,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-MONITOR = ROOT.parent / "xifo-world-monitor"
+MONITOR = ROOT.parent  # the World monitor (this atlas lives in its atlas/ folder)
 OUT = ROOT / "public" / "game"
 CACHE = ROOT / ".cache" / "maps"
 # the page's expansion keys -> the client's logo keys (world_monitor_maps.LOGOS); RoV and TVR have none
@@ -30,6 +30,9 @@ LOGO_KEYS = {"original": "orig", "zilart": "rotz", "cop": "cop", "toau": "toau",
              "abyssea": "abyssea", "soa": "soa"}
 
 sys.path.insert(0, str(MONITOR))
+import world_monitor_paths as wmp  # noqa: E402  (kit folder: --kit, XIFO_KIT or found; server: XIFO_SERVER or the kit's config)
+KIT_DEFAULT = wmp.kit_dir()
+SERVER_DEFAULT = wmp.server_dir() or ""
 import world_monitor_maps as wm  # noqa: E402
 
 _maps = None
@@ -59,7 +62,7 @@ def one_map(job):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kit", default=str(ROOT.parent / "xifo-kit"))
+    ap.add_argument("--kit", default=KIT_DEFAULT)
     ap.add_argument("--size", type=int, default=1024, help="largest map width in pixels (HD packs are 2048)")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     args = ap.parse_args()

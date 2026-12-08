@@ -100,7 +100,7 @@ npm run deploy     # Cloudflare Pages: uploads public/, including the game/ fold
 
 These are Square Enix's. `tools/extract_game.py` reads them from the FFXI client named in the XIFO kit's
 `config.json` (and the HD map packs Ashita's XIPivot uses) into `public/game/` (about 70 MB with the files below),
-which is committed so a fresh checkout has them; run the tools again only to refresh them. It uses the XIFO World monitor's client reader (`../xifo-world-monitor/world_monitor_maps.py`). Without it the
+which is committed so a fresh checkout has them; run the tools again only to refresh them. It uses the XIFO World monitor's client reader (`../world_monitor_maps.py`: the atlas lives in the World monitor's `atlas/` folder). Without it the
 page still works, in English names only, with text in place of logos and no area maps.
 
 ```sh

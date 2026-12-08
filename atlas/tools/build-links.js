@@ -4,17 +4,18 @@
 //   exits  where you leave an area: { area: [[to, x, y, z, kind, ax?, az?], ...] } (kind "walk", "boat",
 //          "airship", "maw"...; for a ship, its boarding door; ax, az: where a zone line lands you in the next area)
 //
-//   node tools/build-links.js [server folder]     (default: XIFO_SERVER, else ../xifo-server)
+//   node tools/build-links.js [server folder]     (default: XIFO_SERVER, else the kit's config.json server_dir)
 //
 // Then run `npm run build:catalog`, and `python tools/extract_points.py` to put the exits on the area maps.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { serverFolder } from "./server-folder.js";
 import { linkPairs, pairRuns, parseTransport, parseZoneEnum, parseZonelineList } from "./links-build.js";
 import { parseNpcsYaml } from "./quests-build.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const server = resolve(process.argv[2] || process.env.XIFO_SERVER || join(here, "../../xifo-server"));
+const server = resolve(serverFolder(process.argv[2]) || ".");
 const zonesDir = join(server, "data/zones");
 if (!existsSync(zonesDir)) {
   console.error(`No data/zones in ${server}: pass the server folder.`);

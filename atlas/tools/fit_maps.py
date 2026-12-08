@@ -19,7 +19,7 @@ Review pictures (the in-game map laid over the world map, its outline in red) go
 Needs the FFXI client (the in-game maps, through the World monitor's reader), the server's navmeshes/ and a venv with
 numpy, opencv-python-headless, scipy and pillow.
 
-    python tools/fit_maps.py [--zones 100,104] [--server ../xifo-server] [--kit ../xifo-kit]
+    python tools/fit_maps.py [--zones 100,104] [--server <server folder>] [--kit <kit folder>]
 """
 import argparse
 import io
@@ -36,10 +36,13 @@ from scipy.ndimage import binary_fill_holes
 from scipy.optimize import minimize
 
 ROOT = Path(__file__).resolve().parent.parent
-MONITOR = ROOT.parent / "xifo-world-monitor"
+MONITOR = ROOT.parent  # the World monitor (this atlas lives in its atlas/ folder)
 OUT = ROOT / "tools" / "map-fits.json"
 REVIEW = ROOT / ".cache" / "fits"
 sys.path.insert(0, str(MONITOR))
+import world_monitor_paths as wmp  # noqa: E402  (kit folder: --kit, XIFO_KIT or found; server: XIFO_SERVER or the kit's config)
+KIT_DEFAULT = wmp.kit_dir()
+SERVER_DEFAULT = wmp.server_dir() or ""
 import world_monitor_maps as wm  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
@@ -178,8 +181,8 @@ def fit_one(zid, area, polys, maps, world_rgb, world_l, rings, anchor):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--zones", help="comma-separated zone ids (default: every area drawn on the map, plus 'marker')")
-    ap.add_argument("--server", default=str(ROOT.parent / "xifo-server"))
-    ap.add_argument("--kit", default=str(ROOT.parent / "xifo-kit"))
+    ap.add_argument("--server", default=SERVER_DEFAULT)
+    ap.add_argument("--kit", default=KIT_DEFAULT)
     args = ap.parse_args()
     cfg = json.loads((Path(args.kit) / "config.json").read_text(encoding="utf-8"))
     maps = wm.Maps(cfg.get("ffxi_client_dir") or "", cache_dir=str(ROOT / ".cache" / "maps"))

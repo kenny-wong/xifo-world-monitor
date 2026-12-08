@@ -1,6 +1,6 @@
 """Put the notorious monsters and the quest / mission NPCs of every area on its in-game maps.
 
-Reads the World monitor's NM list (../xifo-world-monitor/world_monitor/nm_data.json) and tools/quest-npcs.json
+Reads the World monitor's NM list (../world_monitor/nm_data.json) and tools/quest-npcs.json
 (node tools/build-quest-npcs.js), and places each spawn and NPC on the right floor of the area's map with the
 World monitor's client reader (the floor from the picture, put right by the heights, as its NMs tab does).
 
@@ -12,7 +12,7 @@ Writes into public/game/ (git-ignored, like the maps it goes with):
     exits.json              {zone: [[to, map, px, py, grid, kind], ...]}   (zone lines and ship doors, tools/links.json)
 Each place is [map, px, py, grid] on the 512 x 512 picture (maps.json says how big the saved picture is).
 
-    python tools/extract_points.py [--kit ../xifo-kit]
+    python tools/extract_points.py [--kit <kit folder>]
 """
 import argparse
 import json
@@ -21,10 +21,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MONITOR = ROOT.parent / "xifo-world-monitor"
+MONITOR = ROOT.parent  # the World monitor (this atlas lives in its atlas/ folder)
 OUT = ROOT / "public" / "game"
 CACHE = ROOT / ".cache" / "maps"
 sys.path.insert(0, str(MONITOR))
+import world_monitor_paths as wmp  # noqa: E402  (kit folder: --kit, XIFO_KIT or found; server: XIFO_SERVER or the kit's config)
+KIT_DEFAULT = wmp.kit_dir()
+SERVER_DEFAULT = wmp.server_dir() or ""
 import world_monitor_maps as wm  # noqa: E402
 
 SKIP_KINDS = {"unused"}
@@ -57,7 +60,7 @@ def load_nms(server=None):
         for n in hit:
             n.update(fix["set"])
     import voidwalker  # noqa: E402  (tools/, beside this file)
-    voidwalker.add_to(doc.get("nms") or [], server or os.environ.get("XIFO_SERVER") or str(ROOT.parent / "xifo-server"))
+    voidwalker.add_to(doc.get("nms") or [], server or SERVER_DEFAULT)
     return doc
 
 
@@ -134,7 +137,7 @@ def place(maps, zone, spots):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kit", default=str(ROOT.parent / "xifo-kit"))
+    ap.add_argument("--kit", default=KIT_DEFAULT)
     args = ap.parse_args()
     cfg = json.loads((Path(args.kit) / "config.json").read_text(encoding="utf-8"))
     maps = wm.Maps(cfg.get("ffxi_client_dir") or "", cache_dir=str(CACHE), overlays=wm.pivot_overlays(cfg.get("ashita_dir") or ""))
@@ -146,7 +149,7 @@ def main():
     wanted = {a["id"] for a in areas if not a.get("skip")}
     items = nmdata.get("items") or {}
     import item_details  # noqa: E402  (tools/, beside this file)
-    details = item_details.ItemDetails(cfg.get("ffxi_client_dir") or "", os.environ.get("XIFO_SERVER") or str(ROOT.parent / "xifo-server"),
+    details = item_details.ItemDetails(cfg.get("ffxi_client_dir") or "", SERVER_DEFAULT,
                                        items, nmdata.get("uses"), OUT / "items", ROOT / ".cache" / "items")
 
     by_zone = {}
