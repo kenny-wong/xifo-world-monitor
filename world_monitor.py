@@ -454,7 +454,11 @@ import world_monitor_update as update_info
 #          "for some missed real pic icon find it here", the Mikilulu page): frogs (Mikilulu), shadows, statues,
 #          spheroids, the Hume / Elvaan / Tarutaru foes, Shinryu, Cloud of Darkness, Dynamis Lord; 183 of 184 families
 #          now have a real picture (only "unclassified", a mix, keeps the drawn icon)
-VERSION = "2.48.1"
+#   2.48.2 World map: the 56 "unclassified" monsters (a mixed family, mostly Adoulin's) show pictures of their own
+#          (user, 2026-12-08: "use the unclassified monsters' own pictures"): BG Wiki's or FFXIclopedia's picture of
+#          each, cut out like the family icons (fam.json "mob"); three stand in with a near picture (Shrouded Obdella:
+#          Leech, Twitherym Infestation: Twitherym, Erupting Geyser: Steam Spout)
+VERSION = "2.48.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

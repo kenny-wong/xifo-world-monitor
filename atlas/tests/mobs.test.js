@@ -309,6 +309,10 @@ test("(monitor 2.46.0) every family icon in game/fam.json has its picture, and m
   assert.ok(Object.keys(fam).length >= 150, `only ${Object.keys(fam).length} family icons`);
   for (const [k, [file]] of Object.entries(fam)) assert.ok(existsSync(new URL(`../public/game/fam/${file}`, import.meta.url)), `${k}: ${file} missing`);
   assert.equal(fam.skeleton?.[0], "skeleton.webp");
+  // (2.48.2) the monsters of the mixed "unclassified" family have pictures of their own
+  const mob = JSON.parse(readFileSync(new URL("../public/game/fam.json", import.meta.url), "utf8")).mob;
+  assert.ok(Object.keys(mob).length >= 50, `only ${Object.keys(mob).length} own pictures`);
+  for (const [k, [file]] of Object.entries(mob)) assert.ok(existsSync(new URL(`../public/game/fam/${file}`, import.meta.url)), `${k}: ${file} missing`);
 });
 
 test("(monitor 2.48.0) the library grouped by family: families by their lowest level, entries kept in level order", async () => {
