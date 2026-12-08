@@ -466,7 +466,11 @@ import world_monitor_update as update_info
 #   2.49.1 World map area maps: the big map (opened from the card) shows the plain arrow, the closed hand only while
 #          dragging (user, 2026-12-08: "it has big hand for scrolling, it is difficult to find the point to hover on");
 #          every mark on an area map has an unseen target about twice its size
-VERSION = "2.49.1"
+#   2.50.0 World map Where to hunt: clicking a hunting area shows its monsters on the world map like the library
+#          (user, 2026-12-08: "click on where to hunt camp, should show like Mon lib, all the mons will be shown on that
+#          area"): every monster worth hunting there at your level as a badge (picture, check colour, name, level,
+#          spawns) in an oval round the area; the area opens as before; again to stop
+VERSION = "2.50.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

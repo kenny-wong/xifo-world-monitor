@@ -657,6 +657,7 @@ export function setupMonsters(ctx) {
   function setFocus(name, { fly = false } = {}) {
     api.focus = name;
     api.focusFam = null;
+    if (api.focusHunt != null) { api.focusHunt = null; renderHunt(); }
     renderLibrary();
     drawFocus();
     if (fly && name) flyToAreas(found.filter((x) => x.name === name));
@@ -668,12 +669,24 @@ export function setupMonsters(ctx) {
   function setFocusFam(fam, { fly = false } = {}) {
     api.focusFam = fam;
     api.focus = null;
+    if (api.focusHunt != null) { api.focusHunt = null; renderHunt(); }
     if (fam) foldedFams.delete(fam);
     renderLibrary();
     drawFocus();
     if (fly && fam) flyToAreas(found.filter((e) => (e.fam || "other") === fam));
     if (infoArea) renderAreaList();
   }
+  // (monitor 2.50.0, user: "click on where to hunt camp, should show like Mon lib, all the mons will be shown on that
+  // area in big map") a hunting area's prey on the world map: a ring of badges round the area, one per monster
+  function setFocusHunt(zone) {
+    api.focusHunt = zone;
+    api.focus = null;
+    api.focusFam = null;
+    renderLibrary();
+    renderHunt();
+    drawFocus();
+  }
+  const famByName = new Map(rows.map((r) => [r.name, r.fam]));
   // a monster's picture for its badge: a big NM's own, a mixed family's monster's own, its family's, else the icon
   const faceOf = (e) => {
     const pic = picOf(e.name);
@@ -695,6 +708,10 @@ export function setupMonsters(ctx) {
         head = mobIcon(e.fam, e.eco, "mob-ico", e.name);
         title = tr("mobOnMap", { m: e.name });
       }
+    } else if (api.focusHunt != null) {
+      const h = huntRank.list.find((x) => x.zone === api.focusHunt);
+      const z = byId.get(api.focusHunt);
+      if (h && z) return drawHuntFocus(h, z);
     } else if (api.focusFam) {
       list = found.filter((e) => (e.fam || "other") === api.focusFam);
       if (list.length) {
@@ -704,6 +721,7 @@ export function setupMonsters(ctx) {
     }
     mapEl.classList.toggle("mob-focus", list.length > 0);
     badgeLayer.classList.toggle("fam-mode", !!api.focusFam && list.length > 0); // compact badges for a whole family
+    badgeLayer.classList.remove("hunt-mode");
     $("mobFocus").hidden = !list.length;
     if (!list.length) return;
     $("mobFocus").innerHTML = `${head}<span>${esc(title)}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
@@ -738,11 +756,37 @@ export function setupMonsters(ctx) {
     }
     spreadBadges();
   }
+  function drawHuntFocus(h, z) {
+    const prey = h.prey;
+    mapEl.classList.add("mob-focus");
+    badgeLayer.classList.remove("fam-mode");
+    badgeLayer.classList.add("hunt-mode");
+    for (const el of els.get(z.id) || []) el.classList.add("mob-in");
+    $("mobFocus").hidden = false;
+    $("mobFocus").innerHTML = `<span>${esc(tr("mobHuntOnMap", { a: ctx.nameOf(z), n: prey.length, l: lvText(state.hunt.lo, state.hunt.hi) }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
+    $("mobUnfocus").addEventListener("click", () => setFocus(null));
+    if (!z.at || !prey.length) return;
+    // one monster sits on the area; more stand in a ring round it (the best prey at the top, going clockwise)
+    // (an oval, wider than tall: the name tags are wide and short)
+    const offs = prey.length === 1 ? [[0, 0]]
+      : ringOffsets(prey.length, ringRadius(prey.length, 80)).map(([x, y]) => [Math.round(x * 1.15), Math.round(y * 0.72)]);
+    badgeLayer.innerHTML = prey.map((p, i) => {
+      const e = { name: p.name, fam: famByName.get(p.name), eco: p.eco };
+      return `<span class="mob-badge${prey.length > 1 ? " ring" : ""}" data-left="${z.at[0]}" data-top="${z.at[1]}" data-rx="${offs[i][0]}" data-ry="${offs[i][1]}">${faceOf(e)}`
+        + `<span class="mb-tag"><span class="con con-${p.con}" title="${esc(tr(`con_${p.con}`))}"></span><span class="mb-names">${esc(p.name)}</span> <b>${esc(lvText(p.lo, p.hi))}</b></span><span class="mb-n">×${p.n}</span></span>`;
+    }).join("");
+    for (const b of badgeLayer.children) {
+      b.style.left = `${b.dataset.left}px`;
+      b.style.top = `${b.dataset.top}px`;
+      b.style.setProperty("--rx", `${b.dataset.rx}px`);
+      b.style.setProperty("--ry", `${b.dataset.ry}px`);
+    }
+  }
   // badges of areas close together would cover each other: the one with the most spawns stays on its area, the
   // others move up or down out of the way (without their pointer), again at every zoom (labels.js spreadBoxes)
   function spreadBadges() {
     const list = [...badgeLayer.children];
-    if (!list.length) return;
+    if (!list.length || badgeLayer.classList.contains("hunt-mode")) return; // (a hunting ring is laid out already)
     for (const b of list) b.style.setProperty("--dy", "0px");
     const items = list.map((b, i) => {
       const r = b.getBoundingClientRect();
@@ -792,10 +836,20 @@ export function setupMonsters(ctx) {
       const exp = h.prey[0]?.exp ? tr("huntExp", { e: h.prey[0].exp }) : "";
       const best = h.best[0] != null ? tr("huntBest", { a: h.best[0], b: h.best[1] }) : "";
       const danger = h.danger.length ? `<span class="hunt-danger">${esc(tr("huntDanger", { x: h.danger.slice(0, 3).join(", ") }))}</span>` : "";
-      return `<li><span class="hunt-n" data-gc="${HUNT_COLORS[huntRank.band.get(h.zone)]}">${i + 1}</span><div class="hunt-body"><button type="button" class="link-btn goto" data-goto="${h.zone}" data-exp="${z.exp}"><span class="sw"></span>${esc(ctx.nameOf(z))}</button><div class="hunt-prey">${prey}</div><div class="hunt-meta">${esc([best, exp].filter(Boolean).join(" · "))}${danger}</div></div></li>`;
+      return `<li data-hunt-zone="${h.zone}"${api.focusHunt === h.zone ? ' class="sel"' : ""}><span class="hunt-n" data-gc="${HUNT_COLORS[huntRank.band.get(h.zone)]}">${i + 1}</span><div class="hunt-body"><button type="button" class="link-btn goto" data-goto="${h.zone}" data-exp="${z.exp}"><span class="sw"></span>${esc(ctx.nameOf(z))}</button><div class="hunt-prey">${prey}</div><div class="hunt-meta">${esc([best, exp].filter(Boolean).join(" · "))}${danger}</div></div></li>`;
     }).join("") : `<li class="empty">${esc(tr("huntNone"))}</li>`;
     ctx.paint($("huntList"));
+    if (api.focusHunt != null) drawFocus(); // (the prey change with the level)
   }
+  // a click on a hunting area (its name opens the area as before) also shows its prey on the map; again to stop
+  $("huntList").addEventListener("click", (ev) => {
+    const li = ev.target.closest("[data-hunt-zone]");
+    if (!li) return;
+    const zone = Number(li.dataset.huntZone);
+    const off = api.focusHunt === zone && !ev.target.closest("[data-goto]");
+    if (!ev.target.closest("[data-goto]")) ctx.select(zone);
+    setFocusHunt(off ? null : zone);
+  });
   const readHunt = () => {
     const lo = num($("huntLo")) || 1, hi = num($("huntHi")) || lo;
     state.hunt = { ...state.hunt, lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
