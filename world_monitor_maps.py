@@ -392,6 +392,14 @@ class MapPixels:
 FRAME = 16          # the picture's frame with its grid letters, in pixels of the 512 map (grid() starts inside it)
 
 
+INK_SPOT = ((0, 0), (-3, 0), (3, 0), (0, -3), (0, 3))     # the pixels ink_at looks at round a point
+# (2.50.4) and two rings round it, 8 and 16 px of the 512 map, where a room's walls are for a spawn inside it
+OWN_RING = tuple((round(r * dx), round(r * dy)) for r in (8, 16)
+                 for dx, dy in ((1, 0), (0.7, 0.7), (0, 1), (-0.7, 0.7), (-1, 0), (-0.7, -0.7), (0, -1), (0.7, -0.7)))
+SHARED_SLACK = 2    # px of the 512 map: ink of another floor this near counts as drawn on both (the same decoration)
+SHARED_WINDOW = tuple((dx, dy) for dy in (-SHARED_SLACK, 0, SHARED_SLACK) for dx in (-SHARED_SLACK, 0, SHARED_SLACK))
+
+
 HEIGHT_GAP = 20     # yalms: a spawn this far above or below its floor's usual height is on another floor
 
 
@@ -756,8 +764,55 @@ class Maps:
         map, that map. With several, by how much is drawn under the points (see ink_at), counting only the part
         inside the picture's frame: (2026-12-03) the frame and its grid letters (the outer 16 px, see grid()) are ink
         on every floor and had put spawn areas of other floors on Map 1's top edge (Gusgen Mines). A map the spawn
-        area fits only on the frame of comes last, with score -0.5. The heights then correct it (by_height)."""
+        area fits only on the frame of comes last, with score -0.5. The heights then correct it (by_height).
+        (2.50.4) Ink found at the same spot of the picture on every floor of the area does not count: the floors share
+        one parchment, so its burnt edges (wider than the frame on HD maps), title ribbon, grid and compass are on all
+        of them, and had put the spawns of Bhaflau Remnants' floor 4 on floor 3's ribbon and top edge (all its NMs
+        stand at one height, so by_height could not put them right). Only what a floor draws itself counts, at the
+        point (as ink_at) and on two rings round it (OWN_RING): a spawn inside a room has only parchment under it, and
+        the room's walls round it then say which floor it is on."""
         maps = self.maps_of(zone)
+        readers, seen = {}, {}
+
+        def reader(m):
+            if m["file"] not in readers:
+                pix = self.pixels(m["file"])     # (2.40.1) only the pixels looked at, not the whole picture
+                if pix is not None and m["file"] not in self.backgrounds:
+                    self.backgrounds[m["file"]] = background_of(pix.width, pix.height, pix.rgb)
+                readers[m["file"]] = pix and (pix, self.backgrounds[m["file"]])
+            return readers[m["file"]]
+
+        def ink(m, px, py):
+            """How far one pixel at (px, py) of the 512 picture is from the parchment, or None off the picture."""
+            pix, bg = reader(m)
+            x, y = int(px * pix.width / 512.0), int(py * pix.height / 512.0)
+            key = (m["file"], x, y)
+            if key not in seen:
+                if 0 <= x < pix.width and 0 <= y < pix.height:
+                    r, g, b = pix.rgb(x, y)
+                    seen[key] = abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2])
+                else:
+                    seen[key] = None
+            return seen[key]
+
+        def near(o, px, py):
+            """The most ink of floor o within SHARED_SLACK px of (px, py): the floors' copies of the ribbon or the
+            frame can sit a pixel or two apart."""
+            got = [v for v in (ink(o, px + dx, py + dy) for dx, dy in SHARED_WINDOW) if v is not None]
+            return max(got) if got else None
+
+        def own(m, px, py):
+            """The ink of this floor at (px, py) less what every other floor of the area draws there too."""
+            mine = ink(m, px, py)
+            if mine is None:
+                return None
+            others = [v for v in (near(o, px, py) for o in maps if o is not m and reader(o)) if v is not None]
+            return max(0, mine - min(others)) if others else mine
+
+        def drawn(m, px, py, ring):
+            got = [v for v in (own(m, px + dx, py + dy) for dx, dy in ring) if v is not None]
+            return sum(got) / len(got) if got else 0.0
+
         ranked = []
         for m in maps:
             onto = [to_pixel(m, x, z) for x, z in points]
@@ -770,14 +825,10 @@ class Maps:
             if not inside:
                 ranked.append((m["map"], -0.5))
                 continue
-            pix = self.pixels(m["file"])     # (2.40.1) only the pixels looked at, not the whole picture
-            if pix is None:
+            if not reader(m):
                 score = 0.0
             else:
-                bg = self.backgrounds.get(m["file"])
-                if bg is None:
-                    bg = self.backgrounds[m["file"]] = background_of(pix.width, pix.height, pix.rgb)
-                score = sum(ink_of(pix.width, pix.height, pix.rgb, bg, px, py) for px, py in inside) / len(points)
+                score = sum(drawn(m, px, py, INK_SPOT) + drawn(m, px, py, OWN_RING) for px, py in inside) / len(points)
             ranked.append((m["map"], score))
         ranked.sort(key=lambda r: -r[1])
         return ranked

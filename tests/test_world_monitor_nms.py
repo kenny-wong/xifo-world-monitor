@@ -52,7 +52,8 @@ check(maps.grid(-5, 10) == "", "no grid square off the map")
 table_file = os.path.join(tmp, "map_table.json")
 with open(table_file, "w") as f:
     json.dump({"maps": [[100, 0, 1, 0, 1, 1, -312, -248], [2, 1, 1, 0, 1, 430, -272, -216],
-                        [2, 0, 0, 0, 1, 377, -272, -216], [7, 0, 1, 3, 2, 5, 0, 0]]}, f)
+                        [2, 0, 0, 0, 1, 377, -272, -216], [7, 0, 1, 3, 2, 5, 0, 0],
+                        [3, 0, 0, 0, 1, 378, -272, -216], [3, 1, 1, 0, 1, 379, -272, -504]]}, f)
 table = maps.load_table(table_file)
 check(table[100][0]["file"] == 0x14C0 + 1, "picture file id = base (category 0) + picture index")
 check(table[7][0]["file"] == 0x1592 + 5, "another category uses the other base")
@@ -157,7 +158,7 @@ check(zlib.decompress(idat[:idat.index(b"IEND") - 8]) == b"\x00" + bytes([1, 2, 
 game = os.path.join(tmp, "game")
 os.makedirs(os.path.join(game, "ROM", "3"))
 vt, ft = bytearray(0x14C0 + 500), bytearray((0x14C0 + 500) * 2)
-for file_id, name in ((0x14C0 + 377, 1), (0x14C0 + 430, 2)):
+for file_id, name in ((0x14C0 + 377, 1), (0x14C0 + 430, 2), (0x14C0 + 378, 3), (0x14C0 + 379, 4)):
     vt[file_id] = 1
     struct.pack_into("<H", ft, file_id * 2, 3 * 128 + name)
 with open(os.path.join(game, "VTABLE.DAT"), "wb") as f:
@@ -168,6 +169,14 @@ with open(os.path.join(game, "ROM", "3", "1.DAT"), "wb") as f:
     f.write(map_b1(64, 64, lambda x, y: 1 if x < 24 else 0))
 with open(os.path.join(game, "ROM", "3", "2.DAT"), "wb") as f:
     f.write(map_b1(64, 64, lambda x, y: 1 if x >= 40 else 0))
+# (2.50.4) area 3: two floors on one parchment, both with a title ribbon (rows 8-15); floor 1 also draws a small room
+# (walls at 46 and 50, so a spot in the middle has parchment under it and the walls 16 px of the 512 map away)
+ribbon = lambda x, y: 1 if 8 <= y < 16 and 10 <= x < 54 else 0
+room = lambda x, y: 1 if (x in (46, 50) and 46 <= y <= 50) or (y in (46, 50) and 46 <= x <= 50) else 0
+with open(os.path.join(game, "ROM", "3", "3.DAT"), "wb") as f:
+    f.write(map_b1(64, 64, ribbon))
+with open(os.path.join(game, "ROM", "3", "4.DAT"), "wb") as f:
+    f.write(map_b1(64, 64, lambda x, y: ribbon(x, y) or room(x, y)))
 logo_block = bytes([0x88] * 8) + struct.pack("<HHI", 0x07E0, 0, 0)    # green, solid
 os.makedirs(os.path.join(game, "ROM", "0"))
 with open(os.path.join(game, "ROM", "0", "2.DAT"), "wb") as f:
@@ -237,6 +246,10 @@ check(hd.version() != mp.version() == "game" and len(hd.version()) == 8, "a mark
 # (2026-12-03) the frame (outer 16 px, grid letters) is ink on every floor: it does not count. x = -1320 -> px 8
 check([sc for _, sc in mp.scores(2, [(-1320, -100)])] == [-0.5, -0.5], "a spawn area only on the frame: last resort on every floor")
 check(mp.scores(2, [(-1000, -100)])[0][0] == 0 and mp.scores(2, [(-1000, -100)])[0][1] > 0, "scores: best floor first")
+# (2.50.4) x 580, z 580 is on floor 0's ribbon (px 388, py 100) and in the middle of floor 1's room (px 388, py 388)
+sc = mp.scores(3, [(580, 580)])
+check(sc[0][0] == 1 and sc[0][1] > 0 and dict(sc)[0] == 0,
+      "(2.50.4) ink every floor draws (the ribbon) does not count, the walls round a spot in a room do: %s" % sc)
 # the heights put right what the pictures got wrong (Gusgen Mines: floors at about -58, -20 and 0)
 S = lambda y, *order: {"y": y, "scores": [(m, 10.0 - k) for k, m in enumerate(order)]}
 fl = maps.by_height([S(-58, 1), S(-60, 1), S(-57, 1), S(-20, 16), S(-20, 16), S(-11, 16), S(-5, 16), S(-20, 16), S(2, 1, 16, 17), S(-1, 1, 17, 16)])

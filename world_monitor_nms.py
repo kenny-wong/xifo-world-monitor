@@ -1012,7 +1012,7 @@ class Nms:
     # they are worked out once, not after every start. They depend only on the NM data, the map table and the client.
     # (2.40.1) Only on the NMs' order, areas and spawns of the NM data: the whole file was in the key, so a change to the
     # cards' text (2.38.1 and 2.39.0: pop items, where to get them) threw every placement away at the next start.
-    PLACES_FORMAT = 2
+    PLACES_FORMAT = 3   # (2.50.4) floors from the ink each floor draws itself (Maps.scores)
 
     def places_path(self):
         return os.path.join(self.maps.cache_dir, "places.json") if self.maps else None

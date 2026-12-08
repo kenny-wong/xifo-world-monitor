@@ -480,7 +480,12 @@ import world_monitor_update as update_info
 #          2026-12-08: "smaller circle, make it more compact and show on the middle of map"): round the middle of the
 #          area, which the view now frames small in the middle of the free map; smaller badges, a tighter oval, touching
 #          tags nudged one step
-VERSION = "2.50.3"
+#   2.50.4 Area maps (World map and NMs tab): marks drawn outside the map's drawing (user, 2026-12-08: "Why some red
+#          points are outside the map?"). A spot's floor came from the ink under it, and the parchment's burnt edges,
+#          title ribbon and compass are ink on every floor (Bhaflau Remnants' floor 4 NMs sat on floor 3's ribbon). Ink
+#          every floor draws there no longer counts, and the walls round a spot inside a room do; 498 of ~10,800 NM
+#          and NPC marks changed floor (Salvage remnants, Aydeewa, Arrapago Reef, Crawlers' Nest, Whitegate...)
+VERSION = "2.50.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
