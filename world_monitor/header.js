@@ -107,7 +107,18 @@ async function restartMonitor(request = null, text = 'Restarting the World monit
     await new Promise((r) => { setTimeout(r, 1000); });
     try {
       const p = await (await fetch('/api/program', { cache: 'no-store' })).json();
-      if (p.pid !== pid) { location.reload(); return; }
+      if (p.pid !== pid) {
+        // (2.51.1) the fresh copy answers: wait until it also answers /api/world (it is ready for the whole page), so
+        // the page does not load while it is still starting
+        while (Date.now() < until) {
+          try {
+            if ((await fetch('/api/world', { cache: 'no-store', signal: AbortSignal.timeout(5000) })).ok) break;
+          } catch { /* not ready yet */ }
+          await new Promise((r) => { setTimeout(r, 500); });
+        }
+        location.reload();
+        return;
+      }
       if (p.restart_error) {
         restarting = null;
         world = { ...world, program: p };

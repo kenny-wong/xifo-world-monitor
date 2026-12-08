@@ -300,6 +300,37 @@ console.log(JSON.stringify(out));
         check(a["answer"] == {"url": "/api/world", "cache": "no-store", "signal": True} and a["badWhy"] == "HTTP 500"
               and a["limit"] == 15000, "(2.39.1) the answer comes back; an error status is an error; the limit is 15 s (%s)" % a)
 
+print("== (2.51.1) boot.js: a page whose script never starts loads again")
+with open(os.path.join(ROOT, "world_monitor", "index.html"), "r", encoding="utf-8") as f:
+    index_html = f.read()
+with open(os.path.join(ROOT, "world_monitor", "boot.js"), "r", encoding="utf-8") as f:
+    boot_js = f.read()
+with open(os.path.join(ROOT, "world_monitor", "app.js"), "r", encoding="utf-8") as f:
+    app_js = f.read()
+boot_at, app_at = index_html.find('<script type="module" src="boot.js">'), index_html.find('<script type="module" src="app.js">')
+check(0 <= boot_at < app_at, "index.html loads boot.js on its own, before app.js (its error listener is in place first)")
+check("import " not in boot_js, "boot.js imports nothing, so it runs when a file of app.js's graph does not arrive")
+check("window.wmStarted = true" in app_js and "new Event('wm-started')" in app_js, "app.js says when it has started")
+if node:
+    js = os.path.join(tempfile.mkdtemp(), "boot.mjs")
+    page = "file:///" + os.path.join(ROOT, "world_monitor", "boot.js").replace("\\", "/")
+    with open(js, "w", encoding="utf-8") as f:
+        f.write("""
+const b = await import(process.argv[2]);
+console.log(JSON.stringify({ first: b.bootPlan(0), last: b.bootPlan(b.MAX_TRIES - 1), over: b.bootPlan(b.MAX_TRIES),
+  start: b.START_MS, max: b.MAX_TRIES }));
+""")
+    res = subprocess.run([node, js, page], capture_output=True, text=True, timeout=30)
+    if res.returncode:
+        check(False, "boot.js runs in Node (no page): %s" % res.stderr[-400:])
+    else:
+        r = json.loads(res.stdout)
+        check(r["first"]["reload"] and "1 of 4" in r["first"]["title"] and r["last"]["reload"],
+              "the first tries load the page again (%s)" % r["first"])
+        check(not r["over"]["reload"] and r["over"]["pill"] == "Page did not load" and "F5" in r["over"]["title"],
+              "after %d tries it stops and says to press F5 (%s)" % (r["max"], r["over"]))
+        check(r["start"] == 15000, "app.js has 15 s to start (%s)" % r["start"])
+
 print()
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

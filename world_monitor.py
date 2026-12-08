@@ -493,7 +493,12 @@ import world_monitor_update as update_info
 #          the area map: its floor, its spawns marked, and pointing at other monsters no longer changes the map, so the
 #          big map can be opened on it ("When I click on a monster, fix it on mini map, no hover will change the map");
 #          lists and marks show a hand instead of the help cursor's question mark ("seem no use")
-VERSION = "2.51.0"
+#   2.51.1 A page that never starts loads again (user, 2026-12-08: after a restart the page stayed on "Connecting...").
+#          app.js and its 15 modules load as one graph: one file that does not arrive and none of it runs, and only
+#          app.js replaced the top bar's "Connecting...". boot.js (no imports) loads on its own: when app.js fails to
+#          load or has not started in 15 s, the pill says so and the page loads again (4 tries in a row, then "press
+#          F5"). Restart monitor reloads the page only once the fresh copy answers /api/world too, not just /api/program
+VERSION = "2.51.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
