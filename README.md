@@ -86,9 +86,15 @@ the top of the panel:
   drops (with their icons) and the times it knocked you out, for today, 7 days or all.
 - **Where to camp**: the atlas's Where to hunt ranking at your level (solo or party), the best five numbered on the map,
   each with how many areas away it is and **Route there** from where you stand.
-- **Your travels are recorded** by the server add-on (`player_trail.lua`), for the travel lines, the heatmap and
-  replays. The monitor keeps them in the kit folder (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for
-  good.
+- **Your travels**: your travel lines (this session, today, the last 7 days or everything kept) on the world map and
+  on each area's map, joined by dashes where you changed area; a mark where you were knocked out (when, by what, at
+  what level); the **heatmap** of where you go and stay, by time or by visits, as area tints and spots on the world map
+  and squares on the area maps, with its legend.
+- **Replay a session**: pick one of your play sessions (when, how long, which areas, knockouts) and watch your dot
+  move at 1x to 300x, the map following it, with the NM pops, kills, drops and your knockouts of that time flashing
+  where they happened. Drag the bar to any moment; **Back to live** ends it.
+- **Recorded by the server add-on** (`player_trail.lua`). The monitor keeps your travels in the kit folder
+  (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for good. **Clear my history** forgets them.
 
 The atlas's area maps and item icons come from your game client through the monitor, as on the NMs tab.
 

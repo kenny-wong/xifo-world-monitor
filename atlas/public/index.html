@@ -15,7 +15,7 @@
   <section id="panel" class="panel" aria-label="Map controls">
     <div class="brand">
       <h1 data-i18n="title">Vana'diel Atlas</h1>
-      <span class="ver" id="version">v1.22.0</span>
+      <span class="ver" id="version">v1.23.0</span>
       <button id="panelToggle" class="icon-btn" aria-expanded="true" aria-controls="panelBody" data-i18n-title="panel" title="Show or hide the controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -54,6 +54,30 @@
           <ol id="liveCamps" class="live-camps-list"></ol>
           <h3 class="live-h" data-i18n="liveFeedH">NM log</h3>
           <ul id="liveFeed" class="live-feed"></ul>
+          <h3 class="live-h" data-i18n="travelH">Your travels</h3>
+          <div class="live-switches">
+            <label class="check"><input type="checkbox" id="liveShow_trail" checked> <span data-i18n="liveShowTrail">Travel lines</span></label>
+            <label class="check"><input type="checkbox" id="liveShow_deaths" checked> <span data-i18n="liveShowDeaths">Where you were knocked out</span></label>
+            <label class="check"><input type="checkbox" id="liveShow_heat"> <span data-i18n="liveShowHeat">Heatmap: where you go and stay</span></label>
+          </div>
+          <div class="live-row">
+            <select id="liveRange" data-i18n-aria="rangeH" aria-label="Which travels">
+              <option value="session" data-i18n="rangeSession">This session</option>
+              <option value="today" data-i18n="rangeToday">Today</option>
+              <option value="week" data-i18n="rangeWeek">The last 7 days</option>
+              <option value="all" data-i18n="rangeAll">Everything kept</option>
+            </select>
+            <div class="seg seg-sm" role="group" data-i18n-aria="heatBy" aria-label="Heatmap by">
+              <button type="button" data-heat="time" aria-pressed="true" data-i18n="heatTime">Time</button>
+              <button type="button" data-heat="visits" aria-pressed="false" data-i18n="heatVisitsBtn">Visits</button>
+            </div>
+          </div>
+          <p id="liveHeatLegend" class="heat-legend" hidden></p>
+          <p id="liveKept" class="note"></p>
+          <h3 class="live-h" data-i18n="replayH">Replay a session</h3>
+          <ul id="liveSessions" class="live-sessions"></ul>
+          <button type="button" id="liveMoreSessions" class="link-btn" hidden>More</button>
+          <p class="live-row"><button type="button" id="liveClear" class="link-btn danger" data-i18n="clearHist">Clear my history</button> <span id="liveClearMsg" class="note"></span></p>
           <p id="liveRecord" class="note live-record"></p>
           <p class="live-links"><a href="/" data-i18n="liveBack">Back to the World monitor</a></p>
         </div>
@@ -208,6 +232,26 @@
     </div>
     <div id="lbStage" class="lb-stage"><div id="lbFrame" class="lb-frame"><img id="lbImg" alt="" draggable="false"><svg id="lbPts" class="pts" viewBox="0 0 512 512" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
     <p class="lb-credit" data-i18n="mapCredit">Area maps from your FFXI client.</p>
+  </div>
+
+  <div id="replayBar" class="replay-bar" hidden role="region" data-i18n-aria="replayH" aria-label="Replay a session">
+    <div class="rp-top">
+      <b id="rpTitle"></b>
+      <span id="rpTime" class="rp-time"></span>
+      <button type="button" id="rpClose" class="btn" data-i18n="rpBack">Back to live</button>
+    </div>
+    <div class="rp-controls">
+      <button type="button" id="rpPlay" class="icon-btn rp-play" aria-label="Pause">❚❚</button>
+      <input type="range" id="rpSlider" min="0" max="1" step="1" data-i18n-aria="rpWhen" aria-label="When in the session">
+      <div class="seg seg-sm" role="group" data-i18n-aria="rpSpeed" aria-label="Speed">
+        <button type="button" data-speed="1" aria-pressed="false">1×</button>
+        <button type="button" data-speed="10" aria-pressed="false">10×</button>
+        <button type="button" data-speed="60" aria-pressed="true">60×</button>
+        <button type="button" data-speed="300" aria-pressed="false">300×</button>
+      </div>
+      <label class="check"><input type="checkbox" id="rpFollow" checked> <span data-i18n="rpFollow">Follow</span></label>
+    </div>
+    <ul id="rpEvents" class="rp-events"></ul>
   </div>
 
   <div class="zoombar" role="group" aria-label="Zoom">

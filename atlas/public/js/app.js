@@ -1845,6 +1845,13 @@ async function main() {
     viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area, L,
     card: () => infoCard, lib: () => lib,
     route: (from, to) => findRoute(graph, from, to), setRoute,
+    // a world point in the middle of the free map (between the panel and the info card), at once and at this zoom
+    centreAt: (wx, wy) => {
+      const scr = viewer.screen, s = viewer.view.s;
+      const left = panelEdge();
+      const right = scr.w > 720 && !$("info").hidden ? $("info").getBoundingClientRect().left : scr.w;
+      viewer.setView({ s, x: (left + right) / 2 - wx * s, y: scr.h / 2 - wy * s });
+    },
     // the area maps shown now: the info card's floor, and the large map's
     areaTargets: () => [
       infoCard && infoCard.floors[infoCard.shown] ? { svg: $("miniPts"), zone: infoCard.z.id, map: infoCard.floors[infoCard.shown].map } : null,

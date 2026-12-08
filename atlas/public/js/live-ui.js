@@ -2,6 +2,7 @@
 // players on the world map and on the area maps, Find me and Follow, and the info card opening on your area and
 // floor; the NMs that are up (moving where they stand, with their HP), their timers, the ones killed and by whom, and
 // each NM card's history. The words and maths are in live.js; the data comes from the monitor's /api/atlas/ routes every few seconds.
+import { setupHistory } from "./live-history.js";
 import { API, campsFrom, eventLine, heading, lastEvents, nmChip, nmKey, pickMe, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
 
 const SETTINGS_KEY = "vanadiel-map:live:v1";
@@ -27,7 +28,10 @@ export async function setupLive(ctx) {
   const opts = {
     me: typeof saved.me === "string" ? saved.me : null,
     follow: saved.follow === true,
-    show: { me: true, players: true, nms: true, timers: true, kills: true, camps: true, ...(saved.show || {}) },
+    show: { me: true, players: true, nms: true, timers: true, kills: true, camps: true, trail: true, deaths: true, heat: false, ...(saved.show || {}) },
+    range: ["session", "today", "week", "all"].includes(saved.range) ? saved.range : "session",
+    heatMode: saved.heatMode === "visits" ? "visits" : "time",
+    rpSpeed: [1, 10, 60, 300].includes(saved.rpSpeed) ? saved.rpSpeed : 60,
     hist: ["today", "week", "all"].includes(saved.hist) ? saved.hist : "week",
     myLevel: saved.myLevel !== false,
   };
@@ -99,13 +103,13 @@ export async function setupLive(ctx) {
       const w = svg.getBoundingClientRect().width;
       if (w) svg.style.setProperty("--u", String(512 / w));
     }
-    let html = "";
-    for (const p of live.data?.players || []) {
+    let html = history ? history.areaHtml(zone, map) : "";
+    for (const p of live.replay ? [] : live.data?.players || []) {
       const mine = live.me && p.name === live.me.name;
       if ((mine ? !opts.show.me : !opts.show.players) || p.zone !== zone || p.map !== map || !p.c) continue;
       html += `<g class="lp${mine ? " me" : ""}" transform="translate(${p.c[0]} ${p.c[1]})"><circle class="lp-ring" r="1.9"/><circle class="lp-dot" r="1"/><title>${esc(p.name)}${p.grid ? ` (${p.grid})` : ""}</title></g>`;
     }
-    if (opts.show.timers || opts.show.nms) {
+    if ((opts.show.timers || opts.show.nms) && !live.replay) {
       for (const r of live.data?.nms || []) {
         if (r.s !== "up" || r.zone !== zone || r.map !== map || !r.c) continue;
         html += `<g class="ln-up" transform="translate(${r.c[0]} ${r.c[1]})"><circle class="ln-ring" r="1.6"/><path class="ln-dot" d="M0 -1.15L1.15 0 0 1.15-1.15 0Z"/><title>${esc(r.name)}${r.hpp != null ? ` · ${r.hpp}%` : ""}</title></g>`;
@@ -390,6 +394,28 @@ export async function setupLive(ctx) {
     renderCamps();
   });
 
+  // ======== the travel history: lines, knockouts, heatmap, replay (live-history.js) ========
+  const replayMark = document.createElement("div");
+  replayMark.className = "live-mark me replay";
+  replayMark.innerHTML = '<span class="lm-dot"></span><span class="lm-name"></span>';
+  layer.append(replayMark);
+  const history = setupHistory({
+    ...ctx, refreshAreas,
+    drawReplayMark: (s, name) => {
+      replayMark.hidden = !s;
+      if (!s) return;
+      replayMark.style.left = `${s.at[0]}px`;
+      replayMark.style.top = `${s.at[1]}px`;
+      replayMark.querySelector(".lm-name").textContent = name;
+    },
+    backToLive: () => {
+      replayMark.hidden = true;
+      if (live.data) update(live.data);
+      if (live.autoArea) openMyArea();
+    },
+  }, live, opts, save);
+  replayMark.hidden = true;
+
   // ---- the panel's Live section ----
   $("liveBox").hidden = false;
   $("liveFind").addEventListener("click", () => {
@@ -481,8 +507,9 @@ export async function setupLive(ctx) {
       renderCamps();
     }
     if (live.nm && !$("nmCard").hidden) fillNmCard();
+    history?.tick();
     const me = live.me;
-    if (me) {
+    if (me && !live.replay) {
       // the card opens on your area once, then follows you from area to area while it still shows where you were
       if (!live.opened && live.autoArea) {
         live.opened = true;
@@ -504,6 +531,7 @@ export async function setupLive(ctx) {
   }
 
   api.applyLanguage = () => {
+    history.applyLanguage();
     renderCamps();
     renderPanel();
     drawPlayers();

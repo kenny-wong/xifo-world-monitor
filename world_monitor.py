@@ -347,7 +347,12 @@ import world_monitor_update as update_info
 #          card shows its state and History (kills, drops with icons, your knockouts; today / 7 days / all). Where to
 #          camp: the hunting ranking at your level, the best five numbered on the map with how far each is and Route
 #          there from where you stand. New routes /api/atlas/kills and /api/atlas/nm
-VERSION = "2.32.0"
+#   2.33.0 World map: your travels (user, 2026-12-08): travel lines (session, today, 7 days, everything kept) on the
+#          world map and the area maps, a mark where you were knocked out, the heatmap of where you go and stay (by time
+#          or visits; area tints, spots and area map squares, with a legend), the replay of a session (1x to 300x, the map
+#          following your dot, the NM events and knockouts of that time flashing where they happened), what is kept and
+#          Clear my history
+VERSION = "2.33.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

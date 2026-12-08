@@ -91,8 +91,9 @@ The atlas lives in the [XI: Forever Offline World monitor](../README.md)'s `atla
 its **World map** tab at `/atlas/`, and only there the page turns on its live layers (`public/js/live.js`,
 `public/js/live-ui.js`): it finds the monitor's `/api/atlas/` routes and shows you and the other real players, with
 Find me and Follow me, and opens the area you are in on your floor; the NMs that are up (moving where they stand, with
-their HP), their timers, the ones killed and by whom, each big NM's history on its card, and where to camp for your
-level with the way there. On the public site nothing of that is asked for.
+their HP), their timers, the ones killed and by whom, each big NM's history on its card, where to camp for your
+level with the way there, your travel lines and knockouts, the heatmap of where you go and stay, and the replay of a
+session (`public/js/live-history.js`). On the public site nothing of that is asked for.
 Served by the monitor, the area maps and item icons come from your game client, so `public/game/maps/` and
 `public/game/items/` are not in git (the tools below make them on your PC for the public site's deploys).
 
