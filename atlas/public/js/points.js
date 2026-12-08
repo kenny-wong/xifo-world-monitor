@@ -62,7 +62,8 @@ const W = {
   oneOf: { en: "one of {x}", ja: "{x} のどれか" },
   more: { en: "+{n} more", ja: "ほか {n} 件" },
 };
-const word = (k, lang, vars = {}) => (W[k][lang] || W[k].en).replace(/\{(\w+)\}/g, (m, v) => (v in vars ? vars[v] : m));
+// (monitor 2.43.0) the page's own words are English whatever the language choice (i18n.js WORDS); names follow it
+const word = (k, lang, vars = {}) => W[k].en.replace(/\{(\w+)\}/g, (m, v) => (v in vars ? vars[v] : m));
 
 export const nmKindName = (k, lang) => NM_KINDS[k]?.[lang] || NM_KINDS[k]?.en || k || "";
 export const logName = (log, lang) => {
@@ -93,21 +94,21 @@ const plain = (s) => String(s || "").replace(/_/g, " ");
 // An item's name in the page language: items[key] = [en, ja].
 export const itemName = (key, items, lang) => (lang === "ja" && items?.[key]?.[1]) || items?.[key]?.[0] || plain(key);
 
-// How an NM comes out, as short lines in the page language.
+// How an NM comes out, as short lines: English words, item names in the chosen language.
 export function spawnLines(nm, items, lang) {
   const t = nm.t || {};
   const out = [];
-  if (t.timer) out.push(word("every", lang, { t: span(t.timer, lang) }));
-  if (t.window) out.push(word("window", lang, { t: span(t.window, lang) }));
+  if (t.timer) out.push(word("every", lang, { t: span(t.timer) }));
+  if (t.window) out.push(word("window", lang, { t: span(t.window) }));
   for (const s of t.lottery || []) {
     let line = word("lottery", lang, { p: s.chance, ph: (s.ph || []).map(plain).join(" / ") || "?" });
-    if (s.cooldown) line += (lang === "ja" ? "、" : ", ") + word("cooldown", lang, { t: duration(s.cooldown, lang) });
+    if (s.cooldown) line += ", " + word("cooldown", lang, { t: duration(s.cooldown) });
     out.push(line);
   }
   for (const p of t.pops || []) {
     let line = word("pop", lang, { npc: plain(p.npc) });
     const need = [...(p.items || []).map((k) => itemName(k, items, lang)), ...(p.kis?.length ? [word("keyItem", lang)] : [])];
-    if (need.length) line += (lang === "ja" ? "（" : " ") + word("with", lang, { x: need.join(", ") }) + (lang === "ja" ? "）" : "");
+    if (need.length) line += " " + word("with", lang, { x: need.join(", ") });
     out.push(line);
   }
   for (const c of nm.cond || []) out.push(c);

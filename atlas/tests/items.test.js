@@ -86,7 +86,9 @@ test("dropsHtml and itemTipHtml: icons, names, Rare / Ex, description, uses, cha
   assert.match(tip, /Chance a kill drops it: 100%/);
   assert.ok(!/Treasure Hunter/.test(tip), "no TH line when every TH chance is the same");
   const tongue = itemTipHtml(rows.find((r) => r.key === "behemoth_tongue"), items, "ja", esc);
-  assert.match(tongue, /トレジャーハンター：TH1 48%, TH2 56%, TH3 60%, TH4 64%/);
+  // (monitor 2.43.0) JP: the names, item kind and Rare / Ex in Japanese, the page's words in English
+  assert.match(tongue, /<b>ベヒーモスの舌<\/b><span class="itip-sub">Behemoth Tongue<\/span><span class="itip-kind">アイテム · レア · エクス</);
+  assert.match(tongue, /With Treasure Hunter: TH1 48%, TH2 56%, TH3 60%, TH4 64%/);
   assert.match(tongue, /a door/);
   const ring = itemTipHtml(rows.find((r) => r.key === "defending_ring"), items, "en", esc);
   assert.match(ring, /share of the group's 100%/);
@@ -155,8 +157,7 @@ test("sourceLines: one line a source in EN and JA, fishing spots on one line", (
   assert.match(en[6], /using Behemoth Suit \+1/);
   assert.match(en[7], /and 3 more monsters/);
   const ja = sourceLines(all, "ja", esc);
-  assert.match(ja[0], /ドロップ<\/span> Behemoth/);
-  assert.match(ja[2], /2,000～5,000ジェン、Maroon Sealが必要/);
+  assert.deepEqual(ja, en, "(monitor 2.43.0) the page's words stay English in JP");
   assert.deepEqual(sourceLines(null, "en", esc), []);
 });
 
@@ -167,6 +168,7 @@ test("popLineHtml: each pop item a BG-Wiki link with its hover index, then key i
   assert.match(html, /<a class="pop-ki" href="https:\/\/k"[^>]*>Some Key<\/a>/);
   assert.equal(popLineHtml([], esc), "");
   assert.equal(popLineHtml(undefined, esc), "");
+  assert.match(popLineHtml([{ items: [shank] }], esc, "ja"), /3342.png" alt="" loading="lazy">麝香牛肉<\/a>/, "JP: the Japanese name");
 });
 
 test("popTipHtml: names, Rare, description, where to get it, used for, the click hint", () => {
@@ -179,6 +181,7 @@ test("popTipHtml: names, Rare, description, where to get it, used for, the click
   assert.match(en, /Click it to open its BG-Wiki page/);
   const ja = popTipHtml(shank, "ja", esc);
   assert.match(ja, /<b>麝香牛肉<\/b><span class="itip-sub">Savory Shank<\/span>/);
-  assert.match(ja, /入手方法/);
+  assert.match(ja, /Where to get it/, "(monitor 2.43.0) the page's words stay English in JP");
+  assert.match(ja, /itip-kind">レア</, "Rare is the game's tag: in the chosen language");
   assert.match(popTipHtml({ ...shank, sources: [] }, "en", esc), /Not in the server's data: see its BG-Wiki page/);
 });

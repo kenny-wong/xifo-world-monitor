@@ -338,7 +338,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .badge { flex-wrap: wrap; padding: 4px 12px 4px 8px; border-radius: 12px; }
 .badge-logo { height: 34px; max-width: 170px; object-fit: contain; border-radius: 3px; }
 .logo-text.badge-logo { height: auto; }
-.alt-name { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; }
+/* (monitor 2.43.0) the other language's name beside a game name (the Japanese name, then "Western Altepa Desert"), smaller */
+.alt { color: var(--ink-2); font-size: .82em; font-weight: 400; }
+.info-title h2 .alt { display: inline-block; font-size: .7em; }
+.grp-nm .alt { font-size: .9em; }
 
 .floors { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
 .floor { min-width: 30px; padding: 3px 7px; border-radius: 7px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, .05); cursor: pointer; font-size: 12px; }

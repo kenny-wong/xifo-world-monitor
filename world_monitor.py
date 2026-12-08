@@ -405,7 +405,13 @@ import world_monitor_update as update_info
 #          "add replay everything"), each break between sessions cut to 5 s of replay (live.js playAxis / toPlay /
 #          toTime); the replay's slider, time and speed run on that clock, for one session too; /api/atlas/trail?events=1
 #          sends only the NM events of the time you played
-VERSION = "2.42.0"
+#   2.43.0 one language switch (user, 2026-12-08: "integrate with World monitor one"): the top bar's EN | JP (two
+#          buttons like the World map's, was one EN / JA toggle) also sets the World map; the atlas's own switch is
+#          hidden in the tab and it follows the same storage key and the monitor's message. JP changes only game names
+#          and terms (areas, regions, lands, expansions, items, item kinds, jobs, ecosystems, check messages): the
+#          atlas's page words stay English, and where there is room both names show, the chosen one first
+#          (the Japanese name, then "Western Altepa Desert": the info card, list headings, region and land)
+VERSION = "2.43.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

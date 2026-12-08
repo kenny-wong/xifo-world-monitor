@@ -1,4 +1,4 @@
-// (2.10.0) EN / JA: the language game terms come first in. The page's own words and menus stay English; items,
+// (2.10.0) EN / JP: the language game terms come first in. The page's own words and menus stay English; items,
 // areas and the expansion logos are shown in both languages, the chosen one first, so a player who reads English but
 // plays the Japanese client (or the other way round) can match what the game shows. NM names come from the game's
 // English lists only (a client keeps them in its own language), so they stay English.
@@ -81,17 +81,15 @@ export function dualText(en, ja) {
   return second ? `${first} / ${second}` : first;
 }
 
-// The Lang button in the top bar: "EN" or "JA", pressing it switches.
-export function setupLangButton(button) {
-  if (!button) return;
+// The language switch in the top bar (2.43.0: two buttons, EN | JP, like the World map's; it was one EN / JA toggle).
+// The World map tab's atlas follows it: it reads the same storage key, and app.js tells its frame of each change.
+export function setupLangButton(group) {
+  if (!group) return;
+  const buttons = [...group.querySelectorAll('[data-wm-lang]')];
   const draw = () => {
-    button.textContent = current === 'ja' ? 'JA' : 'EN';
-    button.title = current === 'ja'
-      ? 'Game names: Japanese first (items, areas, expansion logos). Click for English first.'
-      : 'Game names: English first (items, areas, expansion logos). Click for Japanese first.';
-    button.setAttribute('aria-pressed', String(current === 'ja'));
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.wmLang === current));
   };
-  button.addEventListener('click', () => setLang(current === 'ja' ? 'en' : 'ja'));
+  for (const b of buttons) b.addEventListener('click', () => { if (b.dataset.wmLang !== current) setLang(b.dataset.wmLang); });
   window.addEventListener('wm-lang', draw);
   document.documentElement.dataset.lang = current;
   draw();

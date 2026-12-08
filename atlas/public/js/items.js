@@ -198,7 +198,10 @@ const W = {
   needs: ["needs {x}", "{x}が必要"], gil: ["{n} gil", "{n}ギル"], using: ["using {x}", "{x}を使用"],
   moreMobs: ["and {n} more monsters", "ほか{n}体"], inArea: ["in {x}", "{x}"], wikiClick: ["Click it to open its BG-Wiki page", "クリックでBG-Wikiのページを開く"],
 };
-const word = (k, lang, vars = {}) => (W[k][lang === "ja" ? 1 : 0] || W[k][0]).replace(/\{(\w+)\}/g, (m, v) => (v in vars ? vars[v] : m));
+// (monitor 2.43.0) the page's own words are English whatever the language choice; Rare / Ex are the game's tags and
+// follow it, like the names, item kinds, slots and jobs
+const TERM_WORDS = new Set(["rare", "ex"]);
+const word = (k, lang, vars = {}) => (W[k][lang === "ja" && TERM_WORDS.has(k) ? 1 : 0] || W[k][0]).replace(/\{(\w+)\}/g, (m, v) => (v in vars ? vars[v] : m));
 export const itemWord = word;
 
 // What an item is used for, one line each (nm_data.json uses: ["pop", nm, zone, npc] or [kind, name, area]); the
@@ -241,14 +244,14 @@ export function sourceLines(sources, lang, esc) {
   const tag = (k) => `<span class="iuse-k iuse-src">${esc(word(`s_${k}`, lang))}</span>`;
   const num = (n) => Number(n || 0).toLocaleString("en");
   const fish = (sources || []).filter((s) => s.k === "fish").map((s) => s.area);
-  const sep = lang === "ja" ? "、" : ", ";
+  const sep = ", ";
   const out = [];
   for (const s of sources || []) {
     if (s.k === "drop") out.push(`${tag("drop")} ${esc(s.mob)}${s.area ? ` (${esc(s.area)})` : ""}${sep}${pct(s.rate)}`);
     else if (s.k === "battle") out.push(`${tag("battle")} ${esc(s.name)} (${esc(s.area)})`);
     else if (s.k === "zeni") {
       out.push(`${tag("zeni")} ${esc(word("sanraku", lang))}${s.price ? `${sep}${esc(word("zeniPrice", lang, { a: num(s.price[0]), b: num(s.price[1]) }))}` : ""}`
-        + `${s.seals?.length ? `${lang === "ja" ? "、" : "; "}${esc(word("needs", lang, { x: s.seals.join(" + ") }))}` : ""}`);
+        + `${s.seals?.length ? `; ${esc(word("needs", lang, { x: s.seals.join(" + ") }))}` : ""}`);
     } else if (s.k === "craft" || s.k === "desynth") {
       out.push(`${tag(s.k)} ${esc(s.craft)} ${s.lvl}${s.with?.length ? `: ${esc(s.with.join(", "))}` : ""}`);
     } else if (s.k === "shop") out.push(`${tag("shop")} ${esc(s.name)} (${esc(s.area)})${sep}${esc(word("gil", lang, { n: num(s.price) }))}`);
@@ -282,14 +285,14 @@ export function popTipHtml(it, lang, esc) {
 }
 
 // (1.30.0) The NM card's pop item line: each item a link to its BG-Wiki page carrying data-pi (its index in the flat
-// list of the pops' items, for the hover box), then the key items it needs as links.
-export function popLineHtml(pops, esc) {
+// list of the pops' items, for the hover box; named in the chosen language), then the key items it needs as links.
+export function popLineHtml(pops, esc, lang = "en") {
   let n = 0;
   const parts = [];
   for (const p of pops || []) {
     for (const it of p.items || []) {
       parts.push(`<a class="pop-item" data-pi="${n++}" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">`
-        + `${it.icon && it.id ? `<img class="ic" src="game/items/${it.id}.png" alt="" loading="lazy">` : ""}${esc(it.name)}</a>`);
+        + `${it.icon && it.id ? `<img class="ic" src="game/items/${it.id}.png" alt="" loading="lazy">` : ""}${esc((lang === "ja" && it.ja) || it.name)}</a>`);
     }
     for (const ki of p.kis || []) {
       parts.push(`<a class="pop-ki" href="${esc(ki.link)}" target="_blank" rel="noopener noreferrer">${esc(ki.name)}</a>`);
@@ -346,6 +349,6 @@ export function itemTipHtml(row, items, lang, esc, areaOf) {
     + (facts.length ? `<div class="itip-facts">${facts.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : "")
     + `<div class="itip-rate"><span>${esc(word("chance", lang, { p: chancesText(chances) }))}${row.sub ? ` <small>${esc(word("groupShare", lang, { p: chancesText(row.groupChances || [row.groupChance]) }))}</small>` : ""}</span>`
     + (row.rolls > 1 ? `<span>${esc(same ? word("rollsTip", lang, { n: row.rolls, p: pct(row.chance), q: pct(atLeastOnce(chances)) })
-      : word("rollsList", lang, { n: row.rolls, p: chances.map(pct).join(lang === "ja" ? "、" : ", "), q: pct(atLeastOnce(chances)) }))}</span>` : "")
+      : word("rollsList", lang, { n: row.rolls, p: chances.map(pct).join(", "), q: pct(atLeastOnce(chances)) }))}</span>` : "")
     + (th ? `<span>${esc(word("th", lang, { x: th }))}</span>` : "") + `</div>`;
 }

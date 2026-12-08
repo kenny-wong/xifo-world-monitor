@@ -3,6 +3,34 @@
 
 export const LANGS = ["en", "ja"];
 
+// (monitor 2.43.0, the user: "switching to JP will not change all the things in JP lang, but only the terms and map
+// area name, item name etc.") The language choice (EN / JP) is for game names and game terms: areas, regions, lands,
+// expansions, items, key items, item kinds, jobs, ecosystems, quest logs and the game's check messages. The page's own
+// words stay English (WORDS); the tables below keep their Japanese for a page that wants them all.
+// Where there is room, both names show, the chosen one first (the Japanese name, then "Western Altepa Desert").
+export const WORDS = "en";
+// the page strings that are game terms (the game's own check messages): they follow the language choice
+export const TERM_KEYS = new Set(["con_tw", "con_ep", "con_dc", "con_em", "con_t", "con_vt", "con_it"]);
+export const wordsFor = (key, lang) => (TERM_KEYS.has(key) ? lang : WORDS);
+
+// The choice is shared with the World monitor (the same key as its lang.js; the atlas is served by it at /atlas/).
+export const LANG_KEY = "xifo:wm:lang:v1";
+
+// The language to start in: the shared choice, else (inside the World monitor, whose default is English) English,
+// else the atlas's own older setting or the browser's.
+export function startLang(shared, saved, navLangs = [], framed = false) {
+  if (LANGS.includes(shared)) return shared;
+  return framed ? "en" : pickLang(saved, navLangs);
+}
+
+// Two names in the order to show: [chosen language's, other's]; the second is "" when there is none or it is the same.
+export function namePair(en, ja, lang) {
+  const a = String(en ?? ""), b = String(ja ?? "");
+  if (!b || b === a) return [a, ""];
+  if (!a) return [b, ""];
+  return lang === "ja" ? [b, a] : [a, b];
+}
+
 export const STRINGS = {
   title: { en: "Vana'diel Atlas", ja: "ヴァナ・ディール地図帳" },
   ptabs: { en: "Panel pages", ja: "パネルのページ" },
@@ -182,7 +210,7 @@ export const STRINGS = {
   zoomOut: { en: "Zoom out (-)", ja: "縮小（-）" },
   zoomFit: { en: "Whole world (0)", ja: "世界全体（0）" },
   panel: { en: "Show or hide the controls", ja: "操作パネルの表示／非表示" },
-  language: { en: "Language", ja: "言語" },
+  language: { en: "Language of game names", ja: "ゲーム内の名前の言語" },
   overview: { en: "Overview map: click to jump", ja: "全体図：クリックで移動" },
   groupBy: { en: "Colour and group by", ja: "色分け・グループ" },
   groupExp: { en: "Expansion", ja: "拡張" },
@@ -213,6 +241,7 @@ export const STRINGS = {
   names: { en: "Names on the map", ja: "地図上のエリア名" },
   namesOff: { en: "Off", ja: "なし" },
   namesMain: { en: "English", ja: "日本語" },
+  namesJa: { en: "Japanese", ja: "日本語" }, // (monitor 2.43.0) the "main" button when the choice is JP
   namesBoth: { en: "Both", ja: "両方" },
   ptNm: { en: "NMs", ja: "NM" },
   ptQuest: { en: "Quest NPCs", ja: "クエストNPC" },

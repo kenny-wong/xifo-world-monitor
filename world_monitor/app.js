@@ -10,7 +10,7 @@ import { featureMissing, worldAsker } from './monitor-state.js';
 import { drawHeader, setupHeader } from './header.js';
 import { refreshControl, setupControl } from './server-control.js';
 import { setupCommands, showCommands } from './commands.js';
-import { areaJa, dual, dualText } from './lang.js';
+import { areaJa, dual, dualText, lang } from './lang.js';
 
 const REFRESH_MS = 5000;
 const TABS = ['world', 'nms', 'map', 'ai', 'server', 'commands'];
@@ -302,7 +302,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.42.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.43.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -418,8 +418,12 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && view.selected) { view.selected = null; saveView(); drawAll(); drawDetail(); }
 });
 
-// (2.10.0) EN / JA, or the area names arriving: the Bots tab draws again
-window.addEventListener('wm-lang', () => drawAll());
+// (2.10.0) EN / JP, or the area names arriving: the Bots tab draws again.
+// (2.43.0) The World map's atlas follows the top bar's switch: told when its frame loads and at each change (it also
+// reads the same storage key, but storage can be blocked).
+const tellAtlas = () => $('#atlas-frame')?.contentWindow?.postMessage({ wmLang: lang() }, location.origin);
+$('#atlas-frame')?.addEventListener('load', tellAtlas);
+window.addEventListener('wm-lang', () => { drawAll(); tellAtlas(); });
 
 // a typed address or a link with another #tab= switches tabs too
 window.addEventListener('hashchange', () => {

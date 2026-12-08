@@ -80,3 +80,19 @@ test("the other language's name, and English back after the page swapped names",
   assert.equal(areaName(z, names, "en"), "Pso'Xja");
   assert.equal(otherName({ id: 5, name: "Uleguerand Range" }, names, "ja"), "");
 });
+
+test("(monitor 2.43.0) the language choice is for game names and terms; the page's words stay English", async () => {
+  const { WORDS, TERM_KEYS, wordsFor, startLang, namePair, LANG_KEY } = await import("../public/js/i18n.js");
+  assert.equal(WORDS, "en");
+  assert.equal(wordsFor("liveFind", "ja"), "en");
+  assert.equal(wordsFor("con_t", "ja"), "ja");
+  for (const k of TERM_KEYS) assert.ok(STRINGS[k], `${k} is a page string`);
+  assert.equal(LANG_KEY, "xifo:wm:lang:v1", "the World monitor's key (world_monitor/lang.js)");
+  assert.equal(startLang("ja", "en", ["en"]), "ja", "the shared choice first");
+  assert.equal(startLang(null, "ja", ["en"]), "ja", "on its own: the older setting");
+  assert.equal(startLang(null, "ja", ["ja-JP"], true), "en", "in the World monitor with no choice yet: its English");
+  assert.deepEqual(namePair("Western Altepa Desert", "西アルテパ砂漠", "ja"), ["西アルテパ砂漠", "Western Altepa Desert"]);
+  assert.deepEqual(namePair("Western Altepa Desert", "西アルテパ砂漠", "en"), ["Western Altepa Desert", "西アルテパ砂漠"]);
+  assert.deepEqual(namePair("Pso'Xja", "", "ja"), ["Pso'Xja", ""]);
+  assert.deepEqual(namePair("Same", "Same", "ja"), ["Same", ""]);
+});

@@ -5,7 +5,7 @@ import {
   fitPoint, iconOf, isAggro, isNm, keyPlaces, levelText, library, placeExp, placeOnShape, rankHunting, ringOffsets, ringRadius,
   itemWords, ringTurn, strongestByGroup, studyLinks, turned, VOID_MAP_TIER, voidLadder, voidSource,
 } from "./mobs.js";
-import { abyssiteName, expName } from "./i18n.js";
+import { WORDS, abyssiteName, expName } from "./i18n.js";
 import { bbox } from "./catalog.js";
 import { declutter } from "./labels.js";
 import { nmKindName, span, spawnLines } from "./points.js";
@@ -286,7 +286,7 @@ export function setupMonsters(ctx) {
     if (isBig(p)) {
       const [fam, eco] = familyOf(p.sp);
       const lv = p.lv ? `Lv${p.lv[0]}${p.lv[1] !== p.lv[0] ? `-${p.lv[1]}` : ""}` : "";
-      const facts = [lv, p.hp ? `HP ${Number(p.hp).toLocaleString()}` : "", p.window ? `⟳ ${span(p.window, L())}` : ""].filter(Boolean).join(" · ");
+      const facts = [lv, p.hp ? `HP ${Number(p.hp).toLocaleString()}` : "", p.window ? `⟳ ${span(p.window, WORDS)}` : ""].filter(Boolean).join(" · ");
       const spot = `<span class="tip-kind">${esc(p.kind === "void" ? vwTierKi(p) : tr(p.exact ? "spotExact" : "spotNear"))}</span>`;
       return (api.picHtml(p.name) || `<span class="kp-tip-pic kp-${p.kind}">${icon(iconOf(fam, eco), "kp-ico")}</span>`) + `<b>${esc(p.name)}</b>`
         + `<span class="tip-kind">${esc(tr(kindKey(p)))} · ${esc(ecoName(eco, L()))}${fam ? ` · ${esc(fam.replace(/_/g, " "))}` : ""}</span>`
@@ -355,7 +355,7 @@ export function setupMonsters(ctx) {
     const ladder = p.kind === "void" ? voidLadder(allPlaces, p.zone) : [];
     const appears = p.kind === "void" ? voidLines(p, ladder, nm) : [
       ...(nm ? spawnLines(nm, d.items, L()) : []),
-      ...(!nm?.t?.window && !nm?.t?.timer && p.window ? [`⟳ ${span(p.window, L())}`] : []),
+      ...(!nm?.t?.window && !nm?.t?.timer && p.window ? [`⟳ ${span(p.window, WORDS)}`] : []),
       ...(nm?.how ? [nm.how] : []),
     ];
     const det = row ? detectsOf(row.flags).map((x) => tr(`d_${x}`)) : [];
@@ -385,7 +385,7 @@ export function setupMonsters(ctx) {
         <span class="nm-pic-box">${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${icon(iconOf(fam, eco), "kp-ico")}</span>`}<span id="nmTimer" class="nm-timer" hidden></span></span>
         <div class="nm-title">
           <h3 id="nmName">${esc(p.name)}</h3>
-          <p class="nm-tags"><b class="nm-tag nm-tag-${p.kind}${p.lesser ? " nm-tag-lesser" : ""}">${esc(tr(kindKey(p)))}</b>${nm?.k && p.kind !== "void" ? ` ${esc(nmKindName(nm.k, L()))}` : ""}</p>
+          <p class="nm-tags"><b class="nm-tag nm-tag-${p.kind}${p.lesser ? " nm-tag-lesser" : ""}">${esc(tr(kindKey(p)))}</b>${nm?.k && p.kind !== "void" ? ` ${esc(nmKindName(nm.k, WORDS))}` : ""}</p>
           <p class="nm-tags">${esc(ecoName(eco, L()))}${fam ? ` · ${esc(fam.replace(/_/g, " "))}` : ""}</p>
           ${isTop(p) ? `<p class="nm-top">★ ${esc(tr("nmTop", { a: topWhere(p) }))}</p>` : ""}
         </div>
@@ -724,7 +724,7 @@ export function setupMonsters(ctx) {
     const lines = [
       [isAggro(m) ? tr("aggressive") : tr("passive"), m.flags & FLAG.link ? tr("linksTo") : ""].filter(Boolean).join(" · "),
       det.length ? tr("detectsBy", { x: det.join(", ") }) : "",
-      m.respawn ? tr("respawn", { t: span(m.respawn, L()) }) : "",
+      m.respawn ? tr("respawn", { t: span(m.respawn, WORDS) }) : "",
       m.flags & FLAG.night ? tr("nightOnly") : "",
       m.flags & FLAG.weather ? tr("weatherOnly") : "",
     ].filter(Boolean);

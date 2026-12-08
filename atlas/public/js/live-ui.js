@@ -3,6 +3,7 @@
 // floor; the NMs that are up (moving where they stand, with their HP; the others can be hidden), their timers, the ones killed and by whom, and
 // each NM card's history. The words and maths are in live.js; the data comes from the monitor's /api/atlas/ routes every few seconds.
 import { setupHistory } from "./live-history.js";
+import { WORDS } from "./i18n.js";
 import { popLineHtml, popTipHtml } from "./items.js";
 import { API, campsFrom, eventLine, heading, lastEvents, nmChip, nmKey, pickMe, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
 
@@ -158,8 +159,8 @@ export async function setupLive(ctx) {
   const lib = () => ctx.lib();
   const clock = (t) => {
     const d = new Date(t * 1000), today = new Date();
-    const hm = d.toLocaleTimeString(ctx.L(), { hour: "2-digit", minute: "2-digit" });
-    return d.toDateString() === today.toDateString() ? hm : `${d.toLocaleDateString(ctx.L(), { month: "short", day: "numeric" })} ${hm}`;
+    const hm = d.toLocaleTimeString(WORDS, { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === today.toDateString() ? hm : `${d.toLocaleDateString(WORDS, { month: "short", day: "numeric" })} ${hm}`;
   };
   const whoText = (by, mine) => (mine ? tr("byYou") : by || "?");
   // an NM's state in words (its card's tooltip and the pinned card)
@@ -167,7 +168,7 @@ export async function setupLive(ctx) {
     const chip = nmChip(row, live.at, now);
     if (!chip) return "";
     if (chip.key === "nmUp") return row.hpp != null ? tr("nmUpHp", { hp: row.hpp }) : tr("nmUp");
-    return tr(chip.key, { t: chip.left != null ? shortTime(chip.left, ctx.L()) : "" });
+    return tr(chip.key, { t: chip.left != null ? shortTime(chip.left, WORDS) : "" });
   }
   function killOf(key, row, now) {
     const k = live.kills[key];
@@ -180,7 +181,7 @@ export async function setupLive(ctx) {
     if (!chip) return "";
     // (1.31.0, the user chose option G) an NM that is up gets no chip: sonar rings at its spot and a live dot in its name
     if (chip.cls === "up") return "";
-    if (chip.left != null && chip.left > 0) return shortTime(chip.left, ctx.L());
+    if (chip.left != null && chip.left > 0) return shortTime(chip.left, WORDS);
     return tr(chip.key === "nmDue" ? "chipDue" : chip.key === "nmReady" ? "chipReady" : chip.key === "nmWaiting" ? "chipWait" : "chipDown");
   };
   function applyNms() {
@@ -277,7 +278,7 @@ export async function setupLive(ctx) {
     const how = h?.how && chip?.cls !== "up" ? `<small class="nm-live-how">${esc(tr("nmHow", { x: h.how }))}</small>` : "";
     // (1.30.0) the items its ??? or NPC takes: pointing at one shows what it is and where to get it, a click opens its
     // BG-Wiki page (the hover box is library.js's #itemTip, through api.popTip)
-    const popLine = popLineHtml(h?.pops, esc);
+    const popLine = popLineHtml(h?.pops, esc, ctx.L());
     const pop = popLine ? `<small class="nm-live-pop">${esc(tr("nmPop"))} ${popLine}</small>` : "";
     const since = opts.hist === "today" ? new Date().setHours(0, 0, 0, 0) / 1000 : opts.hist === "week" ? now - 7 * 86400 : 0;
     const list = (rows, line) => rows.filter((r) => r.t >= since).map(line).join("") || `<li class="empty">${esc(tr("hNone"))}</li>`;
@@ -309,9 +310,9 @@ export async function setupLive(ctx) {
     const counting = !!chip && chip.left != null && chip.left > 0;
     t.hidden = !counting;
     if (!counting) return;
-    t.textContent = shortTime(chip.left, ctx.L());
+    t.textContent = shortTime(chip.left, WORDS);
     t.dataset.cls = chip.cls;
-    t.title = tr(chip.key, { t: shortTime(chip.left, ctx.L()) });
+    t.title = tr(chip.key, { t: shortTime(chip.left, WORDS) });
   }
   // (1.30.0) the hover box of the open card's pop item number i (data-pi), or "" when it has none
   api.popTip = (i) => {

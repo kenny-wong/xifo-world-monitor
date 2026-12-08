@@ -6,7 +6,7 @@ import {
 } from "./catalog.js";
 import { GROUP_MODES, LAND_BY_KEY, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
 import { declutter, edgePointer, labelPriority } from "./labels.js";
-import { abyssiteName, areaName, expName, kindName, otherName, pickLang, regionName, t } from "./i18n.js";
+import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
 import { POINT_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, voidSpots } from "./points.js";
 import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
@@ -132,8 +132,17 @@ async function main() {
     children.get(z.parent).push(z);
   }
   const L = () => state.lang;
-  const tr = (key, vars) => t(key, state.lang, vars);
+  const tr = (key, vars) => t(key, wordsFor(key, state.lang), vars); // (2.43.0) the page's words in English, game terms in the choice
   const nameOf = (z) => areaName(z, names, state.lang);
+  // (2.43.0) Both names where there is room, the chosen language's first: the Japanese name, then "Western Altepa Desert"
+  const dualHtml = (en, ja) => {
+    const [a, b] = namePair(en, ja, state.lang);
+    return b ? `${esc(a)} <span class="alt" lang="${state.lang === "ja" ? "en" : "ja"}">${esc(b)}</span>` : esc(a);
+  };
+  const areaDual = (z) => dualHtml(z.en, names?.zones?.[z.id]?.ja);
+  const regionDual = (r) => dualHtml(r, names?.regions?.[r]);
+  const landDual = (k) => dualHtml(LAND_BY_KEY[k]?.en || k, LAND_BY_KEY[k]?.ja);
+  const expDual = (k) => dualHtml(expName(k, "en"), expName(k, "ja"));
   const byName = (a, b) => nameOf(a).localeCompare(nameOf(b), state.lang);
 
   const mapEl = $("map");
@@ -182,9 +191,16 @@ async function main() {
   const groupName = (key) => {
     if (state.group === "land") return LAND_BY_KEY[key]?.[L()] || key;
     if (state.group === "region") return key === "none" ? tr("noRegion") : regionName(key, names, L());
-    if (state.group === "kind") return kindName(key, L());
+    if (state.group === "kind") return kindName(key, WORDS);
     if (state.group === "hunt") return tr(key);
     return expName(key, L());
+  };
+  // a list group's heading: both names (lands, regions, expansions) where groupName has one
+  const groupHtml = (key) => {
+    if (state.group === "land") return landDual(key);
+    if (state.group === "region" && key !== "none") return regionDual(key);
+    if (state.group === "exp") return expDual(key);
+    return esc(groupName(key));
   };
   // generated HTML carries data-gc="<colour>"; the CSP forbids style attributes, so the colour is set here
   const paint = (root) => {
@@ -514,9 +530,10 @@ async function main() {
 
   // ---- language ----
   function applyLanguage() {
-    document.documentElement.lang = L();
-    document.title = L() === "ja" ? "ヴァナ・ディール地図帳：拡張ディスク別 FFXI 世界地図" : "Vana'diel Atlas: Final Fantasy XI world map by expansion";
+    document.documentElement.lang = WORDS; // (2.43.0) the page's words stay English; game names carry their own lang
+    document.title = "Vana'diel Atlas: Final Fantasy XI world map by expansion";
     for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = tr(el.dataset.i18n);
+    document.querySelector('[data-names="main"]').textContent = tr(L() === "ja" ? "namesJa" : "namesMain"); // the chosen language
     for (const el of document.querySelectorAll("[data-i18n-ph]")) el.placeholder = tr(el.dataset.i18nPh);
     for (const el of document.querySelectorAll("[data-i18n-title]")) el.title = tr(el.dataset.i18nTitle);
     for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", tr(el.dataset.i18nAria));
@@ -537,13 +554,27 @@ async function main() {
     if (lb.zone) openLightbox(lb.zone, lb.idx);
     if (search.value) renderResults();
   }
-  for (const b of document.querySelectorAll("[data-lang]")) {
-    b.addEventListener("click", () => {
-      state.lang = b.dataset.lang;
-      saveSettings();
-      applyLanguage();
-    });
+  // (2.43.0) One language switch, shared with the World monitor: inside its World map tab the top bar's EN | JP chooses
+  // (this switch is hidden there; the monitor tells this frame of a change, and the storage key is the same); opened on
+  // its own, this switch chooses and keeps the same key.
+  const framed = window.top !== window;
+  const readShared = () => {
+    try { return localStorage.getItem(LANG_KEY); } catch { return null; } // storage blocked: the monitor's message tells
+  };
+  function setLanguage(value, { keep = false } = {}) {
+    if (value !== "en" && value !== "ja") return;
+    if (keep) try { localStorage.setItem(LANG_KEY, value); } catch { /* storage blocked: this visit only */ }
+    if (value === state.lang) return;
+    state.lang = value;
+    saveSettings();
+    applyLanguage();
   }
+  document.querySelector(".search .lang").hidden = framed;
+  for (const b of document.querySelectorAll("[data-lang]")) b.addEventListener("click", () => setLanguage(b.dataset.lang, { keep: true }));
+  window.addEventListener("message", (ev) => {
+    if (ev.origin === location.origin && ev.source === window.parent && ev.data?.wmLang) setLanguage(ev.data.wmLang);
+  });
+  window.addEventListener("storage", (ev) => { if (ev.key === LANG_KEY && ev.newValue) setLanguage(ev.newValue); });
 
   // ---- filters ----
   function applyFilters() {
@@ -829,7 +860,7 @@ async function main() {
     const sub = otherName(z, names, L());
     const grp = state.group !== "exp" ? `<span class="tip-exp" data-gc="${colorOf(z)}">${esc(groupName(groupKey(z, state.group)))}</span>` : "";
     tip.innerHTML = `<b>${esc(nameOf(z))}</b>${sub ? `<span class="tip-sub">${esc(sub)}</span>` : ""}${grp}<span class="tip-exp" data-exp="${z.exp}">${esc(expName(z.exp, L(), true))}</span>`
-      + `${z.kind !== "field" ? `<span class="tip-kind">${esc(kindName(z.kind, L()))}</span>` : ""}`
+      + `${z.kind !== "field" ? `<span class="tip-kind">${esc(kindName(z.kind, WORDS))}</span>` : ""}`
       + `${hasMap ? `<span class="tip-kind">${esc(tr("areaMap"))} ×${hasMap}</span>` : ""}`
       + `${pointsIndex?.[z.id] ? `<span class="tip-kind">${esc(tr("ptCounts", { nm: pointsIndex[z.id][0], q: pointsIndex[z.id][1], m: pointsIndex[z.id][2] }))}</span>` : ""}`;
     paint(tip);
@@ -952,22 +983,20 @@ async function main() {
     else if (z.near && (parent || besideOf)) where = tr("beside", { p: esc(nameOf(parent || besideOf)) });
     else if (z.at) where = tr("marked");
     else where = tr("notOnMap");
-    const other = otherName(z, names, L());
     $("infoBody").innerHTML = `
-      <div class="info-title"><h2>${esc(nameOf(z))}</h2><button type="button" id="routeMe" class="pt-f camp-route route-me" hidden>${esc(tr("campRoute"))}</button></div>
-      ${other ? `<p class="alt-name">${esc(other)}</p>` : ""}
-      <p class="badge" data-exp="${e.key}">${logo(e.key, "badge-logo")}<span>${esc(expName(e.key, L()))} &middot; ${e.year}</span></p>
+      <div class="info-title"><h2>${areaDual(z)}</h2><button type="button" id="routeMe" class="pt-f camp-route route-me" hidden>${esc(tr("campRoute"))}</button></div>
+      <p class="badge" data-exp="${e.key}">${logo(e.key, "badge-logo")}<span>${expDual(e.key)} &middot; ${e.year}</span></p>
       <dl>
-        <dt>${esc(tr("type"))}</dt><dd>${esc(kindName(z.kind, L()))}</dd>
-        ${z.region ? `<dt>${esc(tr("region"))}</dt><dd>${esc(regionName(z.region, names, L()))}</dd>` : ""}
-        <dt>${esc(tr("land"))}</dt><dd>${esc(LAND_BY_KEY[landOf(z)][L()])}</dd>
+        <dt>${esc(tr("type"))}</dt><dd>${esc(kindName(z.kind, WORDS))}</dd>
+        ${z.region ? `<dt>${esc(tr("region"))}</dt><dd>${regionDual(z.region)}</dd>` : ""}
+        <dt>${esc(tr("land"))}</dt><dd>${landDual(landOf(z))}</dd>
         ${z.released ? `<dt>${esc(tr("added"))}</dt><dd>${esc(z.released)}</dd>` : ""}
         <dt>${esc(tr("onMap"))}</dt><dd>${where}</dd>
       </dl>
       ${routeSection()}
       ${mapSection(z)}
       ${lib.ok ? lib.areaSection(z) : ""}
-      ${z.note && L() === "en" ? `<p class="note">${esc(z.note)}</p>` : ""}
+      ${z.note ? `<p class="note">${esc(z.note)}</p>` : ""}
       ${parent ? `<h3>${esc(tr("foundIn"))}</h3><p>${link(parent)}</p>` : ""}
       ${!parent && besideOf ? `<h3>${esc(tr("shownBeside"))}</h3><p>${link(besideOf)}</p>` : ""}
       ${near.length ? `<h3>${esc(tr("connects", { n: near.length }))}</h3><div class="kids">${near.map((o) => connRow(z, o)).join("")}</div>` : ""}
@@ -1408,11 +1437,11 @@ async function main() {
       const lv = nm.lv ? `Lv${nm.lv[0]}${nm.lv[1] !== nm.lv[0] ? `-${nm.lv[1]}` : ""}` : "";
       const facts = [nm.sp ? nm.sp.replace(/_/g, " ") : "", nm.j ? nm.j.map((j) => j.toUpperCase()).join("/") : "", nm.hp ? `HP ${nm.hp}` : ""].filter(Boolean);
       const where = nm.vw ? [] : (nm.at || []).map((a) => a[3]).filter(Boolean);
-      return (lib.ok ? lib.picHtml(nm.n) : "") + `<b>${esc(nm.n)}</b><span class="tip-exp pt-k"><span class="pt-ico pt-nm"></span>${esc([nmKindName(nm.k, lang), lv].filter(Boolean).join(" · "))}</span>`
+      return (lib.ok ? lib.picHtml(nm.n) : "") + `<b>${esc(nm.n)}</b><span class="tip-exp pt-k"><span class="pt-ico pt-nm"></span>${esc([nmKindName(nm.k, WORDS), lv].filter(Boolean).join(" · "))}</span>`
         + (facts.length ? `<span class="tip-kind">${esc(facts.join(" · "))}</span>` : "")
         + spawnLines(nm, d.items, lang).map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")
         + (nm.how ? `<span class="tip-line tip-how">${esc(nm.how)}</span>` : "")
-        + (nm.d?.length ? `<span class="tip-h">${esc(tr("drops"))}</span>${capList(mergeDrops(nm.d).map(({ d: x, n }) => iconHtml(d.items?.[x[0] ?? x[2]?.[0]?.[0]]?.[2]) + esc(dropText(x, d.items, lang)) + (n > 1 ? ` ×${n}` : "")), 6, lang)
+        + (nm.d?.length ? `<span class="tip-h">${esc(tr("drops"))}</span>${capList(mergeDrops(nm.d).map(({ d: x, n }) => iconHtml(d.items?.[x[0] ?? x[2]?.[0]?.[0]]?.[2]) + esc(dropText(x, d.items, lang)) + (n > 1 ? ` ×${n}` : "")), 6, WORDS)
           .map((l) => `<span class="tip-line">${l.startsWith("<") ? l : esc(l)}</span>`).join("")}` : "")
         + (where.length ? `<span class="tip-kind">${esc([...new Set(where)].join(", "))}</span>` : "")
         + (nm.vw ? `<span class="tip-kind">${esc(tr("vwTierKi", { n: nm.vw[0], ki: abyssiteName(nm.vw[1], lang) }))}</span><span class="tip-line">${esc(tr("vwSpotNote"))}</span>` : "");
@@ -1421,8 +1450,8 @@ async function main() {
     const qs = (n.q || []).map((id) => d.quests[id]).filter(Boolean).map((q) => `${q.t} · ${logName(q.log, lang)}`);
     const ms = (n.m || []).map((id) => d.missions[id]).filter(Boolean).map((m) => (m.num ? `${m.num}: ${m.t}` : `${logName(m.log, lang)}: ${m.t}`));
     return `<b>${esc(n.n)}</b>${n.at?.[3] ? `<span class="tip-kind">${esc(n.at[3])}</span>` : ""}`
-      + (qs.length ? `<span class="tip-h"><span class="pt-ico pt-q"></span>${esc(tr("quests", { n: qs.length }))}</span>${capList(qs, 8, lang).map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")}` : "")
-      + (ms.length ? `<span class="tip-h"><span class="pt-ico pt-m"></span>${esc(tr("missions", { n: ms.length }))}</span>${capList(ms, 8, lang).map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")}` : "");
+      + (qs.length ? `<span class="tip-h"><span class="pt-ico pt-q"></span>${esc(tr("quests", { n: qs.length }))}</span>${capList(qs, 8, WORDS).map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")}` : "")
+      + (ms.length ? `<span class="tip-h"><span class="pt-ico pt-m"></span>${esc(tr("missions", { n: ms.length }))}</span>${capList(ms, 8, WORDS).map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")}` : "");
   }
 
   // the details box: beside a mark or a list row, kept on screen
@@ -1655,7 +1684,7 @@ async function main() {
     const found = filterZones(zones, { query: q }).slice(0, 12);
     active = Math.min(active, Math.max(0, found.length - 1));
     results.innerHTML = found.length
-      ? found.map((z, i) => `<li role="option" aria-selected="${i === active}" data-goto="${z.id}" data-exp="${z.exp}"><span class="sw"></span><span class="nm">${esc(z.name)}</span><span class="meta">${z.aka?.[0] ? `${esc(z.aka[0])} &middot; ` : ""}${esc(expName(z.exp, L(), true))} &middot; ${esc(kindName(z.kind, L()))}</span></li>`).join("")
+      ? found.map((z, i) => `<li role="option" aria-selected="${i === active}" data-goto="${z.id}" data-exp="${z.exp}"><span class="sw"></span><span class="nm">${esc(z.name)}</span><span class="meta">${z.aka?.[0] ? `${esc(z.aka[0])} &middot; ` : ""}${esc(expName(z.exp, L(), true))} &middot; ${esc(kindName(z.kind, WORDS))}</span></li>`).join("")
       : `<li class="none">${esc(tr("noArea", { q }))}</li>`;
     results.hidden = false;
   }
@@ -1697,10 +1726,10 @@ async function main() {
       if (!state.query) zs.sort(byName);
       const head = byExp ? `data-exp="${k}"` : `data-gc="${groupColor(state.group, k, regionPalette)}"`;
       const open = !!state.query || !folded.has(k); // a search shows every match, folded or not
-      html += `<h3 ${head}><button type="button" class="grp" data-grp="${esc(k)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span><span class="sw"></span><span class="grp-nm">${esc(groupName(k))}</span> <span class="count">${zs.length}</span></button></h3><ul${open ? "" : " hidden"}>`;
+      html += `<h3 ${head}><button type="button" class="grp" data-grp="${esc(k)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span><span class="sw"></span><span class="grp-nm">${groupHtml(k)}</span> <span class="count">${zs.length}</span></button></h3><ul${open ? "" : " hidden"}>`;
       html += zs.map((z) => {
         const sub = otherName(z, names, L());
-        const meta = [gameMaps?.[z.id] ? '<span class="has-map" aria-hidden="true">▦</span>' : "", z.kind === "field" || state.group === "kind" ? "" : esc(kindName(z.kind, L()))].filter(Boolean).join(" ");
+        const meta = [gameMaps?.[z.id] ? '<span class="has-map" aria-hidden="true">▦</span>' : "", z.kind === "field" || state.group === "kind" ? "" : esc(kindName(z.kind, WORDS))].filter(Boolean).join(" ");
         return `<li${byExp ? "" : ` data-exp="${z.exp}"`}><button class="link-btn" data-goto="${z.id}">${byExp ? "" : `<span class="dot" title="${esc(expName(z.exp, L()))}"></span>`}<span class="nm">${esc(nameOf(z))}</span>${sub ? `<span class="sub" lang="${L() === "ja" ? "en" : "ja"}">${esc(sub)}</span>` : ""}</button><span class="kind">${meta}</span></li>`;
       }).join("");
       html += "</ul>";
@@ -1845,7 +1874,7 @@ async function main() {
   // the Monsters page only when there is a monster library
   document.querySelector('#ptabs [data-ptab="mon"]').hidden = $("huntBox").hidden && $("mobBox").hidden;
   setPanelTab(saved.ptab || (monitored ? "live" : "map"), { save: false });
-  state.lang = pickLang(saved.lang, navigator.languages || [navigator.language]);
+  state.lang = startLang(readShared(), saved.lang, navigator.languages || [navigator.language], framed);
   if (saved.opacity) $("opacity").value = saved.opacity;
   mapEl.style.setProperty("--fill", $("opacity").value);
   for (const [id, key] of [["showShapes", "shapes"], ["showCities", "cities"], ["showDungeons", "dungeons"], ["showOther", "other"]]) {

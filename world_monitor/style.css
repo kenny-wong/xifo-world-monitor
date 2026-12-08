@@ -1080,10 +1080,15 @@ td.added { white-space: nowrap; }
 .mon-banner button.ghost { background: transparent; color: inherit; border: 1px solid var(--line, #2a3142); font-weight: 500; }
 .mon-banner a { flex: none; color: inherit; }
 
-/* (2.10.0) EN / JA: the Lang button, and the second name of an item or area (the other language) */
-.lang-btn { flex: none; font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .04em; padding: 3px 10px;
-            border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--fg, #e6e8ee); cursor: pointer; }
-.lang-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* (2.10.0) EN / JP: the language switch, and the second name of an item or area (the other language).
+   (2.43.0) two buttons, EN | JP, the chosen one filled, like the World map's */
+.lang-switch { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.lang-switch button { font: inherit; font-size: 12px; font-weight: 600; letter-spacing: .04em; padding: 3px 10px; border: 0;
+            background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.lang-switch button + button { border-left: 1px solid var(--line); }
+.lang-switch button:hover { color: var(--fg, #e6e8ee); }
+.lang-switch button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 28%, var(--panel-2)); color: var(--fg, #e6e8ee); font-weight: 700; }
+.lang-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .alt { color: var(--muted); font-size: .88em; font-weight: 400; }
 
 /* (2.15.0) the picked region on the NMs world map, and where you are (gold: the "you" colour of the Bots map) */

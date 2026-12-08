@@ -4,6 +4,7 @@
 // or of everything kept, the breaks between sessions cut short (your dot moving with the NM pops, kills and knockouts of
 // that time). Data from the
 // monitor's /api/atlas/sessions, /trail and /heat; the maths is in live.js.
+import { WORDS } from "./i18n.js";
 import {
   API, eventLine, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
   playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
@@ -15,7 +16,7 @@ const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => (r.ok ? r
 
 export function setupHistory(ctx, live, opts, save) {
   const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
-  const L = () => ctx.L();
+  const L = () => WORDS; // (monitor 2.43.0) times and dates are the page's words: English whatever the language choice
   const hist = { sessions: [], kept: null, trail: null, heat: null, name: null, loadedAt: 0, heatAt: 0, areas: new Map() };
   const api = {};
 

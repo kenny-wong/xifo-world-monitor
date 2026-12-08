@@ -26,7 +26,9 @@ test("an NM's spawn lines cover timers, lotteries, pops and conditions", () => {
     "Pop at qm mycophile with Beetle Jaw",
     "night only",
   ]);
-  assert.match(spawnLines(nm, items, "ja")[2], /ビートルの顎/);
+  // (monitor 2.43.0) JP: item names in Japanese, the words and times in English
+  assert.equal(spawnLines(nm, items, "ja")[2], "Pop at qm mycophile with ビートルの顎");
+  assert.equal(spawnLines(nm, items, "ja")[0], "Respawns every 1-2 h");
 });
 
 test("drops show per-mille rates as percentages, groups as one of", () => {
