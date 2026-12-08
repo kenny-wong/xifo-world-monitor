@@ -362,9 +362,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .lb-floor { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 /* (monitor 2.49.1, user: "it has big hand for scrolling, it is difficult to find the point to hover on") the plain
    arrow over the big map, the closed hand only while dragging */
-.lb-stage { flex: 1; overflow: hidden; display: grid; place-items: center; touch-action: none; cursor: default; }
+.lb-stage { flex: 1; overflow: hidden; display: grid; place-items: center; touch-action: none; cursor: default; container-type: size; }
 .lb-stage:active { cursor: grabbing; }
-.lb-stage img { max-width: min(96vw, 1024px); max-height: calc(100vh - 110px); transform-origin: center; user-select: none; border-radius: 6px; box-shadow: var(--shadow); }
+/* (monitor 2.51.1) the (square) picture as big as the space under the bar allows, whatever the screen */
+.lb-stage img { width: min(100cqw - 16px, 100cqh - 8px); height: auto; max-width: none; transform-origin: center; user-select: none; border-radius: 6px; box-shadow: var(--shadow); }
 body.lb-open .tip { display: none; }
 @media (max-width: 720px) {
   .brand h1 { font-size: 15px; }
