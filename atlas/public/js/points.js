@@ -1,0 +1,177 @@
+// Notorious monsters and quest / mission NPCs on an area's map: the words for their details, free of the DOM.
+// The data is game/points/<zone>.json (tools/extract_points.py); a place is [map, px, py, grid] on the 512 picture.
+
+// exits, teleports (game/mobs/<zone>.json "tp"), NMs, the Voidwalker NMs' spots, monster spawns ("m"), quest NPCs,
+// mission NPCs
+export const POINT_KINDS = ["exit", "tp", "nm", "vw", "mob", "q", "m"];
+
+// The spots an area's Voidwalker NMs stand hidden at: all of them share the same ones (tools/voidwalker.py), so they
+// are drawn once, not once per NM. [[map, px, py, grid]]
+export function voidSpots(data) {
+  return (data?.nm || []).find((n) => n.vw && n.at?.length)?.at || [];
+}
+
+const NM_KINDS = {
+  king: { en: "Land King", ja: "ランドキング" },
+  timed: { en: "Timed spawn", ja: "時間湧き" },
+  condition: { en: "Timed, with conditions", ja: "条件付きの時間湧き" },
+  lottery: { en: "Placeholder lottery", ja: "抽選湧き（PH）" },
+  forcepop: { en: "Force pop", ja: "トリガーで呼び出し" },
+  linked: { en: "Spawned by a script", ja: "スクリプトで出現" },
+  quest: { en: "Quest", ja: "クエスト" },
+  system: { en: "Garrison, Besieged and the like", ja: "ガリスン・ビシージドなど" },
+  battlefield: { en: "Battlefield", ja: "バトルフィールド" },
+  instance: { en: "Instance", ja: "インスタンス" },
+  voidwalker: { en: "Voidwalker", ja: "ヴォイドウォーカー" },
+  other: { en: "Other", ja: "その他" },
+};
+
+// Quest and mission logs, keyed without underscores (old scripts say AHTURHGAN, new ones AHT_URHGAN).
+const LOGS = {
+  SANDORIA: { en: "San d'Oria", ja: "サンドリア" },
+  BASTOK: { en: "Bastok", ja: "バストゥーク" },
+  WINDURST: { en: "Windurst", ja: "ウィンダス" },
+  JEUNO: { en: "Jeuno", ja: "ジュノ" },
+  OTHERAREAS: { en: "Other Areas", ja: "その他の地域" },
+  OUTLANDS: { en: "Outlands", ja: "辺境" },
+  AHTURHGAN: { en: "Aht Urhgan", ja: "アトルガン" },
+  CRYSTALWAR: { en: "Crystal War", ja: "クリスタル戦争" },
+  ABYSSEA: { en: "Abyssea", ja: "アビセア" },
+  ADOULIN: { en: "Adoulin", ja: "アドゥリン" },
+  COALITION: { en: "Coalition", ja: "ワークス" },
+  ZILART: { en: "Rise of the Zilart", ja: "ジラートの幻影" },
+  COP: { en: "Chains of Promathia", ja: "プロマシアの呪縛" },
+  TOAU: { en: "Treasures of Aht Urhgan", ja: "アトルガンの秘宝" },
+  WOTG: { en: "Wings of the Goddess", ja: "アルタナの神兵" },
+  ACP: { en: "A Crystalline Prophecy", ja: "石の見る夢" },
+  AMK: { en: "A Moogle Kupo d'Etat", ja: "戦慄！モグ祭りの夜" },
+  ASA: { en: "A Shantotto Ascension", ja: "シャントット帝国の陰謀" },
+  SOA: { en: "Seekers of Adoulin", ja: "アドゥリンの魔境" },
+  ROV: { en: "Rhapsodies of Vana'diel", ja: "ヴァナ・ディールの星唄" },
+  TVR: { en: "The Voracious Resurgence", ja: "蝕世のエンブリオ" },
+};
+
+const W = {
+  every: { en: "Respawns every {t}", ja: "再出現 {t} ごと" },
+  window: { en: "Pops {t} after its last kill", ja: "前回の討伐から {t} 後に出現" },
+  lottery: { en: "{p}% chance when {ph} is killed", ja: "{ph} を倒すと {p}% の確率" },
+  cooldown: { en: "then not for {t}", ja: "その後 {t} は出ない" },
+  pop: { en: "Pop at {npc}", ja: "{npc} で呼び出し" },
+  with: { en: "with {x}", ja: "必要：{x}" },
+  keyItem: { en: "a key item", ja: "だいじなもの" },
+  oneOf: { en: "one of {x}", ja: "{x} のどれか" },
+  more: { en: "+{n} more", ja: "ほか {n} 件" },
+};
+const word = (k, lang, vars = {}) => (W[k][lang] || W[k].en).replace(/\{(\w+)\}/g, (m, v) => (v in vars ? vars[v] : m));
+
+export const nmKindName = (k, lang) => NM_KINDS[k]?.[lang] || NM_KINDS[k]?.en || k || "";
+export const logName = (log, lang) => {
+  const e = LOGS[String(log || "").replace(/_/g, "")];
+  return e ? e[lang] || e.en : String(log || "");
+};
+
+// Seconds as a short time: 90 -> "90 s", 900 -> "15 min", 3600 -> "1 h", 75600 -> "21 h".
+export function duration(s, lang = "en") {
+  const ja = lang === "ja";
+  if (s < 120) return ja ? `${s}秒` : `${s} s`;
+  if (s < 7200 && s % 3600) return ja ? `${Math.round(s / 60)}分` : `${Math.round(s / 60)} min`;
+  const h = Math.round((s / 3600) * 10) / 10;
+  return ja ? `${h}時間` : `${h} h`;
+}
+
+// A range of seconds [lo, hi] (or one number): "1-2 h", "21-24 h", "15 min".
+export function span(r, lang = "en") {
+  const [lo, hi] = Array.isArray(r) ? r : [r, r];
+  if (lo === hi || hi == null) return duration(lo, lang);
+  const a = duration(lo, lang), b = duration(hi, lang);
+  const unit = (x) => x.replace(/^[\d.]+\s?/, "");
+  return unit(a) === unit(b) ? `${a.replace(/\s?[^\d.]+$/, "")}-${b}` : `${a}-${b}`;
+}
+
+const plain = (s) => String(s || "").replace(/_/g, " ");
+
+// An item's name in the page language: items[key] = [en, ja].
+export const itemName = (key, items, lang) => (lang === "ja" && items?.[key]?.[1]) || items?.[key]?.[0] || plain(key);
+
+// How an NM comes out, as short lines in the page language.
+export function spawnLines(nm, items, lang) {
+  const t = nm.t || {};
+  const out = [];
+  if (t.timer) out.push(word("every", lang, { t: span(t.timer, lang) }));
+  if (t.window) out.push(word("window", lang, { t: span(t.window, lang) }));
+  for (const s of t.lottery || []) {
+    let line = word("lottery", lang, { p: s.chance, ph: (s.ph || []).map(plain).join(" / ") || "?" });
+    if (s.cooldown) line += (lang === "ja" ? "、" : ", ") + word("cooldown", lang, { t: duration(s.cooldown, lang) });
+    out.push(line);
+  }
+  for (const p of t.pops || []) {
+    let line = word("pop", lang, { npc: plain(p.npc) });
+    const need = [...(p.items || []).map((k) => itemName(k, items, lang)), ...(p.kis?.length ? [word("keyItem", lang)] : [])];
+    if (need.length) line += (lang === "ja" ? "（" : " ") + word("with", lang, { x: need.join(", ") }) + (lang === "ja" ? "）" : "");
+    out.push(line);
+  }
+  for (const c of nm.cond || []) out.push(c);
+  return out;
+}
+
+// A drop as text: "Clipeus 100%", or a group "one of A / B 24%". Rates are per mille.
+export function dropText(d, items, lang) {
+  const pct = `${Math.round(d[1]) / 10}%`;
+  if (d[0] == null) {
+    const names = (d[2] || []).map((g) => itemName(g[0], items, lang)).join(" / ");
+    return `${word("oneOf", lang, { x: names })} ${pct}`;
+  }
+  return `${itemName(d[0], items, lang)} ${pct}`;
+}
+
+// A list cut to n, with "+k more" at the end.
+export function capList(list, n, lang) {
+  return list.length > n ? [...list.slice(0, n), word("more", lang, { n: list.length - n })] : list;
+}
+
+// Which marker kinds a point shows as: an NM, or an NPC with quests and / or missions.
+export function pointKinds(p, isNm) {
+  if (isNm) return ["nm"];
+  return [p.q?.length ? "q" : null, p.m?.length ? "m" : null].filter(Boolean);
+}
+
+// The places on one floor (map number) of the kinds that are switched on: [{ kind, i, x, y, grid, to?, n?, tk? }].
+// data.mobs: [{ p: [[map, px, py, count, grid]], a: [[map, ring]] }] per monster row, drawn first (underneath);
+// data.tp: [[kind, name, map, px, py, grid]]; data.exits: [[to, map, px, py, grid, kind], ...] (game/exits.json),
+// drawn last so they sit on top.
+export function placesOn(data, map, on) {
+  const out = [];
+  if (!data) return out;
+  if (on.mob) {
+    (data.mobs || []).forEach((m, i) => {
+      for (const p of m.p || []) if (p[0] === map) out.push({ kind: "mob", i, x: p[1], y: p[2], n: p[3], grid: p[4] });
+    });
+  }
+  if (on.nm) {
+    (data.nm || []).forEach((nm, i) => {
+      if (nm.vw) return; // a Voidwalker NM: its spots are the area's Voidwalker spots
+      for (const at of nm.at || []) if (at[0] === map) out.push({ kind: "nm", i, x: at[1], y: at[2], grid: at[3] });
+    });
+  }
+  if (on.vw) {
+    voidSpots(data).forEach((at, i) => {
+      if (at[0] === map) out.push({ kind: "vw", i, x: at[1], y: at[2], grid: at[3] });
+    });
+  }
+  (data.npc || []).forEach((n, i) => {
+    if (!n.at || n.at[0] !== map) return;
+    const kinds = pointKinds(n, false).filter((k) => on[k]);
+    if (kinds.length) out.push({ kind: kinds.join(" "), i, x: n.at[1], y: n.at[2], grid: n.at[3] });
+  });
+  if (on.tp) {
+    (data.tp || []).forEach((t, i) => {
+      if (t[2] === map) out.push({ kind: "tp", tk: t[0], i, x: t[3], y: t[4], grid: t[5] });
+    });
+  }
+  if (on.exit) {
+    (data.exits || []).forEach((e, i) => {
+      if (e[1] === map) out.push({ kind: "exit", i, x: e[2], y: e[3], grid: e[4], to: e[0] });
+    });
+  }
+  return out;
+}

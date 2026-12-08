@@ -1,0 +1,181 @@
+{
+ "_": "Hints for cutting NM screenshots out of their backdrop: see tools/cutout.py. Looked over 2026-12-07.",
+ "Abas": {
+  "file": "File:Eft 1 (FFXI).png",
+  "wiki": "ffw",
+  "whose": "model",
+  "note": "the eft model; its screenshot is half hidden in a bush"
+ },
+ "Antican Consul": {
+  "file": "File:Antican NM1 (FFXI).png",
+  "wiki": "ffw",
+  "whose": "model",
+  "note": "an Antican NM model (sword and shield); its screenshot is a few pixels"
+ },
+ "Ash Dragon": {
+  "file": "File:Dragon 1 (FFXI).png",
+  "wiki": "ffw",
+  "note": "the user's pick (2026-12-08): the dragon model on the Final Fantasy Wiki",
+  "whose": "model"
+ },
+ "Ashtaerh the Gallvexed": {
+  "file": "File:Ashtaerth the Gallvexed.jpg",
+  "note": "FFXIclopedia spells it Ashtaerth"
+ },
+ "Blobdingnag": {
+  "bg": [
+   [
+    0.72,
+    0.9,
+    0.2,
+    0.16
+   ],
+   [
+    0.36,
+    0.86,
+    0.12,
+    0.06
+   ],
+   [
+    0.66,
+    0.6,
+    0.26,
+    0.06
+   ],
+   [
+    0.05,
+    0.69,
+    0.08,
+    0.05
+   ]
+  ],
+  "note": "a player and two big names in front"
+ },
+ "Bomb Queen": {
+  "file": "File:Bomb (FFXI).png",
+  "wiki": "ffw",
+  "whose": "model",
+  "note": "the bomb model; its screenshot is a few pixels"
+ },
+ "Capricornus": {
+  "file": "File:Pugil 2 (FFXI).png",
+  "wiki": "ffw",
+  "whose": "model",
+  "note": "the purple-finned pugil, as in its 129 px screenshot"
+ },
+ "Chasmic Hornet": {
+  "file": "File:Bee 1 (FFXI).png",
+  "wiki": "ffw",
+  "whose": "model",
+  "note": "the yellow bee (its species); its screenshot is a few pixels"
+ },
+ "Eorthe": {
+  "file": "File:Earth Elemental.jpg",
+  "wiki": "bg",
+  "note": "an Earth Elemental (tier 1 Voidwalker)",
+  "whose": "model"
+ },
+ "Iriri Samariri": {
+  "file": "File:Poroggo 3 (FFXI).png",
+  "wiki": "ffw",
+  "whose": "model",
+  "note": "the blue poroggo (its species); its screenshot is hidden in a spell's glow"
+ },
+ "Jailer of Faith": {
+  "file": "File:Jailer of Faith.jpg",
+  "wiki": "bg",
+  "note": "BG Wiki's shot, cleaner than FFXIclopedia's"
+ },
+ "Jailer of Fortitude": {
+  "file": "File:Jailer of Fortitude.jpg",
+  "wiki": "bg",
+  "keep": "centre",
+  "note": "BG Wiki's shot"
+ },
+ "Jailer of Justice": {
+  "bg": [
+   [
+    0.31,
+    0.8,
+    0.1,
+    0.26
+   ],
+   [
+    0.32,
+    0.5,
+    0.2,
+    0.05
+   ]
+  ],
+  "keep": "centre",
+  "note": "a player and a name in front"
+ },
+ "Jailer of Temperance": {
+  "file": "File:Jailer of Temperance.jpg",
+  "wiki": "bg",
+  "note": "BG Wiki's shot; the green pillars are its own"
+ },
+ "Lacus": {
+  "file": "File:Water Elemental.jpg",
+  "wiki": "bg",
+  "note": "a Water Elemental (tier 1 Voidwalker)",
+  "whose": "model"
+ },
+ "Lumber Jack": {
+  "file": "File:Beetle 2 (FFXI).png",
+  "wiki": "ffw",
+  "whose": "model",
+  "note": "the dark beetle with pale patches, as in its small screenshot"
+ },
+ "Mythril Mouth Monamaq": {
+  "bg": [
+   [
+    0.13,
+    0.11,
+    0.17,
+    0.05
+   ],
+   [
+    0.5,
+    0.23,
+    0.42,
+    0.05
+   ],
+   [
+    0.08,
+    0.5,
+    0.1,
+    0.4
+   ]
+  ],
+  "keep": "centre",
+  "note": "a Mythril Guard and both names beside it"
+ },
+ "Ophanim": {
+  "file": "File:Hecteyes 1 (FFXI).png",
+  "wiki": "ffw",
+  "whose": "model",
+  "note": "the hecteyes model; the cut of its screenshot leaves its eyes as holes"
+ },
+ "Reacton": {
+  "keep": "centre",
+  "note": "its name and a player's sword beside it"
+ },
+ "Vrtra": {
+  "file": "File:Wyrm 2.png",
+  "wiki": "bg",
+  "note": "the user's pick (2026-12-08): Vrtra's model on black",
+  "whose": "model"
+ },
+ "Woodland Sage": {
+  "file": "File:Category-Treant.jpg",
+  "wiki": "bg",
+  "whose": "family",
+  "white": 160,
+  "note": "the user's pick (2026-12-08); white_cut clears the pale gaps between the trunks and the specks in the leaves"
+ },
+ "Siranpa-kamuy": {
+  "white": 160,
+  "note": "its family picture is Woodland Sage's (Category-Treant.jpg), one file for both: cut the same way, or whichever comes first decides"
+ }
+}

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vana'diel Atlas: Final Fantasy XI world map by expansion</title>
+  <meta name="description" content="A zoomable map of Vana'diel that colours every area by the Final Fantasy XI expansion that added it.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main id="map" aria-label="Map of Vana'diel. Drag to move, scroll or pinch to zoom, arrow keys to pan, plus and minus to zoom." tabindex="0"></main>
+
+  <section id="panel" class="panel" aria-label="Map controls">
+    <div class="brand">
+      <h1 data-i18n="title">Vana'diel Atlas</h1>
+      <span class="ver" id="version">v1.20.1</span>
+      <button id="panelToggle" class="icon-btn" aria-expanded="true" aria-controls="panelBody" data-i18n-title="panel" title="Show or hide the controls">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+
+    <div class="search">
+      <input id="search" type="search" data-i18n-ph="search" placeholder="Find an area (press /)" autocomplete="off" spellcheck="false" data-i18n-aria="search" aria-label="Find an area" aria-controls="results">
+      <div class="lang" role="group" data-i18n-aria="language" aria-label="Language">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="ja" aria-pressed="false" lang="ja">日本語</button>
+      </div>
+      <ul id="results" class="results" role="listbox" hidden></ul>
+    </div>
+
+    <div id="panelBody" class="panel-body">
+      <section class="timeline">
+        <div class="label-row">
+          <label for="timeline" data-i18n="worldAsOf">World as of</label>
+          <output id="tlOut" for="timeline"></output>
+        </div>
+        <input id="timeline" type="range" min="0" max="8" step="1" value="3">
+        <div class="tl-ends"><span>2002</span><span data-i18n="today">today</span></div>
+        <label class="check"><input type="checkbox" id="newOnly"> <span data-i18n="newOnly">Highlight only what that step added</span></label>
+      </section>
+
+      <section class="grouping">
+        <h2 data-i18n="groupBy">Colour and group by</h2>
+        <div id="groupBy" class="seg" role="group" data-i18n-aria="groupBy" aria-label="Colour and group by">
+          <button type="button" data-group="exp" aria-pressed="true" data-i18n="groupExp">Expansion</button>
+          <button type="button" data-group="land" aria-pressed="false" data-i18n="groupLand">Land</button>
+          <button type="button" data-group="region" aria-pressed="false" data-i18n="groupRegion">Region</button>
+          <button type="button" data-group="kind" aria-pressed="false" data-i18n="groupKind">Type</button>
+        </div>
+        <div id="legend" class="legend" hidden></div>
+      </section>
+
+      <section>
+        <div class="label-row">
+          <h2 data-i18n="expansions">Expansions</h2>
+          <span class="quick"><button id="allBtn" class="link-btn" data-i18n="all">All</button> · <button id="noneBtn" class="link-btn" data-i18n="none">None</button></span>
+        </div>
+        <div id="exps" class="exps"></div>
+      </section>
+
+      <section class="layers">
+        <h2 data-i18n="show">Show</h2>
+        <label class="check"><input type="checkbox" id="showShapes" checked> <span data-i18n="shapes">Coloured areas</span></label>
+        <label class="check"><input type="checkbox" id="showCities" checked> <span data-i18n="cities">Cities</span></label>
+        <label class="check"><input type="checkbox" id="showDungeons" checked> <span data-i18n="dungeons">Dungeons</span></label>
+        <label class="check"><input type="checkbox" id="showOther" checked> <span data-i18n="other">Battlefields, instances, other</span></label>
+        <label class="check"><input type="checkbox" id="showLinks" checked> <span data-i18n="links">Connections between areas</span></label>
+        <label class="check sub-check"><input type="checkbox" id="showGates" checked> <span data-i18n="gates">Each zone line where it really is</span></label>
+        <details id="lineLegend" class="line-legend">
+          <summary data-i18n="lineLegend">What the lines mean</summary>
+          <ul>
+            <li><i class="ll ll-own"></i><span data-i18n="llOwn">An exit of the selected area</span></li>
+            <li><i class="ll ll-era"></i><span data-i18n="llEra">An exit of its other era (the past [S] area, or the present one)</span></li>
+            <li><i class="ll ll-other"></i><span data-i18n="llOther">Other areas' connections</span></li>
+            <li><i class="ll ll-walk"></i><span data-i18n="llWalk">Solid line: you walk across</span></li>
+            <li><i class="ll ll-warp"></i><span data-i18n="llWarp">Dashed: a warp (Cavernous Maw, portal...)</span></li>
+            <li><i class="ll ll-ship"></i><span data-i18n="llShip">Dashed blue: boat or airship</span></li>
+            <li><i class="ll ll-dot"></i><span data-i18n="llDot">Dot: where you leave the area (fainter: roughly placed)</span></li>
+          </ul>
+          <p class="ll-note" data-i18n="llHover">Point at a line to see where it leads.</p>
+        </details>
+        <div class="names-row">
+          <span data-i18n="names">Names on the map</span>
+          <div id="namesMode" class="seg seg-sm" role="group" data-i18n-aria="names" aria-label="Names on the map">
+            <button type="button" data-names="off" aria-pressed="false" data-i18n="namesOff">Off</button>
+            <button type="button" data-names="main" aria-pressed="true" data-i18n="namesMain">English</button>
+            <button type="button" data-names="both" aria-pressed="false" data-i18n="namesBoth">Both</button>
+          </div>
+        </div>
+        <label class="slider"><span data-i18n="strength">Colour strength</span> <input type="range" id="opacity" min="0.1" max="0.8" step="0.05" value="0.4"></label>
+      </section>
+
+      <section id="keyBox" class="key-places" hidden>
+        <h2 data-i18n="keyPlaces">Key places on the map</h2>
+        <div id="keyKinds" class="key-kinds" role="group" data-i18n-aria="keyPlaces" aria-label="Key places on the map"></div>
+        <label class="slider kp-size"><span data-i18n="kpSize">Monster picture size</span> <output id="kpSizeOut">50 px</output>
+          <input type="range" id="kpSize" min="24" max="80" step="2" value="50"></label>
+      </section>
+
+      <details id="huntBox" class="list-box hunt-box" hidden>
+        <summary><span data-i18n="hunt">Where to hunt</span></summary>
+        <div class="hunt-tools">
+          <div class="lv-row">
+            <label for="huntLo" data-i18n="huntLevel">Your level</label>
+            <input id="huntLo" type="number" min="1" max="99" value="10" inputmode="numeric" data-i18n-aria="huntLevel" aria-label="Your level">
+            <span aria-hidden="true">&ndash;</span>
+            <input id="huntHi" type="number" min="1" max="99" value="15" inputmode="numeric" data-i18n-aria="huntLevel" aria-label="Your level">
+            <div id="huntMode" class="seg seg-sm" role="group">
+              <button type="button" data-hunt="solo" aria-pressed="true" data-i18n="huntSolo">Solo</button>
+              <button type="button" data-hunt="party" aria-pressed="false" data-i18n="huntParty">Party</button>
+            </div>
+          </div>
+          <label class="check"><input type="checkbox" id="huntMap"> <span data-i18n="huntOnMap">Colour the map by it</span></label>
+        </div>
+        <ol id="huntList" class="hunt-list"></ol>
+        <p class="note hunt-note" data-i18n="huntNote">Ranked by the experience each monster gives.</p>
+      </details>
+
+      <details id="mobBox" class="list-box mob-box" hidden>
+        <summary><span data-i18n="library">Monster library</span> <span id="mobCount" class="count"></span></summary>
+        <div class="mob-tools">
+          <input id="mobQuery" type="search" data-i18n-ph="mobQuery" placeholder="Monster or family" autocomplete="off" spellcheck="false" data-i18n-aria="mobQuery" aria-label="Monster or family">
+          <div class="lv-row">
+            <label for="mobLo" data-i18n="mobLevel">Level</label>
+            <input id="mobLo" type="number" min="1" max="99" placeholder="1" inputmode="numeric" data-i18n-aria="mobLevel" aria-label="Level">
+            <span aria-hidden="true">&ndash;</span>
+            <input id="mobHi" type="number" min="1" max="99" placeholder="99" inputmode="numeric" data-i18n-aria="mobLevel" aria-label="Level">
+            <select id="mobEco" data-i18n-aria="mobEcoAll" aria-label="All types"></select>
+          </div>
+          <div class="lv-row">
+            <label class="check"><input type="checkbox" id="mobAggro"> <span data-i18n="mobAggro">Aggressive only</span></label>
+            <select id="mobNm" data-i18n-aria="ptNm" aria-label="NMs">
+              <option value="both" data-i18n="nmBoth">With NMs</option>
+              <option value="hide" data-i18n="nmHide">No NMs</option>
+              <option value="only" data-i18n="nmOnly">Only NMs</option>
+            </select>
+          </div>
+          <p id="mobFocus" class="mob-focus" hidden></p>
+          <p class="note mob-hint" data-i18n="mobHint">Lv · spawns · areas.</p>
+        </div>
+        <div id="mobList" class="mob-list"></div>
+      </details>
+
+      <details id="listBox" class="list-box">
+        <summary><span data-i18n="allAreas">All areas</span> <span id="listCount" class="count"></span></summary>
+        <div class="list-tools">
+          <button type="button" id="expandAll" class="link-btn" data-i18n="expandAll">Expand all</button> ·
+          <button type="button" id="collapseAll" class="link-btn" data-i18n="collapseAll">Collapse all</button>
+        </div>
+        <div id="list" class="list"></div>
+      </details>
+
+      <p class="credit" data-i18n="credit">
+        Base map: a fan-made world map of Vana'diel. Areas sorted by the
+        expansion that added them. Final Fantasy XI is &copy; Square Enix;
+        this is an unofficial fan page.
+      </p>
+      <p class="credit" id="picCredit" hidden></p>
+    </div>
+    <div id="panelResize" class="panel-resize" role="separator" aria-orientation="vertical" aria-valuemin="280" aria-valuemax="720" aria-valuenow="316" tabindex="0" data-i18n-aria="resize" aria-label="Drag to change the panel's width" data-i18n-title="resize" title="Drag to change the panel's width"></div>
+  </section>
+
+  <aside id="info" class="info" hidden aria-live="polite">
+    <button id="infoClose" class="icon-btn close" data-i18n-title="close" title="Close (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div id="infoBody" class="info-body"></div>
+    <div id="infoResize" class="side-resize info-resize" role="separator" aria-orientation="vertical" aria-valuemin="300" aria-valuemax="900" aria-valuenow="460" tabindex="0" data-i18n-aria="resize" aria-label="Drag to change the width" data-i18n-title="resize" title="Drag to change the width"></div>
+  </aside>
+
+  <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+    <div class="lb-bar">
+      <h2 id="lbTitle"></h2>
+      <span id="lbFloor" class="lb-floor"></span>
+      <button id="lbPrev" class="icon-btn" data-i18n-title="prevNext" title="Previous / next map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="lbNext" class="icon-btn" data-i18n-title="prevNext" title="Previous / next map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button id="lbClose" class="icon-btn" data-i18n-title="close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div id="lbStage" class="lb-stage"><div id="lbFrame" class="lb-frame"><img id="lbImg" alt="" draggable="false"><svg id="lbPts" class="pts" viewBox="0 0 512 512" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
+    <p class="lb-credit" data-i18n="mapCredit">Area maps from your FFXI client.</p>
+  </div>
+
+  <div class="zoombar" role="group" aria-label="Zoom">
+    <button id="zoomIn" class="icon-btn" data-i18n-title="zoomIn" title="Zoom in (+)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="zoomOut" class="icon-btn" data-i18n-title="zoomOut" title="Zoom out (-)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <button id="zoomFit" class="icon-btn" data-i18n-title="zoomFit" title="Whole world (0)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+
+  <canvas id="minimap" class="minimap" width="300" height="125" data-i18n-aria="overview" aria-label="Overview map: click to jump"></canvas>
+  <aside id="nmCard" class="nm-card" hidden role="dialog" aria-labelledby="nmName"></aside>
+  <div id="tip" class="tip" hidden></div>
+  <div id="ptTip" class="tip pt-tip" hidden></div>
+  <div id="itemTip" class="tip item-tip" hidden role="tooltip"></div>
+  <div id="pointer" class="pointer" hidden aria-hidden="true"><span class="pointer-arrow"></span><span id="pointerName" class="pointer-name"></span></div>
+  <noscript><p class="noscript">This map needs JavaScript.</p></noscript>
+</body>
+</html>

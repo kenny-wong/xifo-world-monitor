@@ -1,0 +1,791 @@
+// The monster library, the hunting suggestions and the key places on the world map (HNMs, teleports).
+// The words and sums are in mobs.js (DOM-free, tested); this wires them to the page. app.js passes what it shares.
+import {
+  BIG_KINDS, ECOSYSTEMS, FLAG, HUNT_COLORS, KEY_KINDS, areaMonsters, conOf, detectsOf, ecoName, expandMobs, huntBand,
+  fitPoint, iconOf, isAggro, isNm, keyPlaces, levelText, library, placeExp, placeOnShape, rankHunting, ringOffsets, ringRadius,
+  itemWords, ringTurn, strongestByGroup, studyLinks, turned, VOID_MAP_TIER, voidLadder, voidSource,
+} from "./mobs.js";
+import { abyssiteName, expName } from "./i18n.js";
+import { bbox } from "./catalog.js";
+import { declutter } from "./labels.js";
+import { nmKindName, span, spawnLines } from "./points.js";
+import { dropRows, dropsHtml, itemTipHtml } from "./items.js";
+
+const PAGE = 80; // library entries drawn at a time
+const HUNT_KINDS = new Set(["field", "dungeon"]);
+const TP_KINDS = new Set(["home", "guide", "crag", "maw", "waypoint"]);
+const $ = (id) => document.getElementById(id);
+const icon = (id, cls = "ico") => `<svg class="${cls}" aria-hidden="true"><use href="img/icons.svg#${id}"/></svg>`;
+
+export function setupMonsters(ctx) {
+  const { raw, zones, byId, viewer, mapEl, els, state, tr, esc } = ctx;
+  const L = () => state.lang;
+  const api = { ok: false, focus: null };
+  if (!raw?.zones) return api;
+  api.ok = true;
+
+  const rows = expandMobs(raw);
+  const byZone = new Map();
+  for (const r of rows) (byZone.get(r.zone) || byZone.set(r.zone, []).get(r.zone)).push(r);
+  for (const list of byZone.values()) list.sort((a, b) => a.i - b.i);
+  const familyOf = (sp) => raw.sp?.[sp] || ["", "other"];
+  api.rowsOf = (id) => byZone.get(id) || [];
+  api.has = (id) => byZone.has(id) || !!raw.zones[id];
+
+  // per-area files: where each monster and teleport is on the area's maps
+  const fileCache = new Map();
+  api.zoneFile = (id) => {
+    if (!raw.zones[id] && !keysByZone.has(id)) return Promise.resolve(null);
+    if (!fileCache.has(id)) fileCache.set(id, fetch(`game/mobs/${id}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    return fileCache.get(id);
+  };
+
+  // ---- settings: key places switched on, hunting level ----
+  const saved = ctx.saved || {};
+  state.kp = { hnm: true, pop: true, aby: false, void: false, home: false, guide: false, crag: false, maw: false, waypoint: false };
+  if (saved.kp && typeof saved.kp === "object") {
+    for (const k of KEY_KINDS) if (typeof saved.kp[k] === "boolean") state.kp[k] = saved.kp[k];
+    // (before 1.19.0 the Abyssea NMs went with the pop NMs' switch: they stay as they were)
+    if (typeof saved.kp.aby !== "boolean" && typeof saved.kp.pop === "boolean") state.kp.aby = saved.kp.pop;
+  }
+  state.hunt = { lo: 10, hi: 15, mode: "solo" };
+  if (saved.hunt && typeof saved.hunt === "object") {
+    const lv = (v, d) => (Number.isFinite(Number(v)) ? Math.max(1, Math.min(99, Math.round(Number(v)))) : d);
+    state.hunt = { lo: lv(saved.hunt.lo, 10), hi: lv(saved.hunt.hi, 15), mode: saved.hunt.mode === "party" ? "party" : "solo" };
+  }
+  // how big the big NMs' pictures are on the world map (px, the slider in Key places)
+  state.kpSize = Number.isFinite(Number(saved.kpSize)) ? Math.max(24, Math.min(80, Math.round(Number(saved.kpSize)))) : 50;
+  api.settings = () => ({ kp: state.kp, hunt: state.hunt, kpSize: state.kpSize });
+
+  // ---- how a monster checks at the hunting level (only while the hunting box is open or colours the map) ----
+  const huntActive = () => $("huntBox").open || state.group === "hunt";
+  const player = () => Math.round((state.hunt.lo + state.hunt.hi) / 2);
+  api.conFor = (lo, hi) => (huntActive() ? conOf(raw.exp, player(), Math.round((lo + hi) / 2)) : null);
+  api.player = player;
+
+  // ======== key places on the world map ========
+  // (the Voidwalker NMs: the map shows each area's boss, its card the whole ladder of the area)
+  const allPlaces = keyPlaces(raw, (id) => byId.get(id)?.region === "Abyssea").filter((p) => byId.has(p.zone));
+  const places = allPlaces.filter((p) => p.kind !== "void" || p.tier === VOID_MAP_TIER);
+  const keysByZone = new Map();
+  for (const p of places) (keysByZone.get(p.zone) || keysByZone.set(p.zone, []).get(p.zone)).push(p);
+  const kpLayer = document.createElement("div");
+  kpLayer.className = "kp-layer";
+  viewer.markers.append(kpLayer);
+  // where each one goes: its exact spot when the area's drawing is fitted to the game's coordinates (zone.fit, or
+  // for an Abyssea area its field's: zone.layoutFit), else inside the area's outline by the area's extent, else in a ring around its marker
+  const ringN = new Map();
+  for (const p of places) {
+    const z = byId.get(p.zone);
+    p.at = fitPoint(z.fit || z.layoutFit, p.x, p.z);
+    p.exact = !!p.at && p.kind !== "void"; // a Voidwalker NM stands at one of many spots: its mark is the middle one
+    if (!p.at && z.shape) p.at = placeOnShape(raw.zones[p.zone]?.ext, bbox(z.shape), z.shape, z.at, p.x, p.z);
+    if (!p.at && z.at) ringN.set(p.zone, (ringN.get(p.zone) || 0) + 1);
+  }
+  // the big NMs are picture cards with their name: a ring that holds one is wider
+  const isBig = (p) => BIG_KINDS.has(p.kind);
+  const kindKey = (p) => (p.lesser ? "k_lesser" : `k_${p.kind}`);
+  const ringBig = new Set(places.filter((p) => !p.at && isBig(p)).map((p) => p.zone));
+  const ringI = new Map();
+  for (const p of places) {
+    const z = byId.get(p.zone);
+    if (p.at || !z.at) continue;
+    const i = ringI.get(p.zone) || 0;
+    ringI.set(p.zone, i + 1);
+    p.at = z.at;
+    p.ring = i;
+  }
+  // the ring's radius follows the picture size
+  const ringOff = (p) => ringOffsets(ringN.get(p.zone), ringBig.has(p.zone) ? ringRadius(ringN.get(p.zone), state.kpSize) : 20)[p.ring];
+  // the ring around an area's marker is shared by the key places that are switched on, evenly spread and wide
+  // enough for the pictures to stand clear of one another
+  const ringNow = new Map(); // zone -> { list, offs, turn, big }: the ring as laid out (and turned, avoidRings)
+  const setRing = (g) => g.list.forEach((k, i) => {
+    const [dx, dy] = turned(g.offs[i], g.turn);
+    k.el.style.setProperty("--dx", `${Math.round(dx)}px`);
+    k.el.style.setProperty("--dy", `${Math.round(dy)}px`);
+  });
+  function layoutRings() {
+    const byRing = new Map();
+    for (const k of kpEls) {
+      if (k.p.ring == null || !state.kp[k.p.kind]) continue;
+      (byRing.get(k.p.zone) || byRing.set(k.p.zone, []).get(k.p.zone)).push(k);
+    }
+    ringNow.clear();
+    for (const [zone, list] of byRing) {
+      const big = list.some((k) => isBig(k.p));
+      const g = { list, big, offs: ringOffsets(list.length, big ? ringRadius(list.length, state.kpSize) : 20), turn: 0 };
+      ringNow.set(zone, g);
+      setRing(g);
+    }
+  }
+  // a ring of pictures that lands on a card fixed on the map (an HNM at its exact spot beside the marker) is turned
+  // to its clearest side; run with the names' declutter, after the view settles
+  function avoidRings() {
+    const onScreen = (r) => r.width && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+    const box = (r) => ({ x: r.left, y: r.top, w: r.width, h: r.height });
+    const fixed = [];
+    for (const k of kpEls) {
+      if (!isBig(k.p) || k.p.ring != null || k.el.classList.contains("off")) continue;
+      const r = k.el.getBoundingClientRect();
+      if (onScreen(r)) fixed.push(box(r));
+    }
+    for (const g of ringNow.values()) {
+      if (!g.big) continue;
+      const shown = g.list.filter((k) => !k.el.classList.contains("off"));
+      const rects = g.list.map((k) => k.el.getBoundingClientRect());
+      if (!shown.length || !rects.some(onScreen)) continue;
+      const cards = rects.map((r, i) => {
+        const [ox, oy] = turned(g.offs[i], g.turn);
+        return { cx: r.left + r.width / 2 - ox, cy: r.top + r.height / 2 - oy, w: r.width, h: r.height };
+      });
+      const turn = fixed.length ? ringTurn(cards, g.offs, fixed) : 0;
+      if (turn !== g.turn) {
+        g.turn = turn;
+        setRing(g);
+      }
+      cards.forEach((c, i) => {
+        const [ox, oy] = turned(g.offs[i], g.turn);
+        if (c.w) fixed.push({ x: c.cx + ox - c.w / 2, y: c.cy + oy - c.h / 2, w: c.w, h: c.h });
+      });
+    }
+  }
+  // the strongest big NM of an area with several stands out (a star, a little larger, its name kept)
+  // (within its region: the sky's is Kirin though it stands in the Shrine; Abyssea's areas each have their own)
+  const regionOf = (p) => {
+    const r = byId.get(p.zone)?.region;
+    return r && r !== "Abyssea" ? r : null;
+  };
+  const groupOf = (p) => (regionOf(p) ? `r:${regionOf(p)}` : `z:${p.zone}`);
+  // (picked among the NMs of the expansions shown, again whenever they change: with only the Original release on,
+  // the wyrms and kings are hidden, so the star goes to the strongest left)
+  const expShown = (p) => state.exps.has(placeExp(p, byId.get(p.zone)));
+  let topOf = strongestByGroup(places.filter(expShown), groupOf);
+  const isTop = (p) => topOf.get(groupOf(p)) === p;
+  const topWhere = (p) => (regionOf(p) ? ctx.regionLabel?.(regionOf(p)) || regionOf(p) : ctx.nameOf(byId.get(p.zone)));
+  const kpIcon = (p) => (isBig(p) ? iconOf(...familyOf(p.sp)) : `k-${p.kind}`);
+  // pictures of the big NMs (game/pics.json from tools/fetch_pics.py: BG Wiki's screenshots), by name
+  // ("cut": the monster cut out of its backdrop, shown bare; "box": a screenshot, shown framed)
+  const picOf = (name) => {
+    const f = ctx.pics?.nm?.[name];
+    return f ? { src: `game/pics/${encodeURIComponent(f[0])}`, cut: f[3] === "cut" } : null;
+  };
+  // [site, url] a picture came from: BG Wiki, or another wiki named in pics.json "srcs" (FFXIclopedia: "ffx")
+  const picSource = (name) => {
+    const other = ctx.pics?.srcs?.[ctx.pics?.nm?.[name]?.[4]];
+    return other || [ctx.pics?.src || "BG Wiki", ctx.pics?.url];
+  };
+  api.picHtml = (name) => {
+    const pic = picOf(name);
+    // (a picture given by hand carries no wiki credit)
+    const credit = ctx.pics?.nm?.[name]?.[4] === "given" ? "" : `<span class="tip-src">${esc(tr("picFrom", { src: picSource(name)[0] }))}</span>`;
+    return pic ? `<img class="tip-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="" loading="lazy">${credit}` : "";
+  };
+  const kpEls = [];
+  places.forEach((p, i) => {
+    if (!p.at) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    const pic = isBig(p) ? picOf(p.name) : null;
+    const look = !isBig(p) ? "" : pic ? (pic.cut ? " kp-card pic-cut" : " kp-card pic-box") : " kp-card pic-none";
+    b.className = `kp kp-${p.kind}${TP_KINDS.has(p.kind) ? " kp-tp" : ""}${p.exact ? " exact" : ""}${look}${isTop(p) ? " kp-top" : ""}${p.lesser ? " kp-lesser" : ""}`;
+    b.dataset.kp = String(i);
+    b.style.left = `${p.at[0]}px`;
+    b.style.top = `${p.at[1]}px`;
+    if (p.ring != null) {
+      const [dx, dy] = ringOff(p);
+      b.style.setProperty("--dx", `${dx}px`);
+      b.style.setProperty("--dy", `${dy}px`);
+    }
+    const face = pic ? `<img class="kp-pic" src="${pic.src}" alt="" loading="lazy" draggable="false">` : `<span class="kp-face">${icon(kpIcon(p), "kp-ico")}</span>`;
+    b.innerHTML = isBig(p) ? `${face}<span class="kp-name"><b>${esc(tr(p.lesser ? "kpTag_lesser" : `kpTag_${p.kind}`))}</b>${esc(p.name)}</span>` : icon(kpIcon(p), "kp-ico");
+    if (isBig(p)) b.setAttribute("aria-label", `${tr(kindKey(p))}: ${p.name}`);
+    kpLayer.append(b);
+    kpEls.push({ p, el: b });
+  });
+
+  // the picture size slider
+  function setKpSize(px, save) {
+    state.kpSize = px;
+    mapEl.style.setProperty("--kp-s", `${px}px`);
+    $("kpSize").value = String(px);
+    $("kpSizeOut").textContent = `${px} px`;
+    if (kpEls.length) layoutRings();
+    api.declutterSoon?.();
+    if (save) ctx.saveSettings();
+  }
+  $("kpSize").addEventListener("input", () => setKpSize(Number($("kpSize").value), true));
+  setKpSize(state.kpSize, false);
+
+  // the switches: one per kind there is, with how many
+  const kindCount = Object.fromEntries(KEY_KINDS.map((k) => [k, places.filter((p) => p.kind === k).length]));
+  function renderKeySwitches() {
+    $("keyKinds").innerHTML = KEY_KINDS.filter((k) => kindCount[k]).map((k) => {
+      const ico = k === "hnm" ? "f-wyrm" : k === "pop" || k === "aby" ? "k-nm" : `k-${k}`; // (void: k-void, an abyssite)
+      return `<button type="button" class="kp-f kp-f-${k}" data-kpk="${k}" aria-pressed="${state.kp[k]}"><span class="kp-sw">${icon(ico, "kp-ico")}</span><span class="kp-f-nm">${esc(tr(`kp_${k}`))}</span><span class="count">${kindCount[k]}</span></button>`;
+    }).join("");
+  }
+  $("keyKinds").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-kpk]");
+    if (!b) return;
+    state.kp = { ...state.kp, [b.dataset.kpk]: !state.kp[b.dataset.kpk] };
+    b.setAttribute("aria-pressed", String(state.kp[b.dataset.kpk]));
+    api.update();
+    ctx.saveSettings();
+  });
+  $("keyBox").hidden = !places.length;
+
+  // shown when its kind is on and its expansion is: an NM's own, as the World monitor counts it (Vrtra came with
+  // Promathia though it lives in an Original area), else its area's (teleports hide when zoomed far out, in the
+  // stylesheet).
+  // The Cities / Dungeons / other switches don't hide them: key places have their own switches, and half the HNMs
+  // (Serket in Garlaige Citadel...) live in dungeons.
+  api.update = () => {
+    topOf = strongestByGroup(places.filter(expShown), groupOf);
+    for (const { p, el } of kpEls) {
+      el.classList.toggle("off", !state.kp[p.kind] || !expShown(p));
+      el.classList.toggle("kp-top", isTop(p));
+    }
+    layoutRings();
+    api.declutterSoon?.();
+    if (api.focus) drawFocus();
+  };
+
+  // cards that overlap on screen: the one that matters more (an HNM, at its exact spot) keeps its name, the others
+  // show only their picture (labels.js declutter, the same rule as the names on the map)
+  let declutterTimer = 0;
+  api.declutter = () => {
+    avoidRings();
+    const cards = kpEls.filter(({ p, el }) => isBig(p) && !el.classList.contains("off"));
+    for (const { el } of cards) el.classList.remove("no-name");
+    // zoomed in, every card keeps its name; farther out the names give way (and on the far band none show)
+    if (mapEl.dataset.zoom === "near") return;
+    const items = [];
+    cards.forEach(({ p, el }, i) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return;
+      items.push({ key: i, x: r.left, y: r.top, w: r.width, h: r.height, prio: (p.lesser ? 0.3 : p.kind === "hnm" ? 2 : p.kind === "void" ? 0.8 : 1) + (p.exact ? 0.5 : 0) + (isTop(p) ? 3 : 0) + Math.min(0.4, (p.hp || 0) / 1e6) });
+    });
+    const shown = declutter(items, 2);
+    for (const it of items) if (!shown.has(it.key)) cards[it.key].el.classList.add("no-name");
+  };
+  api.declutterSoon = () => {
+    clearTimeout(declutterTimer);
+    declutterTimer = setTimeout(api.declutter, 140);
+  };
+
+  // "Tier 3 · called with a blue abyssite"
+  const vwTierKi = (p) => tr("vwTierKi", { n: p.tier, ki: abyssiteName(p.ki, L()) });
+  function kpTip(p) {
+    const z = byId.get(p.zone);
+    const where = [ctx.nameOf(z), p.kind === "void" ? "" : p.grid].filter(Boolean).join(" · ");
+    if (isBig(p)) {
+      const [fam, eco] = familyOf(p.sp);
+      const lv = p.lv ? `Lv${p.lv[0]}${p.lv[1] !== p.lv[0] ? `-${p.lv[1]}` : ""}` : "";
+      const facts = [lv, p.hp ? `HP ${Number(p.hp).toLocaleString()}` : "", p.window ? `⟳ ${span(p.window, L())}` : ""].filter(Boolean).join(" · ");
+      const spot = `<span class="tip-kind">${esc(p.kind === "void" ? vwTierKi(p) : tr(p.exact ? "spotExact" : "spotNear"))}</span>`;
+      return (api.picHtml(p.name) || `<span class="kp-tip-pic kp-${p.kind}">${icon(iconOf(fam, eco), "kp-ico")}</span>`) + `<b>${esc(p.name)}</b>`
+        + `<span class="tip-kind">${esc(tr(kindKey(p)))} · ${esc(ecoName(eco, L()))}${fam ? ` · ${esc(fam.replace(/_/g, " "))}` : ""}</span>`
+        + (facts ? `<span class="tip-line">${esc(facts)}</span>` : "")
+        + (isTop(p) ? `<span class="tip-line nm-top">★ ${esc(tr("nmTop", { a: topWhere(p) }))}</span>` : "")
+        + `<span class="tip-kind">${esc(where)}</span>${spot}<span class="tip-kind">${esc(tr("kpClickNm"))}</span>`;
+    }
+    return `<span class="kp-tip-pic kp-${p.kind}">${icon(`k-${p.kind}`, "kp-ico")}</span><b>${esc(p.name)}</b>`
+      + `<span class="tip-kind">${esc(tr(`k_${p.kind}`))}</span><span class="tip-kind">${esc(where)}</span><span class="tip-kind">${esc(tr("kpClick"))}</span>`;
+  }
+  // app.js leaves the map's tooltip and clicks on key places to these
+  api.kpAt = (target) => {
+    const el = target?.closest?.(".kp");
+    return el ? places[Number(el.dataset.kp)] : null;
+  };
+  api.kpTip = kpTip;
+  const openArea = (p) => {
+    ctx.select(p.zone);
+    ctx.focusPlace({ kind: p.kind, name: p.name });
+  };
+  // a click on a big NM pins a card with everything known about it; other key places open their area
+  api.kpClick = (p, el) => {
+    if (!isBig(p)) return openArea(p);
+    if (!nmCard.hidden && nmShown === p) return closeNm();
+    openNm(p, el);
+  };
+
+  // ======== the pinned card of a big NM ========
+  const nmCard = $("nmCard");
+  let nmShown = null;
+  function closeNm() {
+    nmCard.hidden = true;
+    hideItemTip();
+    nmShown = null;
+    for (const { el } of kpEls) el.classList.remove("pinned");
+  }
+  api.closeNm = closeNm;
+  api.nmOpen = () => !nmCard.hidden;
+  function placeNm(el) {
+    // beside the monster, kept between the side panel and the info card and on the screen
+    const r = el?.getBoundingClientRect() || { left: innerWidth / 2, right: innerWidth / 2, top: innerHeight / 3, bottom: innerHeight / 3 };
+    const w = nmCard.offsetWidth, h = nmCard.offsetHeight;
+    const panel = $("panel").getBoundingClientRect(), info = $("info").hidden ? null : $("info").getBoundingClientRect();
+    const minX = innerWidth > 720 && panel.width && panel.right > 0 ? panel.right + 8 : 8;
+    const maxX = (info && innerWidth > 720 ? info.left : innerWidth) - w - 8;
+    let x = r.right + 14;
+    if (x > maxX) x = r.left - w - 14;
+    x = Math.max(minX, Math.min(maxX, x));
+    const y = Math.max(8, Math.min(innerHeight - h - 8, r.top - 20));
+    nmCard.style.left = `${x}px`;
+    nmCard.style.top = `${y}px`;
+  }
+  // the expansion the NM counts under, and its area's when that is older (Vrtra: Promathia, in an Original area)
+  const nmExpHtml = (p, z) => {
+    const e = placeExp(p, z);
+    if (!e) return "";
+    return esc(expName(e, L())) + (z?.exp && z.exp !== e ? `<small>${esc(tr("nmExpArea", { e: expName(z.exp, L()) }))}</small>` : "");
+  };
+  function nmHtml(p, d) {
+    const z = byId.get(p.zone);
+    const [fam, eco] = familyOf(p.sp);
+    const nm = d?.nm?.find((n) => n.n === p.name) || null; // the NM's own record (how it appears, jobs, drops)
+    const row = rows.find((r) => r.zone === p.zone && r.name === p.name);
+    const pic = picOf(p.name);
+    const lv = p.lv ? `${p.lv[0]}${p.lv[1] !== p.lv[0] ? ` - ${p.lv[1]}` : ""}` : "";
+    const ladder = p.kind === "void" ? voidLadder(allPlaces, p.zone) : [];
+    const appears = p.kind === "void" ? voidLines(p, ladder, nm) : [
+      ...(nm ? spawnLines(nm, d.items, L()) : []),
+      ...(!nm?.t?.window && !nm?.t?.timer && p.window ? [`⟳ ${span(p.window, L())}`] : []),
+      ...(nm?.how ? [nm.how] : []),
+    ];
+    const det = row ? detectsOf(row.flags).map((x) => tr(`d_${x}`)) : [];
+    const behave = row ? [isAggro(row) ? tr("aggressive") : tr("nmPassive"), row.flags & FLAG.link ? tr("linksTo") : "", det.length ? tr("detectsBy", { x: det.join(", ") }) : ""].filter(Boolean) : [];
+    nmDrops = { rows: dropRows(nm?.d, d?.items), items: d?.items };
+    const fact = (k, v) => (v ? `<dt>${esc(tr(k))}</dt><dd>${v}</dd>` : "");
+    // the pop chain: whose drops pop this one, and what its own drops pop
+    const [needs, gives] = raw.chain?.[`${p.zone}:${p.name}`] || [[], []];
+    const chainRows = (list, arrow) => list.map(([item, name, zone]) => {
+      const oz = byId.get(zone);
+      return `<span>${esc(itemWords(item))} ${arrow} <button type="button" class="link-btn nm-other" data-nm-zone="${zone}" data-nm-name="${esc(name)}">${esc(name)}</button>${oz && zone !== p.zone ? ` <small class="nm-in">${esc(ctx.nameOf(oz))}</small>` : ""}</span>`;
+    }).join("");
+    const lines = (list) => list.map((l) => `<span>${esc(l)}</span>`).join("");
+    // the area's Voidwalker ladder, tier by tier; each other NM opens its own card
+    const ladderHtml = [1, 2, 3, 4].map((t) => {
+      const at = ladder.filter((q) => q.tier === t);
+      if (!at.length) return "";
+      const names = at.map((q) => (q === p || q.name === p.name ? `<b>${esc(q.name)}</b>`
+        : `<button type="button" class="link-btn nm-vw" data-vw-name="${esc(q.name)}">${esc(q.name)}</button>`)
+        + (t === 4 ? ` <small class="nm-in">${esc(tr("vwEvery"))}</small>` : "")).join(", ");
+      return `<span><span class="vw-t vw-${esc(at[0].ki)}">${esc(tr("vwTier", { n: t }))}</span> ${names}</span>`;
+    }).join("");
+    const page = ctx.pics?.nm?.[p.name];
+    const links = studyLinks(p.name, ctx.pics?.pages?.[p.name] || (page?.[2] === "own" ? page[1] : null))
+      .map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}<span aria-hidden="true"> ↗</span></a>`).join("");
+    return `<header class="nm-head">
+        ${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${icon(iconOf(fam, eco), "kp-ico")}</span>`}
+        <div class="nm-title">
+          <h3 id="nmName">${esc(p.name)}</h3>
+          <p class="nm-tags"><b class="nm-tag nm-tag-${p.kind}${p.lesser ? " nm-tag-lesser" : ""}">${esc(tr(kindKey(p)))}</b>${nm?.k && p.kind !== "void" ? ` ${esc(nmKindName(nm.k, L()))}` : ""}</p>
+          <p class="nm-tags">${esc(ecoName(eco, L()))}${fam ? ` · ${esc(fam.replace(/_/g, " "))}` : ""}</p>
+          ${isTop(p) ? `<p class="nm-top">★ ${esc(tr("nmTop", { a: topWhere(p) }))}</p>` : ""}
+        </div>
+        <button type="button" class="nm-close" id="nmClose" aria-label="${esc(tr("nmClose"))}" title="${esc(tr("nmClose"))}">×</button>
+      </header>
+      <dl class="nm-facts">
+        ${fact("nmArea", `<button type="button" class="link-btn" id="nmGo">${esc(ctx.nameOf(z))}</button>${p.grid && p.kind !== "void" ? ` · ${esc(p.grid)}` : ""}<small>${esc(p.kind === "void" ? vwTierKi(p) : tr(p.exact ? "spotExact" : "spotNear"))}</small>`)}
+        ${fact("nmExp", nmExpHtml(p, z))}
+        ${fact("nmLevel", esc(lv))}
+        ${fact("nmHp", p.hp ? esc(Number(p.hp).toLocaleString()) : "")}
+        ${fact("nmJobs", nm?.j?.length ? esc(nm.j.map((j) => j.toUpperCase()).join(" / ")) : "")}
+        ${fact("nmAppears", appears.length ? lines(appears) : "")}
+        ${fact("nmNeeds", chainRows(needs, "←"))}
+        ${fact("nmGives", chainRows(gives, "→"))}
+        ${fact("vwLadder", ladderHtml ? `<span class="vw-ladder">${ladderHtml}</span>` : "")}
+        ${fact("nmBehave", behave.length ? lines(behave) : "")}
+        ${fact("nmDrops", nmDrops.rows.length ? `<div class="nm-drops">${dropsHtml(nmDrops.rows, nmDrops.items, L(), esc)}</div>` : "")}
+      </dl>
+      <div class="nm-actions">
+        <button type="button" class="nm-btn" id="nmMap">${esc(tr("nmShowMap"))}</button>
+        ${p.kind === "void" ? "" : `<button type="button" class="nm-btn" id="nmLib">${esc(tr("nmInLibrary"))}</button>`}
+      </div>
+      <p class="nm-links"><span>${esc(tr("nmStudy"))}</span>${links}</p>
+      <p class="nm-src">${esc(tr("nmSrc"))}</p>`;
+  }
+  // how a Voidwalker NM is found: its spots, the abyssite that calls it and where that comes from
+  function voidLines(p, ladder, nm) {
+    const ki = abyssiteName(p.ki, L());
+    const src = voidSource(ladder, p.tier);
+    const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+    return [
+      tr("vwHow", { n: nm?.vw?.[2] || p.spots || "?", ki }),
+      src ? tr("vwFrom", { ki: cap(ki), n: src.tier, prev: abyssiteName(src.ki, L()) }) : tr("vwBuy", { ki: cap(ki) }),
+      ...(p.tier >= 3 ? [tr("vwBreak")] : []),
+      tr("vwFade"),
+    ];
+  }
+  // the drops on the open card, and the box with one drop's details (hover, keyboard focus, or a tap on phones)
+  let nmDrops = { rows: [], items: null };
+  const itemTip = $("itemTip");
+  function showItemTip(li) {
+    const row = nmDrops.rows[Number(li.dataset.di)];
+    if (!row) return hideItemTip();
+    itemTip.innerHTML = itemTipHtml(row, nmDrops.items, L(), esc, (z) => (byId.get(z) ? ctx.nameOf(byId.get(z)) : ""));
+    itemTip.hidden = false;
+    for (const x of nmCard.querySelectorAll(".drop.on")) x.classList.toggle("on", x === li);
+    li.classList.add("on");
+    // beside the card, on the side with room; level with the row, kept on screen
+    const r = li.getBoundingClientRect(), c = nmCard.getBoundingClientRect(), t = itemTip.getBoundingClientRect();
+    const right = c.right + 10 + t.width <= innerWidth - 8;
+    const left = right ? c.right + 10 : c.left - 10 - t.width;
+    const x = left >= 8 ? left : Math.max(8, Math.min(innerWidth - t.width - 8, r.left));
+    const y = left >= 8 ? Math.max(8, Math.min(innerHeight - t.height - 8, r.top - 12))
+      : (r.bottom + 6 + t.height <= innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - 6 - t.height));
+    itemTip.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+  function hideItemTip() {
+    itemTip.hidden = true;
+    for (const x of nmCard.querySelectorAll(".drop.on")) x.classList.remove("on");
+  }
+  nmCard.addEventListener("pointerover", (e) => {
+    const li = e.target.closest?.(".drop");
+    if (li && e.pointerType !== "touch") showItemTip(li);
+  });
+  nmCard.addEventListener("pointerout", (e) => {
+    const li = e.target.closest?.(".drop");
+    if (li && e.pointerType !== "touch" && !li.contains(e.relatedTarget)) hideItemTip();
+  });
+  nmCard.addEventListener("focusin", (e) => { const li = e.target.closest?.(".drop"); if (li) showItemTip(li); });
+  nmCard.addEventListener("focusout", (e) => { if (e.target.closest?.(".drop") && !e.relatedTarget?.closest?.(".drop")) hideItemTip(); });
+  nmCard.addEventListener("click", (e) => {
+    // a tap (phones): the row's box opens, a second tap on the same row closes it
+    const li = e.target.closest?.(".drop");
+    if (!li) return;
+    if (li.classList.contains("on") && !itemTip.hidden && e.pointerType === "touch") hideItemTip();
+    else showItemTip(li);
+  });
+  nmCard.addEventListener("scroll", hideItemTip, true); // (the drop list scrolls under the box)
+  function openNm(p, el) {
+    nmShown = p;
+    hideItemTip();
+    for (const k of kpEls) k.el.classList.toggle("pinned", k.p === p);
+    const draw = (d) => {
+      if (nmShown !== p) return;
+      nmCard.innerHTML = nmHtml(p, d);
+      nmCard.hidden = false;
+      $("nmClose").addEventListener("click", closeNm);
+      $("nmGo").addEventListener("click", () => openArea(p));
+      $("nmMap").addEventListener("click", () => openArea(p));
+      for (const b of nmCard.querySelectorAll(".nm-other")) {
+        b.addEventListener("click", () => {
+          // another NM of the chain: its own card when it is one of the big ones on the map, else its area's map
+          const zone = Number(b.dataset.nmZone), name = b.dataset.nmName;
+          const other = kpEls.find((k) => k.p.zone === zone && k.p.name === name && isBig(k.p));
+          if (other) openNm(other.p, other.el);
+          else openArea({ zone, kind: "hnm", name });
+        });
+      }
+      for (const b of nmCard.querySelectorAll(".nm-vw")) {
+        // another rung of the area's Voidwalker ladder: its card, beside the area's mark
+        b.addEventListener("click", () => {
+          const other = allPlaces.find((q) => q.kind === "void" && q.zone === p.zone && q.name === b.dataset.vwName);
+          if (other) openNm(other, kpEls.find((k) => k.p.kind === "void" && k.p.zone === p.zone)?.el || el);
+        });
+      }
+      $("nmLib")?.addEventListener("click", () => {
+        $("mobBox").open = true;
+        $("mobQuery").value = p.name;
+        setFocus(p.name);
+        renderLibrary();
+        $("mobBox").scrollIntoView({ block: "nearest" });
+      });
+      placeNm(el);
+    };
+    draw(null); // at once with what the map knows, then with the area's own record (drops, how it appears)
+    Promise.resolve(ctx.loadPoints?.(p.zone)).then((d) => d && draw(d)).catch(() => {});
+  }
+  api.redrawNm = () => {
+    if (nmShown && !nmCard.hidden) openNm(nmShown, kpEls.find((k) => k.p === nmShown)?.el);
+  };
+
+  // ======== the monster library ========
+  const eco = $("mobEco");
+  function fillEco() {
+    const v = eco.value;
+    const used = new Set(rows.map((r) => r.eco));
+    eco.innerHTML = `<option value="">${esc(tr("mobEcoAll"))}</option>`
+      + ECOSYSTEMS.filter((e) => used.has(e.key)).map((e) => `<option value="${e.key}">${esc(e[L()] || e.en)}</option>`).join("");
+    eco.value = v;
+  }
+  const num = (el) => (el.value === "" ? null : Math.max(1, Math.min(99, Number(el.value) || 1)));
+  let shownN = PAGE, found = [];
+  function filterNow() {
+    const shownZones = new Set(zones.filter((z) => state.exps.has(z.exp)).map((z) => z.id));
+    return library(rows, {
+      query: $("mobQuery").value, lo: num($("mobLo")), hi: num($("mobHi")), eco: eco.value,
+      aggro: $("mobAggro").checked, nm: $("mobNm").value, zones: shownZones,
+    });
+  }
+  const lvText = (lo, hi) => (lo === hi ? `Lv${lo}` : `Lv${lo}-${hi}`);
+  const badges = (flags) => `${flags & FLAG.aggro ? `<span class="mb mb-ag" title="${esc(tr("aggressive"))}">A</span>` : ""}${flags & FLAG.link ? `<span class="mb mb-ln" title="${esc(tr("linksTo"))}">L</span>` : ""}${flags & FLAG.nm ? `<span class="mb mb-nm" title="${esc(tr("notorious"))}">NM</span>` : ""}`;
+  function entryHtml(e, open) {
+    const areas = e.areas.map((a) => {
+      const z = byId.get(a.zone);
+      return `<li><button type="button" class="link-btn goto" data-goto="${a.zone}" data-mob-area="${esc(e.name)}" data-exp="${z.exp}"><span class="sw"></span>${esc(ctx.nameOf(z))}</button><span class="meta">${esc(lvText(a.lo, a.hi))} · ×${a.n}</span></li>`;
+    }).join("");
+    const det = detectsOf(e.flags).map((d) => tr(`d_${d}`));
+    const facts = [ecoName(e.eco, L()), e.fam ? e.fam.replace(/_/g, " ") : "", det.length ? tr("detectsBy", { x: det.join(", ") }) : ""].filter(Boolean).join(" · ");
+    return `<div class="mob${open ? " open" : ""}" data-mob="${esc(e.name)}">
+      <button type="button" class="mob-row" aria-expanded="${open}">${icon(iconOf(e.fam, e.eco), `mob-ico eco-${e.eco}`)}<span class="mob-nm">${esc(e.name)}</span>${badges(e.flags)}<span class="mob-meta">${esc(lvText(e.lo, e.hi))} · ${e.n} · ${e.areas.length}</span></button>
+      ${open ? `<div class="mob-more"><p class="mob-facts">${esc(facts)}</p><ul class="mob-areas">${areas}</ul></div>` : ""}
+    </div>`;
+  }
+  function renderLibrary() {
+    found = filterNow();
+    $("mobCount").textContent = String(found.length);
+    if (!$("mobBox").open) return;
+    const list = found.slice(0, shownN);
+    $("mobList").innerHTML = list.length
+      ? list.map((e) => entryHtml(e, api.focus === e.name)).join("")
+        + (found.length > shownN ? `<button type="button" class="link-btn mob-page" id="mobPage">${esc(tr("mobMore", { n: Math.min(PAGE, found.length - shownN) }))}</button>` : "")
+      : `<p class="empty">${esc(tr("mobNone"))}</p>`;
+    ctx.paint($("mobList"));
+  }
+  let libTimer = 0;
+  const relist = () => {
+    clearTimeout(libTimer);
+    libTimer = setTimeout(() => {
+      shownN = PAGE;
+      renderLibrary();
+    }, 120);
+  };
+  for (const id of ["mobQuery", "mobLo", "mobHi"]) $(id).addEventListener("input", relist);
+  for (const id of ["mobEco", "mobAggro", "mobNm"]) $(id).addEventListener("change", relist);
+  $("mobBox").addEventListener("toggle", renderLibrary);
+  $("mobList").addEventListener("click", (ev) => {
+    if (ev.target.closest("#mobPage")) {
+      shownN += PAGE;
+      renderLibrary();
+      return;
+    }
+    const row = ev.target.closest(".mob-row");
+    if (!row) return;
+    const name = row.closest("[data-mob]").dataset.mob;
+    setFocus(api.focus === name ? null : name, { fly: api.focus !== name });
+  });
+
+  // ---- one monster on the world map: its areas stand out, with how many spawn there ----
+  const badgeLayer = document.createElement("div");
+  badgeLayer.className = "mob-badges";
+  viewer.markers.append(badgeLayer);
+  function setFocus(name, { fly = false } = {}) {
+    api.focus = name;
+    renderLibrary();
+    drawFocus();
+    if (fly && name) {
+      const e = found.find((x) => x.name === name);
+      const pts = (e?.areas || []).map((a) => byId.get(a.zone)).filter((z) => z?.at).flatMap((z) => (z.shape ? z.shape.flat() : [z.at]));
+      if (pts.length) ctx.flyToBox(bbox([pts]), 0.8, 0.5);
+    }
+    if (infoArea) renderAreaList(); // the info card marks it too
+  }
+  api.setFocus = setFocus;
+  function drawFocus() {
+    for (const list of els.values()) for (const el of list) el.classList.remove("mob-in");
+    badgeLayer.innerHTML = "";
+    const e = api.focus ? library(rows, { query: "" }).find((x) => x.name === api.focus) : null;
+    mapEl.classList.toggle("mob-focus", !!e);
+    $("mobFocus").hidden = !e;
+    if (!e) return;
+    $("mobFocus").innerHTML = `${icon(iconOf(e.fam, e.eco), `mob-ico eco-${e.eco}`)}<span>${esc(tr("mobOnMap", { m: e.name }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
+    $("mobUnfocus").addEventListener("click", () => setFocus(null));
+    let html = "";
+    for (const a of e.areas) {
+      const z = byId.get(a.zone);
+      for (const el of els.get(a.zone) || []) el.classList.add("mob-in");
+      if (z?.at && state.exps.has(z.exp)) html += `<span class="mob-badge" data-left="${z.at[0]}" data-top="${z.at[1]}">×${a.n}</span>`;
+    }
+    badgeLayer.innerHTML = html;
+    for (const b of badgeLayer.children) {
+      b.style.left = `${b.dataset.left}px`;
+      b.style.top = `${b.dataset.top}px`;
+    }
+  }
+
+  // ======== where to hunt ========
+  const huntRank = { list: [], best: 0, band: new Map() };
+  function rank() {
+    const ok = (id) => {
+      const z = byId.get(id);
+      return !!z && state.exps.has(z.exp) && HUNT_KINDS.has(z.kind);
+    };
+    huntRank.list = rankHunting(byZone, raw.exp, state.hunt.lo, state.hunt.hi, state.hunt.mode, ok);
+    huntRank.best = huntRank.list[0]?.score || 0;
+    huntRank.band = new Map(huntRank.list.map((h) => [h.zone, huntBand(h.score, huntRank.best)]));
+    for (const z of zones) z.hunt = `hb${huntRank.band.get(z.id) || 0}`;
+  }
+  api.huntColor = (z) => HUNT_COLORS[huntRank.band.get(z.id) || 0];
+  function renderHunt() {
+    rank();
+    for (const b of document.querySelectorAll("[data-hunt]")) b.setAttribute("aria-pressed", String(b.dataset.hunt === state.hunt.mode));
+    if (!$("huntBox").open) return;
+    const top = huntRank.list.slice(0, 15);
+    $("huntList").innerHTML = top.length ? top.map((h, i) => {
+      const z = byId.get(h.zone);
+      const prey = h.prey.slice(0, 4).map((p) => `<span class="prey" title="${esc(tr(`con_${p.con}`))}"><span class="con con-${p.con}"></span>${esc(p.name)} <span class="meta">${esc(lvText(p.lo, p.hi))} ×${p.n}</span></span>`).join("");
+      const exp = h.prey[0]?.exp ? tr("huntExp", { e: h.prey[0].exp }) : "";
+      const best = h.best[0] != null ? tr("huntBest", { a: h.best[0], b: h.best[1] }) : "";
+      const danger = h.danger.length ? `<span class="hunt-danger">${esc(tr("huntDanger", { x: h.danger.slice(0, 3).join(", ") }))}</span>` : "";
+      return `<li><span class="hunt-n" data-gc="${HUNT_COLORS[huntRank.band.get(h.zone)]}">${i + 1}</span><div class="hunt-body"><button type="button" class="link-btn goto" data-goto="${h.zone}" data-exp="${z.exp}"><span class="sw"></span>${esc(ctx.nameOf(z))}</button><div class="hunt-prey">${prey}</div><div class="hunt-meta">${esc([best, exp].filter(Boolean).join(" · "))}${danger}</div></div></li>`;
+    }).join("") : `<li class="empty">${esc(tr("huntNone"))}</li>`;
+    ctx.paint($("huntList"));
+  }
+  const readHunt = () => {
+    const lo = num($("huntLo")) || 1, hi = num($("huntHi")) || lo;
+    state.hunt = { ...state.hunt, lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
+    huntChanged();
+  };
+  function huntChanged() {
+    renderHunt();
+    if (state.group === "hunt") ctx.refreshGroup();
+    ctx.redrawPoints();
+    if (infoArea) renderAreaList();
+    ctx.saveSettings();
+  }
+  $("huntLo").addEventListener("change", readHunt);
+  $("huntHi").addEventListener("change", readHunt);
+  for (const b of document.querySelectorAll("[data-hunt]")) {
+    b.addEventListener("click", () => {
+      state.hunt = { ...state.hunt, mode: b.dataset.hunt };
+      huntChanged();
+    });
+  }
+  $("huntBox").addEventListener("toggle", () => {
+    renderHunt();
+    ctx.redrawPoints();
+    if (infoArea) renderAreaList();
+  });
+  $("huntMap").addEventListener("change", (ev) => ctx.setGroup(ev.target.checked ? "hunt" : ctx.lastGroup()));
+  api.syncHuntMap = () => ($("huntMap").checked = state.group === "hunt");
+
+  // ======== the info card: the area's monsters ========
+  let infoArea = null; // { z, el, hot }
+  api.areaSection = (z) => (byZone.has(z.id) ? '<div id="mobArea" class="mob-area"></div>' : "");
+  api.renderArea = (z) => {
+    infoArea = byZone.has(z.id) ? { z } : null;
+    if (infoArea) renderAreaList();
+  };
+  api.clearArea = () => (infoArea = null);
+  function renderAreaList() {
+    const box = $("mobArea");
+    if (!box || !infoArea) return;
+    const list = areaMonsters(byZone.get(infoArea.z.id));
+    infoArea.list = list;
+    const at = huntActive() ? `<span class="count">${esc(tr("checkedAt", { l: player() }))}</span>` : "";
+    box.innerHTML = `<details class="pt-list mob-list-area"${box.dataset.open === "0" ? "" : " open"}><summary>${esc(tr("monsters", { n: list.length }))} ${at}</summary><ul>${list.map((m, i) => {
+      const con = api.conFor(m.lo, m.hi);
+      const cls = [api.focus === m.name ? "sel" : "", isNm(m) ? "is-nm" : ""].filter(Boolean).join(" ");
+      return `<li data-mi="${i}" tabindex="0"${cls ? ` class="${cls}"` : ""}>${icon(iconOf(m.fam, m.eco), `mob-ico eco-${m.eco}`)}<span class="nm">${esc(m.name)}</span>${badges(m.flags)}<span class="meta">Lv${esc(levelText(m.levels))} · ×${m.n}</span>${con ? `<span class="con con-${con}" title="${esc(tr(`con_${con}`))}"></span>` : ""}</li>`;
+    }).join("")}</ul></details>`;
+    box.querySelector("details").addEventListener("toggle", (ev) => (box.dataset.open = ev.target.open ? "1" : "0"));
+    if (api.focus) {
+      const i = list.findIndex((m) => m.name === api.focus);
+      if (i >= 0) ctx.hotMobs(list[i].rows, true, true);
+    }
+  }
+  // the details of one of the area's monsters (by its rows), for the list and the marks on the map
+  api.mobDetail = (zoneId, rowIdx, here) => {
+    const zr = byZone.get(zoneId) || [];
+    const r = zr.find((x) => x.i === rowIdx);
+    if (!r) return "";
+    const same = areaMonsters(zr.filter((x) => x.name === r.name))[0];
+    return monsterTip(same, here);
+  };
+  function monsterTip(m, here) {
+    const det = detectsOf(m.flags).map((d) => tr(`d_${d}`));
+    const con = api.conFor(m.lo, m.hi);
+    const lines = [
+      [isAggro(m) ? tr("aggressive") : tr("passive"), m.flags & FLAG.link ? tr("linksTo") : ""].filter(Boolean).join(" · "),
+      det.length ? tr("detectsBy", { x: det.join(", ") }) : "",
+      m.respawn ? tr("respawn", { t: span(m.respawn, L()) }) : "",
+      m.flags & FLAG.night ? tr("nightOnly") : "",
+      m.flags & FLAG.weather ? tr("weatherOnly") : "",
+    ].filter(Boolean);
+    return `<b>${icon(iconOf(m.fam, m.eco), `mob-ico eco-${m.eco}`)} ${esc(m.name)}</b>`
+      + `<span class="tip-kind">Lv${esc(levelText(m.levels))} · ${esc(ecoName(m.eco, L()))}${m.fam ? ` · ${esc(m.fam.replace(/_/g, " "))}` : ""}${isNm(m) ? ` · ${esc(tr("notorious"))}` : ""}</span>`
+      + `<span class="tip-line">${esc(tr("spawns", { n: here != null ? `${here} / ${m.n}` : m.n }))}</span>`
+      + lines.map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")
+      + (con ? `<span class="tip-line"><span class="con con-${con}"></span>${esc(tr("conAt", { l: player(), c: tr(`con_${con}`) }))}</span>` : "");
+  }
+  // pointing at a monster in the card's list: its spawns light up on the map, details beside the card
+  const rowOf = (el) => (infoArea?.list ? infoArea.list[Number(el.dataset.mi)] : null);
+  let hotRow = null;
+  document.addEventListener("pointerover", (ev) => {
+    const li = ev.target.closest?.("#mobArea li[data-mi]");
+    if (li === hotRow) return;
+    if (hotRow) leaveRow();
+    if (!li) return;
+    hotRow = li;
+    const m = rowOf(li);
+    if (!m) return;
+    ctx.hotMobs(m.rows, true);
+    const r = li.getBoundingClientRect();
+    ctx.ptTip(monsterTip(m), $("info").getBoundingClientRect().left, r.top + r.height / 2, true);
+  });
+  function leaveRow() {
+    const m = rowOf(hotRow);
+    hotRow = null;
+    if (m) ctx.hotMobs(m.rows, false);
+    ctx.hidePtTip();
+    if (api.focus && infoArea?.list) {
+      const f = infoArea.list.find((x) => x.name === api.focus);
+      if (f) ctx.hotMobs(f.rows, true, true);
+    }
+  }
+  // a click on a monster in the card: show where it lives on the world map (again to stop)
+  document.addEventListener("click", (ev) => {
+    const li = ev.target.closest?.("#mobArea li[data-mi]");
+    if (!li) return;
+    const m = rowOf(li);
+    if (m) setFocus(api.focus === m.name ? null : m.name);
+  });
+
+  // the expansions shown changed: key places, the library's areas and the hunting ranks follow
+  api.onFilters = () => {
+    api.update();
+    shownN = PAGE;
+    renderLibrary();
+    renderHunt();
+    if (state.group === "hunt") ctx.refreshGroup();
+  };
+
+  // ---- language ----
+  // where the NM pictures come from, under the base map's credit
+  const picCredit = () => {
+    const el = $("picCredit");
+    if (!el || !ctx.pics?.nm) return;
+    // every site a picture on the map came from, BG Wiki first
+    const used = new Set(Object.values(ctx.pics.nm).map((r) => r[4]));
+    const sites = [[ctx.pics.src || "BG Wiki", ctx.pics.url], ...Object.entries(ctx.pics.srcs || {}).filter(([k]) => used.has(k)).map(([, v]) => v)];
+    const link = ([site, url]) => `<a href="${esc(/^https:\/\//.test(url || "") ? url : "https://www.bg-wiki.com/")}" target="_blank" rel="noopener">${esc(site)}</a>`;
+    el.innerHTML = esc(tr("picCredit")).replace("{src}", sites.map(link).join(", "));
+    el.hidden = false;
+  };
+  api.applyLanguage = () => {
+    api.redrawNm();
+    picCredit();
+    for (const { p, el } of kpEls) {
+      const tag = el.querySelector(".kp-name b");
+      if (tag) tag.textContent = tr(p.lesser ? "kpTag_lesser" : `kpTag_${p.kind}`);
+    }
+    fillEco();
+    renderKeySwitches();
+    renderLibrary();
+    renderHunt();
+    if (api.focus) drawFocus();
+  };
+
+  // ---- start ----
+  picCredit();
+  $("mobBox").hidden = false;
+  $("huntBox").hidden = false;
+  $("huntLo").value = String(state.hunt.lo);
+  $("huntHi").value = String(state.hunt.hi);
+  rank();
+  return api;
+}

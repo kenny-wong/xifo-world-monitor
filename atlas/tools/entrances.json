@@ -1,0 +1,65 @@
+{
+ "_about": "Ways between areas that are neither zone lines nor ship / airship runs, written by hand from the server's scripts. [area id, area id, kind, English note, Japanese note, {area id: NPC script standing at the way in}]. Kinds: waypoint, door, device, portal, vortex. Cavernous Maws are read from scripts/globals/maws.lua by tools/build-links.js. Areas entered from another (battlefields, instances, Abyssea, Dynamis...) need no line here: their catalogue parent links them.",
+ "entrances": [
+  [
+   245,
+   256,
+   "waypoint",
+   "Waypoint (needs the Adoulinian Charter Permit; scripts/zones/Lower_Jeuno/npcs/Waypoint.lua)",
+   "ウェイポイント（アドゥリン渡航許可証が必要）",
+   {
+    "245": "Waypoint"
+   }
+  ],
+  [
+   257,
+   284,
+   "door",
+   "Door of the library (scripts/zones/Celennia_Memorial_Library/npcs/Door_Back_to_Town.lua)",
+   "図書館の扉"
+  ],
+  [
+   239,
+   242,
+   "door",
+   "Door to Heavens Tower",
+   "天の塔への扉"
+  ],
+  [
+   267,
+   274,
+   "device",
+   "Vertical Transit Device (scripts/zones/Outer_RaKaznar/npcs/Vertical_Transit_Device_*.lua)",
+   "転送装置"
+  ],
+  [
+   102,
+   291,
+   "portal",
+   "Dimensional portal at the crag of Holla",
+   "ホラの岩の次元の門"
+  ],
+  [
+   126,
+   25,
+   "vortex",
+   "Swirling Vortex, after Promathia 1-3 The Mothercrystals (scripts/zones/Qufim_Island/npcs/Swirling_Vortex.lua)",
+   "光の渦（プロマシア1-3「三つの母なるクリスタル」の後）",
+   {
+    "126": "Swirling_Vortex",
+    "25": "Swirling_Vortex"
+   }
+  ],
+  [
+   103,
+   24,
+   "vortex",
+   "Swirling Vortex, after Promathia 1-3 The Mothercrystals (scripts/zones/Valkurm_Dunes/npcs/Swirling_Vortex.lua)",
+   "光の渦（プロマシア1-3「三つの母なるクリスタル」の後）",
+   {
+    "103": "Swirling_Vortex",
+    "24": "Swirling_Vortex"
+   }
+  ]
+ ]
+}

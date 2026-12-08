@@ -1,0 +1,71 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { capList, dropText, duration, itemName, logName, nmKindName, placesOn, pointKinds, span, spawnLines } from "../public/js/points.js";
+
+const items = { clipeus: ["Clipeus", "クリペウス"], beetle_jaw: ["Beetle Jaw", "ビートルの顎"] };
+
+test("times read naturally in both languages", () => {
+  assert.equal(duration(90), "90 s");
+  assert.equal(duration(900), "15 min");
+  assert.equal(duration(3600), "1 h");
+  assert.equal(duration(3600, "ja"), "1時間");
+  assert.equal(span([3600, 7200]), "1-2 h");
+  assert.equal(span([75600, 86400], "ja"), "21-24時間");
+  assert.equal(span([900, 3600]), "15 min-1 h");
+  assert.equal(span(300), "5 min");
+});
+
+test("an NM's spawn lines cover timers, lotteries, pops and conditions", () => {
+  const nm = {
+    t: { timer: [3600, 7200], lottery: [{ chance: 15, cooldown: 900, ph: ["Scarab_Beetle"] }], pops: [{ npc: "qm_mycophile", items: ["beetle_jaw"], kis: [] }] },
+    cond: ["night only"],
+  };
+  assert.deepEqual(spawnLines(nm, items, "en"), [
+    "Respawns every 1-2 h",
+    "15% chance when Scarab Beetle is killed, then not for 15 min",
+    "Pop at qm mycophile with Beetle Jaw",
+    "night only",
+  ]);
+  assert.match(spawnLines(nm, items, "ja")[2], /ビートルの顎/);
+});
+
+test("drops show per-mille rates as percentages, groups as one of", () => {
+  assert.equal(dropText(["clipeus", 1000], items, "en"), "Clipeus 100%");
+  assert.equal(dropText(["clipeus", 15], items, "ja"), "クリペウス 1.5%");
+  assert.equal(dropText([null, 240, [["clipeus", 50], ["beetle_jaw", 50]]], items, "en"), "one of Clipeus / Beetle Jaw 24%");
+  assert.equal(itemName("dragon_heart", items, "en"), "dragon heart");
+});
+
+test("names of kinds and logs, and long lists cut short", () => {
+  assert.equal(nmKindName("lottery", "ja"), "抽選湧き（PH）");
+  assert.equal(logName("AHT_URHGAN", "en"), "Aht Urhgan");
+  assert.equal(logName("AHTURHGAN", "ja"), "アトルガン");
+  assert.equal(logName("NEW_LOG", "en"), "NEW_LOG");
+  assert.deepEqual(capList([1, 2, 3, 4], 2, "en"), [1, 2, "+2 more"]);
+});
+
+test("placesOn gives the marks of one floor for the kinds switched on", () => {
+  const data = {
+    nm: [{ n: "A", at: [[0, 10, 20, "B-1"], [1, 5, 5, "A-1"]] }, { n: "B" }],
+    npc: [{ n: "Q", q: ["x"], at: [0, 1, 2, "A-1"] }, { n: "QM", q: ["x"], m: ["y"], at: [0, 3, 4, "A-1"] }, { n: "M", m: ["y"], at: [1, 3, 4, "A-1"] }],
+  };
+  const on = { nm: true, q: true, m: true };
+  assert.deepEqual(placesOn(data, 0, on).map((p) => `${p.kind}:${p.i}`), ["nm:0", "q:0", "q m:1"]);
+  assert.deepEqual(placesOn({ ...data, exits: [[230, 0, 1, 1, "A-1", "walk"]] }, 0, { ...on, exit: true }).map((p) => p.kind).at(-1), "exit"); // exits on top
+  assert.deepEqual(placesOn(data, 1, on).map((p) => `${p.kind}:${p.i}`), ["nm:0", "m:2"]);
+  assert.deepEqual(placesOn(data, 0, { nm: false, q: false, m: true }).map((p) => `${p.kind}:${p.i}`), ["m:1"]);
+  assert.deepEqual(pointKinds({ q: [], m: ["y"] }, false), ["m"]);
+  assert.deepEqual(placesOn(null, 0, on), []);
+});
+
+test("an area's Voidwalker spots are drawn once as their own kind, not once per Voidwalker NM", async () => {
+  const { voidSpots, POINT_KINDS } = await import("../public/js/points.js");
+  const spots = [[0, 10, 10, "A-1"], [0, 20, 20, "B-2"], [1, 5, 5, "A-1"]];
+  const data = { nm: [{ n: "HNM", at: [[0, 1, 1, "A-1"]] }, { n: "VW1", vw: [1, "clear", 3], at: spots }, { n: "VW2", vw: [3, "blue", 3], at: spots }] };
+  assert.ok(POINT_KINDS.includes("vw"));
+  assert.deepEqual(voidSpots(data), spots);
+  assert.deepEqual(placesOn(data, 0, { nm: true }).map((p) => `${p.kind}:${p.i}`), ["nm:0"]);
+  assert.deepEqual(placesOn(data, 0, { nm: true, vw: true }).map((p) => `${p.kind}:${p.i}`), ["nm:0", "vw:0", "vw:1"]);
+  assert.deepEqual(placesOn(data, 1, { vw: true }).map((p) => `${p.kind}:${p.i}`), ["vw:2"]);
+  assert.deepEqual(voidSpots({ nm: [{ n: "x" }] }), []);
+});

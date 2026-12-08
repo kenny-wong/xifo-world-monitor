@@ -1,0 +1,1836 @@
+import { MapViewer } from "./viewer.js";
+import { INFO_WIDTH, PANEL_WIDTH, centreOn, startView, fitView, formatHash, infoWidth, panelWidth, parseHash, screenToWorld, viewForBox, worldToScreen, zoomBand } from "./view.js";
+import {
+  EXPANSIONS, EXP_BY_KEY, EXP_KEYS, bbox, countByExpansion, filterZones,
+  START_STEP, ringsToPath, timelineIndex, upTo,
+} from "./catalog.js";
+import { GROUP_MODES, LAND_BY_KEY, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
+import { declutter, edgePointer, labelPriority } from "./labels.js";
+import { abyssiteName, areaName, expName, kindName, otherName, pickLang, regionName, t } from "./i18n.js";
+import { iconHtml, mergeDrops } from "./items.js";
+import { POINT_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, voidSpots } from "./points.js";
+import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
+import { linkPath, routeChain, smoothPath } from "./curves.js";
+import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
+import { setupMonsters } from "./library.js";
+
+const SVGNS = "http://www.w3.org/2000/svg";
+const SETTINGS_KEY = "vanadiel-map:settings:v1";
+const NAME_MODES = ["off", "main", "both"];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+const state = {
+  exps: upTo(START_STEP), // the world as of Aht Urhgan to start; the address keeps any other choice
+  newOnly: false,
+  selected: null,
+  hover: null, // area pointed at in the list, search or info card
+  query: "",
+  lang: "en",
+  group: "exp", // colour and group by: exp, land, region, kind
+  names: "main", // names on the map: off, main (page language), both
+  links: true,
+  gates: true, // connections drawn as every zone line where it really is, not one line per pair of areas
+  panelW: PANEL_WIDTH, // the side panel's width on wide screens, dragged by its right edge
+  infoW: INFO_WIDTH, // the info card's width on wide screens, dragged by its left edge
+  collapsed: {}, // list groups folded away, per grouping: { land: ["quon", ...] }
+  pts: { exit: true, tp: true, nm: true, vw: false, mob: true, q: true, m: true }, // marks shown on the area maps (POINT_KINDS)
+  route: null, // { from, to, steps } (routes.js findRoute), drawn on the world map
+  cameFrom: null, // the area selected before this one: its exit back is marked as where you arrive
+  picking: false, // the next area clicked on the map is the route's destination
+};
+
+function loadSettings() {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSettings() {
+  const s = {
+    opacity: $("opacity").value,
+    shapes: $("showShapes").checked,
+    cities: $("showCities").checked,
+    dungeons: $("showDungeons").checked,
+    other: $("showOther").checked,
+    panel: $("panelToggle").getAttribute("aria-expanded") === "true",
+    lang: state.lang,
+    group: state.group,
+    names: state.names,
+    links: state.links,
+    gates: state.gates,
+    panelW: state.panelW,
+    infoW: state.infoW,
+    collapsed: state.collapsed,
+    pts: state.pts,
+    ...(lib.settings?.() || {}),
+  };
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // storage blocked: settings just won't persist
+  }
+}
+
+// which layer switch an area's marker follows; a field the base map doesn't draw ("field") follows none: it is a
+// main area like the drawn ones, not one of the "battlefields, instances, other"
+function markerGroup(z) {
+  if (z.kind === "city") return "city";
+  if (z.kind === "dungeon") return "dungeon";
+  if (z.kind === "field") return "field";
+  return "other";
+}
+
+let lib = { ok: false }; // the monster library (library.js), once the data is in
+
+async function main() {
+  // game/ is made on this PC from the FFXI client (tools/extract_game.py); the page works without it
+  const [info, data, roadsData, names, gameMaps, pointsIndex, exitsData, mobsData, picsData] = await Promise.all([
+    getJson("tiles/info.json"),
+    getJson("data/zones.json"),
+    getJson("data/roads.json"), // ways traced along the grey lines drawn on the base map (tools/make_roads.py)
+    getJson("game/names.json"),
+    getJson("game/maps.json"),
+    getJson("game/points.json"), // {zone: [NMs, quest NPCs, mission NPCs]} (tools/extract_points.py)
+    getJson("game/exits.json"), // {zone: [[to, map, px, py, grid, kind]]}: where each exit is on the area's map
+    getJson("game/mobs.json"), // the monster library and the key places (tools/extract_mobs.py)
+    getJson("game/pics.json"), // pictures of the big NMs, from BG Wiki (tools/fetch_pics.py)
+  ]);
+  const logos = new Set(names?.logos || []);
+  const zones = data.zones.filter((z) => EXP_BY_KEY[z.exp]);
+  for (const z of zones) z.en = z.name;
+  const byId = new Map(zones.map((z) => [z.id, z]));
+  const children = new Map();
+  for (const z of zones) {
+    if (z.parent == null) continue;
+    if (!children.has(z.parent)) children.set(z.parent, []);
+    children.get(z.parent).push(z);
+  }
+  const L = () => state.lang;
+  const tr = (key, vars) => t(key, state.lang, vars);
+  const nameOf = (z) => areaName(z, names, state.lang);
+  const byName = (a, b) => nameOf(a).localeCompare(nameOf(b), state.lang);
+
+  const mapEl = $("map");
+  let hashTimer = 0;
+  const viewer = new MapViewer(mapEl, info, {
+    onView: () => {
+      drawMinimap();
+      scheduleOverlay();
+      clearTimeout(hashTimer);
+      hashTimer = setTimeout(writeHash, 300);
+    },
+  });
+
+  // ---- shapes and markers ----
+  const els = new Map(); // id -> [elements]
+  const frag = document.createDocumentFragment();
+  for (const z of zones) {
+    const list = [];
+    if (z.shape) {
+      const p = document.createElementNS(SVGNS, "path");
+      p.setAttribute("d", ringsToPath(z.shape));
+      p.setAttribute("class", "zone");
+      p.dataset.id = z.id;
+      p.dataset.exp = z.exp;
+      viewer.svg.append(p);
+      list.push(p);
+    }
+    if (!z.shape && z.at) {
+      const m = document.createElement("button");
+      m.type = "button";
+      m.className = `marker k-${markerGroup(z)}${z.near ? " near" : ""}`;
+      m.dataset.id = z.id;
+      m.style.left = `${z.at[0]}px`;
+      m.style.top = `${z.at[1]}px`;
+      m.dataset.exp = z.exp;
+      frag.append(m);
+      list.push(m);
+    }
+    els.set(z.id, list);
+  }
+  viewer.markers.append(frag);
+
+  // ---- colours by group (expansion colours come from the stylesheet; other groups are set here) ----
+  const regionPalette = regionColors(regionOrder(zones));
+  const colorOf = (z) => (state.group === "hunt" && lib.ok ? lib.huntColor(z) : groupColor(state.group, groupKey(z, state.group), regionPalette));
+  const groupName = (key) => {
+    if (state.group === "land") return LAND_BY_KEY[key]?.[L()] || key;
+    if (state.group === "region") return key === "none" ? tr("noRegion") : regionName(key, names, L());
+    if (state.group === "kind") return kindName(key, L());
+    if (state.group === "hunt") return tr(key);
+    return expName(key, L());
+  };
+  // generated HTML carries data-gc="<colour>"; the CSP forbids style attributes, so the colour is set here
+  const paint = (root) => {
+    for (const el of root.querySelectorAll("[data-gc]")) el.style.setProperty("--c", el.dataset.gc);
+  };
+  function applyColors() {
+    for (const z of zones) {
+      for (const el of els.get(z.id)) {
+        if (state.group === "exp") el.style.removeProperty("--c");
+        else el.style.setProperty("--c", colorOf(z));
+      }
+    }
+  }
+
+  // ---- connections: one line per zone line between two areas ----
+  const linkG = document.createElementNS(SVGNS, "g");
+  linkG.setAttribute("class", "links");
+  const links = [];
+  const neighbours = new Map(zones.map((z) => [z.id, []]));
+  const borderAt = new Map(); // "a-b" -> where the two areas meet on the map (zones.json links' third item)
+  // the actual ways (each zone line, ship door, maw...) from where they are to where they land you (gates.js), drawn
+  // in their own group: for every pair of areas when state.gates, else only for the selected or pointed-at area
+  const gateG = document.createElementNS(SVGNS, "g");
+  gateG.setAttribute("class", "gates");
+  const extOf = (id) => mobsData?.zones?.[id]?.ext || null;
+  const linkOf = new Map(); // "a-b" -> the link object (both ways round)
+  const gateInfo = []; // every way drawn: { a, b, kind, pair } (the index is on its hit path, for the tooltip)
+  const gateFor = (za, zb, kinds, cls, kind = "walk") => {
+    // a way with a grey line drawn for it on the base map follows that line, ending where the line does
+    const pairs = applyRoads(gateLinks(za, zb, kinds, extOf), roadsData?.[`${za.id}-${zb.id}`]);
+    if (!pairs) return null;
+    let lines = "", dots = "", approx = "", hits = "";
+    for (const pair of pairs) {
+      const { a, b, road } = pair;
+      const d = road ? smoothPath(road) : Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) > 4 ? linkPath(a.at, b.at, null, 0.08) : "";
+      lines += d;
+      // a wide unseen path over the line and its two ends takes the pointer (what the line is, on hover)
+      hits += `<path class="gate-hit" data-gate="${gateInfo.length}" d="${d}M${a.at[0]} ${a.at[1]}h0M${b.at[0]} ${b.at[1]}h0"/>`;
+      gateInfo.push({ a: za, b: zb, kind, pair });
+      for (const s of [a, b]) {
+        if (s.anchor || s.landing) continue; // a marker is its own end; a landing place is not a way out
+        const d = `M${s.at[0]} ${s.at[1]}h0`;
+        if (s.exact) dots += d;
+        else approx += d;
+      }
+    }
+    const g = document.createElementNS(SVGNS, "g");
+    g.setAttribute("class", `gate ${cls}`);
+    g.innerHTML = `<path class="gate-line under" d="${lines}"/><path class="gate-line" d="${lines}"/><path class="gate-dot under" d="${dots}${approx}"/><path class="gate-dot" d="${dots}"/><path class="gate-dot approx" d="${approx}"/>${hits}`;
+    gateG.append(g);
+    return { el: g, pairs };
+  };
+  const addLink = (l) => {
+    links.push(l);
+    linkOf.set(`${l.a.id}-${l.b.id}`, l);
+    linkOf.set(`${l.b.id}-${l.a.id}`, l);
+  };
+  const WALK = new Set(["walk"]);
+  let mapHot = null; // the area under the pointer on the map
+  // an area's other era: a past ([S]) area and the present-day area whose drawing it shares (zone.twin)
+  const eraOf = new Map();
+  for (const z of zones) {
+    if (z.twin == null || !byId.has(z.twin)) continue;
+    eraOf.set(z.id, z.twin);
+    eraOf.set(z.twin, z.id);
+  }
+  for (const [a, b, at] of data.links || []) {
+    const za = byId.get(a), zb = byId.get(b);
+    if (at) {
+      borderAt.set(`${a}-${b}`, at);
+      borderAt.set(`${b}-${a}`, at);
+    }
+    if (!za?.at || !zb?.at) continue;
+    // a curve through where the two areas meet (or bent a little when they don't touch on the map)
+    const ln = document.createElementNS(SVGNS, "path");
+    ln.setAttribute("d", linkPath(za.at, zb.at, at, 0.12));
+    ln.setAttribute("class", "link");
+    linkG.append(ln);
+    addLink({ a: za, b: zb, el: ln, gate: gateFor(za, zb, WALK, "") });
+    neighbours.get(a).push(zb);
+    neighbours.get(b).push(za);
+  }
+  // boats, airships and the hand-written entrances (waypoints, doors, portals) as dashed lines
+  const wayKind = new Map(); // "a-b" -> how the two connect other than walking
+  const addWay = (a, b, kind) => {
+    const za = byId.get(a), zb = byId.get(b);
+    if (!za || !zb) return;
+    wayKind.set(`${a}-${b}`, kind);
+    wayKind.set(`${b}-${a}`, kind);
+    if (!neighbours.get(a).includes(zb)) neighbours.get(a).push(zb);
+    if (!neighbours.get(b).includes(za)) neighbours.get(b).push(za);
+    if (!za.at || !zb.at) return;
+    const ln = document.createElementNS(SVGNS, "path"); // sea and warp routes arc more
+    ln.setAttribute("d", linkPath(za.at, zb.at, null, kind === "boat" || kind === "airship" ? 0.2 : 0.15));
+    ln.setAttribute("class", `link way way-${kind}`);
+    linkG.append(ln);
+    if (!linkOf.has(`${a}-${b}`)) addLink({ a: za, b: zb, el: ln, gate: gateFor(za, zb, new Set([kind]), `way way-${kind}`, kind) });
+    else links.push({ a: za, b: zb, el: ln });
+  };
+  for (const [a, b, kind] of data.ships || []) addWay(a, b, kind);
+  for (const [a, b, kind] of data.entrances || []) addWay(a, b, kind);
+  viewer.svg.append(linkG, gateG); // above the coloured areas, below the markers
+  const graph = buildGraph(data);
+  // the marker areas that stay on the zoomed-out map with their connections: undrawn fields, and areas on the way
+  // between two main areas (so the map shows how to get everywhere without clicking)
+  const through = throughAreas(zones, graph);
+  for (const id of through) for (const el of els.get(id) || []) el.classList.add("through");
+  const wayName = (kind) => (kind && kind !== "walk" ? tr(`way${kind[0].toUpperCase()}${kind.slice(1)}`) : "");
+
+  // the route on the world map: a thick line through the areas on the way, numbered stops
+  const routeG = document.createElementNS(SVGNS, "g");
+  routeG.setAttribute("class", "route");
+  viewer.svg.append(routeG);
+  const routeStops = document.createElement("div");
+  routeStops.className = "route-stops";
+  viewer.markers.append(routeStops);
+
+  // ---- names on the map: one per placed area, one per region with drawn areas ----
+  const labels = []; // { key, el, kind, drawn, at, zone?, region?, offset, w, h }
+  const lfrag = document.createDocumentFragment();
+  for (const z of zones) {
+    if (!z.at) continue;
+    const el = document.createElement("span");
+    el.className = `lbl${z.shape ? " on-shape" : ""}`;
+    el.style.left = `${z.at[0]}px`;
+    el.style.top = `${z.at[1]}px`;
+    lfrag.append(el);
+    labels.push({ key: `z${z.id}`, el, kind: z.kind, drawn: !!z.shape, at: z.at, zone: z, below: !z.shape });
+  }
+  for (const [region, at] of regionAnchors(zones)) {
+    const el = document.createElement("span");
+    el.className = "lbl region";
+    el.dataset.region = region;
+    el.style.left = `${at[0]}px`;
+    el.style.top = `${at[1]}px`;
+    lfrag.append(el);
+    labels.push({ key: `r${region}`, el, kind: "region", drawn: false, at, region, below: false });
+  }
+  viewer.labels.append(lfrag);
+  const regionZones = new Map();
+  for (const z of zones) if (z.region) (regionZones.get(z.region) || regionZones.set(z.region, []).get(z.region)).push(z);
+
+  // label text in the page language (and the other one under it in "both"), then measure each once
+  function renderLabelTexts() {
+    mapEl.classList.toggle("hide-names", state.names === "off");
+    if (state.names === "off") return;
+    for (const lb of labels) {
+      if (lb.zone) {
+        const sub = state.names === "both" ? otherName(lb.zone, names, L()) : "";
+        lb.el.innerHTML = `<b>${esc(nameOf(lb.zone))}</b>${sub ? `<small>${esc(sub)}</small>` : ""}`;
+      } else {
+        lb.el.textContent = regionName(lb.region, names, L());
+      }
+    }
+    for (const lb of labels) {
+      lb.w = lb.el.offsetWidth;
+      lb.h = lb.el.offsetHeight;
+    }
+    updateLabels();
+  }
+
+  // Is an area's marker or shape on the map right now (filters, layer switches, zoom)?
+  const LAYER_BOX = { city: "showCities", dungeon: "showDungeons", other: "showOther" };
+  const layerOn = (z) => !!z.shape || !LAYER_BOX[markerGroup(z)] || $(LAYER_BOX[markerGroup(z)]).checked;
+  // the areas the selected one leads to stay on the map whatever the layer switches and the zoom say, so that every
+  // one of its ways out has its line (as many as the exits on its own map)
+  const selNb = new Set();
+  function markNeighbours() {
+    for (const id of selNb) for (const el of els.get(id) || []) el.classList.remove("nb");
+    selNb.clear();
+    for (const o of state.selected != null ? neighbours.get(state.selected) || [] : []) {
+      selNb.add(o.id);
+      for (const el of els.get(o.id) || []) el.classList.add("nb");
+    }
+  }
+  const isShown = (z, band) => state.exps.has(z.exp) && (layerOn(z) || selNb.has(z.id))
+    && (band !== "far" || z.kind === "city" || !!z.shape || through.has(z.id) || z.id === state.selected || z.id === state.hover?.id || selNb.has(z.id));
+
+  function updateLabels() {
+    if (state.names === "off") return;
+    const v = viewer.view, scr = viewer.screen, band = zoomBand(v.s);
+    const items = [];
+    for (const lb of labels) {
+      let prio;
+      if (lb.zone) {
+        if (!isShown(lb.zone, band)) continue;
+        prio = lb.zone.id === state.selected || lb.zone.id === state.hover?.id ? 99
+          : labelPriority(lb.kind, lb.drawn, band) || (band === "far" && through.has(lb.zone.id) ? 1 : 0);
+      } else {
+        if (!regionZones.get(lb.region)?.some((z) => state.exps.has(z.exp))) continue;
+        prio = labelPriority("region", false, band);
+      }
+      if (!prio) continue;
+      const p = worldToScreen(v, lb.at[0], lb.at[1]);
+      const x = p.x - lb.w / 2, y = lb.below ? p.y + 8 : p.y - lb.h / 2;
+      if (x > scr.w || y > scr.h || x + lb.w < 0 || y + lb.h < 0) continue;
+      items.push({ key: lb.key, x, y, w: lb.w, h: lb.h, prio });
+    }
+    const shown = declutter(items);
+    for (const lb of labels) lb.el.classList.toggle("show", shown.has(lb.key));
+  }
+
+  // lines show when both ends are on the map; those of the selected or pointed-at area stand out
+  // with "each zone line" on, every pair of areas shows its actual ways; otherwise one line per pair, and the selected
+  // or pointed-at area's own ways replace its lines (shown even with the connections switched off)
+  function updateLinks() {
+    mapEl.classList.toggle("hide-links", !state.links);
+    const band = zoomBand(viewer.view.s);
+    const hot = new Set([state.selected, state.hover?.id].filter((id) => id != null));
+    const all = state.links && state.gates;
+    const era = state.selected != null ? eraOf.get(state.selected) : null;
+    mapEl.classList.toggle("links-hot", hot.size > 0 || !!mapHot);
+    mapEl.classList.toggle("gates-all", all);
+    for (const l of links) {
+      const shown = isShown(l.a, band) && isShown(l.b, band);
+      const isHot = hot.has(l.a.id) || hot.has(l.b.id);
+      // the area under the pointer, and the selected area's other era (its past twin, or the present-day one)
+      const warm = (!!mapHot && (l.a === mapHot || l.b === mapHot)) || (era != null && !isHot && (l.a.id === era || l.b.id === era));
+      const gateOn = !!l.gate && shown && (all || isHot || warm);
+      l.el.classList.toggle("off", !state.links || !shown || gateOn);
+      l.el.classList.toggle("hot", isHot);
+      l.el.classList.toggle("near-hot", warm);
+      if (!l.gate) continue;
+      l.gate.el.classList.toggle("off", !gateOn);
+      l.gate.el.classList.toggle("hot", isHot);
+      l.gate.el.classList.toggle("near-hot", warm && !isHot);
+    }
+  }
+
+  // names, lines and the hover pointer follow the view, at most once a frame
+  let overlayRaf = 0, lastBand = null;
+  function scheduleOverlay() {
+    if (overlayRaf) return;
+    overlayRaf = requestAnimationFrame(() => {
+      overlayRaf = 0;
+      const band = zoomBand(viewer.view.s);
+      if (band !== lastBand) {
+        lastBand = band;
+        updateLinks();
+      }
+      updateLabels();
+      placePointer();
+      if (lib.ok) lib.declutterSoon();
+    });
+  }
+
+  // ---- pointing at an area from the list, search or info card: highlight it, ring it, arrow if off screen ----
+  const locator = document.createElement("div");
+  locator.className = "locator";
+  locator.hidden = true;
+  viewer.markers.append(locator);
+  function setHover(z) {
+    if (state.hover === z) return;
+    if (state.hover) for (const el of els.get(state.hover.id)) el.classList.remove("hl");
+    state.hover = z;
+    if (z) {
+      for (const el of els.get(z.id)) el.classList.add("hl");
+      if (z.at) {
+        locator.style.left = `${z.at[0]}px`;
+        locator.style.top = `${z.at[1]}px`;
+        locator.style.setProperty("--c", colorOf(z));
+      }
+    }
+    locator.hidden = !z?.at;
+    $("pointerName").textContent = z ? nameOf(z) : "";
+    updateLinks();
+    updateLabels();
+    placePointer();
+    drawMinimap();
+  }
+  function placePointer() {
+    const z = state.hover, ptr = $("pointer");
+    if (!z?.at) {
+      ptr.hidden = true;
+      return;
+    }
+    const p = worldToScreen(viewer.view, z.at[0], z.at[1]);
+    const edge = edgePointer(p.x, p.y, viewer.screen.w, viewer.screen.h, { left: panelEdge() });
+    ptr.hidden = !edge;
+    if (!edge) return;
+    ptr.style.transform = `translate(${edge.x}px, ${edge.y}px)`;
+    ptr.querySelector(".pointer-arrow").style.transform = `translate(-50%, -50%) rotate(${edge.angle}deg)`;
+    ptr.classList.toggle("flip", edge.x > viewer.screen.w / 2);
+  }
+  const hoverTarget = (ev) => {
+    const g = ev.target.closest?.("[data-goto]");
+    return g && !mapEl.contains(g) ? byId.get(Number(g.dataset.goto)) : null;
+  };
+  document.addEventListener("pointerover", (ev) => {
+    if (ev.pointerType === "touch") return;
+    const z = hoverTarget(ev);
+    if (z || state.hover) setHover(z);
+  });
+  document.addEventListener("focusin", (ev) => {
+    const z = hoverTarget(ev);
+    if (z || state.hover) setHover(z);
+  });
+
+  // An expansion's logo from the client, else its name as text.
+  const logo = (key, cls = "logo") => (logos.has(`${key}-${L()}`)
+    ? `<img class="${cls}" src="game/logos/${key}-${L()}.png" alt="${esc(expName(key, L()))}">`
+    : `<span class="${cls} logo-text">${esc(expName(key, L(), true))}</span>`);
+
+  // ---- expansion chips ----
+  const counts = countByExpansion(zones);
+  const chips = new Map();
+  for (const e of EXPANSIONS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.dataset.exp = e.key;
+    b.addEventListener("click", () => {
+      if (state.exps.has(e.key)) state.exps.delete(e.key);
+      else state.exps.add(e.key);
+      applyFilters();
+    });
+    chips.set(e.key, b);
+    $("exps").append(b);
+  }
+  function renderChips() {
+    for (const e of EXPANSIONS) {
+      const b = chips.get(e.key);
+      b.title = `${expName(e.key, L())} (${e.year}): ${counts[e.key]}`;
+      b.innerHTML = `<span class="sw"></span><span class="nm">${logo(e.key, "chip-logo")}</span><span class="yr">${e.year}</span><span class="ct">${counts[e.key]}</span>`;
+    }
+  }
+
+  // ---- language ----
+  function applyLanguage() {
+    document.documentElement.lang = L();
+    document.title = L() === "ja" ? "ヴァナ・ディール地図帳：拡張ディスク別 FFXI 世界地図" : "Vana'diel Atlas: Final Fantasy XI world map by expansion";
+    for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = tr(el.dataset.i18n);
+    for (const el of document.querySelectorAll("[data-i18n-ph]")) el.placeholder = tr(el.dataset.i18nPh);
+    for (const el of document.querySelectorAll("[data-i18n-title]")) el.title = tr(el.dataset.i18nTitle);
+    for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", tr(el.dataset.i18nAria));
+    for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === L()));
+    // search matches both languages: the shown name, and the other one as an extra name
+    for (const z of zones) {
+      const ja = names?.zones?.[z.id]?.ja;
+      z.name = nameOf(z);
+      z.aka = [L() === "ja" ? z.en : ja].filter(Boolean);
+    }
+    for (const z of zones) for (const el of els.get(z.id)) if (el.tagName === "BUTTON") el.setAttribute("aria-label", z.name);
+    renderChips();
+    renderLabelTexts();
+    if (lib.ok) lib.applyLanguage();
+    applyFilters();
+    if (state.selected != null) renderInfo(byId.get(state.selected));
+    if (lb.zone) openLightbox(lb.zone, lb.idx);
+    if (search.value) renderResults();
+  }
+  for (const b of document.querySelectorAll("[data-lang]")) {
+    b.addEventListener("click", () => {
+      state.lang = b.dataset.lang;
+      saveSettings();
+      applyLanguage();
+    });
+  }
+
+  // ---- filters ----
+  function applyFilters() {
+    const tl = timelineIndex(state.exps);
+    if (tl >= 0) $("timeline").value = String(tl);
+    const step = tl >= 0 ? EXP_KEYS[tl] : null;
+    $("tlOut").textContent = step ? `${expName(step, L())} (${EXP_BY_KEY[step].year})` : tr("custom");
+    mapEl.classList.toggle("custom-tl", tl < 0);
+    for (const [k, b] of chips) {
+      b.setAttribute("aria-pressed", String(state.exps.has(k)));
+      b.classList.toggle("is-new", state.newOnly && k === step);
+    }
+    for (const z of zones) {
+      const on = state.exps.has(z.exp);
+      const old = state.newOnly && step != null && z.exp !== step;
+      for (const el of els.get(z.id)) {
+        el.classList.toggle("off", !on);
+        el.classList.toggle("old", on && old);
+      }
+    }
+    if (lib.ok) lib.onFilters();
+    renderList();
+    renderLegend();
+    updateLinks();
+    updateLabels();
+    drawMinimap();
+    writeHash();
+  }
+
+  $("timeline").addEventListener("input", (ev) => {
+    state.exps = upTo(Number(ev.target.value));
+    applyFilters();
+  });
+  $("newOnly").addEventListener("change", (ev) => {
+    state.newOnly = ev.target.checked;
+    applyFilters();
+  });
+  $("allBtn").addEventListener("click", () => {
+    state.exps = new Set(EXP_KEYS);
+    applyFilters();
+  });
+  $("noneBtn").addEventListener("click", () => {
+    state.exps = new Set();
+    applyFilters();
+  });
+
+  const layerToggles = { showShapes: "hide-shapes", showCities: "hide-city", showDungeons: "hide-dungeon", showOther: "hide-other" };
+  for (const [id, cls] of Object.entries(layerToggles)) {
+    $(id).addEventListener("change", (ev) => {
+      mapEl.classList.toggle(cls, !ev.target.checked);
+      updateLinks();
+      updateLabels();
+      if (lib.ok) lib.update();
+      saveSettings();
+    });
+  }
+  $("showLinks").addEventListener("change", (ev) => {
+    state.links = ev.target.checked;
+    $("showGates").disabled = !state.links;
+    updateLinks();
+    saveSettings();
+  });
+  $("showGates").addEventListener("change", (ev) => {
+    state.gates = ev.target.checked;
+    updateLinks();
+    saveSettings();
+  });
+  function setNames(mode) {
+    state.names = NAME_MODES.includes(mode) ? mode : "main";
+    for (const b of document.querySelectorAll("[data-names]")) b.setAttribute("aria-pressed", String(b.dataset.names === state.names));
+    renderLabelTexts();
+  }
+  for (const b of document.querySelectorAll("[data-names]")) {
+    b.addEventListener("click", () => {
+      setNames(b.dataset.names);
+      saveSettings();
+    });
+  }
+
+  // ---- colour and group by ----
+  let lastGroup = "exp"; // the grouping to go back to when the map stops being coloured by hunting
+  function setGroup(mode) {
+    state.group = GROUP_MODES.includes(mode) && (mode !== "hunt" || lib.ok) ? mode : "exp";
+    if (state.group !== "hunt") lastGroup = state.group;
+    for (const b of document.querySelectorAll("[data-group]")) b.setAttribute("aria-pressed", String(b.dataset.group === state.group));
+    mapEl.dataset.group = state.group;
+    if (lib.ok) lib.syncHuntMap();
+    refreshGroup();
+    if (state.selected != null) renderInfo(byId.get(state.selected));
+  }
+  function refreshGroup() {
+    applyColors();
+    renderList();
+    renderLegend();
+    drawMinimap();
+  }
+  for (const b of document.querySelectorAll("[data-group]")) {
+    b.addEventListener("click", () => {
+      setGroup(b.dataset.group);
+      saveSettings();
+    });
+  }
+  const setGroupSaved = (mode) => {
+    setGroup(mode);
+    saveSettings();
+  };
+  // the groups of the shown areas, as swatches; click one to fly to it
+  function renderLegend() {
+    const box = $("legend");
+    box.hidden = state.group === "exp";
+    if (box.hidden) return;
+    const shown = zones.filter((z) => state.exps.has(z.exp));
+    const groups = groupZones(shown, state.group, groupOrder(state.group, zones));
+    box.innerHTML = [...groups].map(([k, zs]) => `<button type="button" class="leg" data-leg="${esc(k)}" data-gc="${groupColor(state.group, k, regionPalette)}" title="${esc(tr("legendHint"))}"><span class="sw"></span><span class="leg-nm">${esc(groupName(k))}</span><span class="count">${zs.length}</span></button>`).join("");
+    paint(box);
+  }
+  $("legend").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-leg]");
+    if (!b) return;
+    const pts = zones.filter((z) => z.at && state.exps.has(z.exp) && groupKey(z, state.group) === b.dataset.leg)
+      .flatMap((z) => (z.shape ? z.shape.flat() : [z.at]));
+    if (pts.length) flyToBox(bbox([pts]), 0.75, 0.6);
+  });
+
+  $("opacity").addEventListener("input", (ev) => {
+    mapEl.style.setProperty("--fill", ev.target.value);
+    saveSettings();
+  });
+  $("panelToggle").addEventListener("click", () => {
+    const open = $("panelToggle").getAttribute("aria-expanded") !== "true";
+    setPanel(open);
+    saveSettings();
+  });
+  function setPanel(open) {
+    $("panelToggle").setAttribute("aria-expanded", String(open));
+    $("panel").classList.toggle("collapsed", !open);
+  }
+
+  // ---- the panel's width: drag its right edge, arrow keys on the handle, double-click for the default ----
+  function setPanelWidth(w) {
+    state.panelW = panelWidth(w, window.innerWidth);
+    $("panel").style.setProperty("--panel-w", `${state.panelW}px`);
+    $("panelResize").setAttribute("aria-valuenow", String(state.panelW));
+    placePointer();
+  }
+  // the info card's width, the same way from its left edge (dragging left makes it wider)
+  function setInfoWidth(w) {
+    state.infoW = infoWidth(w, window.innerWidth);
+    $("info").style.setProperty("--info-w", `${state.infoW}px`);
+    $("infoResize").setAttribute("aria-valuenow", String(state.infoW));
+    sizePoints($("miniPts"));
+  }
+  // a drag handle: width(pointer x) while dragging, `grow` = +1 when the arrow right widens it, -1 when left does
+  function resizeHandle(handle, { width, set, current, reset, grow }) {
+    handle.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      handle.setPointerCapture(ev.pointerId);
+      document.body.classList.add("resizing");
+    });
+    handle.addEventListener("pointermove", (ev) => {
+      if (handle.hasPointerCapture(ev.pointerId)) set(width(ev.clientX));
+    });
+    const end = (ev) => {
+      if (!handle.hasPointerCapture(ev.pointerId)) return;
+      handle.releasePointerCapture(ev.pointerId);
+      document.body.classList.remove("resizing");
+      saveSettings();
+    };
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+    handle.addEventListener("dblclick", () => {
+      set(reset);
+      saveSettings();
+    });
+    handle.addEventListener("keydown", (ev) => {
+      const step = { ArrowLeft: -16, ArrowRight: 16 }[ev.key];
+      if (!step) return;
+      ev.preventDefault();
+      ev.stopPropagation(); // not the map's arrow keys
+      set(current() + step * grow);
+      saveSettings();
+    });
+  }
+  resizeHandle($("panelResize"), {
+    width: (x) => x - $("panel").getBoundingClientRect().left, set: setPanelWidth, current: () => state.panelW, reset: PANEL_WIDTH, grow: 1,
+  });
+  resizeHandle($("infoResize"), {
+    width: (x) => $("info").getBoundingClientRect().right - x, set: setInfoWidth, current: () => state.infoW, reset: INFO_WIDTH, grow: -1,
+  });
+  window.addEventListener("resize", () => {
+    setPanelWidth(state.panelW);
+    setInfoWidth(state.infoW);
+  });
+
+  // ---- tooltip ----
+  const tip = $("tip");
+  // the area under the pointer on the map lights up its connections
+  function setMapHot(z) {
+    if (mapHot === z) return;
+    mapHot = z;
+    updateLinks();
+  }
+  // what a connection's line is: the two areas, how you cross, whose exit it is
+  const wayNote = new Map(); // "a-b" -> the entrance's own name ({ en, ja }), e.g. "Cavernous Maw (to Abyssea)"
+  for (const [a, b, , en, ja] of data.entrances || []) {
+    wayNote.set(`${a}-${b}`, { en, ja });
+    wayNote.set(`${b}-${a}`, { en, ja });
+  }
+  function gateTip({ a, b, kind, pair }) {
+    const note = wayNote.get(`${a.id}-${b.id}`)?.[L()];
+    const how = kind === "walk" ? tr("gateWalk")
+      : kind === "boat" || kind === "airship" ? tr("gateShip", { way: wayName(kind) })
+        : tr("gateWarp", { way: note || wayName(kind) });
+    const sel = state.selected != null ? byId.get(state.selected) : null;
+    const era = sel ? eraOf.get(sel.id) : null;
+    const own = sel && (a === sel || b === sel);
+    const eraZone = !own && era != null ? [a, b].find((z) => z.id === era) : null;
+    const role = own ? tr("gateOwn", { a: nameOf(sel) }) : eraZone ? tr("gateEra", { a: nameOf(eraZone), b: nameOf(sel) }) : "";
+    const ends = [pair.a, pair.b];
+    const place = pair.road ? tr("gateRoad") : ends.some((e) => !e.exact && !e.anchor && !e.landing) ? tr("gateApprox") : "";
+    return `<b>${esc(nameOf(a))} ⇄ ${esc(nameOf(b))}</b><span class="tip-sub">${esc(how)}</span>`
+      + `${role ? `<span class="tip-kind tip-role${own ? " own" : ""}">${esc(role)}</span>` : ""}`
+      + `${place ? `<span class="tip-kind">${esc(place)}</span>` : ""}`;
+  }
+  const zoneOf = (target) => {
+    const el = target?.closest?.("[data-id]");
+    return el && mapEl.contains(el) ? byId.get(Number(el.dataset.id)) : null;
+  };
+  mapEl.addEventListener("pointermove", (ev) => {
+    if (viewer.pointers.size) {
+      tip.hidden = true;
+      return;
+    }
+    const kp = lib.ok ? lib.kpAt(ev.target) : null;
+    if (kp) {
+      tip.innerHTML = lib.kpTip(kp);
+      tip.hidden = false;
+      const r = tip.getBoundingClientRect();
+      const y = ev.clientY + 18 + r.height > window.innerHeight ? ev.clientY - r.height - 10 : ev.clientY + 18;
+      tip.style.transform = `translate(${Math.min(window.innerWidth - r.width - 8, ev.clientX + 14)}px, ${y}px)`;
+      if (mapHot) setMapHot(null);
+      return;
+    }
+    const gateEl = ev.target.closest?.(".gate-hit");
+    if (gateEl) {
+      tip.innerHTML = gateTip(gateInfo[Number(gateEl.dataset.gate)]);
+      tip.hidden = false;
+      const r = tip.getBoundingClientRect();
+      const y = ev.clientY + 18 + r.height > window.innerHeight ? ev.clientY - r.height - 10 : ev.clientY + 18;
+      tip.style.transform = `translate(${Math.min(window.innerWidth - r.width - 8, ev.clientX + 14)}px, ${y}px)`;
+      return;
+    }
+    const regionEl = ev.target.closest?.(".lbl.region");
+    if (regionEl) {
+      const r = regionEl.dataset.region;
+      const n = (regionZones.get(r) || []).filter((o) => state.exps.has(o.exp)).length;
+      const other = L() === "ja" ? r : names?.regions?.[r];
+      tip.innerHTML = `<b>${esc(regionName(r, names, L()))}</b>${other && other !== regionName(r, names, L()) ? `<span class="tip-sub">${esc(other)}</span>` : ""}<span class="tip-kind">${esc(tr("regionTip", { n }))}</span>`;
+      tip.hidden = false;
+      tip.style.transform = `translate(${Math.min(window.innerWidth - 240, ev.clientX + 14)}px, ${ev.clientY + 18}px)`;
+      return;
+    }
+    const z = zoneOf(ev.target);
+    if (!z || ev.target.classList.contains("off")) {
+      tip.hidden = true;
+      if (mapHot) setMapHot(null);
+      return;
+    }
+    if (mapHot !== z) setMapHot(z);
+    const hasMap = gameMaps?.[z.id]?.length;
+    const sub = otherName(z, names, L());
+    const grp = state.group !== "exp" ? `<span class="tip-exp" data-gc="${colorOf(z)}">${esc(groupName(groupKey(z, state.group)))}</span>` : "";
+    tip.innerHTML = `<b>${esc(nameOf(z))}</b>${sub ? `<span class="tip-sub">${esc(sub)}</span>` : ""}${grp}<span class="tip-exp" data-exp="${z.exp}">${esc(expName(z.exp, L(), true))}</span>`
+      + `${z.kind !== "field" ? `<span class="tip-kind">${esc(kindName(z.kind, L()))}</span>` : ""}`
+      + `${hasMap ? `<span class="tip-kind">${esc(tr("areaMap"))} ×${hasMap}</span>` : ""}`
+      + `${pointsIndex?.[z.id] ? `<span class="tip-kind">${esc(tr("ptCounts", { nm: pointsIndex[z.id][0], q: pointsIndex[z.id][1], m: pointsIndex[z.id][2] }))}</span>` : ""}`;
+    paint(tip);
+    tip.hidden = false;
+    const r = tip.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - r.width - 8, ev.clientX + 14);
+    const y = ev.clientY + 18 + r.height > window.innerHeight ? ev.clientY - r.height - 10 : ev.clientY + 18;
+    tip.style.transform = `translate(${x}px, ${y}px)`;
+  });
+  mapEl.addEventListener("pointerleave", () => {
+    tip.hidden = true;
+    setMapHot(null);
+  });
+  mapEl.addEventListener("click", (ev) => {
+    if (viewer.wasDrag()) return;
+    const kp = lib.ok ? lib.kpAt(ev.target) : null;
+    if (kp) {
+      tip.hidden = true;
+      lib.kpClick(kp, ev.target.closest(".kp"));
+      return;
+    }
+    const region = ev.target.closest?.(".lbl.region")?.dataset.region;
+    if (region) {
+      flyToRegion(region);
+      return;
+    }
+    // a click on a connection's line goes to the area under it (on open map it does nothing)
+    const onGate = !!ev.target.closest?.(".gate-hit");
+    const target = onGate
+      ? document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el.dataset?.id != null && mapEl.contains(el)) || null
+      : ev.target;
+    if (onGate && !target) return;
+    const z = zoneOf(target);
+    if (state.picking) {
+      if (z && state.selected != null) setRoute(state.selected, z.id);
+      return;
+    }
+    if (z && !target.classList.contains("off")) select(z.id, { fly: false });
+    else if (!z) select(null);
+  });
+  function flyToRegion(region) {
+    const pts = zones.filter((o) => o.region === region && o.at && state.exps.has(o.exp)).flatMap((o) => (o.shape ? o.shape.flat() : [o.at]));
+    if (pts.length) flyToBox(bbox([pts]), 0.75, 0.6);
+  }
+
+  // ---- selection and the info panel ----
+  function select(id, { fly = true } = {}) {
+    if (state.route && state.route.from !== id) clearRoute({ quiet: true });
+    setPicking(false);
+    // going from one area to another: remember where from, to mark where you arrive
+    if (id != null && state.selected != null && id !== state.selected) state.cameFrom = state.selected;
+    else if (id == null) state.cameFrom = null;
+    if (state.selected != null) for (const el of els.get(state.selected) || []) el.classList.remove("sel");
+    state.selected = id;
+    markNeighbours();
+    const z = id != null ? byId.get(id) : null;
+    if (!z) {
+      $("info").hidden = true;
+      if (lib.ok) lib.clearArea();
+      updateLinks();
+      updateLabels();
+      writeHash();
+      return;
+    }
+    for (const el of els.get(id) || []) el.classList.add("sel");
+    updateLinks();
+    updateLabels();
+    if (!state.exps.has(z.exp)) {
+      state.exps.add(z.exp);
+      applyFilters();
+    }
+    renderInfo(z);
+    if (fly) flyToZone(z);
+    writeHash();
+  }
+
+  function flyToZone(z) {
+    if (z.shape) flyToBox(bbox(z.shape), 0.6, 0.6);
+    else if (z.at) flyToBox({ x: z.at[0], y: z.at[1], w: 0, h: 0 }, 0.6, Math.max(viewer.view.s, 0.45));
+  }
+  // fly so a box of the world fills the map between the open panel (left) and the info card (right)
+  function flyToBox(box, pad = 0.75, maxS = 0.6) {
+    const scr = viewer.screen;
+    const left = panelEdge();
+    const right = scr.w > 720 && !$("info").hidden ? $("info").getBoundingClientRect().left : scr.w;
+    const free = { w: Math.max(200, right - left), h: scr.h };
+    const v = viewForBox(box, free, pad, maxS);
+    viewer.flyTo({ ...v, x: v.x + left });
+  }
+
+  const link = (z) =>
+    `<button class="link-btn goto" data-goto="${z.id}" data-exp="${z.exp}"${state.group !== "exp" ? ` data-gc="${colorOf(z)}"` : ""}><span class="sw"></span>${esc(nameOf(z))}</button>`;
+  const mapUrl = (zone, idx) => `game/maps/${zone}-${idx}.webp`;
+
+  // The area's own in-game map(s): a picture with a button per floor; click it for the large view.
+  function mapSection(z) {
+    if (!gameMaps) return `<h3>${esc(tr("areaMap"))}</h3><p class="note">${esc(tr("noGame"))}</p>`;
+    const floors = gameMaps[z.id] || [];
+    if (!floors.length) return `<h3>${esc(tr("areaMap"))}</h3><p class="note">${esc(tr("noMap"))}</p>`;
+    const tabs = floors.length > 1
+      ? `<div class="floors" role="tablist">${floors.map((f, i) => `<button role="tab" class="floor" data-floor="${i}" aria-selected="${i === 0}">${i + 1}</button>`).join("")}</div>`
+      : "";
+    return `<h3>${esc(tr("areaMap"))}${floors.length > 1 ? ` <span class="count">${esc(tr("floor", { n: `1/${floors.length}` }))}</span>` : ""}</h3>${tabs}
+      ${arrivalNote(z)}
+      <div id="ptFilters" class="pt-filters" hidden></div>
+      <button class="mini-map" id="miniMap" title="${esc(tr("enlarge"))}"><img id="miniMapImg" src="${mapUrl(z.id, floors[0].map)}" alt="${esc(nameOf(z))}" width="${floors[0].w}" height="${floors[0].h}"><svg id="miniPts" class="pts" viewBox="0 0 512 512" preserveAspectRatio="none" aria-hidden="true"></svg></button>
+      <div id="ptLists"></div>`;
+  }
+
+  function renderInfo(z) {
+    const e = EXP_BY_KEY[z.exp];
+    const parent = z.parent != null ? byId.get(z.parent) : null;
+    const besideOf = z.besideOf != null ? byId.get(z.besideOf) : null;
+    const near = (neighbours.get(z.id) || []).slice().sort(byName);
+    const nearIds = new Set(near.map((o) => o.id));
+    // areas entered from here some other way (battlefields, instances): the ones a zone line doesn't already list
+    const kids = (children.get(z.id) || []).filter((o) => !nearIds.has(o.id)).sort(byName);
+    let where;
+    if (z.shape) where = tr("drawn");
+    else if (z.near && (parent || besideOf)) where = tr("beside", { p: esc(nameOf(parent || besideOf)) });
+    else if (z.at) where = tr("marked");
+    else where = tr("notOnMap");
+    const other = otherName(z, names, L());
+    $("infoBody").innerHTML = `
+      <h2>${esc(nameOf(z))}</h2>
+      ${other ? `<p class="alt-name">${esc(other)}</p>` : ""}
+      <p class="badge" data-exp="${e.key}">${logo(e.key, "badge-logo")}<span>${esc(expName(e.key, L()))} &middot; ${e.year}</span></p>
+      <dl>
+        <dt>${esc(tr("type"))}</dt><dd>${esc(kindName(z.kind, L()))}</dd>
+        ${z.region ? `<dt>${esc(tr("region"))}</dt><dd>${esc(regionName(z.region, names, L()))}</dd>` : ""}
+        <dt>${esc(tr("land"))}</dt><dd>${esc(LAND_BY_KEY[landOf(z)][L()])}</dd>
+        ${z.released ? `<dt>${esc(tr("added"))}</dt><dd>${esc(z.released)}</dd>` : ""}
+        <dt>${esc(tr("onMap"))}</dt><dd>${where}</dd>
+      </dl>
+      ${routeSection()}
+      ${mapSection(z)}
+      ${lib.ok ? lib.areaSection(z) : ""}
+      ${z.note && L() === "en" ? `<p class="note">${esc(z.note)}</p>` : ""}
+      ${parent ? `<h3>${esc(tr("foundIn"))}</h3><p>${link(parent)}</p>` : ""}
+      ${!parent && besideOf ? `<h3>${esc(tr("shownBeside"))}</h3><p>${link(besideOf)}</p>` : ""}
+      ${near.length ? `<h3>${esc(tr("connects", { n: near.length }))}</h3><div class="kids">${near.map((o) => connRow(z, o)).join("")}</div>` : ""}
+      ${kids.length ? `<h3>${esc(tr("reached", { n: kids.length }))}</h3><div class="kids">${kids.map(link).join("")}</div>` : ""}
+      <p class="actions"><button class="btn" id="zoomTo">${esc(tr("zoomTo"))}</button></p>`;
+    paint($("infoBody"));
+    $("info").hidden = false;
+    $("zoomTo").addEventListener("click", () => flyToZone(z));
+    const floors = gameMaps?.[z.id] || [];
+    const card = { z, floors, shown: 0, data: null };
+    infoCard = card;
+    card.setFloor = (i) => {
+      if (i === card.shown || !floors[i]) return;
+      card.shown = i;
+      $("miniMapImg").src = mapUrl(z.id, floors[i].map);
+      for (const o of $("infoBody").querySelectorAll("[data-floor]")) o.setAttribute("aria-selected", String(Number(o.dataset.floor) === i));
+      const c = $("infoBody").querySelector("h3 .count");
+      if (c) c.textContent = tr("floor", { n: `${i + 1}/${floors.length}` });
+      drawMiniPoints();
+    };
+    $("miniMap")?.addEventListener("click", (ev) => {
+      if (ev.target.closest(".pt")) return; // a mark shows its details instead
+      openLightbox(z, card.shown);
+    });
+    for (const b of $("infoBody").querySelectorAll("[data-floor]")) b.addEventListener("click", () => card.setFloor(Number(b.dataset.floor)));
+    wireRoute(z);
+    const arrive = arrivalExits(z)[0];
+    if (arrive) {
+      const idx = floors.findIndex((f) => f.map === arrive[1]);
+      if (idx > 0) card.setFloor(idx); // open on the floor you arrive on
+    }
+    mobHot = { rows: [], sticky: [] };
+    if (lib.ok) lib.renderArea(z);
+    if (floors.length && hasAreaData(z.id)) {
+      loadAreaData(z.id).then((d) => {
+        if (infoCard !== card) return;
+        card.data = d;
+        renderPointsUi();
+        applyPendingFocus();
+      });
+    }
+  }
+
+  // ---- where you arrive: the exit back to the area you came from ----
+  const arrivalExits = (z) => (state.cameFrom != null ? exitsTowards(exitsData, z.id, state.cameFrom) : []);
+  function arrivalNote(z) {
+    const from = state.cameFrom != null ? byId.get(state.cameFrom) : null;
+    if (!from || !neighbours.get(z.id)?.includes(from)) return "";
+    const grids = [...new Set(arrivalExits(z).map((e) => e[4]).filter(Boolean))].join(", ");
+    return `<p class="arrival"><span class="arrive-ico" aria-hidden="true"></span><span>${esc(tr(grids ? "arrivedAt" : "arrived", { a: nameOf(from), g: grids }))}</span> <button type="button" class="link-btn" data-goto="${from.id}">${esc(tr("goBack"))}</button></p>`;
+  }
+  const isCameFrom = (to) => state.cameFrom != null && to === state.cameFrom;
+
+  // ---- connections in the info card: each with how (boat, door...) and where its exits are on the map ----
+  function connRow(z, o) {
+    const kind = wayKind.get(`${z.id}-${o.id}`);
+    const grids = [...new Set(exitsTowards(exitsData, z.id, o.id).map((e) => e[4]).filter(Boolean))];
+    const meta = [wayName(kind), grids.join(", ")].filter(Boolean).join(" · ");
+    return `<div class="conn" data-exit-to="${o.id}">${link(o)}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</div>`;
+  }
+
+  // ---- the way to another area: from the info card's area to one typed, picked on the map or in the address ----
+  function routeSection() {
+    return `<h3>${esc(tr("routeH"))}</h3>
+      <div class="route-form">
+        <input id="routeTo" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(tr("routeTo"))}" aria-label="${esc(tr("routeTo"))}">
+        <button type="button" id="routePick" class="pt-f route-pick" aria-pressed="${state.picking}">${esc(tr("routePick"))}</button>
+      </div>
+      <ul id="routeSug" class="results route-sug" role="listbox" hidden></ul>
+      <p id="routeHint" class="note"${state.picking ? "" : " hidden"}>${esc(tr("routePicking"))}</p>
+      <div id="routeOut" class="route-out"></div>`;
+  }
+  function wireRoute(z) {
+    const input = $("routeTo"), sug = $("routeSug");
+    let found = [], active = 0;
+    const show = () => {
+      const q = input.value.trim();
+      found = q ? filterZones(zones, { query: q }).filter((o) => o.id !== z.id).slice(0, 8) : [];
+      active = Math.min(active, Math.max(0, found.length - 1));
+      sug.innerHTML = found.map((o, i) => `<li role="option" aria-selected="${i === active}" data-route-to="${o.id}" data-exp="${o.exp}"><span class="sw"></span><span class="nm">${esc(nameOf(o))}</span><span class="meta">${esc(otherName(o, names, L()))}</span></li>`).join("");
+      sug.hidden = !found.length;
+    };
+    input.addEventListener("input", () => {
+      active = 0;
+      show();
+    });
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        if (!found.length) return;
+        active = (active + (ev.key === "ArrowDown" ? 1 : -1) + found.length) % found.length;
+        show();
+      } else if (ev.key === "Enter" && found[active]) {
+        setRoute(z.id, found[active].id);
+      } else if (ev.key === "Escape") {
+        input.value = "";
+        sug.hidden = true;
+      }
+    });
+    sug.addEventListener("click", (ev) => {
+      const li = ev.target.closest("[data-route-to]");
+      if (li) setRoute(z.id, Number(li.dataset.routeTo));
+    });
+    $("routePick").addEventListener("click", () => setPicking(!state.picking));
+    if (state.route?.from === z.id) renderRouteOut();
+  }
+  function setPicking(on) {
+    state.picking = on;
+    mapEl.classList.toggle("picking", on);
+    $("routePick")?.setAttribute("aria-pressed", String(on));
+    if ($("routeHint")) $("routeHint").hidden = !on;
+  }
+  function setRoute(from, to, { fly = true } = {}) {
+    setPicking(false);
+    state.route = { from, to, steps: findRoute(graph, from, to) };
+    drawRoute();
+    drawMiniPoints(); // the exit the route leaves by stands out on the area map
+    if (infoCard?.z.id === from) {
+      $("routeTo").value = "";
+      $("routeSug").hidden = true;
+      renderRouteOut();
+    }
+    if (fly) flyToRoute();
+    writeHash();
+  }
+  function clearRoute({ quiet = false } = {}) {
+    state.route = null;
+    drawRoute();
+    if (!quiet) {
+      if ($("routeOut")) $("routeOut").innerHTML = "";
+      writeHash();
+    }
+  }
+  function flyToRoute() {
+    const pts = (state.route?.steps || []).map((s) => byId.get(s.id)?.at).filter(Boolean);
+    if (pts.length > 1) flyToBox(bbox([pts]), 0.8, 0.5);
+    else if (pts.length) flyToZone(byId.get(state.route.to));
+  }
+  // where a route crosses from one area into the next: through the actual way it takes (the zone line nearest the
+  // straight way on), else where the two areas meet on the map
+  function routeVia(from, to) {
+    const za = byId.get(from), zb = byId.get(to);
+    const l = linkOf.get(`${from}-${to}`);
+    if (za?.at && zb?.at && l?.gate) {
+      const p = bestPair(l.gate.pairs, za.at, zb.at);
+      if (p?.road) return l.a === za ? p.road : [...p.road].reverse();
+      if (p) {
+        const [inFrom, inTo] = l.a === za ? [p.a.at, p.b.at] : [p.b.at, p.a.at];
+        return Math.hypot(inFrom[0] - inTo[0], inFrom[1] - inTo[1]) < 12 ? [pairMid(p)] : [inFrom, inTo];
+      }
+    }
+    const at = borderAt.get(`${from}-${to}`);
+    return at ? [at] : null;
+  }
+  function drawRoute() {
+    const steps = state.route?.steps || [];
+    mapEl.classList.toggle("has-route", steps.length > 1);
+    for (const el of document.querySelectorAll(".on-route")) el.classList.remove("on-route");
+    let stops = "";
+    // one smooth chain through the areas, crossing each border where the two areas meet
+    const chain = routeChain(steps.map((s, i) => ({
+      at: byId.get(s.id)?.at,
+      via: i ? routeVia(steps[i - 1].id, s.id) : null,
+      bend: s.kind === "boat" || s.kind === "airship" ? 0.2 : 0.1,
+    })));
+    const lines = chain.map(({ step, d }) => `<path class="route-seg k-${steps[step].kind}" d="${d}"/>`).join("");
+    steps.forEach((s, i) => {
+      const z = byId.get(s.id);
+      for (const el of els.get(s.id) || []) el.classList.add("on-route");
+      if (!z?.at) return;
+      const cls = i === 0 ? "start" : i === steps.length - 1 ? "end" : "";
+      stops += `<span class="route-stop ${cls}" data-rstep="${i}" data-left="${z.at[0]}" data-top="${z.at[1]}">${i === 0 ? "" : i}</span>`;
+    });
+    routeG.innerHTML = lines;
+    routeStops.innerHTML = stops;
+    for (const el of routeStops.children) {
+      el.style.left = `${el.dataset.left}px`;
+      el.style.top = `${el.dataset.top}px`;
+    }
+  }
+  // the steps in words, with where to leave each area (exit grid squares from the client's maps)
+  function renderRouteOut() {
+    const out = $("routeOut");
+    const r = state.route;
+    if (!out || !r) return;
+    const name = (id) => (byId.get(id) ? nameOf(byId.get(id)) : String(id));
+    if (!r.steps) {
+      out.innerHTML = `<p class="note">${esc(tr("routeNone", { a: name(r.from), b: name(r.to) }))}</p><p class="route-actions"><button type="button" class="link-btn" id="routeClear">${esc(tr("routeClear"))}</button></p>`;
+    } else {
+      const grids = (a, b) => [...new Set(exitsTowards(exitsData, a, b).map((e) => e[4]).filter(Boolean))].join(", ");
+      const rows = r.steps.map((s, i) => {
+        if (i === 0) return `<li data-rstep="0"><span class="r-n start"></span><span class="r-txt"><b>${esc(name(s.id))}</b><span class="r-how">${esc(tr("routeStart"))}</span></span></li>`;
+        const p = r.steps[i - 1].id;
+        const g = grids(p, s.id);
+        let how;
+        if (s.kind === "walk") how = tr("rWalk", { p: name(p) }) + (g ? tr("rExit", { p: name(p), g }) : "");
+        else if (s.kind === "boat" || s.kind === "airship") {
+          how = tr(s.kind === "boat" ? "rBoat" : "rAirship", { p: name(p) }) + (g ? tr("rBoard", { g }) : "");
+          // the voyage that leaves from this port (its catalogue parent), not the pirates' copy
+          const vias = (s.via || []).filter((v) => byId.get(v)?.parent === p);
+          const via = vias.find((v) => !/Pirates/.test(byId.get(v)?.en || "")) ?? vias[0];
+          if (via != null) how += tr("rVia", { v: name(via) });
+        } else if (s.kind === "entry") how = tr("rEntry", { p: name(p) });
+        else {
+          const note = (s.note?.[L()] || s.note?.en || wayName(s.kind)).replace(/ \(scripts\/[^)]*\)/, "").replace(/; scripts\/[^)]*/, "");
+          how = tr("rWay", { w: note, p: name(p) }) + (g ? tr("rWayAt", { g }) : "");
+        }
+        return `<li data-rstep="${i}" data-route-zone="${s.id}"><span class="r-n${i === r.steps.length - 1 ? " end" : ""}">${i}</span><span class="r-txt"><b>${esc(name(s.id))}</b><span class="r-how">${esc(how)}</span></span></li>`;
+      }).join("");
+      out.innerHTML = `<p class="route-sum"><span>${esc(tr("routeCount", { n: r.steps.length }))}</span><span class="route-actions"><button type="button" class="link-btn" id="routeShow">${esc(tr("routeShow"))}</button> · <button type="button" class="link-btn" id="routeClear">${esc(tr("routeClear"))}</button></span></p><ol class="route-steps">${rows}</ol>`;
+      $("routeShow").addEventListener("click", flyToRoute);
+    }
+    $("routeClear").addEventListener("click", () => clearRoute());
+  }
+  // pointing at a step lights its area on the world map; clicking it flies there
+  document.addEventListener("pointerover", (ev) => {
+    const li = ev.target.closest?.(".route-steps li[data-rstep]");
+    if (li && state.route?.steps) setHover(byId.get(state.route.steps[Number(li.dataset.rstep)].id));
+  });
+  document.addEventListener("click", (ev) => {
+    const li = ev.target.closest?.(".route-steps li[data-rstep]");
+    if (li && state.route?.steps) flyToZone(byId.get(state.route.steps[Number(li.dataset.rstep)].id));
+  });
+  // pointing at a connection lights its exits on the area map (and shows their floor)
+  document.addEventListener("pointerover", (ev) => {
+    for (const g of document.querySelectorAll(".pts .pt.exit-hot")) g.classList.remove("exit-hot");
+    const row = ev.target.closest?.("#infoBody .conn[data-exit-to]");
+    if (!row || !infoCard?.data) return;
+    const to = Number(row.dataset.exitTo);
+    const first = infoCard.data.exits.find((e) => e[0] === to);
+    if (first) card0SetFloor(first[1]);
+    for (const g of document.querySelectorAll(`#miniPts .pt[data-to="${to}"]`)) g.classList.add("exit-hot");
+  });
+
+  // ---- NMs and quest / mission NPCs on the area maps: marks, lists, details on hover ----
+  let infoCard = null; // the info card's area: { z, floors, shown, data, setFloor }
+  const ptsCache = new Map();
+  function loadPoints(id) {
+    if (!ptsCache.has(id)) ptsCache.set(id, getJson(`game/points/${id}.json`));
+    return ptsCache.get(id);
+  }
+  // everything marked on an area's maps: NMs and NPCs, exits, monster spawns and teleports
+  const hasAreaData = (id) => !!(pointsIndex?.[id] || exitsData?.[id]?.length || (lib.ok && lib.has(id)));
+  function loadAreaData(id) {
+    return Promise.all([
+      pointsIndex?.[id] ? loadPoints(id) : null,
+      lib.ok ? lib.zoneFile(id) : null,
+    ]).then(([d, m]) => ({
+      nm: [], npc: [], items: {}, quests: {}, missions: {}, ...(d || {}),
+      exits: exitsData?.[id] || [], mobs: m?.m || [], tp: m?.tp || [], zone: id,
+    }));
+  }
+  const ptKey = (kind) => (["nm", "vw", "exit", "mob", "tp"].includes(kind) ? kind : "npc");
+  // marks for one floor; their size is set in screen pixels through --u (picture units per screen pixel)
+  function drawPoints(svg, d, map) {
+    if (!svg) return;
+    const places = placesOn(d, map, state.pts);
+    const rows = lib.ok ? lib.rowsOf(d.zone) : [];
+    svg.innerHTML = places.map((p) => {
+      let cls = p.kind.split(" ").map((k) => `pt-${k}`).join(" ");
+      if (p.kind === "mob") {
+        const r = rows[p.i];
+        const con = r ? lib.conFor(r.lo, r.hi) : null;
+        cls += con ? ` con-${con}` : "";
+        if (r && r.flags & 1) cls += " aggro";
+        if (r && r.flags & 4) cls += " is-nm";
+      }
+      if (p.kind === "tp") cls += ` tp-${p.tk}`;
+      const shape = p.kind === "nm" ? '<path d="M0 -1.15L1.15 0 0 1.15-1.15 0Z"/>'
+        : p.kind === "exit" ? '<rect x="-0.95" y="-0.95" width="1.9" height="1.9" rx="0.45"/>'
+          : p.kind === "mob" ? '<circle r="0.55"/>'
+            : p.kind === "tp" ? '<path d="M0 -1.25L1.05 0 0 1.25-1.05 0Z"/>'
+              : p.kind === "vw" ? '<path d="M0 -1.2L.8 -.25 0 1.2-.8 -.25Z"/>' : '<circle r="1"/>';
+      const onRoute = p.kind === "exit" && isRouteExit(p.to) ? " route-exit" : "";
+      const arrive = p.kind === "exit" && isCameFrom(p.to);
+      return `<g class="pt ${cls}${onRoute}${arrive ? " came-from" : ""}" data-pk="${ptKey(p.kind)}" data-pi="${p.i}"${p.to != null ? ` data-to="${p.to}"` : ""}${p.n ? ` data-n="${p.n}"` : ""} transform="translate(${p.x} ${p.y})">${arrive ? '<circle class="arrive-ring" r="1"/>' : ""}${shape}</g>`;
+    }).join("");
+    sizePoints(svg);
+    paintMobHot();
+  }
+
+  // ---- one monster's spawns on the area maps: its marks stand out and its spawn areas are drawn ----
+  let mobHot = { rows: [], sticky: [] }; // rows pointed at; rows kept marked (the monster shown on the world map)
+  function hotMobs(rowIdx, on, sticky = false) {
+    if (sticky) mobHot.sticky = on ? rowIdx : [];
+    else mobHot.rows = on ? rowIdx : [];
+    if (on && !sticky && infoCard?.data) {
+      // show a floor it spawns on
+      const f = infoCard.floors[infoCard.shown]?.map;
+      const spots = rowIdx.flatMap((r) => infoCard.data.mobs[r]?.p || []);
+      if (spots.length && !spots.some((q) => q[0] === f)) card0SetFloor(spots[0][0]);
+    }
+    paintMobHot();
+  }
+  function paintMobHot() {
+    const show = [...new Set([...mobHot.rows, ...mobHot.sticky])];
+    for (const [svg, d, floors, idx] of [[$("miniPts"), infoCard?.data, infoCard?.floors, infoCard?.shown], [$("lbPts"), lb.data, gameMaps?.[lb.zone?.id], lb.idx]]) {
+      if (!svg || !d || !floors?.[idx]) continue;
+      const map = floors[idx].map;
+      for (const g of svg.querySelectorAll('.pt[data-pk="mob"]')) {
+        const r = Number(g.dataset.pi);
+        g.classList.toggle("hot", mobHot.rows.includes(r));
+        g.classList.toggle("mob-sel", mobHot.sticky.includes(r));
+      }
+      let g = svg.querySelector(".mob-spawn");
+      if (!g) {
+        g = document.createElementNS(SVGNS, "g");
+        g.setAttribute("class", "mob-spawn");
+        svg.prepend(g);
+      }
+      g.innerHTML = show.flatMap((r) => [
+        ...(d.mobs[r]?.a || []).filter((a) => a[0] === map).map((a) => `<polygon points="${a[1].join(" ")}"/>`),
+        ...(d.mobs[r]?.p || []).filter((q) => q[0] === map).map((q) => `<circle class="spot" cx="${q[1]}" cy="${q[2]}" r="1"/>`),
+      ]).join("");
+    }
+  }
+
+  // ---- a key place clicked on the world map: once its area's card has loaded, point at it on the area map ----
+  let pendingFocus = null;
+  function focusPlace(p) {
+    pendingFocus = p;
+    if (infoCard?.data) applyPendingFocus();
+  }
+  function applyPendingFocus() {
+    const p = pendingFocus;
+    pendingFocus = null;
+    const d = infoCard?.data;
+    if (!p || !d || infoCard.z.id == null) return;
+    let pk, i, at;
+    if (p.kind === "hnm" || p.kind === "pop" || p.kind === "aby" || p.kind === "void") {
+      pk = "nm";
+      i = d.nm.findIndex((n) => n.n === p.name);
+      at = d.nm[i]?.at?.[0];
+    } else {
+      pk = "tp";
+      i = d.tp.findIndex((t) => t[0] === p.kind && t[1] === p.name);
+      at = d.tp[i] && d.tp[i][2] != null ? [d.tp[i][2]] : null;
+    }
+    if (i < 0 || !at) return;
+    const shownAs = d.nm[i]?.vw && pk === "nm" ? "vw" : pk; // a Voidwalker NM: the area's Voidwalker spots
+    if (!state.pts[shownAs]) {
+      state.pts = { ...state.pts, [shownAs]: true };
+      renderPointsUi();
+    }
+    card0SetFloor(at[0]);
+    $("miniMap")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    setTimeout(() => {
+      const g = $("miniPts")?.querySelector(shownAs === "vw" ? '.pt[data-pk="vw"]' : `.pt[data-pk="${pk}"][data-pi="${i}"]`);
+      if (!g) return;
+      if (hotPt) markHot(hotPt.pk, hotPt.i, false);
+      hotPt = { pk, i };
+      markHot(pk, i, true);
+      const r = g.getBoundingClientRect();
+      showPtTip(d, pk, i, $("info").getBoundingClientRect().left, r.top + r.height / 2, true);
+    }, 350);
+  }
+  // an exit of the info card's area that the route leaves through
+  function isRouteExit(to) {
+    const st = state.route?.steps;
+    return !!st && st.length > 1 && infoCard?.z.id === st[0].id && st[1].id === to;
+  }
+  function sizePoints(svg) {
+    const w = svg?.getBoundingClientRect().width;
+    if (w) svg.style.setProperty("--u", String(512 / w));
+  }
+  function drawMiniPoints() {
+    if (!infoCard?.data) return;
+    const f = infoCard.floors[infoCard.shown];
+    drawPoints($("miniPts"), infoCard.data, f.map);
+  }
+
+  function renderPointsUi() {
+    const d = infoCard.data;
+    const counts = {
+      exit: d.exits.length, tp: d.tp.filter((t) => t[2] != null).length, nm: d.nm.length, vw: voidSpots(d).length,
+      mob: d.mobs.filter((m) => m.p?.length).length, q: d.npc.filter((n) => n.q).length, m: d.npc.filter((n) => n.m).length,
+    };
+    const label = { exit: "ptExit", tp: "ptTp", nm: "ptNm", vw: "ptVw", mob: "ptMob", q: "ptQuest", m: "ptMission" };
+    const box = $("ptFilters");
+    box.innerHTML = `<span class="pt-show">${esc(tr("ptShow"))}</span>` + POINT_KINDS.filter((k) => counts[k]).map((k) =>
+      `<button type="button" class="pt-f" data-pf="${k}" aria-pressed="${state.pts[k]}"><span class="pt-ico pt-${k}"></span>${esc(tr(label[k]))} <span class="count">${counts[k]}</span></button>`).join("");
+    box.hidden = false;
+    const row = (kind, p, i) => {
+      const at = p.at ? (kind === "nm" ? p.at[0] : p.at) : null;
+      const floorNote = at && infoCard.floors.length > 1 ? ` · ${tr("floor", { n: infoCard.floors.findIndex((f) => f.map === at[0]) + 1 })}` : "";
+      const meta = kind === "nm"
+        ? `${p.lv ? `Lv${p.lv[0]}${p.lv[1] !== p.lv[0] ? `-${p.lv[1]}` : ""} · ` : ""}${at ? at[3] || "" : tr("noSpot")}${p.at?.length > 1 ? ` ×${p.at.length}` : ""}`
+        : `${at ? at[3] || "" : tr("noSpot")}`;
+      return `<li data-pk="${ptKey(kind)}" data-pi="${i}" tabindex="0"${at ? "" : ' class="no-spot"'}><span class="pt-ico pt-${kind === "nm" ? (p.vw ? "vw" : "nm") : kind}"></span><span class="nm">${esc(p.n)}</span><span class="meta">${esc(meta + floorNote)}</span></li>`;
+    };
+    const list = (kind, title, items) => (items.length
+      ? `<details class="pt-list"><summary>${esc(tr(title, { n: items.length }))}</summary><ul>${items.map(([p, i]) => row(kind, p, i)).join("")}</ul></details>` : "");
+    $("ptLists").innerHTML = `<p class="note pt-hint">${esc(tr("ptsHint"))}</p>`
+      + list("nm", "nmList", d.nm.map((p, i) => [p, i]))
+      + list("q", "questNpcs", d.npc.map((p, i) => [p, i]).filter(([p]) => p.q))
+      + list("m", "missionNpcs", d.npc.map((p, i) => [p, i]).filter(([p]) => p.m));
+    for (const b of box.querySelectorAll("[data-pf]")) {
+      b.addEventListener("click", () => {
+        state.pts = { ...state.pts, [b.dataset.pf]: !state.pts[b.dataset.pf] };
+        b.setAttribute("aria-pressed", String(state.pts[b.dataset.pf]));
+        drawMiniPoints();
+        if (lb.zone && lb.data) drawLbPoints();
+        saveSettings();
+      });
+    }
+    drawMiniPoints();
+  }
+
+  // the details of one NM or NPC, in the page language
+  function pointDetail(d, pk, i, el) {
+    const lang = L();
+    if (pk === "mob") return lib.ok ? lib.mobDetail(d.zone, i, el?.dataset.n ? Number(el.dataset.n) : null) : "";
+    if (pk === "tp") {
+      const tpr = d.tp[i];
+      return `<b>${esc(tpr[1])}</b><span class="tip-kind">${esc(tr(`k_${tpr[0]}`))}${tpr[5] ? ` · ${esc(tpr[5])}` : ""}</span>`;
+    }
+    if (pk === "exit") {
+      const e = d.exits[i];
+      const to = byId.get(e[0]);
+      const key = e[5] === "boat" ? "boatTo" : e[5] === "airship" ? "airshipTo" : "toArea";
+      return `<b>${esc(tr(key, { a: to ? nameOf(to) : e[0] }))}</b>${to && otherName(to, names, lang) ? `<span class="tip-sub">${esc(otherName(to, names, lang))}</span>` : ""}`
+        + (isCameFrom(e[0]) && to ? `<span class="tip-line arrive-line">${esc(tr("arrivedHere", { a: nameOf(to) }))}</span>` : "")
+        + `<span class="tip-kind">${esc(e[4] || "")}</span><span class="tip-kind">${esc(tr("exitClick"))}</span>`;
+    }
+    if (pk === "vw") {
+      const spots = voidSpots(d);
+      const nms = d.nm.filter((n) => n.vw).sort((a, b) => a.vw[0] - b.vw[0] || a.n.localeCompare(b.n));
+      return `<b>${esc(tr("vwSpot", { i: i + 1, n: spots.length }))}</b><span class="tip-kind">${esc(spots[i]?.[3] || "")}</span>`
+        + `<span class="tip-line">${esc(tr("vwSpotNote"))}</span>`
+        + nms.map((n) => `<span class="tip-line"><span class="vw-t vw-${esc(n.vw[1])}">${esc(tr("vwTier", { n: n.vw[0] }))}</span> ${esc(n.n)}</span>`).join("");
+    }
+    if (pk === "nm") {
+      const nm = d.nm[i];
+      const lv = nm.lv ? `Lv${nm.lv[0]}${nm.lv[1] !== nm.lv[0] ? `-${nm.lv[1]}` : ""}` : "";
+      const facts = [nm.sp ? nm.sp.replace(/_/g, " ") : "", nm.j ? nm.j.map((j) => j.toUpperCase()).join("/") : "", nm.hp ? `HP ${nm.hp}` : ""].filter(Boolean);
+      const where = nm.vw ? [] : (nm.at || []).map((a) => a[3]).filter(Boolean);
+      return (lib.ok ? lib.picHtml(nm.n) : "") + `<b>${esc(nm.n)}</b><span class="tip-exp pt-k"><span class="pt-ico pt-nm"></span>${esc([nmKindName(nm.k, lang), lv].filter(Boolean).join(" · "))}</span>`
+        + (facts.length ? `<span class="tip-kind">${esc(facts.join(" · "))}</span>` : "")
+        + spawnLines(nm, d.items, lang).map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")
+        + (nm.how ? `<span class="tip-line tip-how">${esc(nm.how)}</span>` : "")
+        + (nm.d?.length ? `<span class="tip-h">${esc(tr("drops"))}</span>${capList(mergeDrops(nm.d).map(({ d: x, n }) => iconHtml(d.items?.[x[0] ?? x[2]?.[0]?.[0]]?.[2]) + esc(dropText(x, d.items, lang)) + (n > 1 ? ` ×${n}` : "")), 6, lang)
+          .map((l) => `<span class="tip-line">${l.startsWith("<") ? l : esc(l)}</span>`).join("")}` : "")
+        + (where.length ? `<span class="tip-kind">${esc([...new Set(where)].join(", "))}</span>` : "")
+        + (nm.vw ? `<span class="tip-kind">${esc(tr("vwTierKi", { n: nm.vw[0], ki: abyssiteName(nm.vw[1], lang) }))}</span><span class="tip-line">${esc(tr("vwSpotNote"))}</span>` : "");
+    }
+    const n = d.npc[i];
+    const qs = (n.q || []).map((id) => d.quests[id]).filter(Boolean).map((q) => `${q.t} · ${logName(q.log, lang)}`);
+    const ms = (n.m || []).map((id) => d.missions[id]).filter(Boolean).map((m) => (m.num ? `${m.num}: ${m.t}` : `${logName(m.log, lang)}: ${m.t}`));
+    return `<b>${esc(n.n)}</b>${n.at?.[3] ? `<span class="tip-kind">${esc(n.at[3])}</span>` : ""}`
+      + (qs.length ? `<span class="tip-h"><span class="pt-ico pt-q"></span>${esc(tr("quests", { n: qs.length }))}</span>${capList(qs, 8, lang).map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")}` : "")
+      + (ms.length ? `<span class="tip-h"><span class="pt-ico pt-m"></span>${esc(tr("missions", { n: ms.length }))}</span>${capList(ms, 8, lang).map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")}` : "");
+  }
+
+  // the details box: beside a mark or a list row, kept on screen
+  const ptTip = $("ptTip");
+  function showPtTip(d, pk, i, x, y, leftOf = false, el = null) {
+    ptTip.innerHTML = pointDetail(d, pk, i, el);
+    placePtTip(x, y, leftOf);
+  }
+  // the details box with given content (the monster list of the card uses it too)
+  function showTipHtml(html, x, y, leftOf = false) {
+    ptTip.innerHTML = html;
+    placePtTip(x, y, leftOf);
+  }
+  function placePtTip(x, y, leftOf) {
+    ptTip.hidden = false;
+    const r = ptTip.getBoundingClientRect();
+    const left = leftOf || x + 16 + r.width > window.innerWidth ? x - r.width - 16 : x + 16;
+    const top = Math.max(8, Math.min(window.innerHeight - r.height - 8, y - 20));
+    ptTip.style.transform = `translate(${Math.max(8, left)}px, ${top}px)`;
+  }
+  const hidePtTip = () => (ptTip.hidden = true);
+  const dataFor = (el) => (el.closest("#lightbox") ? lb.data : infoCard?.data);
+  function markHot(pk, i, on) {
+    for (const g of document.querySelectorAll(`.pts .pt[data-pk="${pk}"][data-pi="${i}"]`)) g.classList.toggle("hot", on);
+    // a Voidwalker NM can be at any of the area's Voidwalker spots: they all light up
+    if (pk === "nm" && (infoCard?.data?.nm?.[i]?.vw || lb.data?.nm?.[i]?.vw)) {
+      for (const g of document.querySelectorAll('.pts .pt[data-pk="vw"]')) g.classList.toggle("hot", on);
+    }
+  }
+  let hotPt = null;
+  function pointAt(el, x, y) {
+    const d = dataFor(el);
+    if (!d) return;
+    const pk = el.dataset.pk, i = Number(el.dataset.pi);
+    if (hotPt) markHot(hotPt.pk, hotPt.i, false);
+    hotPt = { pk, i };
+    if (el.tagName === "LI") {
+      // a row of the list: show its floor, light up its marks, put the box beside the first mark (else the row)
+      const p = pk === "nm" ? d.nm[i] : d.npc[i];
+      const at = pk === "nm" ? p.at?.[0] : p.at;
+      if (at && infoCard) card0SetFloor(at[0]);
+      markHot(pk, i, true);
+      // beside the info card, level with the mark when it is on the map, else with the row
+      const g = $("miniPts")?.querySelector(`.pt[data-pk="${pk}"][data-pi="${i}"]`);
+      const r = (g || el).getBoundingClientRect();
+      showPtTip(d, pk, i, $("info").getBoundingClientRect().left, r.top + r.height / 2, true);
+      return;
+    }
+    markHot(pk, i, true);
+    showPtTip(d, pk, i, x, y, false, el);
+  }
+  const card0SetFloor = (map) => {
+    const idx = infoCard.floors.findIndex((f) => f.map === map);
+    if (idx >= 0) infoCard.setFloor(idx);
+  };
+  function leavePoint() {
+    if (hotPt) markHot(hotPt.pk, hotPt.i, false);
+    hotPt = null;
+    hidePtTip();
+  }
+  document.addEventListener("pointerover", (ev) => {
+    const el = ev.target.closest?.(".pts .pt, #ptLists li[data-pk]");
+    if (el) pointAt(el, ev.clientX, ev.clientY);
+    else if (hotPt && ev.pointerType !== "touch") leavePoint();
+  });
+  document.addEventListener("pointermove", (ev) => {
+    const el = ev.target.closest?.(".pts .pt");
+    if (!hotPt || ptTip.hidden || !el) return;
+    showPtTip(dataFor(ev.target), hotPt.pk, hotPt.i, ev.clientX, ev.clientY, false, el);
+  });
+  document.addEventListener("focusin", (ev) => {
+    const el = ev.target.closest?.("#ptLists li[data-pk]");
+    if (el) pointAt(el, 0, 0);
+  });
+  // a tap on a mark (touch) shows its details; a tap elsewhere closes them
+  document.addEventListener("click", (ev) => {
+    const el = ev.target.closest?.(".pts .pt");
+    if (el?.dataset.pk === "exit") {
+      const to = Number(el.dataset.to);
+      const inLightbox = !!el.closest("#lightbox");
+      leavePoint();
+      closeLightbox();
+      if (!byId.has(to)) return;
+      select(to);
+      // from the large map, carry on in the large map of the next area, on the floor you arrive on
+      if (inLightbox && gameMaps?.[to]?.length) {
+        const arrive = arrivalExits(byId.get(to))[0];
+        const idx = arrive ? gameMaps[to].findIndex((f) => f.map === arrive[1]) : 0;
+        openLightbox(byId.get(to), Math.max(0, idx));
+      }
+      return;
+    }
+    if (el) pointAt(el, ev.clientX, ev.clientY);
+    else if (!ev.target.closest?.("#ptLists, #ptTip")) leavePoint();
+  });
+
+  document.addEventListener("click", (ev) => {
+    const g = ev.target.closest?.("[data-goto]");
+    if (!g) return;
+    closeLightbox();
+    select(Number(g.dataset.goto));
+    $("results").hidden = true;
+  });
+  $("infoClose").addEventListener("click", () => select(null));
+
+  // ---- the large area map (lightbox): wheel or pinch to zoom, drag to move, arrows for floors ----
+  const lb = { zone: null, idx: 0, s: 1, x: 0, y: 0, data: null };
+  function drawLbPoints() {
+    const floors = gameMaps?.[lb.zone?.id] || [];
+    if (lb.data && floors[lb.idx]) drawPoints($("lbPts"), lb.data, floors[lb.idx].map);
+    else $("lbPts").innerHTML = "";
+  }
+  const lbImg = $("lbImg");
+  function openLightbox(z, idx) {
+    const floors = gameMaps?.[z.id] || [];
+    if (!floors.length) return;
+    lb.zone = z;
+    lb.idx = (idx + floors.length) % floors.length;
+    lbImg.src = mapUrl(z.id, floors[lb.idx].map);
+    lbImg.alt = nameOf(z);
+    $("lbTitle").textContent = nameOf(z);
+    $("lbFloor").textContent = floors.length > 1 ? tr("floor", { n: `${lb.idx + 1}/${floors.length}` }) : "";
+    $("lbPrev").hidden = $("lbNext").hidden = floors.length < 2;
+    $("lightbox").hidden = false;
+    document.body.classList.add("lb-open");
+    lb.data = null;
+    $("lbPts").innerHTML = "";
+    if (hasAreaData(z.id)) {
+      // the same marks as the card's map: NMs and NPCs, exits, monsters and teleports
+      loadAreaData(z.id).then((d) => {
+        if (lb.zone !== z) return;
+        lb.data = d;
+        lbImg.decode().catch(() => {}).then(drawLbPoints); // sized once the picture is laid out
+      });
+    }
+    resetLb();
+    $("lbClose").focus({ preventScroll: true });
+  }
+  function closeLightbox() {
+    if ($("lightbox").hidden) return;
+    $("lightbox").hidden = true;
+    document.body.classList.remove("lb-open");
+    lb.zone = null;
+    leavePoint();
+  }
+  const lbApply = () => {
+    $("lbFrame").style.transform = `translate(${lb.x}px, ${lb.y}px) scale(${lb.s})`;
+    sizePoints($("lbPts"));
+  };
+  function resetLb() {
+    lb.s = 1;
+    lb.x = 0;
+    lb.y = 0;
+    lbApply();
+  }
+  $("lbClose").addEventListener("click", closeLightbox);
+  $("lbPrev").addEventListener("click", () => openLightbox(lb.zone, lb.idx - 1));
+  $("lbNext").addEventListener("click", () => openLightbox(lb.zone, lb.idx + 1));
+  $("lightbox").addEventListener("click", (ev) => {
+    if (ev.target === $("lightbox")) closeLightbox();
+  });
+  const stage = $("lbStage");
+  stage.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const px = ev.clientX - r.left - r.width / 2, py = ev.clientY - r.top - r.height / 2;
+    const k = Math.exp(-ev.deltaY * 0.0018);
+    const s = Math.min(8, Math.max(1, lb.s * k));
+    lb.x = px - (px - lb.x) * (s / lb.s);
+    lb.y = py - (py - lb.y) * (s / lb.s);
+    lb.s = s;
+    if (s === 1) lb.x = lb.y = 0;
+    lbApply();
+  }, { passive: false });
+  const lbPtr = new Map();
+  stage.addEventListener("pointerdown", (ev) => {
+    if (ev.target.closest?.(".pt")) return; // a mark keeps its click (an exit takes you to the next area)
+    stage.setPointerCapture(ev.pointerId);
+    lbPtr.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  });
+  stage.addEventListener("pointermove", (ev) => {
+    const prev = lbPtr.get(ev.pointerId);
+    if (!prev) return;
+    const cur = { x: ev.clientX, y: ev.clientY };
+    if (lbPtr.size === 1) {
+      lb.x += cur.x - prev.x;
+      lb.y += cur.y - prev.y;
+    } else if (lbPtr.size === 2) {
+      const other = [...lbPtr.entries()].find(([id]) => id !== ev.pointerId)[1];
+      const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(cur.x - other.x, cur.y - other.y);
+      if (d0 > 0) lb.s = Math.min(8, Math.max(1, lb.s * (d1 / d0)));
+    }
+    lbPtr.set(ev.pointerId, cur);
+    lbApply();
+  });
+  const lbEnd = (ev) => lbPtr.delete(ev.pointerId);
+  stage.addEventListener("pointerup", lbEnd);
+  stage.addEventListener("pointercancel", lbEnd);
+  stage.addEventListener("dblclick", () => (lb.s > 1 ? resetLb() : ((lb.s = 2.5), lbApply())));
+  // the large map takes the keys while it is open (before the map's own arrow keys)
+  window.addEventListener("keydown", (ev) => {
+    if ($("lightbox").hidden) return;
+    const keys = {
+      Escape: closeLightbox,
+      ArrowLeft: () => openLightbox(lb.zone, lb.idx - 1),
+      ArrowRight: () => openLightbox(lb.zone, lb.idx + 1),
+      "0": resetLb,
+    };
+    if (keys[ev.key]) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      keys[ev.key]();
+    } else if (["ArrowUp", "ArrowDown", "+", "=", "-"].includes(ev.key)) {
+      ev.stopPropagation();
+    }
+  }, true);
+
+  // ---- search ----
+  const search = $("search"), results = $("results");
+  let active = 0;
+  function renderResults() {
+    const q = search.value.trim();
+    state.query = q;
+    renderList();
+    if (!q) {
+      results.hidden = true;
+      return;
+    }
+    const found = filterZones(zones, { query: q }).slice(0, 12);
+    active = Math.min(active, Math.max(0, found.length - 1));
+    results.innerHTML = found.length
+      ? found.map((z, i) => `<li role="option" aria-selected="${i === active}" data-goto="${z.id}" data-exp="${z.exp}"><span class="sw"></span><span class="nm">${esc(z.name)}</span><span class="meta">${z.aka?.[0] ? `${esc(z.aka[0])} &middot; ` : ""}${esc(expName(z.exp, L(), true))} &middot; ${esc(kindName(z.kind, L()))}</span></li>`).join("")
+      : `<li class="none">${esc(tr("noArea", { q }))}</li>`;
+    results.hidden = false;
+  }
+  search.addEventListener("input", () => {
+    active = 0;
+    renderResults();
+  });
+  search.addEventListener("keydown", (ev) => {
+    const items = [...results.querySelectorAll("[data-goto]")];
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      if (!items.length) return;
+      active = (active + (ev.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((li, i) => li.setAttribute("aria-selected", String(i === active)));
+    } else if (ev.key === "Enter" && items[active]) {
+      select(Number(items[active].dataset.goto));
+      results.hidden = true;
+    } else if (ev.key === "Escape") {
+      search.value = "";
+      renderResults();
+      mapEl.focus();
+    }
+  });
+  search.addEventListener("focus", () => search.value && renderResults());
+  document.addEventListener("pointerdown", (ev) => {
+    if (!ev.target.closest(".search")) results.hidden = true;
+  });
+
+  // ---- the list of all areas, grouped like the map is coloured; both languages' names ----
+  function renderList() {
+    const list = filterZones(zones, { exps: state.exps, query: state.query });
+    $("listCount").textContent = String(list.length);
+    if (!$("listBox").open) return;
+    const groups = groupZones(list, state.group, groupOrder(state.group, zones));
+    const byExp = state.group === "exp";
+    const folded = new Set(state.collapsed[state.group] || []);
+    let html = "";
+    for (const [k, zs] of groups) {
+      if (!state.query) zs.sort(byName);
+      const head = byExp ? `data-exp="${k}"` : `data-gc="${groupColor(state.group, k, regionPalette)}"`;
+      const open = !!state.query || !folded.has(k); // a search shows every match, folded or not
+      html += `<h3 ${head}><button type="button" class="grp" data-grp="${esc(k)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span><span class="sw"></span><span class="grp-nm">${esc(groupName(k))}</span> <span class="count">${zs.length}</span></button></h3><ul${open ? "" : " hidden"}>`;
+      html += zs.map((z) => {
+        const sub = otherName(z, names, L());
+        const meta = [gameMaps?.[z.id] ? '<span class="has-map" aria-hidden="true">▦</span>' : "", z.kind === "field" || state.group === "kind" ? "" : esc(kindName(z.kind, L()))].filter(Boolean).join(" ");
+        return `<li${byExp ? "" : ` data-exp="${z.exp}"`}><button class="link-btn" data-goto="${z.id}">${byExp ? "" : `<span class="dot" title="${esc(expName(z.exp, L()))}"></span>`}<span class="nm">${esc(nameOf(z))}</span>${sub ? `<span class="sub" lang="${L() === "ja" ? "en" : "ja"}">${esc(sub)}</span>` : ""}</button><span class="kind">${meta}</span></li>`;
+      }).join("");
+      html += "</ul>";
+    }
+    $("list").innerHTML = html || `<p class="empty">${esc(tr("noMatch"))}</p>`;
+    paint($("list"));
+  }
+  $("listBox").addEventListener("toggle", renderList);
+
+  // fold a group of the list away, or all of them; remembered per grouping
+  function setFolded(keys, fold) {
+    const set = new Set(state.collapsed[state.group] || []);
+    for (const k of keys) {
+      if (fold) set.add(k);
+      else set.delete(k);
+      const b = $("list").querySelector(`[data-grp="${CSS.escape(k)}"]`);
+      if (!b) continue;
+      b.setAttribute("aria-expanded", String(!fold));
+      b.closest("h3").nextElementSibling.hidden = fold;
+    }
+    state.collapsed = { ...state.collapsed, [state.group]: [...set] };
+    saveSettings();
+  }
+  $("list").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-grp]");
+    if (b) setFolded([b.dataset.grp], b.getAttribute("aria-expanded") === "true");
+  });
+  const allGroups = () => groupOrder(state.group, zones);
+  $("expandAll").addEventListener("click", () => setFolded(allGroups(), false));
+  $("collapseAll").addEventListener("click", () => setFolded(allGroups(), true));
+
+  // ---- minimap ----
+  const mini = $("minimap"), mctx = mini.getContext("2d");
+  const overview = new Image();
+  overview.src = `tiles/overview.${info.format}`;
+  overview.onload = () => drawMinimap();
+  function drawMinimap() {
+    if (!mini.clientWidth) return; // hidden on phones
+    const W = mini.width, H = mini.height, k = W / info.width;
+    mctx.clearRect(0, 0, W, H);
+    if (overview.complete && overview.naturalWidth) mctx.drawImage(overview, 0, 0, W, H);
+    mctx.globalAlpha = 0.55;
+    for (const z of zones) {
+      if (!z.shape || !state.exps.has(z.exp)) continue;
+      mctx.fillStyle = colorOf(z);
+      mctx.beginPath();
+      for (const ring of z.shape) ring.forEach(([x, y], i) => (i ? mctx.lineTo(x * k, y * k) : mctx.moveTo(x * k, y * k)));
+      mctx.fill();
+    }
+    mctx.globalAlpha = 1;
+    if (state.hover?.at) {
+      mctx.beginPath();
+      mctx.arc(state.hover.at[0] * k, state.hover.at[1] * k, 5, 0, Math.PI * 2);
+      mctx.fillStyle = "#fff";
+      mctx.fill();
+      mctx.lineWidth = 2;
+      mctx.strokeStyle = "#111";
+      mctx.stroke();
+    }
+    const v = viewer.view, scr = viewer.screen;
+    const a = screenToWorld(v, 0, 0), b = screenToWorld(v, scr.w, scr.h);
+    mctx.strokeStyle = "#fff";
+    mctx.lineWidth = 2;
+    mctx.strokeRect(a.x * k, a.y * k, (b.x - a.x) * k, (b.y - a.y) * k);
+    mctx.strokeStyle = "rgba(0,0,0,.6)";
+    mctx.lineWidth = 1;
+    mctx.strokeRect(a.x * k - 1.5, a.y * k - 1.5, (b.x - a.x) * k + 3, (b.y - a.y) * k + 3);
+  }
+  let miniDrag = false;
+  const miniJump = (ev) => {
+    const r = mini.getBoundingClientRect();
+    const wx = ((ev.clientX - r.left) / r.width) * info.width, wy = ((ev.clientY - r.top) / r.height) * info.height;
+    viewer.setView(centreOn(wx, wy, viewer.view.s, viewer.screen));
+  };
+  mini.addEventListener("pointerdown", (ev) => {
+    miniDrag = true;
+    mini.setPointerCapture(ev.pointerId);
+    miniJump(ev);
+  });
+  mini.addEventListener("pointermove", (ev) => miniDrag && miniJump(ev));
+  mini.addEventListener("pointerup", () => (miniDrag = false));
+
+  // ---- zoom buttons and keys ----
+  $("zoomIn").addEventListener("click", () => viewer.zoomBy(1.6));
+  $("zoomOut").addEventListener("click", () => viewer.zoomBy(1 / 1.6));
+  $("zoomFit").addEventListener("click", () => viewer.flyTo(homeView()));
+  viewer.onHome = () => viewer.flyTo(homeView());
+  document.addEventListener("keydown", (ev) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName);
+    if (ev.key === "/" && !typing) {
+      ev.preventDefault();
+      search.focus();
+      search.select();
+    } else if (ev.key === "Escape" && state.picking) {
+      setPicking(false);
+    } else if (ev.key === "Escape" && !typing && lib.ok && lib.nmOpen()) {
+      lib.closeNm();
+    } else if (ev.key === "Escape" && !typing) {
+      select(null);
+    }
+  });
+
+  // Where the open panel ends on a wide screen (0 on phones or when it is folded away).
+  function panelEdge() {
+    return viewer.screen.w > 720 && !$("panel").classList.contains("collapsed") ? $("panel").getBoundingClientRect().right : 0;
+  }
+
+  // The whole world, fitted into the space the open panel leaves free.
+  function homeView() {
+    const scr = viewer.screen;
+    const left = panelEdge();
+    const v = fitView(viewer.world, { w: scr.w - left, h: scr.h }, 0.98);
+    return { ...v, x: v.x + left };
+  }
+
+  // ---- address bar ----
+  function writeHash() {
+    const v = viewer.view, scr = viewer.screen;
+    const c = screenToWorld(v, scr.w / 2, scr.h / 2);
+    const start = timelineIndex(state.exps) === START_STEP; // the default is left out; anything else (all too) is written
+    const h = formatHash({ cx: c.x, cy: c.y, s: v.s, area: state.selected, route: state.route?.from === state.selected ? state.route?.to : null, exps: start ? null : EXP_KEYS.filter((k) => state.exps.has(k)) });
+    if (h !== location.hash) history.replaceState(null, "", h);
+  }
+
+  // ---- start ----
+  const saved = loadSettings();
+  lib = setupMonsters({
+    raw: mobsData, pics: picsData, zones, byId, viewer, mapEl, els, state, tr, esc, saved, paint, nameOf, layerOn, select, focusPlace, loadPoints, regionLabel: (r) => regionName(r, names, state.lang),
+    flyToBox, saveSettings, setGroup: setGroupSaved, refreshGroup, lastGroup: () => lastGroup, hotMobs,
+    redrawPoints: () => {
+      drawMiniPoints();
+      if (lb.zone && lb.data) drawLbPoints();
+    },
+    ptTip: showTipHtml, hidePtTip,
+  });
+  state.lang = pickLang(saved.lang, navigator.languages || [navigator.language]);
+  if (saved.opacity) $("opacity").value = saved.opacity;
+  mapEl.style.setProperty("--fill", $("opacity").value);
+  for (const [id, key] of [["showShapes", "shapes"], ["showCities", "cities"], ["showDungeons", "dungeons"], ["showOther", "other"]]) {
+    if (typeof saved[key] === "boolean") $(id).checked = saved[key];
+    mapEl.classList.toggle(layerToggles[id], !$(id).checked);
+  }
+  setPanel(saved.panel ?? window.innerWidth > 720);
+  setPanelWidth(saved.panelW ?? PANEL_WIDTH);
+  setInfoWidth(saved.infoW ?? INFO_WIDTH);
+  if (saved.pts && typeof saved.pts === "object") for (const k of POINT_KINDS) if (typeof saved.pts[k] === "boolean") state.pts[k] = saved.pts[k];
+  if (saved.pts && saved.pts.exit === undefined) state.pts.exit = true; // exits came in 1.5.0
+  if (saved.collapsed && typeof saved.collapsed === "object") {
+    for (const m of GROUP_MODES) if (Array.isArray(saved.collapsed[m])) state.collapsed[m] = saved.collapsed[m].map(String);
+  }
+  state.links = saved.links ?? true;
+  $("showLinks").checked = state.links;
+  state.gates = saved.gates ?? true;
+  $("showGates").checked = state.gates;
+  $("showGates").disabled = !state.links;
+  state.names = NAME_MODES.includes(saved.names) ? saved.names : "main";
+  for (const b of document.querySelectorAll("[data-names]")) b.setAttribute("aria-pressed", String(b.dataset.names === state.names));
+  setGroup(saved.group);
+
+  const h = parseHash(location.hash);
+  if (h.exps) state.exps = new Set(h.exps.filter((k) => EXP_BY_KEY[k]));
+  applyLanguage();
+  if (h.s) viewer.setView(centreOn(h.cx, h.cy, h.s, viewer.screen));
+  else viewer.setView(startView(viewer.screen, panelEdge()), { silent: true });
+  if (h.area != null && byId.has(h.area)) select(h.area, { fly: !h.s });
+  if (h.area != null && h.route != null && byId.has(h.area) && byId.has(h.route)) setRoute(h.area, h.route, { fly: !h.s });
+  drawMinimap();
+}
+
+main().catch((err) => {
+  console.error(err);
+  document.body.insertAdjacentHTML("beforeend", `<p class="noscript">The map could not load: ${esc(err.message)}</p>`);
+});

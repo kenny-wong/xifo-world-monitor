@@ -1,0 +1,16 @@
+{
+  "name": "vanadiel-map",
+  "version": "1.20.1",
+  "description": "A zoomable Final Fantasy XI world map that colours every area by the expansion that added it.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "dev": "wrangler pages dev --port 8880",
+    "deploy": "wrangler pages deploy --branch main",
+    "build:catalog": "node tools/build-catalog.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+ "_about": "Corrections to the World monitor's NM list (nm_data.json), applied by tools/extract_points.py load_nms() for the atlas only. Each entry finds an NM by zone and name and sets the fields under 'set'.",
+ "fixes": [
+  {
+   "zone": 148,
+   "name": "ZaDha Adamantking QD",
+   "why": "The Quadav king of Qulun Dome is listed as 'unused': it has no timer of its own, it takes Diamond Quadav's place (scripts/zones/Qulun_Dome/mobs/Diamond_Quadav.lua: once 3 days have passed since it last died, on Diamond Quadav's 7th kill, or with 20% from the 2nd). The same pattern as Overlord Bakgodek and Tzee Xicu the Manifest, which the monitor lists as timed, 3 days.",
+   "set": {
+    "name": "Za'Dha Adamantking",
+    "kind": "timed",
+    "time": { "timer": [259200, 259200] },
+    "cond": ["Takes Diamond Quadav's place (every 21-24 h) once 3 days have passed since it last died"]
+   }
+  }
+ ]
+}

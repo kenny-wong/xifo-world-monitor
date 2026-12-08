@@ -1,0 +1,1250 @@
+{
+"zones": {
+"1": {
+"en": "Phanauet Channel",
+"ja": "ファノエ運河"
+},
+"2": {
+"en": "Carpenters' Landing",
+"ja": "ギルド桟橋"
+},
+"3": {
+"en": "Manaclipper",
+"ja": "マナクリッパー"
+},
+"4": {
+"en": "Bibiki Bay",
+"ja": "ビビキー湾"
+},
+"5": {
+"en": "Uleguerand Range",
+"ja": "ウルガラン山脈"
+},
+"6": {
+"en": "Bearclaw Pinnacle",
+"ja": "熊爪嶽"
+},
+"7": {
+"en": "Attohwa Chasm",
+"ja": "アットワ地溝"
+},
+"8": {
+"en": "Boneyard Gully",
+"ja": "千骸谷"
+},
+"9": {
+"en": "Pso'Xja",
+"ja": "ソ・ジヤ"
+},
+"10": {
+"en": "The Shrouded Maw",
+"ja": "異界の口"
+},
+"11": {
+"en": "Oldton Movalpolos",
+"ja": "ムバルポロス旧市街"
+},
+"12": {
+"en": "Newton Movalpolos",
+"ja": "ムバルポロス新市街"
+},
+"13": {
+"en": "Mine Shaft #2716",
+"ja": "2716号採石場"
+},
+"14": {
+"en": "Hall of Transference",
+"ja": "転移の間"
+},
+"15": {
+"en": "Abyssea - Konschtat",
+"ja": "アビセア-コンシュタット"
+},
+"16": {
+"en": "Promyvion - Holla",
+"ja": "プロミヴォン-ホラ"
+},
+"17": {
+"en": "Spire of Holla",
+"ja": "ホラの塔"
+},
+"18": {
+"en": "Promyvion - Dem",
+"ja": "プロミヴォン-デム"
+},
+"19": {
+"en": "Spire of Dem",
+"ja": "デムの塔"
+},
+"20": {
+"en": "Promyvion - Mea",
+"ja": "プロミヴォン-メア"
+},
+"21": {
+"en": "Spire of Mea",
+"ja": "メアの塔"
+},
+"22": {
+"en": "Promyvion - Vahzl",
+"ja": "プロミヴォン-ヴァズ"
+},
+"23": {
+"en": "Spire of Vahzl",
+"ja": "ヴァズの塔"
+},
+"24": {
+"en": "Lufaise Meadows",
+"ja": "ルフェーゼ野"
+},
+"25": {
+"en": "Misareaux Coast",
+"ja": "ミザレオ海岸"
+},
+"26": {
+"en": "Tavnazian Safehold",
+"ja": "タブナジア地下壕"
+},
+"27": {
+"en": "Phomiuna Aqueducts",
+"ja": "フォミュナ水道"
+},
+"28": {
+"en": "Sacrarium",
+"ja": "礼拝堂"
+},
+"29": {
+"en": "Riverne - Site #B01",
+"ja": "リヴェーヌ岩塊群サイトB01"
+},
+"30": {
+"en": "Riverne - Site #A01",
+"ja": "リヴェーヌ岩塊群サイトA01"
+},
+"31": {
+"en": "Monarch Linn",
+"ja": "帝龍の飛泉"
+},
+"32": {
+"en": "Sealion's Den",
+"ja": "海獅子の巣窟"
+},
+"33": {
+"en": "Al'Taieu",
+"ja": "アル・タユ"
+},
+"34": {
+"en": "Grand Palace of Hu'Xzoi",
+"ja": "フ・ゾイの王宮"
+},
+"35": {
+"en": "The Garden of Ru'Hmet",
+"ja": "ル・メトの園"
+},
+"36": {
+"en": "Empyreal Paradox",
+"ja": "天象の鎖"
+},
+"37": {
+"en": "Temenos",
+"ja": "テメナス"
+},
+"38": {
+"en": "Apollyon",
+"ja": "アポリオン"
+},
+"39": {
+"en": "Dynamis - Valkurm",
+"ja": "デュナミス-バルクルム"
+},
+"40": {
+"en": "Dynamis - Buburimu",
+"ja": "デュナミス-ブブリム"
+},
+"41": {
+"en": "Dynamis - Qufim",
+"ja": "デュナミス-クフィム"
+},
+"42": {
+"en": "Dynamis - Tavnazia",
+"ja": "デュナミス-タブナジア"
+},
+"43": {
+"en": "Diorama Abdhaljs-Ghelsba",
+"ja": "アブダルスの箱庭-ゲルスバ"
+},
+"44": {
+"en": "Abdhaljs Isle-Purgonorgo",
+"ja": "アブダルスの島-プルゴノルゴ"
+},
+"45": {
+"en": "Abyssea - Tahrongi",
+"ja": "アビセア-タロンギ"
+},
+"46": {
+"en": "Open sea route to Al Zahbi",
+"ja": "外洋航路：アルザビ行き"
+},
+"47": {
+"en": "Open sea route to Mhaura",
+"ja": "外洋航路：マウラ行き"
+},
+"48": {
+"en": "Al Zahbi",
+"ja": "アルザビ"
+},
+"50": {
+"en": "Aht Urhgan Whitegate",
+"ja": "アトルガン白門"
+},
+"51": {
+"en": "Wajaom Woodlands",
+"ja": "ワジャーム樹林"
+},
+"52": {
+"en": "Bhaflau Thickets",
+"ja": "バフラウ段丘"
+},
+"53": {
+"en": "Nashmau",
+"ja": "ナシュモ"
+},
+"54": {
+"en": "Arrapago Reef",
+"ja": "アラパゴ暗礁域"
+},
+"55": {
+"en": "Ilrusi Atoll",
+"ja": "イルルシ環礁"
+},
+"56": {
+"en": "Periqia",
+"ja": "ペリキア"
+},
+"57": {
+"en": "Talacca Cove",
+"ja": "タラッカ入江"
+},
+"58": {
+"en": "Silver Sea route to Nashmau",
+"ja": "銀海航路：ナシュモ行き"
+},
+"59": {
+"en": "Silver Sea route to Al Zahbi",
+"ja": "銀海航路：アルザビ行き"
+},
+"60": {
+"en": "The Ashu Talif",
+"ja": "アシュタリフ号"
+},
+"61": {
+"en": "Mount Zhayolm",
+"ja": "ゼオルム火山"
+},
+"62": {
+"en": "Halvung",
+"ja": "ハルブーン"
+},
+"63": {
+"en": "Lebros Cavern",
+"ja": "レベロス風穴"
+},
+"64": {
+"en": "Navukgo Execution Chamber",
+"ja": "ナバゴ処刑場"
+},
+"65": {
+"en": "Mamook",
+"ja": "マムーク"
+},
+"66": {
+"en": "Mamool Ja Training Grounds",
+"ja": "マムージャ兵訓練所"
+},
+"67": {
+"en": "Jade Sepulcher",
+"ja": "翡翠廟"
+},
+"68": {
+"en": "Aydeewa Subterrane",
+"ja": "エジワ蘿洞"
+},
+"69": {
+"en": "Leujaoam Sanctum",
+"ja": "ルジャワン霊窟"
+},
+"70": {
+"en": "Chocobo Circuit",
+"ja": "チョコボサーキット"
+},
+"71": {
+"en": "The Colosseum",
+"ja": "コロセウム"
+},
+"72": {
+"en": "Alzadaal Undersea Ruins",
+"ja": "アルザダール海底遺跡群"
+},
+"73": {
+"en": "Zhayolm Remnants",
+"ja": "ゼオルム遺構"
+},
+"74": {
+"en": "Arrapago Remnants",
+"ja": "アラパゴ遺構"
+},
+"75": {
+"en": "Bhaflau Remnants",
+"ja": "バフラウ遺構"
+},
+"76": {
+"en": "Silver Sea Remnants",
+"ja": "銀海遺構"
+},
+"77": {
+"en": "Nyzul Isle",
+"ja": "ナイズル島"
+},
+"78": {
+"en": "Hazhalm Testing Grounds",
+"ja": "ハザルム試験場"
+},
+"79": {
+"en": "Caedarva Mire",
+"ja": "カダーバの浮沼"
+},
+"80": {
+"en": "Southern San d'Oria [S]",
+"ja": "南サンドリア〔Ｓ〕"
+},
+"81": {
+"en": "East Ronfaure [S]",
+"ja": "東ロンフォール〔Ｓ〕"
+},
+"82": {
+"en": "Jugner Forest [S]",
+"ja": "ジャグナー森林〔Ｓ〕"
+},
+"83": {
+"en": "Vunkerl Inlet [S]",
+"ja": "ブンカール浦〔Ｓ〕"
+},
+"84": {
+"en": "Batallia Downs [S]",
+"ja": "バタリア丘陵〔Ｓ〕"
+},
+"85": {
+"en": "La Vaule [S]",
+"ja": "ラヴォール村〔Ｓ〕"
+},
+"86": {
+"en": "Everbloom Hollow",
+"ja": "常花の石窟"
+},
+"87": {
+"en": "Bastok Markets [S]",
+"ja": "バストゥーク商業区〔Ｓ〕"
+},
+"88": {
+"en": "North Gustaberg [S]",
+"ja": "北グスタベルグ〔Ｓ〕"
+},
+"89": {
+"en": "Grauberg [S]",
+"ja": "グロウベルグ〔Ｓ〕"
+},
+"90": {
+"en": "Pashhow Marshlands [S]",
+"ja": "パシュハウ沼〔Ｓ〕"
+},
+"91": {
+"en": "Rolanberry Fields [S]",
+"ja": "ロランベリー耕地〔Ｓ〕"
+},
+"92": {
+"en": "Beadeaux [S]",
+"ja": "ベドー〔Ｓ〕"
+},
+"93": {
+"en": "Ruhotz Silvermines",
+"ja": "ルホッツ銀山"
+},
+"94": {
+"en": "Windurst Waters [S]",
+"ja": "ウィンダス水の区〔Ｓ〕"
+},
+"95": {
+"en": "West Sarutabaruta [S]",
+"ja": "西サルタバルタ〔Ｓ〕"
+},
+"96": {
+"en": "Fort Karugo-Narugo [S]",
+"ja": "カルゴナルゴ城砦〔Ｓ〕"
+},
+"97": {
+"en": "Meriphataud Mountains [S]",
+"ja": "メリファト山地〔Ｓ〕"
+},
+"98": {
+"en": "Sauromugue Champaign [S]",
+"ja": "ソロムグ原野〔Ｓ〕"
+},
+"99": {
+"en": "Castle Oztroja [S]",
+"ja": "オズトロヤ城〔Ｓ〕"
+},
+"100": {
+"en": "West Ronfaure",
+"ja": "西ロンフォール"
+},
+"101": {
+"en": "East Ronfaure",
+"ja": "東ロンフォール"
+},
+"102": {
+"en": "La Theine Plateau",
+"ja": "ラテーヌ高原"
+},
+"103": {
+"en": "Valkurm Dunes",
+"ja": "バルクルム砂丘"
+},
+"104": {
+"en": "Jugner Forest",
+"ja": "ジャグナー森林"
+},
+"105": {
+"en": "Batallia Downs",
+"ja": "バタリア丘陵"
+},
+"106": {
+"en": "North Gustaberg",
+"ja": "北グスタベルグ"
+},
+"107": {
+"en": "South Gustaberg",
+"ja": "南グスタベルグ"
+},
+"108": {
+"en": "Konschtat Highlands",
+"ja": "コンシュタット高地"
+},
+"109": {
+"en": "Pashhow Marshlands",
+"ja": "パシュハウ沼"
+},
+"110": {
+"en": "Rolanberry Fields",
+"ja": "ロランベリー耕地"
+},
+"111": {
+"en": "Beaucedine Glacier",
+"ja": "ボスディン氷河"
+},
+"112": {
+"en": "Xarcabard",
+"ja": "ザルカバード"
+},
+"113": {
+"en": "Cape Teriggan",
+"ja": "テリガン岬"
+},
+"114": {
+"en": "Eastern Altepa Desert",
+"ja": "東アルテパ砂漠"
+},
+"115": {
+"en": "West Sarutabaruta",
+"ja": "西サルタバルタ"
+},
+"116": {
+"en": "East Sarutabaruta",
+"ja": "東サルタバルタ"
+},
+"117": {
+"en": "Tahrongi Canyon",
+"ja": "タロンギ大峡谷"
+},
+"118": {
+"en": "Buburimu Peninsula",
+"ja": "ブブリム半島"
+},
+"119": {
+"en": "Meriphataud Mountains",
+"ja": "メリファト山地"
+},
+"120": {
+"en": "Sauromugue Champaign",
+"ja": "ソロムグ原野"
+},
+"121": {
+"en": "The Sanctuary of Zi'Tah",
+"ja": "聖地ジ・タ"
+},
+"122": {
+"en": "Ro'Maeve",
+"ja": "ロ・メーヴ"
+},
+"123": {
+"en": "Yuhtunga Jungle",
+"ja": "ユタンガ大森林"
+},
+"124": {
+"en": "Yhoator Jungle",
+"ja": "ヨアトル大森林"
+},
+"125": {
+"en": "Western Altepa Desert",
+"ja": "西アルテパ砂漠"
+},
+"126": {
+"en": "Qufim Island",
+"ja": "クフィム島"
+},
+"127": {
+"en": "Behemoth's Dominion",
+"ja": "ベヒーモスの縄張り"
+},
+"128": {
+"en": "Valley of Sorrows",
+"ja": "慟哭の谷"
+},
+"129": {
+"en": "Ghoyu's Reverie",
+"ja": "ゴユの空洞"
+},
+"130": {
+"en": "Ru'Aun Gardens",
+"ja": "ル・オンの庭"
+},
+"132": {
+"en": "Abyssea - La Theine",
+"ja": "アビセア-ラテーヌ"
+},
+"133": {
+"en": "Outer Ra'Kaznar [U2]",
+"ja": "ラ・カザナル宮外郭〔Ｕ２〕"
+},
+"134": {
+"en": "Dynamis - Beaucedine",
+"ja": "デュナミス-ボスディン"
+},
+"135": {
+"en": "Dynamis - Xarcabard",
+"ja": "デュナミス-ザルカバード"
+},
+"136": {
+"en": "Beaucedine Glacier [S]",
+"ja": "ボスディン氷河〔Ｓ〕"
+},
+"137": {
+"en": "Xarcabard [S]",
+"ja": "ザルカバード〔Ｓ〕"
+},
+"138": {
+"en": "Castle Zvahl Baileys [S]",
+"ja": "ズヴァール城外郭〔Ｓ〕"
+},
+"139": {
+"en": "Horlais Peak",
+"ja": "ホルレーの岩峰"
+},
+"140": {
+"en": "Ghelsba Outpost",
+"ja": "ゲルスバ野営陣"
+},
+"141": {
+"en": "Fort Ghelsba",
+"ja": "ゲルスバ砦"
+},
+"142": {
+"en": "Yughott Grotto",
+"ja": "ユグホトの岩屋"
+},
+"143": {
+"en": "Palborough Mines",
+"ja": "パルブロ鉱山"
+},
+"144": {
+"en": "Waughroon Shrine",
+"ja": "ワールンの祠"
+},
+"145": {
+"en": "Giddeus",
+"ja": "ギデアス"
+},
+"146": {
+"en": "Balga's Dais",
+"ja": "バルガの舞台"
+},
+"147": {
+"en": "Beadeaux",
+"ja": "ベドー"
+},
+"148": {
+"en": "Qulun Dome",
+"ja": "クゥルンの大伽藍"
+},
+"149": {
+"en": "Davoi",
+"ja": "ダボイ"
+},
+"150": {
+"en": "Monastic Cavern",
+"ja": "修道窟"
+},
+"151": {
+"en": "Castle Oztroja",
+"ja": "オズトロヤ城"
+},
+"152": {
+"en": "Altar Room",
+"ja": "祭壇の間"
+},
+"153": {
+"en": "The Boyahda Tree",
+"ja": "ボヤーダ樹"
+},
+"154": {
+"en": "Dragon's Aery",
+"ja": "龍のねぐら"
+},
+"155": {
+"en": "Castle Zvahl Keep [S]",
+"ja": "ズヴァール城内郭〔Ｓ〕"
+},
+"156": {
+"en": "Throne Room [S]",
+"ja": "王の間〔Ｓ〕"
+},
+"157": {
+"en": "Middle Delkfutt's Tower",
+"ja": "デルクフの塔中層"
+},
+"158": {
+"en": "Upper Delkfutt's Tower",
+"ja": "デルクフの塔上層"
+},
+"159": {
+"en": "Temple of Uggalepih",
+"ja": "ウガレピ寺院"
+},
+"160": {
+"en": "Den of Rancor",
+"ja": "怨念洞"
+},
+"161": {
+"en": "Castle Zvahl Baileys",
+"ja": "ズヴァール城外郭"
+},
+"162": {
+"en": "Castle Zvahl Keep",
+"ja": "ズヴァール城内郭"
+},
+"163": {
+"en": "Sacrificial Chamber",
+"ja": "生贄の間"
+},
+"164": {
+"en": "Garlaige Citadel [S]",
+"ja": "ガルレージュ要塞〔Ｓ〕"
+},
+"165": {
+"en": "Throne Room",
+"ja": "王の間"
+},
+"166": {
+"en": "Ranguemont Pass",
+"ja": "ラングモント峠"
+},
+"167": {
+"en": "Bostaunieux Oubliette",
+"ja": "ボストーニュ監獄"
+},
+"168": {
+"en": "Chamber of Oracles",
+"ja": "宣託の間"
+},
+"169": {
+"en": "Toraimarai Canal",
+"ja": "トライマライ水路"
+},
+"170": {
+"en": "Full Moon Fountain",
+"ja": "満月の泉"
+},
+"171": {
+"en": "Crawlers' Nest [S]",
+"ja": "クロウラーの巣〔Ｓ〕"
+},
+"172": {
+"en": "Zeruhn Mines",
+"ja": "ツェールン鉱山"
+},
+"173": {
+"en": "Korroloka Tunnel",
+"ja": "コロロカの洞門"
+},
+"174": {
+"en": "Kuftal Tunnel",
+"ja": "クフタルの洞門"
+},
+"175": {
+"en": "The Eldieme Necropolis [S]",
+"ja": "エルディーム古墳〔Ｓ〕"
+},
+"176": {
+"en": "Sea Serpent Grotto",
+"ja": "海蛇の岩窟"
+},
+"177": {
+"en": "Ve'Lugannon Palace",
+"ja": "ヴェ・ルガノン宮殿"
+},
+"178": {
+"en": "The Shrine of Ru'Avitau",
+"ja": "ル・アビタウ神殿"
+},
+"179": {
+"en": "Stellar Fulcrum",
+"ja": "天輪の場"
+},
+"180": {
+"en": "La'Loff Amphitheater",
+"ja": "ラ・ロフの劇場"
+},
+"181": {
+"en": "The Celestial Nexus",
+"ja": "宿星の座"
+},
+"182": {
+"en": "Walk of Echoes",
+"ja": "ウォークオブエコーズ"
+},
+"183": {
+"en": "Maquette Abdhaljs-LegionA",
+"ja": "アブダルスの模型-レギオンA"
+},
+"184": {
+"en": "Lower Delkfutt's Tower",
+"ja": "デルクフの塔下層"
+},
+"185": {
+"en": "Dynamis - San d'Oria",
+"ja": "デュナミス-サンドリア"
+},
+"186": {
+"en": "Dynamis - Bastok",
+"ja": "デュナミス-バストゥーク"
+},
+"187": {
+"en": "Dynamis - Windurst",
+"ja": "デュナミス-ウィンダス"
+},
+"188": {
+"en": "Dynamis - Jeuno",
+"ja": "デュナミス-ジュノ"
+},
+"189": {
+"en": "Outer Ra'Kaznar [U3]",
+"ja": "ラ・カザナル宮外郭〔Ｕ３〕"
+},
+"190": {
+"en": "King Ranperre's Tomb",
+"ja": "龍王ランペールの墓"
+},
+"191": {
+"en": "Dangruf Wadi",
+"ja": "ダングルフの涸れ谷"
+},
+"192": {
+"en": "Inner Horutoto Ruins",
+"ja": "内ホルトト遺跡"
+},
+"193": {
+"en": "Ordelle's Caves",
+"ja": "オルデール鍾乳洞"
+},
+"194": {
+"en": "Outer Horutoto Ruins",
+"ja": "外ホルトト遺跡"
+},
+"195": {
+"en": "The Eldieme Necropolis",
+"ja": "エルディーム古墳"
+},
+"196": {
+"en": "Gusgen Mines",
+"ja": "グスゲン鉱山"
+},
+"197": {
+"en": "Crawlers' Nest",
+"ja": "クロウラーの巣"
+},
+"198": {
+"en": "Maze of Shakhrami",
+"ja": "シャクラミの地下迷宮"
+},
+"200": {
+"en": "Garlaige Citadel",
+"ja": "ガルレージュ要塞"
+},
+"201": {
+"en": "Cloister of Gales",
+"ja": "突風の回廊"
+},
+"202": {
+"en": "Cloister of Storms",
+"ja": "雷鳴の回廊"
+},
+"203": {
+"en": "Cloister of Frost",
+"ja": "凍結の回廊"
+},
+"204": {
+"en": "Fei'Yin",
+"ja": "フェ・イン"
+},
+"205": {
+"en": "Ifrit's Cauldron",
+"ja": "イフリートの釜"
+},
+"206": {
+"en": "Qu'Bia Arena",
+"ja": "ク・ビアの闘技場"
+},
+"207": {
+"en": "Cloister of Flames",
+"ja": "灼熱の回廊"
+},
+"208": {
+"en": "Quicksand Caves",
+"ja": "流砂洞"
+},
+"209": {
+"en": "Cloister of Tremors",
+"ja": "震動の回廊"
+},
+"211": {
+"en": "Cloister of Tides",
+"ja": "海流の回廊"
+},
+"212": {
+"en": "Gustav Tunnel",
+"ja": "グスタフの洞門"
+},
+"213": {
+"en": "Labyrinth of Onzozo",
+"ja": "オンゾゾの迷路"
+},
+"215": {
+"en": "Abyssea - Attohwa",
+"ja": "アビセア-アットワ"
+},
+"216": {
+"en": "Abyssea - Misareaux",
+"ja": "アビセア-ミザレオ"
+},
+"217": {
+"en": "Abyssea - Vunkerl",
+"ja": "アビセア-ブンカール"
+},
+"218": {
+"en": "Abyssea - Altepa",
+"ja": "アビセア-アルテパ"
+},
+"220": {
+"en": "Ship bound for Selbina",
+"ja": "航路：セルビナ行き"
+},
+"221": {
+"en": "Ship bound for Mhaura",
+"ja": "航路：マウラ行き"
+},
+"222": {
+"en": "Provenance",
+"ja": "真界"
+},
+"223": {
+"en": "San d'Oria-Jeuno Airship",
+"ja": "飛空艇航路"
+},
+"224": {
+"en": "Bastok-Jeuno Airship",
+"ja": "飛空艇航路"
+},
+"225": {
+"en": "Windurst-Jeuno Airship",
+"ja": "飛空艇航路"
+},
+"226": {
+"en": "Kazham-Jeuno Airship",
+"ja": "飛空艇航路"
+},
+"227": {
+"en": "Ship bound for Selbina",
+"ja": "航路：セルビナ行き"
+},
+"228": {
+"en": "Ship bound for Mhaura",
+"ja": "航路：マウラ行き"
+},
+"229": {
+"en": "Throne Room [V]",
+"ja": "王の間〔Ｖ〕"
+},
+"230": {
+"en": "Southern San d'Oria",
+"ja": "南サンドリア"
+},
+"231": {
+"en": "Northern San d'Oria",
+"ja": "北サンドリア"
+},
+"232": {
+"en": "Port San d'Oria",
+"ja": "サンドリア港"
+},
+"233": {
+"en": "Chateau d'Oraguille",
+"ja": "ドラギーユ城"
+},
+"234": {
+"en": "Bastok Mines",
+"ja": "バストゥーク鉱山区"
+},
+"235": {
+"en": "Bastok Markets",
+"ja": "バストゥーク商業区"
+},
+"236": {
+"en": "Port Bastok",
+"ja": "バストゥーク港"
+},
+"237": {
+"en": "Metalworks",
+"ja": "大工房"
+},
+"238": {
+"en": "Windurst Waters",
+"ja": "ウィンダス水の区"
+},
+"239": {
+"en": "Windurst Walls",
+"ja": "ウィンダス石の区"
+},
+"240": {
+"en": "Port Windurst",
+"ja": "ウィンダス港"
+},
+"241": {
+"en": "Windurst Woods",
+"ja": "ウィンダス森の区"
+},
+"242": {
+"en": "Heavens Tower",
+"ja": "天の塔"
+},
+"243": {
+"en": "Ru'Lude Gardens",
+"ja": "ル・ルデの庭"
+},
+"244": {
+"en": "Upper Jeuno",
+"ja": "ジュノ上層"
+},
+"245": {
+"en": "Lower Jeuno",
+"ja": "ジュノ下層"
+},
+"246": {
+"en": "Port Jeuno",
+"ja": "ジュノ港"
+},
+"247": {
+"en": "Rabao",
+"ja": "ラバオ"
+},
+"248": {
+"en": "Selbina",
+"ja": "セルビナ"
+},
+"249": {
+"en": "Mhaura",
+"ja": "マウラ"
+},
+"250": {
+"en": "Kazham",
+"ja": "カザム"
+},
+"251": {
+"en": "Hall of the Gods",
+"ja": "神々の間"
+},
+"252": {
+"en": "Norg",
+"ja": "ノーグ"
+},
+"253": {
+"en": "Abyssea - Uleguerand",
+"ja": "アビセア-ウルガラン"
+},
+"254": {
+"en": "Abyssea - Grauberg",
+"ja": "アビセア-グロウベルグ"
+},
+"255": {
+"en": "Abyssea - Empyreal Paradox",
+"ja": "アビセア-天象の鎖"
+},
+"256": {
+"en": "Western Adoulin",
+"ja": "西アドゥリン"
+},
+"257": {
+"en": "Eastern Adoulin",
+"ja": "東アドゥリン"
+},
+"258": {
+"en": "Rala Waterways",
+"ja": "ララ水道"
+},
+"259": {
+"en": "Rala Waterways [U]",
+"ja": "ララ水道〔Ｕ〕"
+},
+"260": {
+"en": "Yahse Hunting Grounds",
+"ja": "ヤッセの狩り場"
+},
+"261": {
+"en": "Ceizak Battlegrounds",
+"ja": "ケイザック古戦場"
+},
+"262": {
+"en": "Foret de Hennetiel",
+"ja": "エヌティエル水林"
+},
+"263": {
+"en": "Yorcia Weald",
+"ja": "ヨルシア森林"
+},
+"264": {
+"en": "Yorcia Weald [U]",
+"ja": "ヨルシア森林〔Ｕ〕"
+},
+"265": {
+"en": "Morimar Basalt Fields",
+"ja": "モリマー台地"
+},
+"266": {
+"en": "Marjami Ravine",
+"ja": "マリアミ渓谷"
+},
+"267": {
+"en": "Kamihr Drifts",
+"ja": "カミール山麓"
+},
+"268": {
+"en": "Sih Gates",
+"ja": "シィの門"
+},
+"269": {
+"en": "Moh Gates",
+"ja": "モーの門"
+},
+"270": {
+"en": "Cirdas Caverns",
+"ja": "シルダス洞窟"
+},
+"271": {
+"en": "Cirdas Caverns [U]",
+"ja": "シルダス洞窟〔Ｕ〕"
+},
+"272": {
+"en": "Dho Gates",
+"ja": "ドーの門"
+},
+"273": {
+"en": "Woh Gates",
+"ja": "ウォーの門"
+},
+"274": {
+"en": "Outer Ra'Kaznar",
+"ja": "ラ・カザナル宮外郭"
+},
+"275": {
+"en": "Outer Ra'Kaznar [U1]",
+"ja": "ラ・カザナル宮外郭〔Ｕ１〕"
+},
+"276": {
+"en": "Ra'Kaznar Inner Court",
+"ja": "ラ・カザナル宮内郭"
+},
+"277": {
+"en": "Ra'Kaznar Turris",
+"ja": "ラ・カザナル宮天守"
+},
+"278": {
+"en": "Gwora - Corridor",
+"ja": "グォラ-歩廊"
+},
+"279": {
+"en": "Walk of Echoes [P2]",
+"ja": "ウォークオブエコーズ〔Ｐ２〕"
+},
+"280": {
+"en": "Mog Garden",
+"ja": "モグガーデン"
+},
+"281": {
+"en": "Leafallia",
+"ja": "リファーリア"
+},
+"282": {
+"en": "Mount Kamihr",
+"ja": "カミール山"
+},
+"283": {
+"en": "Silver Knife",
+"ja": "シルバー・ナイフ"
+},
+"284": {
+"en": "Celennia Memorial Library",
+"ja": "セレニア図書館"
+},
+"285": {
+"en": "Feretory",
+"ja": "魂の聖櫃"
+},
+"287": {
+"en": "Maquette Abdhaljs-LegionB",
+"ja": "アブダルスの模型-レギオンB"
+},
+"288": {
+"en": "Escha - Zi'Tah",
+"ja": "エスカ-ジ・タ"
+},
+"289": {
+"en": "Escha - Ru'Aun",
+"ja": "エスカ-ル・オン"
+},
+"290": {
+"en": "Desuetia - Empyreal Paradox",
+"ja": "デスエチア-天象の鎖"
+},
+"291": {
+"en": "Reisenjima",
+"ja": "醴泉島"
+},
+"292": {
+"en": "Reisenjima Henge",
+"ja": "醴泉島-秘境"
+},
+"293": {
+"en": "Reisenjima Sanctorium",
+"ja": "醴泉島の祠"
+},
+"294": {
+"en": "Dynamis - San d'Oria [D]",
+"ja": "デュナミス-サンドリア〔Ｄ〕"
+},
+"295": {
+"en": "Dynamis - Bastok [D]",
+"ja": "デュナミス-バストゥーク〔Ｄ〕"
+},
+"296": {
+"en": "Dynamis - Windurst [D]",
+"ja": "デュナミス-ウィンダス〔Ｄ〕"
+},
+"297": {
+"en": "Dynamis - Jeuno [D]",
+"ja": "デュナミス-ジュノ〔Ｄ〕"
+},
+"298": {
+"en": "Walk of Echoes [P1]",
+"ja": "ウォークオブエコーズ〔Ｐ１〕"
+},
+"299": {
+"en": "Gwora - Throne Room",
+"ja": "グォラ-王の間"
+}
+},
+"regions": {
+"San d'Oria": "サンドリア王国",
+"Bastok": "バストゥーク共和国",
+"Windurst": "ウィンダス連邦",
+"Jeuno": "ジュノ大公国",
+"Ronfaure": "ロンフォール",
+"Zulkheim": "ザルクヘイム",
+"Norvallen": "ノルバレン",
+"Gustaberg": "グスタベルグ",
+"Derfland": "デルフラント",
+"Sarutabaruta": "サルタバルタ",
+"Kolshushu": "コルシュシュ",
+"Aragoneu": "アラゴーニュ",
+"Fauregandi": "フォルガンディ",
+"Valdeaunia": "バルドニア",
+"Qufim": "クフィム",
+"Li'Telor": "リ・テロア",
+"Kuzotz": "クゾッツ",
+"Vollbow": "ヴォルボー",
+"Elshimo Lowlands": "低地エルシモ",
+"Elshimo Uplands": "高地エルシモ",
+"Tu'Lia": "トゥー・リア",
+"Dynamis": "デュナミス",
+"Movalpolos": "ムバルポロス",
+"Tavnazian Marquisate": "タブナジア侯国",
+"Tavnazian Archipelago": "タブナジア群島",
+"Promyvion": "プロミヴォン",
+"Lumoria": "ルモリア",
+"Limbus": "リンバス",
+"Empire of Aht Urhgan": "アトルガン皇国",
+"West Aht Urhgan": "西アトルガン地方",
+"Mamool Ja Savagelands": "マムージャ蕃国",
+"Halvung Territory": "ハルブーン傭兵団領",
+"Arrapago Islands": "アラパゴ諸島",
+"Ruins of Alzadaal": "アルザダール文明遺跡群",
+"The Ronfaure Front": "ロンフォール戦線",
+"The Norvallen Front": "ノルバレン戦線",
+"The Gustaberg Front": "グスタベルグ戦線",
+"The Derfland Front": "デルフラント戦線",
+"The Sarutabaruta Front": "サルタバルタ戦線",
+"The Aragoneu Front": "アラゴーニュ戦線",
+"The Fauregandi Front": "フォルガンディ戦線",
+"The Valdeaunia Front": "バルドニア戦線",
+"Orcish Hosts": "オーク帝国軍",
+"Quadav Shieldwarriors": "クゥダフ兵団",
+"Yagudo Theomilitary": "ヤグード教団軍",
+"Dark Kindred": "闇の王親衛隊",
+"Abyssea": "アビセア",
+"The Threshold": "スレッショルド",
+"Abdhaljs": "アブダルス",
+"The Sacred City of Adoulin": "神聖アドゥリン都市同盟",
+"The Adoulin Islands": "アドゥリン諸島",
+"East Ulbuka Territory": "東ウルブカ地方",
+"Ra'Kaznar": "ラ・カザナル",
+"Escha": "エスカ",
+"Far East": "ひんがし",
+"Qufim Island": "クフィム",
+"Tavnazia": "タブナジア侯国",
+"Halvung": "ハルブーン傭兵団領",
+"Arrapago": "アラパゴ諸島",
+"Alzadaal": "アルザダール文明遺跡群"
+},
+"logos": [
+"abyssea-en",
+"abyssea-ja",
+"cop-en",
+"cop-ja",
+"original-en",
+"original-ja",
+"soa-en",
+"soa-ja",
+"toau-en",
+"toau-ja",
+"wotg-en",
+"wotg-ja",
+"zilart-en",
+"zilart-ja"
+]
+}
