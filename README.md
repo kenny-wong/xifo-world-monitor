@@ -71,6 +71,8 @@ it took, reading and writing speed), and your squad's party chat. **Start Ollama
 
 ### World map
 
+![World map tab, Live page: the best five hunting areas for your level numbered on the map, NM timers and the NM log; King Behemoth's card with how it comes up and its pop item, Savory Shank, whose box says where to get it and what it pops](docs/screenshots/world-map.png)
+
 The **World map** tab (after NMs) shows the [Vana'diel Atlas](atlas/README.md) (an older copy of it stays at
 [vanadiel-map.pages.dev](https://vanadiel-map.pages.dev), no longer updated) inside the monitor's page, with your world on it. Its side panel has pages: **Live** and **Travels** (below), **Map**
 (colours, expansions, layers, key places), **Monsters** (where to hunt, the monster library) and **Areas**.
@@ -92,6 +94,8 @@ On the **Live** and **Travels** pages:
   its **History**: kills, drops (with their icons) and the times it knocked you out, for today, 7 days or all.
 - **Where to camp**: the atlas's Where to hunt ranking at your level, **Solo** or **Party (6)**, the best five numbered
   on the map, each with how many areas away it is and **Route there** from where you stand (also on each area's card).
+![Travels page with the heatmap on: the map darkened, a red glow where you stayed in Dangruf Wadi on the world map and on the area's own map, Replay everything and the sessions to replay](docs/screenshots/travels.png)
+
 - **Your travels**: your travel lines (this session, today, the last 7 days or everything kept) on the world map and
   on each area's map, joined by dashes where you changed area; a mark where you were knocked out (when, by what, at
   what level).
