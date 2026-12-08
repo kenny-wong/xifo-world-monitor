@@ -485,7 +485,9 @@ import world_monitor_update as update_info
 #          title ribbon and compass are ink on every floor (Bhaflau Remnants' floor 4 NMs sat on floor 3's ribbon). Ink
 #          every floor draws there no longer counts, and the walls round a spot inside a room do; 498 of ~10,800 NM
 #          and NPC marks changed floor (Salvage remnants, Aydeewa, Arrapago Reef, Crawlers' Nest, Whitegate...)
-VERSION = "2.50.4"
+#   2.50.5 Top bar: a gap under the last banner shown (Restart monitor, update, add-on), so the World map no longer
+#          starts right against it (user, 2026-12-08: "Leave some space on bottom of the warning box")
+VERSION = "2.50.5"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
