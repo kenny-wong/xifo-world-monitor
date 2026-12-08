@@ -863,8 +863,9 @@ async function main() {
       tip.style.transform = `translate(${Math.min(window.innerWidth - 240, ev.clientX + 14)}px, ${ev.clientY + 18}px)`;
       return;
     }
-    const z = zoneOf(ev.target);
-    if (!z || ev.target.classList.contains("off")) {
+    const badge = lib.ok ? lib.badgeAt(ev.target) : null; // (2.51.0) a monster's badge stands for its area
+    const z = badge?.z || zoneOf(ev.target);
+    if (!z || (!badge && ev.target.classList.contains("off"))) {
       tip.hidden = true;
       if (mapHot) setMapHot(null);
       return;
@@ -876,7 +877,8 @@ async function main() {
     tip.innerHTML = `<b>${esc(nameOf(z))}</b>${sub ? `<span class="tip-sub">${esc(sub)}</span>` : ""}${grp}<span class="tip-exp" data-exp="${z.exp}">${esc(expName(z.exp, L(), true))}</span>`
       + `${z.kind !== "field" ? `<span class="tip-kind">${esc(kindName(z.kind, WORDS))}</span>` : ""}`
       + `${hasMap ? `<span class="tip-kind">${esc(tr("areaMap"))} ×${hasMap}</span>` : ""}`
-      + `${pointsIndex?.[z.id] ? `<span class="tip-kind">${esc(tr("ptCounts", { nm: pointsIndex[z.id][0], q: pointsIndex[z.id][1], m: pointsIndex[z.id][2] }))}</span>` : ""}`;
+      + `${pointsIndex?.[z.id] ? `<span class="tip-kind">${esc(tr("ptCounts", { nm: pointsIndex[z.id][0], q: pointsIndex[z.id][1], m: pointsIndex[z.id][2] }))}</span>` : ""}`
+      + `${badge ? `<span class="tip-kind">${esc(tr("kpClick"))}</span>` : ""}`;
     paint(tip);
     tip.hidden = false;
     const r = tip.getBoundingClientRect();
@@ -894,6 +896,12 @@ async function main() {
     if (kp) {
       tip.hidden = true;
       lib.kpClick(kp, ev.target.closest(".kp"));
+      return;
+    }
+    const badge = lib.ok ? lib.badgeAt(ev.target) : null; // (2.51.0) a monster's badge: its own area, not the one behind
+    if (badge) {
+      tip.hidden = true;
+      lib.badgeClick(badge);
       return;
     }
     const region = ev.target.closest?.(".lbl.region")?.dataset.region;
@@ -1343,6 +1351,21 @@ async function main() {
     pendingFocus = null;
     const d = infoCard?.data;
     if (!p || !d || infoCard.z.id == null) return;
+    if (p.kind === "mob") {
+      // (2.51.0) a monster's badge clicked: the floor with most of its spawns, its spawns marked
+      if (p.zone !== infoCard.z.id) return;
+      const per = new Map();
+      for (const r of p.rows) for (const q of [...(d.mobs[r]?.p || []), ...(d.mobs[r]?.a || [])]) per.set(q[0], (per.get(q[0]) || 0) + 1);
+      if (!per.size) return;
+      if (!state.pts.mob) {
+        state.pts = { ...state.pts, mob: true };
+        renderPointsUi();
+      }
+      card0SetFloor([...per].sort((a, b) => b[1] - a[1])[0][0]);
+      hotMobs(p.rows, true, true);
+      $("miniMap")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      return;
+    }
     let pk, i, at;
     if (p.kind === "hnm" || p.kind === "pop" || p.kind === "aby" || p.kind === "void") {
       pk = "nm";

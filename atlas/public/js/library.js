@@ -758,7 +758,7 @@ export function setupMonsters(ctx) {
       a.mobs.sort((p, q) => p.lo - q.lo || p.e.name.localeCompare(q.e.name));
       const lv = a.lo === a.hi ? `Lv${a.lo}` : `Lv${a.lo}-${a.hi}`;
       const names = a.mobs.map((m) => m.e.name);
-      html += `<span class="mob-badge" data-n="${a.n}" data-left="${z.at[0]}" data-top="${z.at[1]}">${faceOf(a.mobs[0].e)}`
+      html += `<span class="mob-badge" data-zone="${a.zone}" data-names="${esc(names.join("|"))}" data-n="${a.n}" data-left="${z.at[0]}" data-top="${z.at[1]}">${faceOf(a.mobs[0].e)}`
         + `<span class="mb-tag"><span class="mb-names">${esc(namesText(names))}</span> <b>${lv}</b></span><span class="mb-n">×${a.n}</span></span>`;
     }
     badgeLayer.innerHTML = html;
@@ -786,7 +786,7 @@ export function setupMonsters(ctx) {
       : ringOffsets(prey.length, ringRadius(prey.length, 58)).map(([x, y]) => [Math.round(x * 1.25), Math.round(y * 0.66)]);
     badgeLayer.innerHTML = prey.map((p, i) => {
       const e = { name: p.name, fam: famByName.get(p.name), eco: p.eco };
-      return `<span class="mob-badge${prey.length > 1 ? " ring" : ""}" data-n="${p.n}" data-left="${mid[0]}" data-top="${mid[1]}" data-rx="${offs[i][0]}" data-ry="${offs[i][1]}">${faceOf(e)}`
+      return `<span class="mob-badge${prey.length > 1 ? " ring" : ""}" data-zone="${z.id}" data-names="${esc(p.name)}" data-n="${p.n}" data-left="${mid[0]}" data-top="${mid[1]}" data-rx="${offs[i][0]}" data-ry="${offs[i][1]}">${faceOf(e)}`
         + `<span class="mb-tag"><span class="con con-${p.con}" title="${esc(tr(`con_${p.con}`))}"></span><span class="mb-names">${esc(p.name)}</span> <b>${esc(lvText(p.lo, p.hi))}</b></span><span class="mb-n">×${p.n}</span></span>`;
     }).join("");
     for (const b of badgeLayer.children) {
@@ -797,6 +797,18 @@ export function setupMonsters(ctx) {
     }
     spreadBadges();
   }
+  // (monitor 2.51.0, user: "click on the monster will open the mini map where it is, not the region behind it") a badge
+  // is its own target: a click opens its area's card on the floor where those monsters spawn, their spawns marked
+  api.badgeAt = (target) => {
+    const el = target?.closest?.(".mob-badge");
+    const z = el ? byId.get(Number(el.dataset.zone)) : null;
+    return z ? { z, names: el.dataset.names.split("|") } : null;
+  };
+  api.badgeClick = (b) => {
+    const rows = (byZone.get(b.z.id) || []).filter((r) => b.names.includes(r.name)).map((r) => r.i);
+    ctx.select(b.z.id);
+    if (rows.length) ctx.focusPlace({ kind: "mob", zone: b.z.id, rows });
+  };
   // badges of areas close together would cover each other: the one with the most spawns stays on its area, the
   // others move up or down out of the way (without their pointer), again at every zoom (labels.js spreadBoxes)
   function spreadBadges() {
@@ -916,11 +928,11 @@ export function setupMonsters(ctx) {
       return `<li data-mi="${i}" tabindex="0"${cls ? ` class="${cls}"` : ""}>${mobIcon(m.fam, m.eco, "mob-ico", m.name)}<span class="nm">${esc(m.name)}</span>${badges(m.flags)}<span class="meta">Lv${esc(levelText(m.levels))} · ×${m.n}</span>${con ? `<span class="con con-${con}" title="${esc(tr(`con_${con}`))}"></span>` : ""}</li>`;
     }).join("")}</ul></details>`;
     box.querySelector("details").addEventListener("toggle", (ev) => (box.dataset.open = ev.target.open ? "1" : "0"));
-    if (api.focus) {
-      const i = list.findIndex((m) => m.name === api.focus);
-      if (i >= 0) ctx.hotMobs(list[i].rows, true, true);
-    }
+    const i = api.focus ? list.findIndex((m) => m.name === api.focus) : -1;
+    ctx.hotMobs(i >= 0 ? list[i].rows : [], i >= 0, true); // (2.51.0) unpinned: its marks go too
   }
+  // (monitor 2.51.0) the monster of this area shown on the world map (clicked in the list) is pinned on the area map
+  const pinnedHere = () => !!api.focus && !!infoArea?.list?.some((m) => m.name === api.focus);
   // the details of one of the area's monsters (by its rows), for the list and the marks on the map
   api.mobDetail = (zoneId, rowIdx, here) => {
     const zr = byZone.get(zoneId) || [];
@@ -956,14 +968,16 @@ export function setupMonsters(ctx) {
     hotRow = li;
     const m = rowOf(li);
     if (!m) return;
-    ctx.hotMobs(m.rows, true);
+    // (2.51.0, user: "When I click on a monster, fix it on mini map, no hover will change the map") while one is
+    // pinned, pointing at the others only shows their details
+    if (!pinnedHere()) ctx.hotMobs(m.rows, true);
     const r = li.getBoundingClientRect();
     ctx.ptTip(monsterTip(m), $("info").getBoundingClientRect().left, r.top + r.height / 2, true);
   });
   function leaveRow() {
     const m = rowOf(hotRow);
     hotRow = null;
-    if (m) ctx.hotMobs(m.rows, false);
+    if (m && !pinnedHere()) ctx.hotMobs(m.rows, false);
     ctx.hidePtTip();
     if (api.focus && infoArea?.list) {
       const f = infoArea.list.find((x) => x.name === api.focus);
@@ -975,7 +989,10 @@ export function setupMonsters(ctx) {
     const li = ev.target.closest?.("#mobArea li[data-mi]");
     if (!li) return;
     const m = rowOf(li);
-    if (m) setFocus(api.focus === m.name ? null : m.name);
+    if (!m) return;
+    ctx.hotMobs(m.rows, false); // (the pointing-at marks: the pin takes over, or nothing is shown)
+    setFocus(api.focus === m.name ? null : m.name);
+    if (api.focus) ctx.focusPlace({ kind: "mob", zone: infoArea.z.id, rows: m.rows }); // (2.51.0) to its floor
   });
 
   // the expansions shown changed: key places, the library's areas and the hunting ranks follow

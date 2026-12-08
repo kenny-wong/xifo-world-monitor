@@ -487,7 +487,13 @@ import world_monitor_update as update_info
 #          and NPC marks changed floor (Salvage remnants, Aydeewa, Arrapago Reef, Crawlers' Nest, Whitegate...)
 #   2.50.5 Top bar: a gap under the last banner shown (Restart monitor, update, add-on), so the World map no longer
 #          starts right against it (user, 2026-12-08: "Leave some space on bottom of the warning box")
-VERSION = "2.50.5"
+#   2.51.0 World map: a click on a monster's badge opens its own area's map on the floor where it spawns, its spawns
+#          marked (user, 2026-12-08: "click on the monster will open the mini map where it is, not the region behind
+#          it"); pointing at a badge shows that area's details. A monster clicked in the area card's list is pinned on
+#          the area map: its floor, its spawns marked, and pointing at other monsters no longer changes the map, so the
+#          big map can be opened on it ("When I click on a monster, fix it on mini map, no hover will change the map");
+#          lists and marks show a hand instead of the help cursor's question mark ("seem no use")
+VERSION = "2.51.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
