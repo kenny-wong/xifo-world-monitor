@@ -394,7 +394,10 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 /* (2.17.9) the rows of the region picked on the map: tinted, with a gold bar at the left */
 #areas tr.in-place td { background: rgba(217, 180, 90, .10); }
 #areas tr.in-place td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-.version { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+/* (2.46.1) "v2.46.1 · by kenny-wong" beside the title, like the Character Editor's; the version links to the repo */
+.credit { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.version { color: var(--muted); font-variant-numeric: tabular-nums; text-decoration: none; }
+a.version:hover { color: var(--text, #e6e8ee); text-decoration: underline; }
 
 /* ---------------- page tabs (World | Commands): one app, several pages ---------------- */
 .top .brand { margin-right: 4px; }

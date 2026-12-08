@@ -438,7 +438,10 @@ import world_monitor_update as update_info
 #          family from BG Wiki's family pictures, cut out and fitted into a 72 px square (atlas/public/game/fam/,
 #          tools/fetch_family_pics.py), in the library's rows, the map badges, the area card's monster list and NM
 #          tooltips without a picture of their own; 173 of 184 families, the rest keep the drawn icon
-VERSION = "2.46.0"
+#   2.46.1 the top bar credits the monitor like the Character Editor (user, 2026-12-08: "add credit on World monitor
+#          like this, and the version is linked to github repo"): "v2.46.1 · by kenny-wong" beside the title, the version
+#          a link to github.com/kenny-wong/xifo-world-monitor (still warning-coloured when the program and files differ)
+VERSION = "2.46.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

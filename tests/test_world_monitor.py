@@ -257,6 +257,8 @@ code, headers, body = get("/")
 check(code == 200 and b"<title>XIFO World Monitor</title>" in body and "text/html" in headers.get("Content-Type", ""), "the page itself")
 check(get("/app.js")[0] == 200 and get("/style.css")[0] == 200, "its script and style sheet")
 check(b'id="version"' in get("/")[2], "the page has a place for the version")
+check(b'href="https://github.com/kenny-wong/xifo-world-monitor"' in get("/")[2] and b"by kenny-wong" in get("/")[2],
+      "(2.46.1) the version links to the repo, with the credit beside it")
 regions = get("/regions.js")[2].decode("utf-8")
 check("\"230\": \"San d'Oria\"" in regions and '"100": "Ronfaure"' in regions and '"103": "Zulkheim"' in regions,
       "areas know their region (San d'Oria city, Ronfaure, Zulkheim)")

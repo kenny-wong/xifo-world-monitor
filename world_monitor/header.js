@@ -58,7 +58,7 @@ function drawMonitor(w) {
   const badge = versionBadge(w, pageVersion);
   const el = $('#version');
   el.textContent = badge.text;
-  el.title = badge.title;
+  el.title = `${badge.title}\nClick to open the World monitor on GitHub`; // (2.46.1) the version links to the repo
   el.classList.toggle('stale', badge.stale);
   const addon = addonNotice(w && w.addon);
   $('#addon-banner').hidden = !addon;
