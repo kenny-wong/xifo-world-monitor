@@ -310,3 +310,18 @@ test("(monitor 2.46.0) every family icon in game/fam.json has its picture, and m
   for (const [k, [file]] of Object.entries(fam)) assert.ok(existsSync(new URL(`../public/game/fam/${file}`, import.meta.url)), `${k}: ${file} missing`);
   assert.equal(fam.skeleton?.[0], "skeleton.webp");
 });
+
+test("(monitor 2.48.0) the library grouped by family: families by their lowest level, entries kept in level order", async () => {
+  const { groupByFamily, familyName } = await import("../public/js/mobs.js");
+  const list = [
+    { name: "Battue Bats", fam: "flock_bat", lo: 1 }, { name: "Ding Bats", fam: "flock_bat", lo: 1 },
+    { name: "Mouse Bat", fam: "bat", lo: 2 }, { name: "Carrion Crow", fam: "bird", lo: 3 },
+    { name: "Wind Bats", fam: "flock_bat", lo: 3 }, { name: "Tococo", fam: "bird", lo: 4 },
+  ];
+  const g = groupByFamily(list);
+  assert.deepEqual(g.map((x) => x.fam), ["flock_bat", "bat", "bird"]);
+  assert.deepEqual(g[0].list.map((e) => e.name), ["Battue Bats", "Ding Bats", "Wind Bats"]);
+  assert.deepEqual(g[2].list.map((e) => e.name), ["Carrion Crow", "Tococo"]);
+  assert.equal(familyName("flock_bat"), "Flock Bat");
+  assert.equal(familyName("cactaur"), "Cactuar");
+});

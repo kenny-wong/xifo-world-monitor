@@ -447,7 +447,10 @@ import world_monitor_update as update_info
 #          monster", chose option 1 of the combined E + C samples): its cut-out picture at 80 px with a thin white
 #          outline, the level range on a tag under its feet, the spawn count in a red bubble at its top right; the
 #          size follows the "Monster picture size" slider (1.6 x)
-VERSION = "2.47.0"
+#   2.48.0 World map Monster library: an Order switch, Level or Family (user, 2026-12-08: "add a group by its sub
+#          type"): by family, one heading per family (its picture, name, how many monsters), the families by their
+#          lowest level, each family's monsters by level; headings fold, with Expand all / Collapse all; kept as a setting
+VERSION = "2.48.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

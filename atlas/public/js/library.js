@@ -2,7 +2,7 @@
 // The words and sums are in mobs.js (DOM-free, tested); this wires them to the page. app.js passes what it shares.
 import {
   BIG_KINDS, ECOSYSTEMS, FLAG, HUNT_COLORS, KEY_KINDS, areaMonsters, conOf, detectsOf, ecoName, expandMobs, huntBand,
-  fitPoint, iconOf, isAggro, isNm, keyPlaces, levelText, library, placeExp, placeOnShape, rankHunting, ringOffsets, ringRadius,
+  familyName, fitPoint, groupByFamily, iconOf, isAggro, isNm, keyPlaces, levelText, library, placeExp, placeOnShape, rankHunting, ringOffsets, ringRadius,
   itemWords, ringTurn, strongestByGroup, studyLinks, turned, VOID_MAP_TIER, voidLadder, voidSource,
 } from "./mobs.js";
 import { WORDS, abyssiteName, expName } from "./i18n.js";
@@ -63,7 +63,10 @@ export function setupMonsters(ctx) {
   }
   // how big the big NMs' pictures are on the world map (px, the slider in Key places)
   state.kpSize = Number.isFinite(Number(saved.kpSize)) ? Math.max(24, Math.min(80, Math.round(Number(saved.kpSize)))) : 50;
-  api.settings = () => ({ kp: state.kp, hunt: state.hunt, kpSize: state.kpSize });
+  // (monitor 2.48.0) the library's order: by level, or grouped by family (folded families kept for the visit)
+  state.mobOrder = saved.mobOrder === "fam" ? "fam" : "lv";
+  const foldedFams = new Set();
+  api.settings = () => ({ kp: state.kp, hunt: state.hunt, kpSize: state.kpSize, mobOrder: state.mobOrder });
 
   // ---- how a monster checks at the hunting level (only while the hunting box is open or colours the map) ----
   const huntActive = () => $("huntBox").open || state.group === "hunt";
@@ -558,14 +561,48 @@ export function setupMonsters(ctx) {
   function renderLibrary() {
     found = filterNow();
     $("mobCount").textContent = String(found.length);
+    for (const b of document.querySelectorAll("[data-mob-order]")) b.setAttribute("aria-pressed", String(b.dataset.mobOrder === state.mobOrder));
+    $("mobFold").hidden = state.mobOrder !== "fam";
     if (!$("mobBox").open) return;
-    const list = found.slice(0, shownN);
-    $("mobList").innerHTML = list.length
-      ? list.map((e) => entryHtml(e, api.focus === e.name)).join("")
-        + (found.length > shownN ? `<button type="button" class="link-btn mob-page" id="mobPage">${esc(tr("mobMore", { n: Math.min(PAGE, found.length - shownN) }))}</button>` : "")
-      : `<p class="empty">${esc(tr("mobNone"))}</p>`;
+    if (!found.length) {
+      $("mobList").innerHTML = `<p class="empty">${esc(tr("mobNone"))}</p>`;
+      return;
+    }
+    let html = "", left = shownN, more = 0;
+    if (state.mobOrder === "fam") {
+      // one heading per family (its picture, name and count), folded ones without their monsters; the page counts
+      // only the monsters drawn
+      for (const g of groupByFamily(found)) {
+        const open = !foldedFams.has(g.fam);
+        const sample = g.list[0];
+        html += `<h4 class="mob-grp"><button type="button" class="grp" data-fam="${esc(g.fam)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span>${mobIcon(g.fam, sample.eco)}<span class="grp-nm">${esc(familyName(g.fam))}</span><span class="count">${esc(tr("mobFamCount", { n: g.list.length }))}</span></button></h4>`;
+        if (!open) continue;
+        if (left <= 0) { more += g.list.length; continue; }
+        html += g.list.slice(0, left).map((e) => entryHtml(e, api.focus === e.name)).join("");
+        more += Math.max(0, g.list.length - left);
+        left -= g.list.length;
+      }
+    } else {
+      html = found.slice(0, shownN).map((e) => entryHtml(e, api.focus === e.name)).join("");
+      more = Math.max(0, found.length - shownN);
+    }
+    $("mobList").innerHTML = html + (more ? `<button type="button" class="link-btn mob-page" id="mobPage">${esc(tr("mobMore", { n: Math.min(PAGE, more) }))}</button>` : "");
     ctx.paint($("mobList"));
   }
+  for (const b of document.querySelectorAll("[data-mob-order]")) {
+    b.addEventListener("click", () => {
+      if (state.mobOrder === b.dataset.mobOrder) return;
+      state.mobOrder = b.dataset.mobOrder;
+      shownN = PAGE;
+      ctx.saveSettings();
+      renderLibrary();
+    });
+  }
+  $("mobOpenAll").addEventListener("click", () => { foldedFams.clear(); renderLibrary(); });
+  $("mobCloseAll").addEventListener("click", () => {
+    for (const g of groupByFamily(found)) foldedFams.add(g.fam);
+    renderLibrary();
+  });
   let libTimer = 0;
   const relist = () => {
     clearTimeout(libTimer);
@@ -580,6 +617,14 @@ export function setupMonsters(ctx) {
   $("mobList").addEventListener("click", (ev) => {
     if (ev.target.closest("#mobPage")) {
       shownN += PAGE;
+      renderLibrary();
+      return;
+    }
+    const grp = ev.target.closest("[data-fam]");
+    if (grp) {
+      const f = grp.dataset.fam;
+      if (foldedFams.has(f)) foldedFams.delete(f);
+      else foldedFams.add(f);
       renderLibrary();
       return;
     }

@@ -111,6 +111,24 @@ export function library(rows, filter = {}) {
   return list.sort((a, b) => starts(a) - starts(b) || a.lo - b.lo || a.name.localeCompare(b.name));
 }
 
+// (monitor 2.48.0, user: "add a group by its sub type") library entries grouped by family: [{ fam, lo, list }], the
+// families in order of their lowest level (then name), each family's entries in the order given (by level).
+export function groupByFamily(list) {
+  const out = new Map();
+  for (const e of list) {
+    const k = e.fam || "other";
+    if (!out.has(k)) out.set(k, { fam: k, lo: e.lo, list: [] });
+    const g = out.get(k);
+    g.lo = Math.min(g.lo, e.lo);
+    g.list.push(e);
+  }
+  return [...out.values()].sort((a, b) => a.lo - b.lo || a.fam.localeCompare(b.fam));
+}
+
+// A family's name for a heading: "flock_bat" -> "Flock Bat" (the server spells Cactuar "cactaur").
+const FAMILY_NAMES = { cactaur: "Cactuar", opo_opo: "Opo-opo", mamool_ja: "Mamool Ja" };
+export const familyName = (fam) => FAMILY_NAMES[fam] || String(fam || "other").split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+
 // One area's monsters merged by name: [{ name, eco, fam, lo, hi, n, flags, rows: [index], respawn, levels: [[lo, hi]] }].
 export function areaMonsters(rows) {
   const out = new Map();
