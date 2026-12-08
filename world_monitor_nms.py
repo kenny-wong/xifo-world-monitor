@@ -342,6 +342,13 @@ def era_active(nm, settings):
     return bool(pre) and bool(settings.get("RESTRICT_CONTENT", 0)) and settings.get("ENABLE_%s" % pre.upper(), 1) != 1
 
 
+def npc_label(npc):
+    """qm2 / qm_behemoth -> ???, Rabbit_Footprint -> Rabbit Footprint (as nm_item_uses.npc_name)"""
+    if re.match(r"qm(\d|_|$)", npc, re.I) or npc.startswith("???"):
+        return "???"
+    return npc.replace("_", " ").strip()
+
+
 def describe(nm, settings):
     """{"retail": how it spawns on retail, "yours": with your RULES, "notes": [...], "kept": True when its timer or
     cooldown survives a server restart (nm_timers.lua), "ph": a lottery NM's placeholders [{"name", "lvl"}]}"""
@@ -432,10 +439,13 @@ def describe(nm, settings):
     elif k == "forcepop":
         pops = t.get("pops") or []
         if pops:
+            # (2026-12-08) "trade Glowstone to its ???", as the Land Kings; a key item is held, not traded
             p = pops[0]
-            what = [i.replace("_", " ").lower() for i in p.get("items", [])]
-            what += ["%s (key item)" % i.replace("_", " ").lower() for i in p.get("kis", [])]
-            retail = "at %s%s" % (p["npc"].replace("_", " "), (": %s" % ", ".join(what[:3])) if what else "")
+            items = ", ".join(item_name(i) for i in p.get("items") or [])
+            kis = ", ".join(item_name(i.lower()) for i in p.get("kis") or [])
+            at = "its ???" if npc_label(p["npc"]) == "???" else npc_label(p["npc"])
+            retail = ("trade %s to %s" % (items, at) if items else "at %s" % at) + (
+                " (key item: %s)" % kis if kis else "")
         else:
             retail = "from an NPC or ??? in the area"
         yours = retail
@@ -719,6 +729,19 @@ def item_info(slug, items):
     return {"slug": slug, "id": iid, "name": item_name(slug), "ja": ja, "kind": kind, "rare": bool(rare),
             "ex": bool(ex), "lvl": lvl, "jobs": job_text(jobs), "slot": slot_text(slot),
             "key": kind in ("equip", "weapon") or bool(rare)}
+
+
+def title_case(text):
+    """horns of war -> Horns of War (a battlefield's script title)"""
+    small = {"a", "an", "and", "at", "by", "for", "in", "is", "of", "on", "or", "the", "to"}
+    return " ".join(w if k and w in small else w[:1].upper() + w[1:] for k, w in enumerate(text.split(" ")))
+
+
+def item_link(name):
+    """(2026-12-08) An item's BG-Wiki page: through the wiki's search, which opens the page when the name is a page
+    title (the client's names are) and lists the near ones when it is not."""
+    import urllib.parse
+    return "https://www.bg-wiki.com/index.php?search=%s&title=Special%%3ASearch&go=Go" % urllib.parse.quote_plus(name)
 
 
 def wiki_links(name):
@@ -1169,6 +1192,46 @@ class Nms:
                 out.append({"k": use[0], "name": use[1], "area": use[2]})
         return out
 
+    def sources_of(self, slug):
+        """(2026-12-08) Where to get a pop item, from nm_data.json's sources (tools/nm_item_sources.py), for the card:
+        [{"k": "drop", "mob", "zone", "area", "rate", "i": its NM index or None}, {"k": "battle", "name", "area"},
+        {"k": "zeni", "price": [min, max], "seals"}, {"k": "craft" / "desynth", "craft", "lvl", "with": [names]},
+        {"k": "shop", "name", "area", "price"}, {"k": "fish", "area"}, {"k": "box", "item"}, {"k": "more", "n"}]."""
+        data = self._data()
+        zones = data.get("zones") or {}
+        slugs = None
+        out = []
+        for src in (data.get("sources") or {}).get(slug) or []:
+            if not isinstance(src, list) or not src:
+                continue
+            k = src[0]
+            if k == "drop" and len(src) >= 4:
+                out.append({"k": k, "mob": src[1], "zone": src[2], "rate": round(src[3] / 10.0, 2),
+                            "area": src[4] if len(src) > 4 else (zones.get(str(src[2])) or {}).get("name", ""),
+                            "i": self._nm_index().get((src[2], src[1]))})
+            elif k == "battle" and len(src) >= 3:
+                out.append({"k": k, "name": title_case(src[1]), "area": src[2]})
+            elif k == "zeni" and len(src) >= 3:
+                out.append({"k": k, "price": src[1], "seals": [item_name(x) for x in src[2] or []]})
+            elif k in ("craft", "desynth") and len(src) >= 4:
+                slugs = slugs if slugs is not None else self._slug_of_item()
+                names = []
+                for iid, sl in src[3]:
+                    client = self.items.text(iid) if getattr(self, "items", None) is not None else None
+                    names.append(client["name"] if client else item_name(sl) if sl else "Item #%d" % iid)
+                out.append({"k": k, "craft": src[1], "lvl": src[2], "with": names})
+            elif k == "shop" and len(src) >= 4:
+                out.append({"k": k, "name": src[1], "area": src[2], "price": src[3]})
+            elif k == "fish" and len(src) >= 2:
+                out.append({"k": k, "area": src[1]})
+            elif k == "box" and len(src) >= 2:
+                iid, sl = src[1]
+                client = self.items.text(iid) if getattr(self, "items", None) is not None else None
+                out.append({"k": k, "item": client["name"] if client else item_name(sl)})
+            elif k == "more" and len(src) >= 3:
+                out.append({"k": k, "n": src[2]})
+        return out
+
     def _nm_index(self):
         """(zone, name) -> the NM's index in nm_data.json, made again when the file changes"""
         data = self._data()
@@ -1358,6 +1421,20 @@ class Nms:
                     it["rolls"] = [chances(r, share) for r in rates]
             out["drops"].append(row)
         out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
+        # (2026-12-08, user: "hover on the item will show what it is and where to get it, click on it link to online
+        # link") the items and key items its ??? or NPC takes, each with where to get it and its wiki page
+        out["pops"] = []
+        for p in (nm.get("time") or {}).get("pops") or []:
+            row = {"npc": npc_label(p.get("npc") or ""), "items": [], "kis": []}
+            for slug in p.get("items") or []:
+                it = info(slug)
+                it["sources"] = self.sources_of(slug)
+                it["link"] = item_link(it["name"])
+                row["items"].append(it)
+            for ki in p.get("kis") or []:
+                name = item_name(ki.lower())
+                row["kis"].append({"name": name, "link": item_link(name)})
+            out["pops"].append(row)
         out["history"] = self.history_of(nm)
         return out
 

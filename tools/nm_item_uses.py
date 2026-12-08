@@ -122,8 +122,11 @@ def scan(root, enum_ids, area_name, pops, known_ids=None, read=None):
         called = pops.get((folder, npc))
         for iid in ids:
             if called:
-                for nm, zid in called:
-                    add(uses, iid, ["pop", nm, zid, npc_name(npc)])
+                # (2026-12-08) an entry may carry the item ids that call that NM there (one ??? for Behemoth and
+                # King Behemoth): the item is a pop only for its own NM
+                for nm, zid, *own in called:
+                    if not own or own[0] is None or iid in own[0]:
+                        add(uses, iid, ["pop", nm, zid, npc_name(npc)])
             else:
                 add(uses, iid, ["trade", npc_name(npc), area_name(folder)])
     for kind in ("quests", "missions"):

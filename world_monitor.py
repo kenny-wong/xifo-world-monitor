@@ -374,7 +374,11 @@ import world_monitor_update as update_info
 #          has more than once is one block in the NMs tab and on the World map's NM card, with each roll's chance
 #          ("100% + 10%" for King Behemoth's Abjurations, "x2" tag, at least one in the hover box); groups holding a key
 #          drop listed first in the NMs tab (atlas 1.29.2)
-VERSION = "2.38.3"
+#   2.39.0 NM card: a Pop item line for the Land Kings and every force pop NM (user, 2026-12-08: "hover on the item will
+#          show what it is and where to get it, click on it link to online"): the hover box adds Where to get it (monster
+#          drops, battlefields, Sanraku's Zeni, recipes, shops, fishing, item boxes from the server's data), a click opens
+#          its BG-Wiki page; force pops say "trade Glowstone to its ???"; a shared ??? item pops only its own NM
+VERSION = "2.39.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

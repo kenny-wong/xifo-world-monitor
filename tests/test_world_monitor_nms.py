@@ -623,6 +623,53 @@ with open(ck_file, "w") as f:
     f.write("{broken")
 check(nms.load_checklist(ck_file) == {}, "an unreadable checklist file: nothing beaten (no crash)")
 
+print("== pop items (2026-12-08)")
+fp = {"kind": "forcepop", "name": "Chaos Elemental", "ids": [1],
+      "time": {"pops": [{"npc": "qm1", "items": ["glowstone"], "kis": []}]}}
+check(nms.describe(fp, st)["yours"] == "trade Glowstone to its ???", "force pop: trade the item to its ???: %s"
+      % nms.describe(fp, st)["yours"])
+fk = {"kind": "forcepop", "name": "X", "ids": [1], "time": {"pops": [{"npc": "Rabbit_Footprint", "items": [],
+                                                                          "kis": ["MOONLIGHT_ORE"]}]}}
+check(nms.describe(fk, st)["yours"] == "at Rabbit Footprint (key item: Moonlight Ore)", "force pop with a key item: %s"
+      % nms.describe(fk, st)["yours"])
+check(nms.title_case("early bird catches the wyrm") == "Early Bird Catches the Wyrm", "battlefield names in title case")
+check("search=Red+Pondweed" in nms.item_link("Red Pondweed") and nms.item_link("x").startswith("https://www.bg-wiki.com/"),
+      "an item's link: its BG-Wiki page through the wiki's search")
+pop_file = os.path.join(tmp, "nm_data_pops.json")
+with open(pop_file, "w") as f:
+    json.dump({"zones": {"127": {"name": "Behemoth's Dominion", "exp": "Original", "open": True}},
+               "items": {"savory_shank": [3342, "JA", "item", 1, 1, 0, 0, 0], "beastly_shank": [3341, "", "item", 1, 1, 0, 0, 0]},
+               "uses": {"savory_shank": [["pop", "King Behemoth", 127, "???"]]},
+               "sources": {"savory_shank": [["drop", "Behemoth", 127, 100.0, "Behemoth's Dominion"],
+                                            ["drop", "Wild Sheep", 9, 50, "Far Away"], ["more", "drop", 3]],
+                           "beastly_shank": [["battle", "horns of war", "Horlais Peak"],
+                                             ["zeni", [2000, 5000], ["maroon seal"]],
+                                             ["craft", "Cooking", 41, [[4509, "distilled_water"], [9, ""]]],
+                                             ["shop", "Bajahb", "Aht Urhgan Whitegate", 120], ["fish", "Lake"],
+                                             ["box", [26955, "behemoth_suit_+1"]]]},
+               "nms": [{"zone": 127, "name": "Behemoth", "kind": "king", "ids": [1], "spawn": [],
+                        "time": {"pops": [{"npc": "qm_behemoth", "items": ["beastly_shank"], "kis": []}]}},
+                       {"zone": 127, "name": "King Behemoth", "kind": "king", "ids": [2], "spawn": [],
+                        "time": {"pops": [{"npc": "qm_behemoth", "items": ["savory_shank"], "kis": ["SOME_KEY"]}]}}]}, f)
+pn = nms.Nms(server, None, mp, data_path=pop_file, checklist_path=os.path.join(tmp, "ck_pops.json"))
+pd = pn.detail(1)
+pop = pd["pops"][0]
+check(pop["npc"] == "???" and [i["name"] for i in pop["items"]] == ["Savory Shank"]
+      and pop["items"][0]["uses"][0]["nm"] == "King Behemoth", "detail: the pop item with its own hover details")
+src = pop["items"][0]["sources"]
+check(src[0] == {"k": "drop", "mob": "Behemoth", "zone": 127, "rate": 10.0, "area": "Behemoth's Dominion", "i": 0}
+      and src[1]["i"] is None and src[1]["area"] == "Far Away" and src[2] == {"k": "more", "n": 3},
+      "detail: where to get it: monsters that drop it (an NM opens its card), then how many more")
+check("search=Savory+Shank" in pop["items"][0]["link"], "detail: the pop item's wiki link")
+check(pop["kis"] == [{"name": "Some Key", "link": nms.item_link("Some Key")}], "detail: a key item it needs, with its link")
+bs = pn.sources_of("beastly_shank")
+check([x["k"] for x in bs] == ["battle", "zeni", "craft", "shop", "fish", "box"], "every kind of source read back")
+check(bs[0]["name"] == "Horns of War" and bs[1] == {"k": "zeni", "price": [2000, 5000], "seals": ["Maroon Seal"]}
+      and bs[2]["with"] == ["Distilled Water", "Item #9"] and bs[3]["price"] == 120 and bs[5]["item"] == "Behemoth Suit +1",
+      "sources: battlefield in title case, Zeni with seals, recipe ingredients by name, shop price, box item")
+check(pn.detail(0)["pops"][0]["items"][0]["sources"][0]["k"] == "battle" and pn.sources_of("nothing") == [],
+      "an item with no source: an empty list")
+
 print("== routes")
 os.makedirs(os.path.join(server, "settings", "default"))
 with open(os.path.join(server, "settings", "default", "main.lua"), "w") as f:
@@ -954,6 +1001,14 @@ const out = {
     page.upSince([{ t: 1, e: 'spawn', i: 5 }, { t: 2, e: 'despawn', i: 5 }], 5), page.upSince([], 5),
     page.upSince([{ t: 1, e: 'spawn', i: 5 }, { t: 2, e: 'ph', i: 5, roll: 'up' }], 5)],
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
+  sources: page.sourcesLines([{ k: 'drop', mob: 'Behemoth', area: "Behemoth's Dominion", rate: 10 }, { k: 'battle', name: 'Horns of War', area: 'Horlais Peak' },
+    { k: 'zeni', price: [2000, 5000], seals: ['Maroon Seal'] }, { k: 'craft', craft: 'Cooking', lvl: 41, with: ['Salt', 'Meat'] },
+    { k: 'shop', name: 'Bajahb', area: 'Whitegate', price: 1200 }, { k: 'fish', area: 'Lake A' }, { k: 'fish', area: 'Lake B' },
+    { k: 'box', item: 'Behemoth Suit +1' }, { k: 'more', n: 3 }]),
+  pop: page.popHtml([{ npc: '???', items: [{ slug: 'savory_shank', name: 'Savory Shank', link: 'https://www.bg-wiki.com/x?search=Savory+Shank', sources: [] }],
+    kis: [{ name: 'Some Key', link: 'https://www.bg-wiki.com/k' }] }]),
+  popTip: page.itemTipHtml({ slug: 'savory_shank', name: 'Savory Shank', kind: 'item', link: 'l', sources: [] }),
+  popHow: [page.spawnHow({ kind: 'forcepop', yours: 'trade Glowstone to its ???' }), page.spawnHow({ kind: 'forcepop', yours: 'trade A, B to Rabbit Footprint (key item: Moon Ore)' })],
 };
 console.log(JSON.stringify(out));
 """
@@ -966,6 +1021,19 @@ console.log(JSON.stringify(out));
         check(False, "nms.js loads in Node: %s" % res.stderr.strip()[-300:])
     else:
         o = json.loads(res.stdout)
+        # (2026-12-08) pop items: where to get them, the card's line and its hover box
+        check(len(o["sources"]) == 8 and "Behemoth (Behemoth&#39;s Dominion), 10%" in o["sources"][0].replace("'", "&#39;")
+              and "Horns of War (Horlais Peak)" in o["sources"][1] and "2,000-5,000 zeni; needs Maroon Seal" in o["sources"][2]
+              and "Cooking 41: Salt, Meat" in o["sources"][3] and "1,200 gil" in o["sources"][4]
+              and 'title="Lake A, Lake B">in 2 areas' in o["sources"][5] and "using Behemoth Suit +1" in o["sources"][6]
+              and "and 3 more monsters" in o["sources"][7], "sourcesLines: one line a source, fishing spots on one: %s" % o["sources"])
+        check('data-item="savory_shank" href="https://www.bg-wiki.com/x?search=Savory+Shank" target="_blank"' in o["pop"]
+              and "Some Key</a> <span class=\"muted\">(key item)</span>" in o["pop"] and " at ???" not in o["pop"],
+              "popHtml: the item a hover target and a BG-Wiki link, the key item a link: %s" % o["pop"])
+        check("Where to get it" in o["popTip"] and "Not in the server" in o["popTip"] and "BG-Wiki page" in o["popTip"],
+              "the pop item's hover box says where to get it (or that the server's data has nothing)")
+        check(o["popHow"] == ["called at its ??? with Glowstone", "called at Rabbit Footprint with A, B"],
+              "spawn history: how a force pop came up, from the new words: %s" % o["popHow"])
         check(o["clock"] == ["42 s", "10 min", "1 h 5 min", "2 d"], "clock: %s" % o["clock"])
         check(o["lvl"] == ["9-10", "75", ""], "level text")
         check(o["upNow"] == [["Bo", "Bastok", "Z2", False], ["Al", "Ronfaure", "Z1", False], ["Cy", "Ronfaure", "Z1", True]],

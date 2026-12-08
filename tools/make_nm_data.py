@@ -31,6 +31,7 @@ if paths.KIT:
     sys.path.insert(1, paths.KIT)
 import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
 import nm_item_uses as uses_mod  # noqa: E402  (2026-12-07: what a drop is used for)
+import nm_item_sources as sources_mod  # noqa: E402  (2026-12-08: where to get a pop item)
 ROOT = sys.argv[1] if len(sys.argv) > 1 else (paths.server_dir() or ".")
 OUT = os.path.join(ROOT_DIR, "world_monitor", "nm_data.json")
 # (2026-12-03) how each script-spawned NM comes out, written by hand from its scripts: copied into the records
@@ -340,6 +341,8 @@ _mobutils = read(P("src", "map", "utils", "mobutils.cpp"))
 _subzones = _mobutils[_mobutils.find("auto CheckSubJobZone("):]
 SUB_JOB_ZONES = {z.lower() for z in re.findall(r"ZoneId::(\w+)", _subzones[:_subzones.find("\n}\n")]) if z != "Unknown"}
 ERA = era_timers()
+ITEM_ENUM = uses_mod.enum_ids(read(P("scripts", "enum", "item.lua")))
+mobDrops = {}  # (2026-12-08) item slug -> [(monster, zone id, rate)] of every placed monster, for the pop items
 zones = {}
 for folder, zid in enum.items():
     yf = P("data", "zones", folder, "mobs.yaml")
@@ -432,7 +435,9 @@ for folder, zid in enum.items():
             if nm:
                 own = sorted(set(paired[key])) if key in paired else items
                 popRefs.setdefault(nm, []).append({"npc": npc, "items": own[:4], "kis": kis[:3]})
-                popNpcs.setdefault((zscript, npc), []).append((nm.replace("_", " "), zid))
+                # (2026-12-08) with the items that call this NM there, so a drop's use names only its own NM
+                popNpcs.setdefault((zscript, npc), []).append((nm.replace("_", " "), zid, frozenset(
+                    ITEM_ENUM[i] for i in paired[key] if i in ITEM_ENUM) if key in paired else None))
     refsBy = {}  # NM name -> set of 'npcs' / 'mobs' / 'zone'
     nameKeys = {}
     for k, v in keyName.items():
@@ -499,6 +504,15 @@ for folder, zid in enum.items():
         if not isinstance(tm, dict):
             continue
         entries = spawnOf.get(name, [])
+        if entries:
+            for dr in (tm.get("loot") or {}).get("drops") or []:
+                dr = dr or {}
+                rate = DROP_RATE.get(dr.get("chance"), dr.get("chance") if isinstance(dr.get("chance"), (int, float)) else 0)
+                group = dr.get("one_of") if isinstance(dr.get("one_of"), dict) else {dr.get("item"): 1}
+                total = sum(w for w in group.values() if isinstance(w, (int, float))) or 1
+                for slug, w in group.items():
+                    if slug and isinstance(w, (int, float)):
+                        mobDrops.setdefault(slug, []).append((name, zid, round(rate * w / total, 1)))
         types, respawn, window = spawn_attr(tm, entries)
         notorious = "notorious" in (tm.get("type") or [])
         src = read(os.path.join(zdir, "mobs", name + ".lua"))
@@ -682,7 +696,17 @@ equip = {}
 for m in re.finditer(r"VALUES \((\d+),'([^']*)',(\d+),(\d+),(\d+),\d+,\d+,\d+,(\d+),", read(P("sql", "item_equipment.sql"))):
     equip[int(m.group(1))] = (int(m.group(3)), int(m.group(5)), int(m.group(6)))
 items = {}
-for m in re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+,([^,]*),", read(P("sql", "item_basic.sql"))):
+ITEM_ROWS = list(re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+,([^,]*),", read(P("sql", "item_basic.sql"))))
+SLUG_IDS = {m.group(2): int(m.group(1)) for m in ITEM_ROWS}
+SLUG_OF = {v: k for k, v in SLUG_IDS.items()}
+# (2026-12-08) the pop items by their item_basic name (the ??? scripts give xi.item names), kept in items as well
+pop_slugs = set()
+for n in nms:
+    for p in (n.get("time") or {}).get("pops") or []:
+        p["items"] = [SLUG_OF.get(ITEM_ENUM.get(x)) or x.lower() for x in p["items"]]
+        pop_slugs.update(p["items"])
+used_items |= pop_slugs
+for m in ITEM_ROWS:
     slug = m.group(2)
     if slug not in used_items:
         continue
@@ -692,11 +716,36 @@ for m in re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+
     items[slug] = [int(m.group(1)), m.group(3), kind, int("FLAG_RARE" in flags), int("FLAG_EX" in flags), lvl, jobs, slot]
 # (2026-12-07) what each of those items is used for: the NM it calls at a ???, quests, missions, battlefields, trades
 nm_names = {(n["zone"], n["name"]) for n in nms}
-pops = {k: [(nm, z) for nm, z in dict.fromkeys(v) if (z, nm) in nm_names] for k, v in popNpcs.items()}
+pops = {k: [(nm, z, own) for nm, z, own in dict.fromkeys(v) if (z, nm) in nm_names] for k, v in popNpcs.items()}
 item_ids = {row[0]: slug for slug, row in items.items()}
 all_uses = uses_mod.scan(ROOT, uses_mod.enum_ids(read(P("scripts", "enum", "item.lua"))), area_name,
                          {k: v for k, v in pops.items() if v}, known_ids=set(item_ids), read=read)
 uses = {item_ids[i]: u for i, u in all_uses.items() if i in item_ids}
+# (2026-12-08) where to get each pop item: drops, battlefields, recipes, shops, fishing, item boxes
+all_area = {zid: area_name(scriptName.get(zid) or folder) for folder, zid in enum.items()}
+by_id = {}
+for slug, rows in mobDrops.items():
+    if slug in pop_slugs and slug in SLUG_IDS:
+        by_id[SLUG_IDS[slug]] = rows
+found = sources_mod.scan(ROOT, ITEM_ENUM, area_name, {SLUG_IDS[s] for s in pop_slugs if s in SLUG_IDS}, by_id,
+                         all_area, SLUG_IDS)
+sources = {}
+for iid, rows in found.items():
+    out, drops = [], 0
+    for r in rows:
+        if r[0] == "drop":
+            drops += 1
+            if drops > sources_mod.MAX_DROPS:
+                continue
+            r = r + [all_area.get(r[2], "")]
+        elif r[0] in ("craft", "desynth"):
+            r = r[:3] + [[[i, SLUG_OF.get(i, "")] for i in r[3]]]
+        elif r[0] == "box":
+            r = ["box", [r[1], SLUG_OF.get(r[1], "")]]
+        out.append(r)
+    if drops > sources_mod.MAX_DROPS:
+        out.append(["more", "drop", drops - sources_mod.MAX_DROPS])
+    sources[SLUG_OF[iid]] = out
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write('{"note": "Made by tools/make_nm_data.py from the server zone data and scripts. Do not edit.",\n')
     f.write(' "zones": {\n')
@@ -705,6 +754,8 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write(",\n".join('  "%s": %s' % (k, json.dumps(items[k], ensure_ascii=True)) for k in sorted(items)))
     f.write('\n },\n "uses": {\n')
     f.write(",\n".join('  "%s": %s' % (k, json.dumps(uses[k], ensure_ascii=True)) for k in sorted(uses)))
+    f.write('\n },\n "sources": {\n')
+    f.write(",\n".join('  "%s": %s' % (k, json.dumps(sources[k], ensure_ascii=True)) for k in sorted(sources)))
     f.write('\n },\n "nms": [\n')
     f.write(",\n".join("  " + json.dumps(n, ensure_ascii=True, separators=(",", ":")) for n in nms))
     f.write("\n]}\n")

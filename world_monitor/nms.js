@@ -111,7 +111,12 @@ export function spawnHow(nm, pop) {
     system: nm.yours || '',
   }[nm.kind];
   if (fixed != null) return fixed;
-  if (nm.kind === 'forcepop') return nm.yours ? `called ${nm.yours}` : 'called at its ???';
+  if (nm.kind === 'forcepop') {
+    // (2026-12-08) "trade Glowstone to its ???" -> "called at its ??? with Glowstone"
+    const m = /^trade (.+) to (.+?)( \(key item.*)?$/.exec(nm.yours || '');
+    if (m) return `called at ${m[2]} with ${m[1]}`;
+    return nm.yours ? `called ${nm.yours}` : 'called at its ???';
+  }
   return firstSentence(nm.yours);
 }
 
@@ -1204,6 +1209,45 @@ export function usesLines(uses) {
   });
 }
 
+// (2026-12-08) where to get a pop item (world_monitor_nms.py sources_of): one line each; the fishing spots on one
+// line ("Fishing in 3 areas", the areas in its title)
+export function sourcesLines(sources) {
+  const k = (label) => `<span class="iuse-k">${label}</span>`;
+  const fish = (sources || []).filter((s) => s.k === 'fish').map((s) => s.area);
+  const out = [];
+  for (const s of sources || []) {
+    if (s.k === 'drop') out.push(`${k('Drop')} ${esc(s.mob)}${s.area ? ` (${esc(s.area)})` : ''}, ${rateText(s.rate)}`);
+    else if (s.k === 'battle') out.push(`${k('Battlefield')} ${esc(s.name)} (${esc(s.area)})`);
+    else if (s.k === 'zeni') {
+      out.push(`${k('Zeni')} from Sanraku (Aht Urhgan Whitegate)${s.price ? `, ${fmt(s.price[0])}-${fmt(s.price[1])} zeni` : ''}`
+        + `${s.seals?.length ? `; needs ${esc(s.seals.join(' + '))}` : ''}`);
+    } else if (s.k === 'craft' || s.k === 'desynth') {
+      out.push(`${k(s.k === 'craft' ? 'Craft' : 'Desynth')} ${esc(s.craft)} ${s.lvl}${s.with?.length ? `: ${esc(s.with.join(', '))}` : ''}`);
+    } else if (s.k === 'shop') out.push(`${k('Shop')} ${esc(s.name)} (${esc(s.area)}), ${fmt(s.price)} gil`);
+    else if (s.k === 'fish' && s.area === fish[0]) {
+      out.push(`${k('Fishing')} ${fish.length > 1 ? `<span title="${esc(fish.join(', '))}">in ${fish.length} areas</span>` : `in ${esc(fish[0])}`}`);
+    } else if (s.k === 'box') out.push(`${k('Box')} using ${esc(s.item)}`);
+    else if (s.k === 'more') out.push(`<span class="muted">and ${s.n} more monsters</span>`);
+  }
+  return out;
+}
+
+// (2026-12-08) the card's Pop item line: each item its ??? or NPC takes, pointing at it shows what it is and where to
+// get it, clicking opens its BG-Wiki page; a key item it needs is a link too
+export function popHtml(pops) {
+  const lines = [];
+  for (const p of pops || []) {
+    const items = (p.items || []).map((it) => {
+      CARD_ITEMS[it.slug] = it;
+      return `<a class="ipop" data-item="${esc(it.slug)}" href="${esc(it.link)}" target="_blank" rel="noopener noreferrer">${itemIcon(it)}${esc(it.name)}</a>`;
+    });
+    const kis = (p.kis || []).map((ki) => `<a class="ipop" href="${esc(ki.link)}" target="_blank" rel="noopener noreferrer" title="Open its BG-Wiki page">`
+      + `${esc(ki.name)}</a> <span class="muted">(key item)</span>`);
+    if (items.length || kis.length) lines.push([...items, ...kis].join(', ') + (pops.length > 1 ? ` <span class="muted">at ${esc(p.npc)}</span>` : ''));
+  }
+  return lines.join('<br>');
+}
+
 // the uses under an item's name on the card: the first `max` lines, then "+N more" (all of them in the hover tip)
 export function usesHtml(uses, max = 3) {
   const lines = usesLines(uses);
@@ -1242,7 +1286,10 @@ export function itemTipHtml(it) {
     + `<div class="itip-kind">${badges}</div></div></div>`
     + (it.desc ? `<div class="itip-desc">${esc(it.desc)}</div>` : '')
     + (gear ? `<div class="itip-gear">${gear}</div>` : '')
+    + (it.sources ? `<div class="itip-uses"><div class="muted">Where to get it</div>${it.sources.length
+      ? sourcesLines(it.sources).map((l) => `<div>${l}</div>`).join('') : "<div>Not in the server's data: see its BG-Wiki page</div>"}</div>` : '')
     + (it.uses?.length ? `<div class="itip-uses"><div class="muted">Used for</div>${usesLines(it.uses).map((l) => `<div>${l}</div>`).join('')}</div>` : '')
+    + (it.link ? '<div class="itip-rate">Click it to open its BG-Wiki page</div>' : '')
     + (it.rate != null ? `<div class="itip-rate">Chance a kill: ${ratesText(rollsOf(it, 'yours'))} on your world`
       + `${rollsOf(it, 'yours').some((r, k) => r !== rollsOf(it, 'rate')[k]) ? ` (retail ${ratesText(rollsOf(it, 'rate'))})` : ''}`
       + `${it.rolls?.length > 1 ? `<br>Rolled ${it.rolls.length} times a kill, so at least one ${rateText(atLeastOnce(rollsOf(it, 'yours')))}` : ''}`
@@ -1413,6 +1460,7 @@ function drawDetail(spawnsOf = {}) {
       ${row('Placeholder', esc(phText(n)))}
       ${row('Where', esc(where.join(', ')) || (n.placed ? '' : '<span class="muted">placed by a script</span>'))}
       ${row('How (yours)', esc(n.yours))}
+      ${row('Pop item', popHtml(d?.pops))}
       ${row('Retail', n.retail !== n.yours ? esc(n.retail) : '')}
       ${row('Notes', esc((n.notes || []).join('; ')))}
       ${row('Restart', n.kept ? 'its timer or cooldown is kept when the server restarts' : '')}

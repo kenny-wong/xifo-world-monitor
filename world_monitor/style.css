@@ -1058,6 +1058,9 @@ td.added { white-space: nowrap; }
 /* NM card: item icons, hover details, stats (1.16.0) */
 .iicon { width: 22px; height: 22px; vertical-align: middle; margin-right: 6px; image-rendering: auto; }
 .isteal { white-space: nowrap; cursor: default; }
+/* (2026-12-08) the card's Pop item line: hover for what it is and where to get it, click for BG-Wiki */
+.ipop { white-space: nowrap; }
+.ipop .iicon { width: 18px; height: 18px; margin-right: 4px; vertical-align: -4px; }
 .drops tr[data-item]:hover td { background: rgba(255, 255, 255, .04); }
 .tip .itip { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
 .tip .itip-icon { width: 40px; height: 40px; }
