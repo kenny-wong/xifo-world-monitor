@@ -107,7 +107,8 @@ On the **Live** and **Travels** pages:
   Watch your dot move at 1x to 300x, the map following it, with the NM pops, kills, drops and your knockouts of that
   time flashing where they happened. Drag the bar to any moment; **Back to live** ends it.
 - **Recorded by the server add-on** (`player_trail.lua`). The monitor keeps your travels in the kit folder
-  (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for good. **Clear my history** forgets them.
+  (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for good. **Clear my history** forgets them. It
+  writes them once a minute; Replay everything and long ranges read a thinned copy of each day, so they stay quick.
 
 The atlas's area maps and item icons come from your game client through the monitor, as on the NMs tab.
 

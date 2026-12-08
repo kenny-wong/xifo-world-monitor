@@ -411,7 +411,13 @@ import world_monitor_update as update_info
 #          and terms (areas, regions, lands, expansions, items, item kinds, jobs, ecosystems, check messages): the
 #          atlas's page words stay English, and where there is room both names show, the chosen one first
 #          (the Japanese name, then "Western Altepa Desert": the info card, list headings, region and land)
-VERSION = "2.43.0"
+#   2.43.1 the travel history stays quick at 3,000 hours (user, 2026-12-08: "do both"): the heatmap is kept compressed
+#          (heat.json.gz) and the store's files are written once a minute and when the program ends or restarts, not at
+#          every read (the logs are read again after a kill, so nothing is lost); each day also gets a thinned copy
+#          (logs/atlas/thin/, a point every 30 s, the NM events near play time), which long trails and Replay
+#          everything read: on 3,000 hours of moving, 2.5 s and ~100 MB in place of 6 s and ~600 MB, with twice the
+#          points shown
+VERSION = "2.43.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1124,6 +1130,18 @@ class Monitor:
                                               floors=self.nms.floor_heights, nm_index=self.nm_ids)
             return self.atlas
 
+    def save_atlas(self, release=False):
+        """(2.42.1) Writes the travel history taken in and not written yet (the store writes once a minute); release
+        lets the fresh copy of a restart write it at once."""
+        with self.atlas_lock:
+            store = self.atlas
+        if store is None:
+            return
+        try:
+            store.release() if release else store.save()
+        except Exception as e:
+            print("[world monitor] saving the travel history failed: %s" % e, file=sys.stderr)
+
     def warm_atlas(self):
         """Reads the travel log's backlog into the store in the background at start."""
         try:
@@ -1543,12 +1561,15 @@ def main(argv=None):
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
+            monitor.save_atlas()
             return 0
         httpd.server_close()
         if not monitor.restart_wanted.is_set():
+            monitor.save_atlas()
             return 0
         monitor.restart_wanted.clear()
         print("World monitor: restarting on port %d" % args.port, flush=True)
+        monitor.save_atlas(release=True)    # (2.42.1) the fresh copy writes the travel history from its start
         error = hand_over(args.port)
         if error is None:
             os._exit(0)         # the fresh copy answers; end at once (sampler threads, open requests)

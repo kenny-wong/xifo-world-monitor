@@ -128,7 +128,7 @@ for p in (trail_path, trail_path + ".1"):
 print("== the travel history")
 folder = os.path.join(tmp, "store")
 ids = {7001: (3, "Leaping Lizzy")}
-store = at.Store(server, folder=folder, maps=fm, nm_index=lambda: ids, day_of=utc_day)
+store = at.Store(server, folder=folder, maps=fm, nm_index=lambda: ids, day_of=utc_day, flush_every=0)
 T = 1_800_000_000 - (1_800_000_000 % 86400) + 3600        # 01:00 UTC
 append(trail_path,
        mv(T, 0, 0, l=37, j="WAR"), mv(T + 5, 30, 0), mv(T + 10, 30, 210),      # floor 1 up north
@@ -210,7 +210,7 @@ append(trail_path, mv(T + 86400, 0, 0), mv(T + 86405, 10, 0))
 store.ingest()
 check(os.path.isfile(os.path.join(folder, "days", "%s.json.gz" % utc_day(T + 86400))), "the next day has its own file")
 # (2.39.2) two monitors on one kit: only one writes the store, the other reads what it writes
-other = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
+other = at.Store(server, folder=folder, maps=fm, day_of=utc_day, flush_every=0)
 check(store.owner and not other.owner, "a second store on the same folder does not write it")
 append(trail_path, mv(T + 86406, 12, 0))
 check(other.ingest() == 0 and store.ingest() == 1, "only the first one reads the logs in")
@@ -219,7 +219,7 @@ check(other.ingest() == 0 and other.index == store.index and other.sessions() ==
 check(other.clear() is False and store.sessions(), "and cannot clear it")
 store.release()
 other.release()
-again = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
+again = at.Store(server, folder=folder, maps=fm, day_of=utc_day, flush_every=0)
 check(again.owner and again.ingest() == 0 and again.heat_of("Kenny")["play"] == store.heat_of("Kenny")["play"],
       "made again (the monitor restarted): carries on where it was, nothing read twice")
 # (2.39.2) the read places lost or written by something else (a test monitor once wrote its own there): the logs
@@ -231,7 +231,7 @@ for kind in ("trail", "nm"):
     st0[kind] = {"off": 0, "head": "0123456789abcdef"}
 with open(os.path.join(folder, "state.json"), "w", encoding="utf-8") as f:
     json.dump(st0, f)
-reread = at.Store(server, folder=folder, maps=fm, nm_index=lambda: ids, day_of=utc_day)
+reread = at.Store(server, folder=folder, maps=fm, nm_index=lambda: ids, day_of=utc_day, flush_every=0)
 check(reread.ingest() == 0 and reread.index == store.index and reread.heat_of("Kenny")["play"] == store.heat_of("Kenny")["play"],
       "read places lost: the logs read again from the start add nothing")
 append(trail_path, mv(T + 86407, 14, 0), mv(T + 86407, 900, 900, name="Bob", zone=101))
@@ -241,18 +241,22 @@ with gzip.open(os.path.join(folder, "days", "%s.json.gz" % utc_day(T)), "rt", en
 reread.release()
 store = reread
 before = store.heat_of("Kenny", 100)
-with open(os.path.join(folder, "heat.json"), "w", encoding="utf-8") as f:
-    json.dump({"v": 1, "names": {"Kenny": {"play": 1, "zones": {}, "g": {}, "m": {}}}}, f)     # (an older layout)
-remade = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
+check(os.path.isfile(os.path.join(folder, at.HEAT_FILE)) and not os.path.exists(os.path.join(folder, "heat.json")),
+      "the heatmap is kept compressed (heat.json.gz)")
+os.remove(os.path.join(folder, at.HEAT_FILE))
+with open(os.path.join(folder, "heat.json"), "w", encoding="utf-8") as f:     # (before 2.42.1: its old name, and
+    json.dump({"v": 1, "names": {"Kenny": {"play": 1, "zones": {}, "g": {}, "m": {}}}}, f)     # an older layout)
+remade = at.Store(server, folder=folder, maps=fm, day_of=utc_day, flush_every=0)
 remade.release()
 after = remade.heat_of("Kenny", 100)
 check(after["play"] == before["play"] and sorted(after["g"]["100"]) == sorted(before["g"]["100"])
       and sorted(after["m"]["100"]) == sorted(before["m"]["100"]) and after["zones"] == before["zones"],
       "a heat.json of the older layout is made again from the days kept (%s / %s)" % (after["play"], before["play"]))
-with open(os.path.join(folder, "heat.json"), encoding="utf-8") as f:
-    check(json.load(f)["v"] == at.HEAT_V, "and saved in the new layout")
+with gzip.open(os.path.join(folder, at.HEAT_FILE), "rt", encoding="utf-8") as f:
+    check(json.load(f)["v"] == at.HEAT_V and not os.path.exists(os.path.join(folder, "heat.json")),
+          "and saved in the new layout, under its new name")
 check(remade.index == store.index, "without counting the play time again")
-small = at.Store(server, folder=folder, maps=fm, day_of=utc_day, keep_s=20)
+small = at.Store(server, folder=folder, maps=fm, day_of=utc_day, keep_s=20, flush_every=0)
 append(trail_path, mv(T + 86410, 20, 0))
 small.ingest()
 check(not os.path.exists(day) and utc_day(T) not in small.index["days"], "past the play time kept, the oldest day goes")
@@ -266,6 +270,106 @@ check(small.heat_of("Kenny")["play"] == 0 and small.sessions() == [] and not os.
       "the history and the heatmap are gone")
 check(small.ingest() == 0, "what the logs held is not read again")
 small.release()
+
+print("== thinned days (2.42.1)")
+P = [[T + i * 5, 100, i, 0, 0, 0, 1.0, 1.0] for i in range(100)]                 # moving, a point every 5 s
+P += [[T + 500 + i * 5, 101, i, 0, 0, 0, 1.0, 1.0] for i in range(20)]           # zoned
+P += [[T + 2000 + i * 5, 101, i, 0, 0, 1, 1.0, 1.0] for i in range(20)]          # after a break, upstairs
+tp = at.thin_points(P, outs=[T + 252], step=30)
+ts = [p[0] for p in tp]
+check(len(tp) < len(P) // 3 and all(b - a <= 30 for a, b in zip(ts, ts[1:]) if b - a < at.SESSION_GAP_S),
+      "a point every 30 s at least (%d of %d)" % (len(tp), len(P)))
+check(T in ts and T + 495 in ts and T + 500 in ts and T + 595 in ts and T + 2000 in ts and P[-1][0] in ts,
+      "the ends, either side of an area change and of a break kept")
+check(T + 250 in ts and T + 255 in ts, "and either side of an out")
+seg = lambda pts: [(s[0][0], s[-1][0], s[0][1]) for s in store_trail_segs(pts)]
+
+
+def store_trail_segs(pts):
+    """Sessions and areas as trail() splits them (gaps and the out at T + 252), plus area runs."""
+    out, cur = [], []
+    for p in sorted(pts):
+        if cur and (p[0] - cur[-1][0] > at.SESSION_GAP_S or p[1] != cur[-1][1] or (cur[-1][0] <= T + 252 < p[0])):
+            out.append(cur)
+            cur = []
+        cur.append(p)
+    return out + [cur]
+
+
+check(seg(tp) == seg(P), "the same sessions and area runs as the full day (%s)" % seg(tp))
+doc = {"p": {"Kenny": P}, "ko": [[T + 7, "Kenny"]], "out": [[T + 252, "Kenny"]],
+       "nm": [[T + 100, "spawn"], [T + 1200, "spawn"], [T + 1700, "death"], [T + 2500, "drop"], [T - 250, "drop"]]}
+td = at.thin_day(doc, step=30)
+check([e[0] for e in td["nm"]] == [T + 100, T + 1700, T - 250] and td["ko"] == doc["ko"] and td["out"] == doc["out"],
+      "a thinned day keeps the NM events within 5 min of play only, knockouts and outs as they are (%s)" % td["nm"])
+check([e[0] for e in at.thin_day({"p": {}, "nm": [[T + 30, "death"], [T + 900, "drop"]]}, before=T - 20)["nm"]] == [T + 30],
+      "and those just after a session of the day before (past midnight)")
+
+print("== saving once a minute, and long trails from thinned days (2.42.1)")
+server3 = os.path.join(tmp, "server3")
+os.makedirs(os.path.join(server3, "log"))
+trail3 = os.path.join(server3, "log", "player_trail.jsonl")
+folder3 = os.path.join(tmp, "store3")
+lazy = at.Store(server3, folder=folder3, maps=fm, day_of=utc_day)
+check(lazy.flush_every == at.FLUSH_EVERY_S == 60, "the files are written once a minute")
+append(trail3, mv(T, 0, 0), mv(T + 5, 10, 0))
+lazy.ingest()                                           # (the first read writes at once: nothing written before)
+append(trail3, mv(T + 10, 20, 0), mv(T + 15, 30, 0))
+rev = lazy.heat_of("Kenny")["rev"]
+check(lazy.ingest() == 2, "lines read")
+with open(os.path.join(folder3, "state.json"), encoding="utf-8") as f:
+    saved = json.load(f)
+check(saved["hw"]["trail"]["t"] == T + 5 and lazy.dirty, "within the minute, nothing written")
+check(len(lazy.trail("Kenny", T, T + 100)["segs"][0]) == 4 and lazy.heat_of("Kenny")["rev"] != rev
+      and lazy.heat_of("Kenny")["play"] == 15, "but the trail and the heatmap already show them")
+lazy.owner.close()                                      # (the program killed: nothing saved)
+lazy.owner = None
+lazy = at.Store(server3, folder=folder3, maps=fm, day_of=utc_day)
+lazy.ingest()
+check(len(lazy.trail("Kenny", T, T + 100)["segs"][0]) == 4 and lazy.heat_of("Kenny")["play"] == 15,
+      "killed before saving: the lines are read from the log again, once")
+lazy.flushed = time.time() - 61
+lazy.ingest()
+check(not lazy.dirty, "a minute on, written even with nothing new")
+append(trail3, mv(T + 20, 40, 0))
+lazy.ingest()
+lazy.release()
+with open(os.path.join(folder3, "state.json"), encoding="utf-8") as f:
+    check(json.load(f)["hw"]["trail"]["t"] == T + 20, "and written when let go (the program ends or restarts)")
+# three days of play, moving all the time
+rows, t = [], T + 86400
+for d in range(3):
+    for i in range(1000):
+        rows.append(mv(t + d * 86400 + i * 5, i % 200, (i // 200) * 10))
+append(trail3, *rows)
+big = at.Store(server3, folder=folder3, maps=fm, day_of=utc_day, flush_every=0)
+big.ingest()
+d1 = utc_day(T + 86400)
+check(big.index["days"][d1]["n"]["Kenny"][0] == 1000 and 100 < big.index["days"][d1]["n"]["Kenny"][1] < 200
+      and os.path.isfile(os.path.join(folder3, "thin", "%s.json.gz" % d1)),
+      "each day's points and thinned points counted (%s), its thinned copy written" % big.index["days"][d1]["n"])
+full = big.trail("Kenny", T, at.FAR_T)
+check(sum(len(s) for s in full["segs"]) == 3005, "a range with fewer points than asked for: every point")
+opened = []
+real_load = at._load_json
+at._load_json = lambda path, default: (opened.append(os.path.basename(os.path.dirname(path))), real_load(path, default))[1]
+part = big.trail("Kenny", T, at.FAR_T, most=300)
+at._load_json = real_load
+check(opened and set(opened) == {"thin"}, "a long one reads the thinned days only (%s)" % sorted(set(opened)))
+check(sum(len(s) for s in part["segs"]) <= 300 and len(part["segs"]) == len(full["segs"])
+      and [(s[0][0], s[-1][0]) for s in part["segs"]] == [(s[0][0], s[-1][0]) for s in full["segs"]],
+      "thinned to the most asked for, the same sessions from end to end (%d)" % sum(len(s) for s in part["segs"]))
+check(len(big.trail("Kenny", T, at.FAR_T, most=20)["segs"]) == len(full["segs"]), "far past the thinned points: thinned per day too")
+shutil.rmtree(os.path.join(folder3, "thin"))
+for d in big.index["days"].values():
+    d.pop("n", None)
+_save = at._save_json
+at._save_json(os.path.join(folder3, "index.json"), big.index)
+big.release()
+big = at.Store(server3, folder=folder3, maps=fm, day_of=utc_day, flush_every=0)
+check(os.path.isfile(os.path.join(folder3, "thin", "%s.json.gz" % d1)) and "n" in big.index["days"][d1],
+      "days kept before 2.42.1 get their thinned copy at start")
+big.release()
 
 print("== NM rows and kills")
 nms_list = [{"zone": 100, "name": "Leaping Lizzy", "kind": "lottery"}, {"zone": 101, "name": "Argus", "kind": "timed"}]
@@ -300,7 +404,7 @@ mon.nms.items = FakeItems()
 check(os.path.normcase(mon.atlas_store().folder) == os.path.normcase(os.path.join(tmp, "atlas")),
       "a monitor keeps the history in the folder it was given (a test's own, never the kit's)")
 mon.atlas.release()
-mon.atlas = at.Store(server, folder=os.path.join(tmp, "store2"), maps=fm, day_of=utc_day)
+mon.atlas = at.Store(server, folder=os.path.join(tmp, "store2"), maps=fm, day_of=utc_day, flush_every=0)
 live_path = mon.paths["live"]
 with open(live_path, "w", encoding="utf-8") as f:
     json.dump({"time": int(time.time()), "bots": [], "players": [{"name": "Kenny", "lvl": 38, "job": "WAR", "zone": 100,

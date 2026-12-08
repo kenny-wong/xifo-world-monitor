@@ -15,13 +15,19 @@ Travel history: the server add-on's player_trail.lua appends where each real pla
 you are knocked out). The monitor copies the new lines, with the NM log's spawns, kills and drops, into its own store
 in the kit folder, logs/atlas/:
   days/<YYYY-MM-DD>.json.gz   that day's points (each placed on its area's map: floor and spot), knockouts, NM events
-  index.json                  play time per day, and the play sessions
-  heat.json                   seconds and visits per area, per spot of game ground and per spot of each area map,
+  thin/<YYYY-MM-DD>.json.gz   (2.42.1) the same day thinned (thin_day): a point every THIN_STEP_S at most, and only
+                              the NM events near the time someone played; a long trail (everything kept, a replay of
+                              it) reads these, so it never opens every point of 3,000 hours
+  index.json                  play time per day (with each player's points there and in thin/, "n"), and the sessions
+  heat.json.gz                seconds and visits per area, per spot of game ground and per spot of each area map,
                               kept for ever (the days are dropped oldest first past 3,000 hours of play); the time
                               between two points of one area is spread along the line between them, so the ways you
-                              run show as well as the places you stay
+                              run show as well as the places you stay (heat.json before 2.42.1, moved at the next save)
   state.json                  how far each log has been read, and the newest second taken from each
   owner.lock                  held by the one monitor process that writes the store (any other only reads it)
+(2.42.1) What comes in is kept in memory and the files are written at most every FLUSH_EVERY_S and when the program
+ends (save): the heatmap is rewritten whole, which grows with the places you have been. Nothing is lost when the
+program is killed in between: state.json is written with the rest, so the lines since are read from the logs again.
 """
 import bisect
 import gzip
@@ -47,6 +53,9 @@ HEAT_V = 2                      # heat.json's layout (1: 20-unit / 16-px spots, 
 OWN_RETRY_S = 30                # a monitor that does not write the store tries for its lock this often
 READ_MOST = 4 * 1024 * 1024     # bytes read from a log at one go (a long backlog is read over several calls)
 TRAIL_MOST = 20000              # points sent for one trail request at most (longer ranges are thinned)
+FLUSH_EVERY_S = 60              # (2.42.1) the store's files are written at most this often (and when the program ends)
+THIN_STEP_S = 30                # (2.42.1) thin/<day>: a point at least this often (the add-on writes one every 5 s moving)
+HEAT_FILE = "heat.json.gz"      # (2.42.1) was heat.json
 LIVE_EVENTS = 200
 FAR_T = 4102444800              # 2100-01-01: "up to now" for a range that has no end
 NM_EVENT_KINDS = ("spawn", "death", "despawn", "drop", "slain")
@@ -219,6 +228,54 @@ def thin(points, most=TRAIL_MOST):
     return out[::step]
 
 
+def thin_points(pts, outs=(), step=THIN_STEP_S):
+    """One player's points of a day ([t, zone, x, y, z, map, cx, cy], as kept in days/) with a point at least every
+    `step` seconds (2.42.1). Every point at an edge stays: the first and last, either side of a change of area or
+    floor, of a gap longer than SESSION_GAP_S and of an out (outs: that player's out times), so a trail made from the
+    thinned points splits into the same sessions and areas."""
+    pts = sorted(pts, key=lambda p: p[0])
+    outs = sorted(outs)
+    keep, n = [], len(pts)
+
+    def out_between(a, b):
+        j = bisect.bisect_left(outs, a[0])
+        return j < len(outs) and outs[j] < b[0]
+
+    for i, p in enumerate(pts):
+        prev = pts[i - 1] if i else None
+        nxt = pts[i + 1] if i + 1 < n else None
+        edge = (prev is None or nxt is None or prev[1] != p[1] or nxt[1] != p[1] or prev[5] != p[5]
+                or nxt[5] != p[5] or p[0] - prev[0] > SESSION_GAP_S or nxt[0] - p[0] > SESSION_GAP_S
+                or out_between(prev, p) or out_between(p, nxt))
+        if edge or p[0] - keep[-1][0] >= step:
+            keep.append(p)
+    return keep
+
+
+def thin_day(doc, before=None, step=THIN_STEP_S):
+    """A day's document (days/) thinned for long trails (2.42.1): each player's points through thin_points, the
+    knockouts and outs as they are, and only the NM events within SESSION_GAP_S of someone's play that day (or of
+    `before`, the last point of the day before, for a session that ran past midnight). That is more than trail()
+    keeps for a replay (a minute after the player's own last point), so it filters them the same way."""
+    outs = {}
+    for t, name in doc.get("out") or []:
+        outs.setdefault(name, []).append(t)
+    pts = {name: thin_points(p, outs.get(name, ()), step) for name, p in (doc.get("p") or {}).items()}
+    times = sorted(p[0] for ps in (doc.get("p") or {}).values() for p in ps)
+    if before is not None:
+        times.insert(0, before)
+    spans = []
+    for t in times:
+        if spans and t - spans[-1][1] <= SESSION_GAP_S:
+            spans[-1][1] = t
+        else:
+            spans.append([t, t])
+    starts = [a - SESSION_GAP_S for a, _ in spans]
+    nm = [e for e in doc.get("nm") or []
+          if (i := bisect.bisect_right(starts, e[0]) - 1) >= 0 and e[0] <= spans[i][1] + SESSION_GAP_S]
+    return {"v": 1, "step": step, "p": pts, "ko": doc.get("ko") or [], "out": doc.get("out") or [], "nm": nm}
+
+
 def _cell(p, size):
     return (int(math.floor(p[0] / size)), int(math.floor(p[1] / size)))
 
@@ -239,7 +296,8 @@ def cells_between(a, b, size):
 class Store:
     """The travel history and the heatmap in the kit folder's logs/atlas/ (see the module's notes)."""
 
-    def __init__(self, server, folder=None, maps=None, floors=None, nm_index=None, keep_s=KEEP_PLAY_S, day_of=local_day):
+    def __init__(self, server, folder=None, maps=None, floors=None, nm_index=None, keep_s=KEEP_PLAY_S, day_of=local_day,
+                 flush_every=FLUSH_EVERY_S):
         self.server = server or ""
         self.folder = folder or paths.kit_file("logs", "atlas")
         self.maps = maps                # world_monitor_maps.Maps, to put each point on its area's map
@@ -254,6 +312,9 @@ class Store:
         self.owner = None               # (2.39.2) the open owner.lock while this process writes the store
         self.own_tried = 0
         self.seen = {}                  # file -> mtime of the copy loaded, while another process writes the store
+        self.flush_every = flush_every  # (2.42.1) seconds between two writes of the files (0: at every read)
+        self.dirty = False              # taken in since the files were last written
+        self.flushed = 0.0
         self._load()
         self._own()
 
@@ -263,8 +324,9 @@ class Store:
     def _load(self):
         self.state = _load_json(self._p("state.json"), {}) or {}
         self.index = _load_json(self._p("index.json"), None) or {"v": 1, "days": {}, "sessions": []}
-        self.heat = _load_json(self._p("heat.json"), None) or {"v": HEAT_V, "names": {}}
-        self.seen = {fn: self._mtime(fn) for fn in ("state.json", "index.json", "heat.json")}
+        self.heat = (_load_json(self._p(HEAT_FILE), None) or _load_json(self._p("heat.json"), None)
+                     or {"v": HEAT_V, "names": {}})
+        self.seen = {fn: self._mtime(fn) for fn in ("state.json", "index.json", HEAT_FILE)}
         self.heat_rev += 1
 
     def _mtime(self, fn):
@@ -304,14 +366,27 @@ class Store:
         self._follow()                  # (what the owner before wrote)
         if self.heat.get("v") != HEAT_V:
             self._rebuild_heat()
+        self._thin_missing()
         return True
 
     def release(self):
-        """Lets another process write the store (tests; the lock also goes when the process ends)."""
+        """Lets another process write the store (tests, a restart; the lock also goes when the process ends). What was
+        taken in and not written yet is written first."""
         with self.lock:
+            self.save()
             if self.owner:
                 self.owner.close()
             self.owner = None
+
+    def save(self):
+        """Writes what was taken in and not written yet (2.42.1: when the program ends or hands over)."""
+        with self.lock:
+            if self.owner and self.dirty:
+                self._flush()
+
+    def _flush_due(self):
+        if self.dirty and time.time() - self.flushed >= self.flush_every:
+            self._flush()
 
     def _follow(self):
         """While another process writes the store: its newest state, index and heatmap."""
@@ -341,6 +416,7 @@ class Store:
                 return 0
             sig = self.signature()
             if sig == self.sig:
+                self._flush_due()
                 return 0
             total, read = 0, False
             while True:     # (a long backlog comes in READ_MOST pieces)
@@ -361,7 +437,9 @@ class Store:
             if total:
                 self._prune()
             if read:
-                self._flush()
+                self.dirty = True
+                self.heat_rev += 1
+                self._flush_due()
             self.sig = self.signature()
             return total
 
@@ -392,6 +470,7 @@ class Store:
         if doc is None:
             doc = _load_json(self._p("days", "%s.json.gz" % key), None) or {"v": 1, "p": {}, "ko": [], "out": [], "nm": []}
             self.days[key] = doc
+            self.index["days"].setdefault(key, {"play": 0, "names": []})
         return key, doc
 
     def _place(self, rows):
@@ -528,7 +607,7 @@ class Store:
                     continue
                 self._stay(name, t, prev, p, count_day=False)
                 prev = p
-        _save_json(self._p("heat.json"), self.heat)
+        self._save_heat()
 
     def _take_nm(self, events):
         index = self.nm_index() if callable(self.nm_index) else (self.nm_index or {})
@@ -550,23 +629,62 @@ class Store:
             d = days.pop(0)
             total -= self.index["days"].pop(d)["play"]
             self.days.pop(d, None)
-            try:
-                os.remove(self._p("days", "%s.json.gz" % d))
-            except OSError:
-                pass
+            for sub in ("days", "thin"):
+                try:
+                    os.remove(self._p(sub, "%s.json.gz" % d))
+                except OSError:
+                    pass
         if days:
             first = days[0]
             self.index["sessions"] = [s for s in self.index["sessions"] if self.day_of(s[1]) >= first]
 
     def _flush(self):
-        for key, doc in self.days.items():
+        for key in sorted(self.days):           # (in order: a day's thinned copy reads the day before's last point)
+            doc = self.days[key]
             _save_json(self._p("days", "%s.json.gz" % key), doc)
-            self.index["days"].setdefault(key, {"play": 0, "names": []})
+            self._write_thin(key, doc)
         self.days = {}
         _save_json(self._p("index.json"), self.index)
-        _save_json(self._p("heat.json"), self.heat)
+        self._save_heat()
         _save_json(self._p("state.json"), self.state)
-        self.heat_rev += 1
+        self.dirty = False
+        self.flushed = time.time()
+
+    def _save_heat(self):
+        _save_json(self._p(HEAT_FILE), self.heat)
+        try:
+            os.remove(self._p("heat.json"))     # (before 2.42.1)
+        except OSError:
+            pass
+
+    def _before(self, key):
+        """The last point of the day before `key` that has any, or None."""
+        earlier = [d for d in self.index["days"] if d < key and self.index["days"][d].get("last") is not None]
+        return self.index["days"][max(earlier)]["last"] if earlier else None
+
+    def _write_thin(self, key, doc):
+        """thin/<key>.json.gz from the day's document, and the day's counts in the index: "n" {name: [points, thinned
+        points]}, "last" (its last point)."""
+        day = self.index["days"].setdefault(key, {"play": 0, "names": []})
+        times = [p[0] for ps in (doc.get("p") or {}).values() for p in ps]
+        day["last"] = max(times) if times else None
+        small = thin_day(doc, self._before(key))
+        _save_json(self._p("thin", "%s.json.gz" % key), small)
+        day["n"] = {name: [len(p), len(small["p"].get(name, []))] for name, p in (doc.get("p") or {}).items()}
+
+    def _thin_missing(self):
+        """(2.42.1) Days kept before the thinned copies: made once, oldest first."""
+        changed = False
+        for key in sorted(self.index["days"]):
+            if "n" in self.index["days"][key] and os.path.isfile(self._p("thin", "%s.json.gz" % key)):
+                continue
+            doc = _load_json(self._p("days", "%s.json.gz" % key), None)
+            if doc is None:
+                continue
+            self._write_thin(key, doc)
+            changed = True
+        if changed:
+            _save_json(self._p("index.json"), self.index)
 
     def clear(self):
         """Forgets the history and the heatmap (what the logs hold now is not read again). False when another process
@@ -574,16 +692,18 @@ class Store:
         with self.lock:
             if not self._own():
                 return False
-            for name in os.listdir(self._p("days")) if os.path.isdir(self._p("days")) else []:
-                try:
-                    os.remove(self._p("days", name))
-                except OSError:
-                    pass
+            for sub in ("days", "thin"):
+                for name in os.listdir(self._p(sub)) if os.path.isdir(self._p(sub)) else []:
+                    try:
+                        os.remove(self._p(sub, name))
+                    except OSError:
+                        pass
             self.index = {"v": 1, "days": {}, "sessions": []}
             self.heat = {"v": HEAT_V, "names": {}}
             self.state["open"], self.state["last"] = {}, {}
             self.days = {}
             self._flush()
+            self.heat_rev += 1
             return True
 
     # ---- questions
@@ -609,6 +729,21 @@ class Store:
         rows = [r for r in rows if name is None or r["name"] == name]
         return sorted(rows, key=lambda r: -r["start"])
 
+    def _doc_of(self, key):
+        """A day's document: the one in memory while not written yet, else its file."""
+        return self.days.get(key) or _load_json(self._p("days", "%s.json.gz" % key), None) or {}
+
+    def _thin_of(self, key):
+        """A day's thinned document: made from the one in memory while not written yet, else thin/ (made from days/
+        when missing)."""
+        if key in self.days:
+            return thin_day(self.days[key], self._before(key))
+        doc = _load_json(self._p("thin", "%s.json.gz" % key), None)
+        if doc is None:
+            full = _load_json(self._p("days", "%s.json.gz" % key), None)
+            doc = thin_day(full, self._before(key)) if full else {}
+        return doc
+
     def _days_between(self, t0, t1):
         lo, hi = self.day_of(t0), self.day_of(t1)
         return [d for d in sorted(self.index["days"]) if lo <= d <= hi]
@@ -617,32 +752,43 @@ class Store:
         """Where a player went between two times: {"segs": [[[t, zone, x, z, map, px, py], ...]], "ko": [...],
         "nm": [...] (with_events: only those while the player played, a segment's first point to a minute after its
         last, so a replay of everything kept gets no events from the time away)}. A segment ends at a gap of
-        SESSION_GAP_S or an "out"."""
+        SESSION_GAP_S or an "out".
+        (2.42.1) When the thinned copies (thin/) hold `most` points or more of the range, they are read in place of the
+        days: a replay of 3,000 hours opens about a sixth of the points. The days are read in order and split into
+        segments as they come; past 4 x most points, each segment is thinned as soon as it ends, so the points held
+        stay near 4 x most."""
         with self.lock:
-            pts, kos, outs, nms = [], [], [], []
-            for d in self._days_between(t0, t1):
-                doc = _load_json(self._p("days", "%s.json.gz" % d), None) or {}
-                pts += [p for p in (doc.get("p") or {}).get(name, []) if t0 <= p[0] <= t1]
+            days = self._days_between(t0, t1)
+            counts = [self.index["days"].get(d, {}).get("n") for d in days]
+            known = all(c is not None for c in counts)
+            small = known and sum(c.get(name, [0, 0])[1] for c in counts) >= most
+            total = sum(c.get(name, [0, 0])[1 if small else 0] for c in counts) if known else 0
+            segs, spans, cur, kos, outs, nms, oi = [], [], [], [], [], [], 0
+
+            def close(cur):
+                if cur:
+                    spans.append((cur[0][0], cur[-1][0] + 60))
+                    segs.append(thin(cur, max(2, -(-len(cur) * 4 * most // total))) if total > 4 * most else cur)
+                return []
+
+            for d in days:          # (in time order: each day's outs come before the next day's points)
+                doc = self._thin_of(d) if small else self._doc_of(d)
                 kos += [k for k in doc.get("ko") or [] if k[1] == name and t0 <= k[0] <= t1]
-                outs += [o[0] for o in doc.get("out") or [] if o[1] == name and t0 <= o[0] <= t1]
+                outs += sorted(o[0] for o in doc.get("out") or [] if o[1] == name and t0 <= o[0] <= t1)
                 if with_events:
                     nms += [e for e in doc.get("nm") or [] if t0 <= e[0] <= t1]
-        pts.sort(key=lambda p: p[0])
-        outs.sort()
-        segs, cur, oi = [], [], 0
-        for p in pts:
-            ended = False
-            while oi < len(outs) and outs[oi] < p[0]:
-                ended = ended or bool(cur and cur[-1][0] <= outs[oi])
-                oi += 1
-            if cur and (ended or p[0] - cur[-1][0] > SESSION_GAP_S):
-                segs.append(cur)
-                cur = []
-            cur.append([p[0], p[1], p[2], p[4], p[5], p[6], p[7]])
-        if cur:
-            segs.append(cur)
+                pts = sorted(([p[0], p[1], p[2], p[4], p[5], p[6], p[7]] for p in (doc.get("p") or {}).get(name, [])
+                              if t0 <= p[0] <= t1), key=lambda p: p[0])
+                for p in pts:
+                    ended = False
+                    while oi < len(outs) and outs[oi] < p[0]:
+                        ended = ended or bool(cur and cur[-1][0] <= outs[oi])
+                        oi += 1
+                    if cur and (ended or p[0] - cur[-1][0] > SESSION_GAP_S):
+                        cur = close(cur)
+                    cur.append(p)
+            close(cur)
         if with_events:
-            spans = [(sg[0][0], sg[-1][0] + 60) for sg in segs]
             starts = [a for a, _ in spans]
             nms = [e for e in nms if (i := bisect.bisect_right(starts, e[0]) - 1) >= 0 and e[0] <= spans[i][1]]
         n = sum(len(s) for s in segs)
