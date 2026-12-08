@@ -70,8 +70,8 @@ it took, reading and writing speed), and your squad's party chat. **Start Ollama
 
 ### World map
 
-The **World map** tab opens the [Vana'diel Atlas](atlas/README.md) (the same map as
-[vanadiel-map.pages.dev](https://vanadiel-map.pages.dev)) with your world on it. Its **Live from your world** box at
+The **World map** tab (after NMs) shows the [Vana'diel Atlas](atlas/README.md) (the same map as
+[vanadiel-map.pages.dev](https://vanadiel-map.pages.dev)) inside the monitor's page, with your world on it. Its **Live from your world** box at
 the top of the panel:
 
 - **You on the map**: a green mark with your name and the way you are heading, exact in the areas fitted to the game

@@ -352,7 +352,9 @@ import world_monitor_update as update_info
 #          or visits; area tints, spots and area map squares, with a legend), the replay of a session (1x to 300x, the map
 #          following your dot, the NM events and knockouts of that time flashing where they happened), what is kept and
 #          Clear my history
-VERSION = "2.33.0"
+#   2.34.0 World map inside the monitor (user, 2026-12-08): the World map is a tab of the page after NMs (the atlas in a
+#          frame under the header and tabs) instead of a page of its own; it waits while another tab is shown
+VERSION = "2.34.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1121,7 +1123,7 @@ def make_handler(monitor):
         def log_message(self, fmt, *args):     # quiet: the page asks every 5 s
             pass
 
-        def send(self, code, body, ctype="application/json; charset=utf-8", cache="no-store"):
+        def send(self, code, body, ctype="application/json; charset=utf-8", cache="no-store", framed=False):
             data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -1129,7 +1131,8 @@ def make_handler(monitor):
             self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
-                                                        "img-src 'self' data: https://static.wikia.nocookie.net; frame-ancestors 'none'")
+                                                        "img-src 'self' data: https://static.wikia.nocookie.net; frame-ancestors %s"
+                             % ("'self'" if framed else "'none'"))   # (2.34.0) the atlas opens in the World map tab's frame
             self.end_headers()
             self.wfile.write(data)
 
@@ -1277,7 +1280,7 @@ def make_handler(monitor):
             ext = os.path.splitext(path)[1].lower()
             cache = "max-age=86400" if rel.startswith(("tiles/", "game/pics/")) else "no-cache"
             with open(path, "rb") as f:
-                return self.send(200, f.read(), atlas_info.STATIC_TYPES.get(ext, "application/octet-stream"), cache)
+                return self.send(200, f.read(), atlas_info.STATIC_TYPES.get(ext, "application/octet-stream"), cache, framed=True)
 
         def atlas_get(self, url):
             q = parse_qs(url.query)

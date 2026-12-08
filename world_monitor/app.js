@@ -13,7 +13,7 @@ import { setupCommands, showCommands } from './commands.js';
 import { areaJa, dual, dualText } from './lang.js';
 
 const REFRESH_MS = 5000;
-const TABS = ['world', 'nms', 'ai', 'server', 'commands'];
+const TABS = ['world', 'nms', 'map', 'ai', 'server', 'commands'];
 const tabOf = (t) => (t === 'chat' ? 'ai' : t); // (2026-12-03) Party chat is now at the bottom of Local AI
 
 const KINDS = {
@@ -302,7 +302,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.33.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.34.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -356,12 +356,15 @@ async function refresh() {
 // ------------------------------------------------------------------ tabs
 function showTab(tab) {
   view.tab = tab;
+  // (2.34.0) the World map: the atlas in a frame, loaded the first time the tab opens (it measures its size then)
+  const frame = $('#atlas-frame');
+  if (tab === 'map' && frame && !frame.getAttribute('src')) frame.setAttribute('src', frame.dataset.src);
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== tab; });
   document.querySelectorAll('.tabs a[data-tab]').forEach((a) => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const names = { world: 'Bots', nms: 'NMs', ai: 'Local AI', server: 'Server', commands: 'Commands' };
+  const names = { world: 'Bots', nms: 'NMs', map: 'World map', ai: 'Local AI', server: 'Server', commands: 'Commands' };
   document.title = `${names[tab]} - World monitor - XI: Forever Offline`;
   drawDetail();
 }

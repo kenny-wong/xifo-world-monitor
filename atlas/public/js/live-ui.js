@@ -418,6 +418,7 @@ export async function setupLive(ctx) {
 
   // ---- the panel's Live section ----
   $("liveBox").hidden = false;
+  if (window.top !== window) $("liveBack").hidden = true; // (inside the World monitor's tab: its tabs are just above)
   $("liveFind").addEventListener("click", () => {
     live.autoArea = true;
     openMyArea();
@@ -524,9 +525,19 @@ export async function setupLive(ctx) {
     }
     refreshAreas();
   }
+  // (1.24.0) in the World monitor's World map tab the page is a frame: it asks nothing while another tab is shown
+  const frameHidden = () => {
+    try {
+      return !!window.frameElement && window.frameElement.offsetParent === null;
+    } catch {
+      return false;
+    }
+  };
   async function poll() {
-    const d = await getJson(`${API}/live?since=${live.since}`);
-    if (d) update(d);
+    if (!frameHidden()) {
+      const d = await getJson(`${API}/live?since=${live.since}`);
+      if (d) update(d);
+    }
     setTimeout(poll, POLL_MS);
   }
 

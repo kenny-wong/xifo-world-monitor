@@ -266,6 +266,11 @@ def get(path, data=None, headers=None):
 
 code, headers, body = get("/atlas/")
 check(code == 200 and headers["Content-Type"].startswith("text/html") and b"<html" in body.lower(), "/atlas/ serves the atlas's page")
+check("frame-ancestors 'self'" in headers["Content-Security-Policy"], "the atlas may open in the World map tab's frame")
+check("frame-ancestors 'none'" in get("/api/atlas/kills")[1]["Content-Security-Policy"], "nothing else may be framed")
+code, headers, body = get("/")
+check(b'data-tab="nms"' in body and body.index(b'data-tab="map"') > body.index(b'data-tab="nms"') and b'id="atlas-frame"' in body,
+      "the World map is a tab after NMs, with the atlas in a frame")
 code, headers, body = get("/atlas/js/app.js")
 check(code == 200 and "javascript" in headers["Content-Type"], "and its scripts")
 code, headers, body = get("/atlas/game/maps/100-1.webp")

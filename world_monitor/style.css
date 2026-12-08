@@ -658,6 +658,9 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 /* ---------------- tabs (Bots, NMs, Local AI, Server) ---------------- */
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .view[hidden] { display: none; }
+/* (2.34.0) the World map: the atlas fills the tab under the header */
+.view-map { padding: 0; overflow: hidden; }
+.view-map iframe { flex: 1; width: 100%; min-height: 0; border: 0; display: block; background: #b4aeac; }
 .view > .panel:last-child { margin-bottom: 18px; }
 /* (2026-12-04, user: "the title tab could be big") bigger page tabs: text, padding and icons */
 .tabs a { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; padding: 7px 16px; border-radius: 7px; }
