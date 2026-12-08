@@ -417,7 +417,10 @@ import world_monitor_update as update_info
 #          (logs/atlas/thin/, a point every 30 s, the NM events near play time), which long trails and Replay
 #          everything read: on 3,000 hours of moving, 2.5 s and ~100 MB in place of 6 s and ~600 MB, with twice the
 #          points shown
-VERSION = "2.43.1"
+#   2.43.2 World map: Dangruf Wadi's dots line up with the drawn area (user, 2026-12-08: "why the dots is shifting in
+#          the world map?"; players and NMs stood west of it): its fit to the game moved 30 px east and 5 px up
+#          (atlas/tools/map-fits.json), its two roads traced again and the catalogue rebuilt
+VERSION = "2.43.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

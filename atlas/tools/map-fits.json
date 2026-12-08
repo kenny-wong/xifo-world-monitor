@@ -82,9 +82,10 @@
   "126": [0.287563, 9245.21, -0.287563, 2201.53],
   "140": [0.358125, 7386.77, -0.358125, 2029.82],
   "149": [0.293505, 8042.62, -0.293505, 2848.69],
+  "191": [0.252691, 7829.0, -0.252691, 4339.0],
   "263": [0.285542, 2313.31, -0.285542, 2641.56],
   "265": [0.29186, 2734.5, -0.29186, 1601.09]
  },
  "marker": [127, 128],
- "manual_note": "Checked by eye on 2026-12-07 (the in-game map's lines laid over the base map, exits at the ends of the drawn roads): the tool's fit was wrong here. 125, 114, 140 from landmarks picked on both maps, the rest a refit with the scale held near 0.2915 world px per game unit (most areas; West and East Ronfaure then agree to 1 px)."
+ "manual_note": "Checked by eye on 2026-12-07 (the in-game map's lines laid over the base map, exits at the ends of the drawn roads): the tool's fit was wrong here. 125, 114, 140 from landmarks picked on both maps, the rest a refit with the scale held near 0.2915 world px per game unit (most areas; West and East Ronfaure then agree to 1 px). 191 Dangruf Wadi (2026-12-08, the user saw dots west of the drawn dungeon): the tool's scale kept, moved 30 px east and 5 px up so the game map's corridors and its two exits lie on the drawing."
 }
