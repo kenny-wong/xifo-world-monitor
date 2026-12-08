@@ -428,7 +428,9 @@ import world_monitor_update as update_info
 #   2.44.1 World map: Colour strength goes down to Off (user, 2026-12-08: "option to totally remove coloured zone on
 #          map"): no fill and no outline, the areas still light up when pointed at or picked and still take clicks; the
 #          slider shows its value (Off, or a percentage)
-VERSION = "2.44.1"
+#   2.44.2 World map: the monster picked on the Monsters page stops showing on the map when you switch to another
+#          page (user, 2026-12-08: "auto stop showing monster selected in monsters tab when switch to other tab")
+VERSION = "2.44.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -703,6 +703,8 @@ async function main() {
     const btn = document.querySelector(`#ptabs [data-ptab="${tab}"]`);
     if (!btn || btn.hidden) tab = "map";
     if (state.ptab) ptabScroll[state.ptab] = $("panelBody").scrollTop;
+    // (monitor 2.44.2, user: "auto stop showing monster selected in monsters tab when switch to other tab")
+    if (state.ptab === "mon" && tab !== "mon" && lib.focus) lib.setFocus(null);
     state.ptab = tab;
     for (const b of document.querySelectorAll("#ptabs [data-ptab]")) {
       b.setAttribute("aria-selected", String(b.dataset.ptab === tab));
