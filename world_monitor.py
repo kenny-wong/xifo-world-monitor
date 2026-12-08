@@ -370,7 +370,11 @@ import world_monitor_update as update_info
 #   2.38.2 World map: the Live and Travels pages show at once ("Connecting to the World monitor..." until the first
 #          answer) and the live data is asked for beside the map's own data, so the panel no longer opens on Map and
 #          jumps to Live a few seconds later (atlas 1.29.1)
-VERSION = "2.38.2"
+#   2.38.3 Drops (user, 2026-12-08: "combine item set for drop like World map"): an item or "one of" set the NM's list
+#          has more than once is one block in the NMs tab and on the World map's NM card, with each roll's chance
+#          ("100% + 10%" for King Behemoth's Abjurations, "x2" tag, at least one in the hover box); groups holding a key
+#          drop listed first in the NMs tab (atlas 1.29.2)
+VERSION = "2.38.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

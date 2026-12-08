@@ -1156,16 +1156,24 @@ export function phText(n, short = false) {
 
 // (2026-12-05) a drop's chance on retail and on this world (Monster item drops in RULES, no Treasure Hunter); the
 // title gives it with TH1 to TH4
+// (2026-12-08) an item or set rolled more than once a kill (it.rolls, world_monitor_nms.py detail): each roll's
+// chances; "100% + 10%" when they differ, else the one chance
+export function ratesText(list) {
+  return list.every((r) => r === list[0]) ? rateText(list[0]) : list.map(rateText).join(' + ');
+}
+const rollsOf = (it, k) => (it.rolls?.length > 1 ? it.rolls.map((r) => (k === 'yours' ? r.yours ?? r.rate : r[k])) : [k === 'yours' ? it.yours ?? it.rate : it[k]]);
+
 export function thText(it) {
-  return (it.th || []).map((r, k) => `TH${k + 1} ${rateText(r)}`).join(', ');
+  return (it.th || []).map((r, k) => `TH${k + 1} ${it.rolls?.length > 1 ? ratesText(it.rolls.map((x) => x.th[k])) : rateText(r)}`).join(', ');
 }
 
 export function chanceCells(it) {
   if (it.rate == null) return '<td class="num"></td><td class="num"></td>';
-  const yours = it.yours ?? it.rate;
+  const retail = rollsOf(it, 'rate');
+  const yours = rollsOf(it, 'yours');
   const th = thText(it);
-  return `<td class="num muted">${rateText(it.rate)}</td>`
-    + `<td class="num${yours !== it.rate ? ' changed' : ''}"${th ? ` title="With Treasure Hunter: ${th}"` : ''}>${rateText(yours)}</td>`;
+  return `<td class="num muted">${ratesText(retail)}</td>`
+    + `<td class="num${yours.some((r, k) => r !== retail[k]) ? ' changed' : ''}"${th ? ` title="With Treasure Hunter: ${th}"` : ''}>${ratesText(yours)}</td>`;
 }
 
 // (2026-12-07) what an item is used for (world_monitor_nms.py uses_of): one line each, the same NPC in many areas
@@ -1204,6 +1212,14 @@ export function usesHtml(uses, max = 3) {
   return lines.slice(0, max).map((l) => `<div class="iuse">${l}</div>`).join('') + more;
 }
 
+// (2026-12-08) an item or set the server rolls more than once a kill (listed again, as King Behemoth's
+// Abjurations): "x2" tag; the chance of at least one, from each roll's chance in %
+export const atLeastOnce = (list) => (1 - list.reduce((p, c) => p * (1 - c / 100), 1)) * 100;
+export function rollsMark(it) {
+  const n = it.rolls?.length || 0;
+  return n > 1 ? ` <span class="drop-rolls" title="Rolled ${n} times a kill">&times;${n}</span>` : '';
+}
+
 function itemRow(it, sub, got) {
   CARD_ITEMS[it.slug] = it;
   const badges = `<span class="ib ib-${it.kind}">${KIND_ITEM[it.kind] || 'Item'}</span>`
@@ -1212,7 +1228,7 @@ function itemRow(it, sub, got) {
   const gear = it.lvl ? `Lv ${it.lvl}${it.slot ? ` ${esc(it.slot)}` : ''}${it.jobs ? `: ${esc(it.jobs)}` : ''}` : '';
   return `<tr class="${it.key ? 'key' : ''}${sub ? ' sub' : ''}" data-item="${esc(it.slug)}">`
     + `<td class="star">${it.key ? '&#9733;' : ''}</td>`
-    + `<td>${itemIcon(it)}<span class="iname">${dual(it.name, it.ja)}</span>${gear ? `<div class="igear">${gear}</div>` : ''}${usesHtml(it.uses)}</td>`
+    + `<td>${itemIcon(it)}<span class="iname">${dual(it.name, it.ja)}</span>${sub ? '' : rollsMark(it)}${gear ? `<div class="igear">${gear}</div>` : ''}${usesHtml(it.uses)}</td>`
     + `<td>${badges}</td>${chanceCells(it)}`
     + `<td class="got"><input type="checkbox" class="got-box" data-slug="${esc(it.slug)}"${got.has(it.slug) ? ' checked' : ''} aria-label="Got ${esc(it.name)}" title="Tick when it dropped for you"></td></tr>`;
 }
@@ -1227,8 +1243,9 @@ export function itemTipHtml(it) {
     + (it.desc ? `<div class="itip-desc">${esc(it.desc)}</div>` : '')
     + (gear ? `<div class="itip-gear">${gear}</div>` : '')
     + (it.uses?.length ? `<div class="itip-uses"><div class="muted">Used for</div>${usesLines(it.uses).map((l) => `<div>${l}</div>`).join('')}</div>` : '')
-    + (it.rate != null ? `<div class="itip-rate">Chance a kill: ${rateText(it.yours ?? it.rate)} on your world`
-      + `${(it.yours ?? it.rate) !== it.rate ? ` (retail ${rateText(it.rate)})` : ''}`
+    + (it.rate != null ? `<div class="itip-rate">Chance a kill: ${ratesText(rollsOf(it, 'yours'))} on your world`
+      + `${rollsOf(it, 'yours').some((r, k) => r !== rollsOf(it, 'rate')[k]) ? ` (retail ${ratesText(rollsOf(it, 'rate'))})` : ''}`
+      + `${it.rolls?.length > 1 ? `<br>Rolled ${it.rolls.length} times a kill, so at least one ${rateText(atLeastOnce(rollsOf(it, 'yours')))}` : ''}`
       + `${thText(it) ? `<br>With Treasure Hunter: ${thText(it)}` : ''}</div>` : '');
 }
 
@@ -1252,7 +1269,7 @@ function dropsHtml(d, entry) {
   for (const dr of d.drops) {
     if (!dr.group) { rows += itemRow(dr, false, got); continue; }
     rows += `<tr class="grp${dr.items.some((x) => x.key) ? ' key' : ''}"><td class="star">${dr.items.some((x) => x.key) ? '&#9733;' : ''}</td>`
-      + `<td colspan="2">One of these</td>${chanceCells(dr)}<td></td></tr>`;
+      + `<td colspan="2">One of these${rollsMark(dr)}</td>${chanceCells(dr)}<td></td></tr>`;
     rows += dr.items.slice().sort((a, b) => (b.key - a.key) || b.rate - a.rate).map((x) => itemRow(x, true, got)).join('');
   }
   return `<table class="grid drops"><thead><tr><th></th><th>Drop</th><th></th><th class="num" title="Chance a kill on retail (one item of a group shares the group's chance)">Retail</th>`

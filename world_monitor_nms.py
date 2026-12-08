@@ -1332,13 +1332,31 @@ class Nms:
             return {"rate": round(rate / 10.0 * share, 2), "yours": round(drop_chance(rate, mult) * share, 2),
                     "th": [round(drop_chance(rate, mult, th) * share, 2) for th in range(1, 5)]}
 
+        # (2026-12-08, user: "combine item set for drop like World map") the server rolls every entry of the list, and
+        # some list the same item or "one of" set again: Kirin's two identical groups, King Behemoth's Abjurations at
+        # 100% and 10%. One row per item or set: "rolls" = each roll's chances, highest first; its own chances are the
+        # highest roll's. A group holding a key drop is a key row too (listed first, as on the World map)
+        merged = []
         for dr in nm.get("drops") or []:
+            same = next((m for m in merged if m[0][0] == dr[0] and (dr[0] or m[0][2] == dr[2])), None)
+            if same:
+                same[1].append(dr[1])
+            else:
+                merged.append([dr, [dr[1]]])
+        for dr, rates in merged:
+            rates.sort(reverse=True)
             if dr[0]:
-                out["drops"].append(dict(info(dr[0]), **chances(dr[1])))
+                row = dict(info(dr[0]), **chances(rates[0]))
+                shares = [(row, 1.0)]
             else:
                 total = sum(w for _, w in dr[2]) or 1
-                group = [dict(info(k), **chances(dr[1], w / total)) for k, w in dr[2]]
-                out["drops"].append(dict({"group": True, "items": group}, **chances(dr[1])))
+                group = [dict(info(k), **chances(rates[0], w / total)) for k, w in dr[2]]
+                row = dict({"group": True, "items": group, "key": any(g.get("key") for g in group)}, **chances(rates[0]))
+                shares = [(row, 1.0)] + [(g, w / total) for g, (_, w) in zip(group, dr[2])]
+            if len(rates) > 1:
+                for it, share in shares:
+                    it["rolls"] = [chances(r, share) for r in rates]
+            out["drops"].append(row)
         out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
         out["history"] = self.history_of(nm)
         return out

@@ -987,11 +987,13 @@ td.added { white-space: nowrap; }
 .nm-photo.none { width: 180px; height: 140px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; }
 .nm-h4 { margin: 14px 0 6px; font-size: 13px; display: flex; gap: 10px; align-items: baseline; }
 .drops td { white-space: normal; vertical-align: top; }
+.drops td.num { white-space: nowrap; }
 .drops td.star { width: 18px; color: var(--accent); font-size: 14px; padding-right: 0; }
 .drops tr.key { background: rgba(217, 180, 90, .13); }
 .drops tr.key .iname { color: var(--accent); font-weight: 700; }
 .drops tr.sub td:nth-child(2) { padding-left: 22px; }
 .drops tr.grp td { color: var(--muted); font-style: italic; }
+.drops .drop-rolls { margin-left: 4px; padding: 0 5px; border-radius: 4px; background: rgba(255, 255, 255, .1); color: var(--text); font-size: 11px; font-weight: 700; font-style: normal; cursor: help; }
 .drops tbody tr { cursor: default; }
 .ija { color: var(--muted); font-size: 11px; margin-left: 4px; }
 .igear { color: var(--muted); font-size: 11px; }

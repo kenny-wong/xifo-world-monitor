@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { atLeastOnce, dropChance, dropRows, mergeDrops, dropsHtml, gearText, iconHtml, isKey, itemTipHtml, jobsText, pct, slotText, typeText, usesLines } from "../public/js/items.js";
+import { atLeastOnce, dropChance, dropRows, mergeDrops, mergeSets, chancesText, dropsHtml, gearText, iconHtml, isKey, itemTipHtml, jobsText, pct, slotText, typeText, usesLines } from "../public/js/items.js";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -100,11 +100,35 @@ test("the same drop listed twice is one row rolled twice (Kirin's two identical 
   const rows = dropRows(kirin, {});
   assert.equal(rows.filter((r) => r.group).length, 1);
   assert.equal(rows.find((r) => r.group).rolls, 2);
-  assert.equal(rows.filter((r) => r.key === "kirins_pole").length, 2, "different rates stay apart");
+  const pole = rows.filter((r) => r.key === "kirins_pole");
+  assert.equal(pole.length, 1, "the same item at another rate joins its block");
+  assert.deepEqual(pole[0].chances, [15, 10]);
   assert.ok(Math.abs(atLeastOnce(15, 2) - 27.75) < 1e-9);
   assert.equal(atLeastOnce(15, 1), 15);
   const html = dropsHtml(rows, {}, "en", esc);
   assert.match(html, /One of these <span class="drop-rolls" title="rolled 2 times a kill">×2<\/span>/);
   const tip = itemTipHtml(rows.find((r) => r.key === "damascus_ingot"), {}, "en", esc);
   assert.match(tip, /Rolled 2 times a kill: 4\.5% each, so at least one 8\.8%/);
+});
+
+test("the same set at two rates is one block with both chances (King Behemoth's Abjurations, user 2026-12-08)", () => {
+  const abj = [["wyrmal_abjuration_head", 25], ["aquarian_abjuration_feet", 25], ["earthen_abjuration_legs", 25], ["martial_abjuration_legs", 25]];
+  const kb = [["behemoth_hide", 1000], [null, 1000, abj], [null, 1000, [["pixie_earring", 50], ["defending_ring", 50]]], ["behemoth_hide", 150], [null, 100, abj]];
+  assert.deepEqual(mergeSets(kb).map((e) => e.rates), [[1000, 150], [1000, 100], [1000]]);
+  const rows = dropRows(kb, {});
+  const heads = rows.filter((r) => r.group);
+  assert.equal(heads.length, 2);
+  assert.deepEqual(heads[0].chances, [100, 10]);
+  assert.equal(chancesText([100, 10]), "100% + 10%");
+  assert.equal(chancesText([4.5, 4.5]), "4.5%");
+  const html = dropsHtml(rows, {}, "en", esc);
+  assert.match(html, /One of these <span class="drop-rolls"[^>]*>×2<\/span><\/span><span class="drop-pct">100% \+ 10%</);
+  assert.match(html, /<span class="drop-pct">25% \+ 2\.5%</);
+  const tip = itemTipHtml(rows.find((r) => r.key === "earthen_abjuration_legs"), {}, "en", esc);
+  assert.match(tip, /Chance a kill drops it: 25% \+ 2\.5%/);
+  assert.match(tip, /share of the group's 100% \+ 10%/);
+  assert.match(tip, /Rolled 2 times a kill: 25%, 2\.5%, so at least one 27%/);
+  const hide = itemTipHtml(rows.find((r) => r.key === "behemoth_hide"), {}, "en", esc);
+  assert.match(hide, /TH1 100% \+ 30%/, "Treasure Hunter raises the low roll");
+  assert.ok(Math.abs(atLeastOnce([25, 2.5]) - 26.875) < 1e-9);
 });

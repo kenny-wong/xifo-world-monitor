@@ -635,7 +635,8 @@ with open(data_file, "w") as f:
                          "100": {"name": "West Ronfaure", "exp": "Original", "open": True}},
                "items": items,
                "nms": [dict(lotto, zone=100, lvl=[9, 10], species="rabbit", jobs=["thf", "thf"], hp=230, behave=["links"],
-                            drops=[["lizard_tail", 240], ["bounding_boots", 150], [None, 100, [["lizard_tail", 3], ["ice_shield", 1]]]],
+                            drops=[["lizard_tail", 240], ["bounding_boots", 150], [None, 100, [["lizard_tail", 3], ["ice_shield", 1]]],
+                                   [None, 100, [["lizard_tail", 3], ["ice_shield", 1]]], [None, 50, [["lizard_tail", 3], ["ice_shield", 1]]]],
                             steal=["lizard_tail"],
                             spawn=[{"id": 17187111, "area": [[-461, -277], [-455, -291], [-407, -223]], "y": -20}]),
                        {"zone": 100, "name": "Amanita", "kind": "timed", "ids": [99], "lvl": [5, 6], "content": "wotg",
@@ -806,6 +807,11 @@ check(abs(grp["items"][0]["rate"] - 7.5) < 0.01 and abs(grp["items"][1]["rate"] 
       "/api/nms/detail: a 'one of' group shares its chance by weight")
 check(grp["yours"] == 20.0 and abs(grp["items"][0]["yours"] - 15.0) < 0.01,
       "/api/nms/detail: a group's own chance and its items' shares on your world")
+grps = [x for x in dt["drops"] if x.get("group")]
+check(len(grps) == 1 and [r["rate"] for r in grps[0]["rolls"]] == [10.0, 10.0, 5.0] and grps[0]["key"]
+      and [r["rate"] for r in grps[0]["items"][0]["rolls"]] == [7.5, 7.5, 3.75],
+      "/api/nms/detail: the same set listed again, at any rate, is one row with each roll's chances: %s" % grps[0].get("rolls"))
+check("rolls" not in dt["drops"][0], "/api/nms/detail: an entry listed once has no rolls")
 check("bg-wiki.com" in dt["links"]["bgwiki"], "/api/nms/detail: wiki links")
 mon.nms.photo = lambda i: {"src": "https://static.wikia.nocookie.net/x.jpg", "page": "p"} if i == 0 else None
 _, _, body = get("/api/nms/photo?i=0")
@@ -873,6 +879,10 @@ const out = {
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
   ],
   rates: [page.rateText(24), page.rateText(1.5), page.rateText(0.1), page.rateText(0.25)],
+  rolls: [page.rollsMark({ rolls: [{}, {}] }), page.rollsMark({}), Math.round(page.atLeastOnce([10, 10]) * 10) / 10, page.atLeastOnce([25, 2.5]),
+    page.chanceCells({ rate: 100, yours: 100, th: [100, 100, 100, 100],
+      rolls: [{ rate: 100, yours: 100, th: [100, 100, 100, 100] }, { rate: 10, yours: 20, th: [12, 15, 16.5, 18] }] }),
+    page.chanceCells({ rate: 4.5, yours: 4.5, th: [], rolls: [{ rate: 4.5, yours: 4.5, th: [] }, { rate: 4.5, yours: 4.5, th: [] }] })],
   drop: [page.eventView({ e: 'drop', item: 'Empress Hairpin', to: 'Naruto', mine: 1 }), page.eventView({ e: 'drop', item: 'Insect Wing', to: 'Botty', mine: 0 })],
   hist: page.historyHtml({ kills: [{ t: 1800000000, by: 'Naruto', who: 'you', mine: true }, { t: 1799990000, by: 'Botty', who: 'bot', mine: false }],
     drops: [{ t: 1800000000, item: 13916, name: 'Empress Hairpin', to: 'Naruto', mine: true }], kill_count: 12, mine_count: 11, drop_count: 1 }, 1),
@@ -968,6 +978,10 @@ console.log(JSON.stringify(out));
         check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
         check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
         check(o["rates"] == ["24%", "1.5%", "0.1%", "0.25%"], "drop rates: %s" % o["rates"])
+        check(o["rolls"][0].endswith('&times;2</span>') and o["rolls"][1] == "" and o["rolls"][2] == 19 and abs(o["rolls"][3] - 26.875) < 1e-9,
+              "drops rolled twice: the x2 tag and the chance of at least one: %s" % o["rolls"][:4])
+        check('>100% + 10%</td>' in o["rolls"][4] and '>100% + 20%</td>' in o["rolls"][4] and 'TH1 100% + 12%' in o["rolls"][4]
+              and '>4.5%</td>' in o["rolls"][5], "a set rolled at two rates: both chances, retail, yours and with TH: %s" % o["rolls"][4:])
         check(o["drop"][0]["label"] == "Drop" and o["drop"][0]["text"] == "Empress Hairpin to Naruto"
               and o["drop"][1]["text"] == "Insect Wing to Botty (a bot)", "the log's drop line: %s" % o["drop"])
         check("Naruto" in o["hist"] and "Botty" not in o["hist"] and "and 11 more" in o["hist"] and "yours 11" in o["hist"]
