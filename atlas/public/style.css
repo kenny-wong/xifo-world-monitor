@@ -1037,7 +1037,7 @@ body.lb-open .pt-tip { display: flex; }
 .lp.me .lp-ring { stroke: #22c55e; animation: lp-ring 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes lp-ring { 0% { opacity: 1; } 100% { opacity: 0; } }
 
-/* NMs live: a chip on each big NM's card (up / timer / killed), an HP bar while up, killed cards greyed */
+/* NMs live: a chip on each big NM's card (timer / killed), rings and a live dot while up (below), killed cards greyed */
 .kp-live {
   position: absolute; top: calc(var(--sz, 28px) * -0.12); left: 62%; z-index: 2;
   padding: 0 5px; border-radius: 999px; border: 1px solid rgba(0, 0, 0, .5);
@@ -1051,11 +1051,20 @@ body.lb-open .pt-tip { display: flex; }
 .kp-live[data-cls="ready"] { background: #86efac; }
 .kp-live[data-cls="waiting"] { background: #e2e8f0; color: #475569; }
 .kp-live[data-cls="killed"] { background: #334155; color: #e2e8f0; }
-.kp-hp { display: block; width: calc(var(--sz, 28px) * .9); height: 5px; margin-top: 2px; border-radius: 3px; background: rgba(0, 0, 0, .55); overflow: hidden; pointer-events: none; }
-.kp-hp i { display: block; height: 100%; background: linear-gradient(90deg, #ef4444, #f97316); }
-.kp.live-up .kp-pic, .kp.live-up .kp-face { filter: drop-shadow(0 0 6px rgba(239, 68, 68, .95)) drop-shadow(0 0 2px #fff); animation: nm-up 1.6s ease-in-out infinite; }
-@keyframes nm-up { 50% { filter: drop-shadow(0 0 12px rgba(239, 68, 68, 1)) drop-shadow(0 0 3px #fff); } }
+/* (1.31.0, option G) up: red sonar rings spread on the ground from its spot (the feet when it has no exact spot),
+   the spot dot glows, a beating green dot starts its name; no chip, no HP bar */
 .kp.live-up { z-index: 7; }
+.kp-sonar { --rw: calc(var(--sz, 28px) * 1.3 + 8px); position: absolute; left: 50%; top: var(--sz, 28px); width: 0; height: 0; z-index: -1; pointer-events: none; }
+.kp.exact .kp-sonar { top: auto; bottom: -5.5px; }
+#map[data-zoom="far"] .kp.exact .kp-sonar { bottom: -4.5px; }
+.kp-sonar::before, .kp-sonar::after { content: ""; position: absolute; left: calc(var(--rw) * -.5); top: calc(var(--rw) * -.2); width: var(--rw); height: calc(var(--rw) * .4); border-radius: 50%; border: 2.5px solid #ef4444; opacity: 0; animation: nm-sonar 2s ease-out infinite; }
+.kp-sonar::after { animation-delay: 1s; }
+@keyframes nm-sonar { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+#map:not(.replaying) .kp.exact.live-up::before { background: #ef4444; box-shadow: 0 0 0 1.5px #fff, 0 0 6px 2px rgba(239, 68, 68, .9); }
+#map:not(.replaying) .kp.live-up .kp-name { border-color: #22c55e; }
+#map:not(.replaying) .kp.live-up .kp-name b::before { content: ""; display: inline-block; width: .62em; height: .62em; margin-right: .35em; border-radius: 50%; background: #22c55e; vertical-align: .02em; animation: nm-dot 1.4s ease-out infinite; }
+@keyframes nm-dot { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .85); } 100% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); } }
+@media (prefers-reduced-motion: reduce) { .kp-sonar::after, #map:not(.replaying) .kp.live-up .kp-name b::before { animation: none; } .kp-sonar::before { animation: none; opacity: 1; } }
 .kp.live-killed .kp-pic, .kp.live-killed .kp-face { filter: grayscale(1) brightness(.75); opacity: .85; }
 .kp.live-killed .kp-name { border-style: dashed; opacity: .85; }
 #map[data-zoom="far"] .kp-live { font-size: 9.5px; padding: 0 4px; }
@@ -1190,8 +1199,8 @@ body.heat-mode .live-heat-marks { display: block; }
 .rp-events li[data-ev="spawn"] { color: #fde68a; }
 @media (max-width: 720px) { .replay-bar { bottom: 8px; } .rp-controls { flex-wrap: wrap; } }
 /* a replay shows that time, not now: the live NM chips, HP bars and glows step aside */
-#map.replaying .kp-live, #map.replaying .kp-hp { display: none; }
-#map.replaying .kp.live-up .kp-pic, #map.replaying .kp.live-up .kp-face, #map.replaying .kp.live-killed .kp-pic, #map.replaying .kp.live-killed .kp-face { filter: none; animation: none; opacity: 1; }
+#map.replaying .kp-live, #map.replaying .kp-sonar { display: none; }
+#map.replaying .kp.live-killed .kp-pic, #map.replaying .kp.live-killed .kp-face { filter: none; animation: none; opacity: 1; }
 
 /* the panel's pages (1.25.0): a tab bar that stays at the top of the panel while it scrolls */
 .ptabs {

@@ -178,7 +178,8 @@ export async function setupLive(ctx) {
   }
   const chipText = (chip, row) => {
     if (!chip) return "";
-    if (chip.cls === "up") return row?.hpp != null ? `${row.hpp}%` : tr("chipUp");
+    // (1.31.0, the user chose option G) an NM that is up gets no chip: sonar rings at its spot and a live dot in its name
+    if (chip.cls === "up") return "";
     if (chip.left != null && chip.left > 0) return shortTime(chip.left, ctx.L());
     return tr(chip.key === "nmDue" ? "chipDue" : chip.key === "nmReady" ? "chipReady" : chip.key === "nmWaiting" ? "chipWait" : "chipDown");
   };
@@ -208,16 +209,12 @@ export async function setupLive(ctx) {
         tag.dataset.cls = killed && !up ? "killed" : chip.cls;
         tag.textContent = text;
       }
-      let hp = el.querySelector(":scope > .kp-hp");
-      if (up && row.hpp != null) {
-        if (!hp) {
-          hp = document.createElement("span");
-          hp.className = "kp-hp";
-          hp.innerHTML = "<i></i>";
-          el.append(hp);
-        }
-        hp.firstChild.style.width = `${Math.max(2, Math.min(100, row.hpp))}%`;
-      } else hp?.remove();
+      const sonar = el.querySelector(":scope > .kp-sonar");
+      if (up && !sonar) {
+        const s = document.createElement("span");
+        s.className = "kp-sonar";
+        el.prepend(s);
+      } else if (!up) sonar?.remove();
       // an NM up in an area fitted to the game stands where it is now
       const s = up && p.exact && row.x != null ? worldSpot(byId.get(p.zone), row.x, row.z, null) : null;
       if (s?.exact) {

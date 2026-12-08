@@ -394,7 +394,11 @@ import world_monitor_update as update_info
 #          area's floor reads only the pixels it looks at (world_monitor_maps.MapPixels) instead of decoding whole map
 #          pictures in Python (all 230 areas in 2 s, was about 100 s; the World map's first live answer about 45 s),
 #          and the NMs tab's kept placements depend only on the NMs' order, areas and spawns, not on the cards' text
-VERSION = "2.40.1"
+#   2.41.0 World map: an NM that is up shows red sonar rings on the ground at its spot (at its feet when it has no exact
+#          spot) and a beating green dot in its name, in place of the "100%" chip, the HP bar and the red glow (user,
+#          2026-12-08: "remove 100% and hp bar, use another method", chose option G of 7 drawn); its HP stays in the
+#          tooltip (atlas 1.31.0)
+VERSION = "2.41.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
