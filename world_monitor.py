@@ -458,7 +458,12 @@ import world_monitor_update as update_info
 #          (user, 2026-12-08: "use the unclassified monsters' own pictures"): BG Wiki's or FFXIclopedia's picture of
 #          each, cut out like the family icons (fam.json "mob"); three stand in with a near picture (Shrouded Obdella:
 #          Leech, Twitherym Infestation: Twitherym, Erupting Geyser: Steam Spout)
-VERSION = "2.48.2"
+#   2.49.0 World map monsters (user, 2026-12-08): each map badge carries the monster's name before its level ("show
+#          the name tab on the monster too"); in the library's Family order, clicking a family's name shows the whole
+#          family on the map ("when I click on family it show all monster belong to it"): one badge per area with the
+#          family's monsters there, their levels and spawns, compact until zoomed right in; the chevron folds the family;
+#          zoomed out, every badge is a smaller picture with its count
+VERSION = "2.49.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

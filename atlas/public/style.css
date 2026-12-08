@@ -713,6 +713,11 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .mob-order-row .seg button { padding: 0 12px; }
 .mob-fold { margin-left: auto; font-size: 12px; color: var(--ink-3); }
 .mob-grp { margin: 10px 0 2px; font-size: 13px; }
+.mob-grp { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.mob-grp.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.mob-grp .grp.grp-fold { width: 22px; flex: none; justify-content: center; padding: 6px 0; }
+.mob-grp .grp.grp-show { flex: 1; min-width: 0; width: auto; }
+.mob-grp .grp-show:hover .grp-nm { text-decoration: underline; }
 .mob-grp .grp { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; padding: 2px 0; text-align: left; }
 .mob-grp .grp img.mob-ico { width: 26px; height: 26px; margin: -3px 0; }
 .mob-grp .count { margin-left: 4px; color: var(--ink-3); font-weight: 400; font-size: 12px; }
@@ -742,18 +747,31 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
    level range there on a tag under its feet, the spawn count in a red bubble at its top right; 1.6 x the "Monster
    picture size" slider (80 px at the default 50) */
 .mob-badge { --mb: calc(var(--kp-s, 50px) * 1.6); position: absolute; transform-origin: 0 0;
-  transform: scale(var(--inv)) translate(-50%, calc(-100% - 8px + var(--dy, 0px))); width: var(--mb);
+  transform: scale(var(--inv)) translate(-50%, calc(-100% - 8px + var(--dy, 0px))); width: max-content; min-width: var(--mb);
   display: flex; flex-direction: column; align-items: center; color: #fff7e6; z-index: 6; }
 .mob-badge .mb-pic { display: block; width: var(--mb); height: calc(var(--mb) * .9); object-fit: contain;
   filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
 .mob-badge .mb-pic.box { object-fit: cover; border-radius: 10px; border: 2px solid #fff; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
 .mob-badge svg.mb-pic { height: calc(var(--mb) * .6); filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1.5px #000); }
+/* (monitor 2.49.0, user: "show the name tab on the monster too") the name(s) and level range under its feet */
+.mob-badge .mb-tag { margin-top: -4px; max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+  padding: 0 8px; border-radius: 999px; background: rgba(24, 21, 15, .94); border: 1.5px solid var(--accent);
+  font: 700 13px/18px system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 5px rgba(0, 0, 0, .5); }
+.mob-badge .mb-names { font-weight: 600; font-size: 12px; color: #f2e6cc; }
+.mob-badge .mb-tag b { color: #fde68a; }
 .mob-badge .mb-lv { margin-top: -4px; padding: 0 8px; border-radius: 999px; background: rgba(24, 21, 15, .94); border: 1.5px solid var(--accent);
   font: 700 13px/18px system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 5px rgba(0, 0, 0, .5); }
 .mob-badge .mb-n { position: absolute; top: 0; right: -6px; padding: 0 6px; border-radius: 999px; background: #b91c1c; border: 1.5px solid rgba(255, 255, 255, .25);
   font: 700 12px/18px system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
 .mob-badge::after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--accent); border-bottom: 0; }
 .mob-badge.moved::after { display: none; } /* moved off its spot by a neighbour: no pointer */
+/* zoomed out (a whole family can cover the world): the picture smaller with its count, the tag back when zoomed in */
+#map[data-zoom="far"] .mob-badge { --mb: calc(var(--kp-s, 50px) * .8); }
+/* a whole family on the map: smaller, the level without the names until zoomed right in */
+#map:not([data-zoom="near"]) .mob-badges.fam-mode .mob-badge { --mb: calc(var(--kp-s, 50px) * 1.05); }
+#map:not([data-zoom="near"]) .mob-badges.fam-mode .mb-names { display: none; }
+#map[data-zoom="far"] .mob-badge .mb-tag { display: none; }
+#map[data-zoom="far"] .mob-badge::after { bottom: -6px; }
 /* (monitor 2.44.0) the Monsters page: only the areas and the picked monster on the map */
 #map.mon-view .kp-layer, #map.mon-view .live-nms, #map.mon-view .live-camps, #map.mon-view .live-hist,
 #map.mon-view .links, #map.mon-view .gates { display: none; }

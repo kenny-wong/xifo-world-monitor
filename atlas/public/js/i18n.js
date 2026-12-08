@@ -394,6 +394,8 @@ export const STRINGS = {
   mobOrderLv: { en: "Level", ja: "レベル" },
   mobOrderFam: { en: "Family", ja: "種族" },
   tip_mobOrderFam: { en: "Grouped by family (bats, birds...), each family by level", ja: "種族（コウモリ、鳥など）ごとにまとめ、種族の中はレベル順" },
+  mobFamOnMap: { en: "On the map: the {f} family ({n} monsters)", ja: "地図に表示中：{f}の種族（{n}種）" },
+  mobFamShow: { en: "Show this whole family on the map (click again to stop)", ja: "この種族をすべて地図に表示（もう一度クリックでやめる）" },
   mobFamCount: { en: "{n} monsters", ja: "{n}種" },
   listGroupBy: { en: "Group by", ja: "グループ分け" },
   tip_listGroupBy: { en: "How the list is grouped; the map is coloured the same way (the Map page's Colour and group by)", ja: "一覧のグループ分け。地図も同じ分け方で色分けされます（地図ページの「色分けとグループ」）" },

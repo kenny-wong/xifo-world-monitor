@@ -264,7 +264,7 @@ export function setupMonsters(ctx) {
     }
     layoutRings();
     api.declutterSoon?.();
-    if (api.focus) drawFocus();
+    if (api.focus || api.focusFam) drawFocus();
   };
 
   // cards that overlap on screen: the one that matters more (an HNM, at its exact spot) keeps its name, the others
@@ -576,7 +576,9 @@ export function setupMonsters(ctx) {
       for (const g of groupByFamily(found)) {
         const open = !foldedFams.has(g.fam);
         const sample = g.list[0];
-        html += `<h4 class="mob-grp"><button type="button" class="grp" data-fam="${esc(g.fam)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span>${mobIcon(g.fam, sample.eco)}<span class="grp-nm">${esc(familyName(g.fam))}</span><span class="count">${esc(tr("mobFamCount", { n: g.list.length }))}</span></button></h4>`;
+        const on = api.focusFam === g.fam;
+        html += `<h4 class="mob-grp${on ? " sel" : ""}"><button type="button" class="grp grp-fold" data-fold="${esc(g.fam)}" aria-expanded="${open}" title="${esc(tr(open ? "collapseAll" : "expandAll"))}"><span class="chev" aria-hidden="true"></span></button>`
+          + `<button type="button" class="grp grp-show" data-fam="${esc(g.fam)}" aria-pressed="${on}" title="${esc(tr("mobFamShow"))}">${mobIcon(g.fam, sample.eco)}<span class="grp-nm">${esc(familyName(g.fam))}</span><span class="count">${esc(tr("mobFamCount", { n: g.list.length }))}</span></button></h4>`;
         if (!open) continue;
         if (left <= 0) { more += g.list.length; continue; }
         html += g.list.slice(0, left).map((e) => entryHtml(e, api.focus === e.name)).join("");
@@ -587,6 +589,7 @@ export function setupMonsters(ctx) {
       html = found.slice(0, shownN).map((e) => entryHtml(e, api.focus === e.name)).join("");
       more = Math.max(0, found.length - shownN);
     }
+    if (api.focusFam) drawFocus();
     $("mobList").innerHTML = html + (more ? `<button type="button" class="link-btn mob-page" id="mobPage">${esc(tr("mobMore", { n: Math.min(PAGE, more) }))}</button>` : "");
     ctx.paint($("mobList"));
   }
@@ -621,12 +624,18 @@ export function setupMonsters(ctx) {
       renderLibrary();
       return;
     }
-    const grp = ev.target.closest("[data-fam]");
-    if (grp) {
-      const f = grp.dataset.fam;
+    const fold = ev.target.closest("[data-fold]");
+    if (fold) {
+      const f = fold.dataset.fold;
       if (foldedFams.has(f)) foldedFams.delete(f);
       else foldedFams.add(f);
       renderLibrary();
+      return;
+    }
+    const grp = ev.target.closest("[data-fam]");
+    if (grp) {
+      const f = grp.dataset.fam;
+      setFocusFam(api.focusFam === f ? null : f, { fly: api.focusFam !== f });
       return;
     }
     const row = ev.target.closest(".mob-row");
@@ -641,39 +650,86 @@ export function setupMonsters(ctx) {
   const badgeLayer = document.createElement("div");
   badgeLayer.className = "mob-badges";
   viewer.markers.append(badgeLayer);
+  function flyToAreas(list) {
+    const pts = list.flatMap((e) => e.areas).map((a) => byId.get(a.zone)).filter((z) => z?.at).flatMap((z) => (z.shape ? z.shape.flat() : [z.at]));
+    if (pts.length) ctx.flyToBox(bbox([pts]), 0.8, 0.5);
+  }
   function setFocus(name, { fly = false } = {}) {
     api.focus = name;
+    api.focusFam = null;
     renderLibrary();
     drawFocus();
-    if (fly && name) {
-      const e = found.find((x) => x.name === name);
-      const pts = (e?.areas || []).map((a) => byId.get(a.zone)).filter((z) => z?.at).flatMap((z) => (z.shape ? z.shape.flat() : [z.at]));
-      if (pts.length) ctx.flyToBox(bbox([pts]), 0.8, 0.5);
-    }
+    if (fly && name) flyToAreas(found.filter((x) => x.name === name));
     if (infoArea) renderAreaList(); // the info card marks it too
   }
   api.setFocus = setFocus;
+  // (monitor 2.49.0, user: "when I click on family it show all monster belong to it on the map") a whole family on
+  // the map, as the library's filters leave it: one badge per area with its monsters' names, levels and spawns
+  function setFocusFam(fam, { fly = false } = {}) {
+    api.focusFam = fam;
+    api.focus = null;
+    if (fam) foldedFams.delete(fam);
+    renderLibrary();
+    drawFocus();
+    if (fly && fam) flyToAreas(found.filter((e) => (e.fam || "other") === fam));
+    if (infoArea) renderAreaList();
+  }
+  // a monster's picture for its badge: a big NM's own, a mixed family's monster's own, its family's, else the icon
+  const faceOf = (e) => {
+    const pic = picOf(e.name);
+    const fam = ctx.fams?.mob?.[e.name] || ctx.fams?.fam?.[e.fam];
+    return pic ? `<img class="mb-pic${pic.cut ? "" : " box"}" src="${esc(pic.src)}" alt="">`
+      : fam ? `<img class="mb-pic${fam[2] === "cut" ? "" : " box"}" src="game/fam/${encodeURIComponent(fam[0])}" alt="">`
+        : icon(iconOf(e.fam, e.eco), `mb-pic eco-${e.eco}`);
+  };
+  // the names under a badge: one or two in full, more as the first "+n"
+  const namesText = (names) => (names.length <= 2 ? names.join(", ") : `${names[0]} +${names.length - 1}`);
   function drawFocus() {
     for (const list of els.values()) for (const el of list) el.classList.remove("mob-in");
     badgeLayer.innerHTML = "";
-    const e = api.focus ? library(rows, { query: "" }).find((x) => x.name === api.focus) : null;
-    mapEl.classList.toggle("mob-focus", !!e);
-    $("mobFocus").hidden = !e;
-    if (!e) return;
-    $("mobFocus").innerHTML = `${mobIcon(e.fam, e.eco, "mob-ico", e.name)}<span>${esc(tr("mobOnMap", { m: e.name }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
+    let list = [], title = "", head = "";
+    if (api.focus) {
+      const e = library(rows, { query: "" }).find((x) => x.name === api.focus);
+      if (e) {
+        list = [e];
+        head = mobIcon(e.fam, e.eco, "mob-ico", e.name);
+        title = tr("mobOnMap", { m: e.name });
+      }
+    } else if (api.focusFam) {
+      list = found.filter((e) => (e.fam || "other") === api.focusFam);
+      if (list.length) {
+        head = mobIcon(api.focusFam, list[0].eco);
+        title = tr("mobFamOnMap", { f: familyName(api.focusFam), n: list.length });
+      }
+    }
+    mapEl.classList.toggle("mob-focus", list.length > 0);
+    badgeLayer.classList.toggle("fam-mode", !!api.focusFam && list.length > 0); // compact badges for a whole family
+    $("mobFocus").hidden = !list.length;
+    if (!list.length) return;
+    $("mobFocus").innerHTML = `${head}<span>${esc(title)}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
     $("mobUnfocus").addEventListener("click", () => setFocus(null));
-    const pic = picOf(e.name);
-    const fam = ctx.fams?.mob?.[e.name] || ctx.fams?.fam?.[e.fam];
-    const face = pic ? `<img class="mb-pic${pic.cut ? "" : " box"}" src="${esc(pic.src)}" alt="">`
-      : fam ? `<img class="mb-pic${fam[2] === "cut" ? "" : " box"}" src="game/fam/${encodeURIComponent(fam[0])}" alt="">`
-        : icon(iconOf(e.fam, e.eco), `mb-pic eco-${e.eco}`);
+    // per area: the monsters there (lowest level first), their level range and spawns
+    const byArea = new Map();
+    for (const e of list) {
+      for (const a of e.areas) {
+        if (!byArea.has(a.zone)) byArea.set(a.zone, { zone: a.zone, lo: a.lo, hi: a.hi, n: 0, mobs: [] });
+        const x = byArea.get(a.zone);
+        x.lo = Math.min(x.lo, a.lo);
+        x.hi = Math.max(x.hi, a.hi);
+        x.n += a.n;
+        x.mobs.push({ e, lo: a.lo });
+      }
+    }
     let html = "";
-    for (const a of e.areas) {
+    for (const a of byArea.values()) {
       const z = byId.get(a.zone);
       for (const el of els.get(a.zone) || []) el.classList.add("mob-in");
       if (!z?.at || !state.exps.has(z.exp)) continue;
+      a.mobs.sort((p, q) => p.lo - q.lo || p.e.name.localeCompare(q.e.name));
       const lv = a.lo === a.hi ? `Lv${a.lo}` : `Lv${a.lo}-${a.hi}`;
-      html += `<span class="mob-badge" data-n="${a.n}" data-left="${z.at[0]}" data-top="${z.at[1]}">${face}<span class="mb-lv">${lv}</span><span class="mb-n">×${a.n}</span></span>`;
+      const names = a.mobs.map((m) => m.e.name);
+      html += `<span class="mob-badge" data-n="${a.n}" data-left="${z.at[0]}" data-top="${z.at[1]}">${faceOf(a.mobs[0].e)}`
+        + `<span class="mb-tag"><span class="mb-names">${esc(namesText(names))}</span> <b>${lv}</b></span><span class="mb-n">×${a.n}</span></span>`;
     }
     badgeLayer.innerHTML = html;
     for (const b of badgeLayer.children) {
@@ -692,7 +748,8 @@ export function setupMonsters(ctx) {
       const r = b.getBoundingClientRect();
       return { key: i, x: r.left, y: r.top, w: r.width, h: r.height, prio: Number(b.dataset.n) || 0 };
     });
-    const dys = spreadBoxes(items, 3);
+    // (a whole family: at most two steps each way, so a badge never lands far from its area; past that it overlaps)
+    const dys = spreadBoxes(items, 3, badgeLayer.classList.contains("fam-mode") ? 2 : 4);
     list.forEach((b, i) => {
       const dy = dys.get(i) || 0;
       b.style.setProperty("--dy", `${dy}px`);
@@ -881,7 +938,7 @@ export function setupMonsters(ctx) {
     renderKeySwitches();
     renderLibrary();
     renderHunt();
-    if (api.focus) drawFocus();
+    if (api.focus || api.focusFam) drawFocus();
   };
 
   // ---- start ----
