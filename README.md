@@ -70,8 +70,8 @@ it took, reading and writing speed), and your squad's party chat. **Start Ollama
 
 ### World map
 
-The **World map** tab (after NMs) shows the [Vana'diel Atlas](atlas/README.md) (the same map as
-[vanadiel-map.pages.dev](https://vanadiel-map.pages.dev)) inside the monitor's page, with your world on it. Its side panel has pages: **Live** and **Travels** (below), **Map**
+The **World map** tab (after NMs) shows the [Vana'diel Atlas](atlas/README.md) (an older copy of it stays at
+[vanadiel-map.pages.dev](https://vanadiel-map.pages.dev), no longer updated) inside the monitor's page, with your world on it. Its side panel has pages: **Live** and **Travels** (below), **Map**
 (colours, expansions, layers, key places), **Monsters** (where to hunt, the monster library) and **Areas**.
 On the **Live** and **Travels** pages:
 
@@ -185,7 +185,7 @@ only when it starts). The page says so until you do.
 | `world_monitor.py` | the web server and the World tab's data |
 | `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
-| `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` and published on its own at vanadiel-map.pages.dev ([its README](atlas/README.md)) |
+| `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |
 | `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `player_trail.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
 | `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |

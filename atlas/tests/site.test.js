@@ -7,9 +7,13 @@ const root = new URL("../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
 const json = (p) => JSON.parse(read(p));
 
-test("the page shows the version from package.json", () => {
-  const { version } = json("package.json");
-  assert.match(read("public/index.html"), new RegExp(`id="version">v${version.replaceAll(".", "\\.")}<`));
+// (World monitor 2.41.1) the atlas is part of the World monitor: no version of its own on the page or in package.json,
+// and no deploy script (vanadiel-map.pages.dev stays as it was at atlas 1.30.0)
+test("the atlas has no version or deploy of its own", () => {
+  const pkg = json("package.json");
+  assert.equal(pkg.version, undefined);
+  assert.equal(pkg.scripts.deploy, undefined);
+  assert.doesNotMatch(read("public/index.html"), /id="version"/);
 });
 
 test("the stylesheet's expansion colours match the catalogue", () => {

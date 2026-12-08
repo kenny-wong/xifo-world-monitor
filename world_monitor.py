@@ -398,7 +398,10 @@ import world_monitor_update as update_info
 #          spot) and a beating green dot in its name, in place of the "100%" chip, the HP bar and the red glow (user,
 #          2026-12-08: "remove 100% and hp bar, use another method", chose option G of 7 drawn); its HP stays in the
 #          tooltip (atlas 1.31.0)
-VERSION = "2.41.0"
+#   2.41.1 the World map's heading no longer shows a version of its own (user, 2026-12-08: "no need to show monitor
+#          version in atlas heading, as every change will now inside world monitor"): the atlas has no version or
+#          deploy of its own; vanadiel-map.pages.dev stays as it was (atlas 1.30.0) and is no longer updated
+VERSION = "2.41.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

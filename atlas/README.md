@@ -82,7 +82,8 @@ area by the expansion that added it.
 Final Fantasy XI is © Square Enix. This is an unofficial fan page. The base map is a
 fan-made world map; see `source/` for where it came from.
 
-Live: https://vanadiel-map.pages.dev (deployed with the client's names, logos and maps from `public/game/`).
+The atlas is part of the World monitor and changes only there. The public copy at https://vanadiel-map.pages.dev
+stays as it was on 2026-12-08 (atlas 1.30.0) and is no longer updated.
 
 ## In the World monitor
 
@@ -94,7 +95,7 @@ their HP), their timers, the ones killed and by whom, each big NM's history on i
 level with the way there, your travel lines and knockouts, the heatmap of where you go and stay, and the replay of a
 session (`public/js/live-history.js`). On the public site nothing of that is asked for.
 Served by the monitor, the area maps and item icons come from your game client, so `public/game/maps/` and
-`public/game/items/` are not in git (the tools below make them on your PC for the public site's deploys).
+`public/game/items/` are not in git (the tools below make them on your PC when you want them on disk).
 
 The side panel is in pages (a tab bar at its top): **Map**, **Monsters** and **Areas**, plus **Live** and **Travels**
 when the World monitor serves the page. The page shown is remembered.
@@ -104,18 +105,17 @@ when the World monitor serves the page. The page shown is remembered.
 Plain HTML, CSS and JavaScript modules in `public/`, no build step and no runtime dependencies.
 
 ```sh
-npm install        # Wrangler, for the local server and deploys
-npm run dev        # http://localhost:8880
-npm test           # node --test
-npm run deploy     # Cloudflare Pages: uploads public/, including the game/ folder
+npm install        # Wrangler, for the local server
+npm run dev        # http://localhost:8880 (without the live layers; the World monitor's World map tab has them)
+npm test           # node --test (the World monitor's tools/run_tests.py runs these too)
 ```
 
 ## The game's names, logos and maps (from your client)
 
 These are Square Enix's. `tools/extract_game.py` reads them from the FFXI client named in the XIFO kit's
 `config.json` (and the HD map packs Ashita's XIPivot uses) into `public/game/` (about 70 MB with the files below).
-Everything there is committed except the area maps (`maps/`) and item icons (`items/`), which a deploy needs on the
-PC that deploys: run `extract_game.py` and `extract_points.py` once on a fresh checkout. It uses the XIFO World monitor's client reader (`../world_monitor_maps.py`: the atlas lives in the World monitor's `atlas/` folder). Without it the
+Everything there is committed except the area maps (`maps/`) and item icons (`items/`), which the World monitor
+reads from the client itself; to have them on disk, run `extract_game.py` and `extract_points.py` once. It uses the XIFO World monitor's client reader (`../world_monitor_maps.py`: the atlas lives in the World monitor's `atlas/` folder). Without it the
 page still works, in English names only, with text in place of logos and no area maps.
 
 ```sh
