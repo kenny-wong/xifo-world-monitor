@@ -476,7 +476,11 @@ import world_monitor_update as update_info
 #   2.50.2 Server tab: after Restart server (or Start) the line "The server is starting again..." stayed once the world
 #          was ready (user, 2026-12-08: "not auto freshed after done"); it now says the world is ready, or that it
 #          stopped while starting
-VERSION = "2.50.2"
+#   2.50.3 World map Where to hunt: the ring of an area's monsters is smaller and sits in the middle of the map (user,
+#          2026-12-08: "smaller circle, make it more compact and show on the middle of map"): round the middle of the
+#          area, which the view now frames small in the middle of the free map; smaller badges, a tighter oval, touching
+#          tags nudged one step
+VERSION = "2.50.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -782,6 +782,10 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 #map[data-zoom="far"] .mob-badge::after { bottom: -6px; }
 /* (monitor 2.50.0) a hunting area's prey in a ring round it: no pointers; the check colour before each name */
 .mob-badge.ring::after { display: none; }
+.mob-badges.hunt-mode .mob-badge { --mb: calc(var(--kp-s, 50px) * 1.1); }
+.mob-badges.hunt-mode .mb-tag { font-size: 12px; line-height: 16px; padding: 0 6px; }
+.mob-badges.hunt-mode .mb-names { font-size: 11.5px; }
+.mob-badges.hunt-mode .mb-n { font-size: 11px; line-height: 16px; padding: 0 5px; }
 .mob-badge .mb-tag .con { width: 9px; height: 9px; margin-right: 4px; vertical-align: 0; }
 .hunt-list li[data-hunt-zone] { cursor: pointer; border-radius: 6px; }
 .hunt-list li[data-hunt-zone]:hover { background: rgba(255, 255, 255, .05); }

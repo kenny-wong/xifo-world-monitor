@@ -778,13 +778,15 @@ export function setupMonsters(ctx) {
     $("mobFocus").innerHTML = `<span>${esc(tr("mobHuntOnMap", { a: ctx.nameOf(z), n: prey.length, l: lvText(state.hunt.lo, state.hunt.hi) }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
     $("mobUnfocus").addEventListener("click", () => setFocus(null));
     if (!z.at || !prey.length) return;
-    // one monster sits on the area; more stand in a ring round it (the best prey at the top, going clockwise)
-    // (an oval, wider than tall: the name tags are wide and short)
+    // (2.50.2, user: "smaller circle, more compact and show on the middle of map") the ring round the middle of the
+    // area (the point the view centres on), small badges, a tight oval wider than tall (the tags are wide and short)
+    const box = z.shape ? bbox(z.shape) : null;
+    const mid = box ? [box.x + box.w / 2, box.y + box.h / 2] : z.at;
     const offs = prey.length === 1 ? [[0, 0]]
-      : ringOffsets(prey.length, ringRadius(prey.length, 80)).map(([x, y]) => [Math.round(x * 1.15), Math.round(y * 0.72)]);
+      : ringOffsets(prey.length, ringRadius(prey.length, 58)).map(([x, y]) => [Math.round(x * 1.25), Math.round(y * 0.66)]);
     badgeLayer.innerHTML = prey.map((p, i) => {
       const e = { name: p.name, fam: famByName.get(p.name), eco: p.eco };
-      return `<span class="mob-badge${prey.length > 1 ? " ring" : ""}" data-left="${z.at[0]}" data-top="${z.at[1]}" data-rx="${offs[i][0]}" data-ry="${offs[i][1]}">${faceOf(e)}`
+      return `<span class="mob-badge${prey.length > 1 ? " ring" : ""}" data-n="${p.n}" data-left="${mid[0]}" data-top="${mid[1]}" data-rx="${offs[i][0]}" data-ry="${offs[i][1]}">${faceOf(e)}`
         + `<span class="mb-tag"><span class="con con-${p.con}" title="${esc(tr(`con_${p.con}`))}"></span><span class="mb-names">${esc(p.name)}</span> <b>${esc(lvText(p.lo, p.hi))}</b></span><span class="mb-n">×${p.n}</span></span>`;
     }).join("");
     for (const b of badgeLayer.children) {
@@ -793,19 +795,21 @@ export function setupMonsters(ctx) {
       b.style.setProperty("--rx", `${b.dataset.rx}px`);
       b.style.setProperty("--ry", `${b.dataset.ry}px`);
     }
+    spreadBadges();
   }
   // badges of areas close together would cover each other: the one with the most spawns stays on its area, the
   // others move up or down out of the way (without their pointer), again at every zoom (labels.js spreadBoxes)
   function spreadBadges() {
     const list = [...badgeLayer.children];
-    if (!list.length || badgeLayer.classList.contains("hunt-mode")) return; // (a hunting ring is laid out already)
+    if (!list.length) return;
     for (const b of list) b.style.setProperty("--dy", "0px");
     const items = list.map((b, i) => {
       const r = b.getBoundingClientRect();
       return { key: i, x: r.left, y: r.top, w: r.width, h: r.height, prio: Number(b.dataset.n) || 0 };
     });
     // (a whole family: at most two steps each way, so a badge never lands far from its area; past that it overlaps)
-    const dys = spreadBoxes(items, 3, badgeLayer.classList.contains("fam-mode") ? 2 : 4);
+    // (a hunting ring: one step at most, only where two tags of the ring touch)
+    const dys = spreadBoxes(items, 2, badgeLayer.classList.contains("hunt-mode") ? 1 : badgeLayer.classList.contains("fam-mode") ? 2 : 4);
     list.forEach((b, i) => {
       const dy = dys.get(i) || 0;
       b.style.setProperty("--dy", `${dy}px`);
@@ -861,6 +865,8 @@ export function setupMonsters(ctx) {
     const off = api.focusHunt === zone && !ev.target.closest("[data-goto]");
     if (!ev.target.closest("[data-goto]")) ctx.select(zone);
     setFocusHunt(off ? null : zone);
+    const z = byId.get(zone);
+    if (!off && z) setTimeout(() => ctx.flyToBox(z.shape ? bbox(z.shape) : { x: z.at[0], y: z.at[1], w: 0, h: 0 }, 0.28, 0.5), 0);
   });
   const readHunt = () => {
     const lo = num($("huntLo")) || 1, hi = num($("huntHi")) || lo;
