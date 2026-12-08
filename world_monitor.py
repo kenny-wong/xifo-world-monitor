@@ -450,7 +450,11 @@ import world_monitor_update as update_info
 #   2.48.0 World map Monster library: an Order switch, Level or Family (user, 2026-12-08: "add a group by its sub
 #          type"): by family, one heading per family (its picture, name, how many monsters), the families by their
 #          lowest level, each family's monsters by level; headings fold, with Expand all / Collapse all; kept as a setting
-VERSION = "2.48.0"
+#   2.48.1 World map: the 10 monster families BG Wiki has no picture for get one from FFXIclopedia (user, 2026-12-08:
+#          "for some missed real pic icon find it here", the Mikilulu page): frogs (Mikilulu), shadows, statues,
+#          spheroids, the Hume / Elvaan / Tarutaru foes, Shinryu, Cloud of Darkness, Dynamis Lord; 183 of 184 families
+#          now have a real picture (only "unclassified", a mix, keeps the drawn icon)
+VERSION = "2.48.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

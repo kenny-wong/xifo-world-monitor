@@ -28,7 +28,7 @@ import numpy as np
 from PIL import Image
 
 from cutout import have_model, lift_dark, model_cut
-from fetch_pics import API, GAME, RAW, WIKI, api, cut_out, get, thumbs
+from fetch_pics import API, FFX_API, GAME, RAW, WIKI, api, cut_out, get, thumbs
 
 OUT = GAME / "fam"
 SIZE = 72          # px: drawn at 18-36 px, sharp on a 2x screen
@@ -39,6 +39,33 @@ FAMILY_FILES = {
     "cactaur": "Category-Sabotender.jpg",
     "lizard": "Category-Hill_Lizard.jpg",
 }
+
+
+# (monitor 2.48.1, user: "for some missed real pic icon find it here": FFXIclopedia's Mikilulu page) families BG Wiki
+# has no family picture for: the main picture of a monster's FFXIclopedia page (credited "ffx"). "unclassified" is a
+# mix of unrelated monsters and keeps the drawn icon.
+FFX_FAMILY = {
+    "frog": "Mikilulu",
+    "shadow": "Dark Stalker",
+    "statue": "Goblin Statue",
+    "spheroid": "Mother Globe",
+    "hume": "Cherukiki",
+    "tarutaru": "Uran-Mafran",
+    "elvaan": "Alsha",
+    "shinryu": "Shinryu",
+    "cloud_of_darkness": "Cloud of Darkness",
+    "shadow_lord": "Dynamis Lord",
+}
+
+
+def ffx_files(fams):
+    """{family: "File:..."}: the main picture of each FFX_FAMILY page, for the families given"""
+    want = {f: FFX_FAMILY[f] for f in fams if f in FFX_FAMILY}
+    if not want:
+        return {}
+    r = api(FFX_API, action="query", titles="|".join(want.values()), prop="pageimages", piprop="name", redirects="1")
+    by = {p["title"]: p.get("pageimage") for p in r.get("query", {}).get("pages", [])}
+    return {f: "File:" + by[t] for f, t in want.items() if by.get(t)}
 
 
 def norm(s):
@@ -113,6 +140,10 @@ def main():
     print(f"{len(fams)} families, {len(files)} family pictures on BG Wiki, {len(got)} matched")
     # (the wiki answers "File:Category-Flock Bat.jpg" for "File:Category-Flock_Bat.jpg")
     urls = {k.replace(" ", "_"): v for k, v in thumbs(set(got.values()), API, 400).items()}
+    ffx = ffx_files(set(fams) - set(got))
+    urls.update({k.replace(" ", "_"): v for k, v in thumbs(set(ffx.values()), FFX_API, 400).items()})
+    print(f"{len(ffx)} more from FFXIclopedia")
+    got.update(ffx)
     use_model = have_model()
     print("cutting screenshots with", "the rembg model" if use_model else "nothing (pip install rembg[cpu]): kept as squares")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -135,7 +166,7 @@ def main():
         how = "cut" if cut else "box"
         name = f"{fam}.webp"
         square(pic if cut else im, cut).save(OUT / name, "WEBP", quality=86, method=6)
-        index[fam] = [name, f, how]
+        index[fam] = [name, f, how] + (["ffx"] if fam in ffx else [])
         kinds[how] += 1
     for old in OUT.glob("*.webp"):
         if old.name not in {v[0] for v in index.values()}:
