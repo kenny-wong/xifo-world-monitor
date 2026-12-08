@@ -508,7 +508,13 @@ import world_monitor_update as update_info
 #          spawns (user, 2026-12-08: "When opened full screen, show all monster name and icons, level range, spawn on
 #          the map"), on its middle spawn spot, the same size whatever the zoom, moved to the nearest free place with a
 #          line back (labels.js spreadNear); a "Monster names" switch in the bar hides them (kept in the settings)
-VERSION = "2.53.0"
+#   2.54.0 World map, big area map: a numbered monster list beside the map instead of a name on the map for every monster
+#          (user, 2026-12-08: "It is so difficult to see each monster spawn points with the name. Try to enhance it
+#          with better layout and method"). Each monster of the floor is a row (number, picture, name, levels, spawns)
+#          and its spawn points are pins with that number in the row's colour; pins that share a spot (up to ten did,
+#          one on top of the other) stand in a small block in number order. Pointing at a row or a pin shows that
+#          monster alone with its spawn areas; a click keeps it, with its name on the map; "Show all" lets go
+VERSION = "2.54.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

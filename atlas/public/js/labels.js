@@ -58,6 +58,21 @@ export function spreadNear(items, gap = 3, tries = 6) {
   return out;
 }
 
+// (monitor 2.54.0) Marks that share one spot, set out as a small block round it so each one shows: rows of
+// ceil(sqrt(n)) from the top left, in the order given, the last row centred. Returns [[dx, dy], ...] in the units of
+// `step` (the distance between neighbours); one mark stays on the spot.
+export function clusterOffsets(n, step) {
+  const cols = Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / cols);
+    const inRow = r === rows - 1 ? n - r * cols : cols;
+    out.push([(i - r * cols - (inRow - 1) / 2) * step || 0, (r - (rows - 1) / 2) * step || 0]);
+  }
+  return out;
+}
+
 // How much a label matters at a zoom band ("far", "mid", "near"); 0 = not shown at that zoom.
 // kind: "region" for region names, else the area's kind; drawn: the area has a coloured shape.
 export function labelPriority(kind, drawn, zoom) {

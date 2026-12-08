@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spreadBoxes, spreadNear, declutter, edgePointer, labelPriority } from "../public/js/labels.js";
+import { clusterOffsets, spreadBoxes, spreadNear, declutter, edgePointer, labelPriority } from "../public/js/labels.js";
 import { zoomBand } from "../public/js/view.js";
 
 test("declutter keeps the more important of two overlapping names", () => {
@@ -40,6 +40,18 @@ test("edgePointer pulls an off-screen point to the screen edge, pointing at it",
   const behindPanel = edgePointer(100, 450, 1600, 900, { left: 340 }); // on screen, but under the panel
   assert.equal(Math.round(behindPanel.x), 368);
   assert.equal(behindPanel.angle, 180);
+});
+
+test("(monitor 2.54.0) clusterOffsets: marks on one spot become a block round it, in order", () => {
+  assert.deepEqual(clusterOffsets(1, 10), [[0, 0]], "one mark stays on the spot");
+  assert.deepEqual(clusterOffsets(2, 10), [[-5, 0], [5, 0]], "two side by side");
+  assert.deepEqual(clusterOffsets(3, 10), [[-5, -5], [5, -5], [0, 5]], "the last row is centred");
+  const ten = clusterOffsets(10, 10);
+  assert.deepEqual(ten.slice(0, 4).map((p) => p[1]), [-10, -10, -10, -10], "ten: rows of four");
+  assert.deepEqual(ten.slice(8), [[-5, 10], [5, 10]]);
+  const sum = ten.reduce((t, p) => [t[0] + p[0], t[1] + p[1]], [0, 0]);
+  assert.equal(sum[1], -20, "(4 + 4 above and on the middle row, 2 below)");
+  assert.equal(new Set(ten.map(String)).size, 10, "no two on the same place");
 });
 
 test("(monitor 2.53.0) spreadNear: the most important stays, the others go to the nearest free place, sideways too", () => {

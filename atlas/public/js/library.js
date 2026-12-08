@@ -213,6 +213,7 @@ export function setupMonsters(ctx) {
       return {
         name: m.name, rows: m.rows, nm: isNm(m), x: at[1], y: at[2], n: spots.reduce((t, q) => t + (q[3] || 1), 0),
         lv: levelText(levels), icon: mobIcon(m.fam, m.eco, "mob-ico", m.name), con: api.conFor(m.lo, m.hi),
+        badges: badges(m.flags & ~FLAG.nm), // (A, L; an NM's name is coloured instead)
       };
     }).filter(Boolean);
   };

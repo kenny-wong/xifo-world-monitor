@@ -5,7 +5,7 @@ import {
   START_STEP, ringsToPath, timelineIndex, upTo,
 } from "./catalog.js";
 import { GROUP_MODES, LAND_BY_KEY, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
-import { declutter, edgePointer, labelPriority, spreadNear } from "./labels.js";
+import { clusterOffsets, declutter, edgePointer, labelPriority, spreadNear } from "./labels.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
 import { POINT_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, voidSpots } from "./points.js";
@@ -1277,9 +1277,9 @@ async function main() {
   }
   const ptKey = (kind) => (["nm", "vw", "exit", "mob", "tp"].includes(kind) ? kind : "npc");
   // marks for one floor; their size is set in screen pixels through --u (picture units per screen pixel)
-  function drawPoints(svg, d, map) {
+  function drawPoints(svg, d, map, on = null) { // on: which kinds to mark, when not the card's switches (the big map's list)
     if (!svg) return;
-    const places = placesOn(d, map, state.pts);
+    const places = placesOn(d, map, on || state.pts);
     const rows = lib.ok ? lib.rowsOf(d.zone) : [];
     svg.innerHTML = places.map((p) => {
       let cls = p.kind.split(" ").map((k) => `pt-${k}`).join(" ");
@@ -1610,32 +1610,97 @@ async function main() {
 
   // ---- the large area map (lightbox): wheel or pinch to zoom, drag to move, arrows for floors ----
   const lb = { zone: null, idx: 0, s: 1, x: 0, y: 0, data: null, fullscreen: false }; // fullscreen: the big map put the page there (2.51.2)
+  // (2.54.0, user: "It is so difficult to see each monster spawn points with the name. Try to enhance it with better
+  // layout") the big map's monster list: every monster of the floor shown is a numbered row beside the map (picture,
+  // name, levels, spawns) and its spawn points are pins with that number in the row's colour. Pointing at a row or a
+  // pin shows that monster alone (its pins, its spawn areas; the rest fades); a click keeps it, with its name on the
+  // map. Replaces 2.53.0's label on the map for every monster, which hid the points.
+  const lbPick = { sel: new Set(), hot: null, list: [], byRow: new Map() }; // names kept / pointed at; the floor's monsters
+  const lbHue = (k) => Math.round((k * 137.508) % 360); // the golden angle: neighbours in the list get far-apart colours
+  const lbMap = () => (gameMaps?.[lb.zone?.id] || [])[lb.idx]?.map;
   function drawLbPoints() {
-    const floors = gameMaps?.[lb.zone?.id] || [];
-    if (lb.data && floors[lb.idx]) drawPoints($("lbPts"), lb.data, floors[lb.idx].map);
-    else $("lbPts").innerHTML = "";
-    drawLbMobs();
-  }
-  // (2.53.0, user: "When opened full screen, show all monster name and icons, level range, spawn on the map") a label
-  // per monster of the floor shown: icon, name, levels, spawns; standing on its middle spawn spot, kept the same size
-  // on screen while zooming (--inv) and moved to the nearest free place (spreadNear), NMs and most spawns first, with a
-  // line back to its spot
-  function drawLbMobs() {
-    const box = $("lbMobs");
-    const floors = gameMaps?.[lb.zone?.id] || [];
+    const map = lbMap();
+    const has = lib.ok && !!lb.data?.mobs?.length && map != null;
+    const legend = has && state.lbMobs;
     $("lbMobsBtn").setAttribute("aria-pressed", String(state.lbMobs));
-    $("lbMobsBtn").hidden = !lb.data?.mobs?.length;
-    if (!state.lbMobs || !lb.data || !floors[lb.idx] || !lib.ok) {
-      box.innerHTML = "";
-      return;
+    $("lbMobsBtn").hidden = !has;
+    $("lbLegend").hidden = !legend; // (before the marks are sized: the map gets the room that is left)
+    // with the list open every monster is marked, whatever the card's "Show on the map" switches say
+    if (lb.data && map != null) drawPoints($("lbPts"), lb.data, map, legend ? { ...state.pts, mob: true } : null);
+    else $("lbPts").innerHTML = "";
+    lbPick.list = legend ? lib.floorMobs(lb.zone.id, lb.data, map) : [];
+    lbPick.byRow = new Map(lbPick.list.flatMap((m, k) => m.rows.map((r) => [r, k])));
+    $("lbLegendTitle").textContent = tr("lbLegendTitle", { n: lbPick.list.length });
+    $("lbLegendList").innerHTML = lbPick.list.map((m, k) => `<li data-k="${k}" tabindex="0" role="button"${m.nm ? ' class="nm"' : ""}><span class="lbl-num">${k + 1}</span>${m.icon}`
+      + `<span class="lbl-name">${esc(m.name)}</span>${m.badges}<span class="lbl-meta">Lv${esc(m.lv)} · ×${m.n}</span>${m.con ? `<span class="con con-${m.con}"></span>` : ""}</li>`).join("");
+    for (const li of $("lbLegendList").children) li.style.setProperty("--hue", lbHue(Number(li.dataset.k)));
+    for (const g of $("lbPts").querySelectorAll('.pt[data-pk="mob"]')) {
+      const k = lbPick.byRow.get(Number(g.dataset.pi));
+      if (k == null) continue;
+      g.classList.add("num");
+      g.dataset.k = k;
+      g.style.setProperty("--hue", lbHue(k));
+      const t = document.createElementNS(SVGNS, "text");
+      t.setAttribute("class", "pt-num");
+      t.textContent = k + 1;
+      g.append(t);
     }
-    const list = lib.floorMobs(lb.zone.id, lb.data, floors[lb.idx].map);
-    const pinned = new Set(mobHot.sticky);
-    box.innerHTML = list.map((m, i) => `<span class="lbm${m.nm ? " nm" : ""}${m.rows.some((r) => pinned.has(r)) ? " sel" : ""}" data-i="${i}" data-x="${m.x}" data-y="${m.y}" data-prio="${m.n + (m.nm ? 1000 : 0)}">${m.icon}`
-      + `<span class="lbm-name">${esc(m.name)}</span> <b>Lv${esc(m.lv)}</b>${m.con ? `<span class="con con-${m.con}"></span>` : ""}<span class="lbm-n">×${m.n}</span></span>`).join("");
+    // several monsters share one spot (the middle of a spawn region; ten in North Gustaberg): their pins lay on top
+    // of each other. They become a small block round the spot, in number order (--ox / --oy, screen px)
+    const spots = new Map();
+    for (const g of $("lbPts").querySelectorAll(".pt-mob.num")) {
+      const at = g.getAttribute("transform");
+      if (!spots.has(at)) spots.set(at, []);
+      spots.get(at).push(g);
+    }
+    for (const pins of spots.values()) {
+      pins.sort((a, b) => Number(a.dataset.k) - Number(b.dataset.k));
+      clusterOffsets(pins.length, LB_PIN_STEP).forEach(([ox, oy], i) => {
+        pins[i].style.setProperty("--ox", String(ox));
+        pins[i].style.setProperty("--oy", String(oy));
+      });
+    }
+    paintLbPick(true);
+  }
+  // the monsters shown alone: those kept and the one pointed at (of this floor)
+  function paintLbPick(labels = false) {
+    const svg = $("lbPts");
+    const map = lbMap();
+    const here = new Map(lbPick.list.map((m, k) => [m.name, k]));
+    const kept = [...lbPick.sel].filter((n) => here.has(n)).map((n) => here.get(n));
+    const ks = new Set(kept);
+    if (lbPick.hot != null && here.has(lbPick.hot)) ks.add(here.get(lbPick.hot));
+    svg.classList.toggle("lb-focus", ks.size > 0);
+    for (const g of svg.querySelectorAll(".pt-mob.num")) g.classList.toggle("on", ks.has(Number(g.dataset.k)));
+    for (const li of $("lbLegendList").children) {
+      const k = Number(li.dataset.k);
+      li.classList.toggle("on", ks.has(k));
+      li.classList.toggle("sel", kept.includes(k));
+      li.setAttribute("aria-pressed", String(kept.includes(k)));
+    }
+    $("lbLegendClear").hidden = !kept.length;
+    // their spawn areas, in their colour, under the marks
+    let areas = svg.querySelector(".lbm-areas");
+    if (!areas) {
+      areas = document.createElementNS(SVGNS, "g");
+      areas.setAttribute("class", "lbm-areas");
+    }
+    svg.prepend(areas);
+    areas.innerHTML = [...ks].flatMap((k) => lbPick.list[k].rows.flatMap((r) => (lb.data?.mobs?.[r]?.a || []).filter((a) => a[0] === map)
+      .map((a) => `<polygon data-k="${k}" points="${a[1].join(" ")}"/>`))).join("");
+    for (const el of areas.children) el.style.setProperty("--hue", lbHue(Number(el.dataset.k)));
+    if (!labels) return;
+    // a name on the map for each monster kept: on its middle spawn point
+    const box = $("lbMobs");
+    box.innerHTML = kept.map((k) => {
+      const m = lbPick.list[k];
+      return `<span class="lbm${m.nm ? " nm" : ""}" data-i="${k}" data-x="${m.x}" data-y="${m.y}" data-prio="${m.n + (m.nm ? 1000 : 0)}"><span class="lbl-num">${k + 1}</span>${m.icon}`
+        + `<span class="lbm-name">${esc(m.name)}</span> <b>Lv${esc(m.lv)}</b><span class="lbm-n">×${m.n}</span></span>`;
+    }).join("");
     for (const el of box.children) {
       el.style.left = `${(Number(el.dataset.x) / 512) * 100}%`;
       el.style.top = `${(Number(el.dataset.y) / 512) * 100}%`;
+      el.style.setProperty("--hue", lbHue(Number(el.dataset.i)));
     }
     spreadLbMobs();
   }
@@ -1663,24 +1728,71 @@ async function main() {
       const [dx, dy] = moves.get(el.dataset.i) || [0, 0];
       el.style.setProperty("--dx", `${dx}px`);
       el.style.setProperty("--dy", `${dy}px`);
-      const moved = dx !== 0 || dy !== 0;
-      el.classList.toggle("moved", moved);
-      if (moved) {
+      if (dx !== 0 || dy !== 0) {
         const x = Number(el.dataset.x), y = Number(el.dataset.y);
-        html += `<line x1="${x}" y1="${y}" x2="${x + dx * u}" y2="${y + (dy - 4 - items[k].h / 2) * u}"/>`;
+        html += `<line x1="${x}" y1="${y}" x2="${x + dx * u}" y2="${y + (dy - LBM_LIFT - items[k].h / 2) * u}"/>`;
       }
     });
     lines.innerHTML = html;
   }
+  const LB_PIN_STEP = 17; // px between the pins of one spot (a pin is 16.5 px across, style.css)
+  const LBM_LIFT = 13; // px a name stands above its point (clear of the pin; the same in style.css .lbm)
+  function setLbHot(name, scroll = false) {
+    if (lbPick.hot === name) return;
+    lbPick.hot = name;
+    paintLbPick();
+    if (scroll && name != null) $("lbLegendList").querySelector("li.on:not(.sel)")?.scrollIntoView({ block: "nearest" });
+  }
+  function toggleLbSel(name) {
+    if (name == null) return;
+    if (lbPick.sel.has(name)) lbPick.sel.delete(name);
+    else lbPick.sel.add(name);
+    paintLbPick(true);
+  }
+  const lbNameAt = (target) => {
+    const el = target?.closest?.("#lbLegendList li, #lbPts .pt-mob.num");
+    return el ? { name: lbPick.list[Number(el.dataset.k)]?.name ?? null, pin: el.tagName !== "LI" } : null;
+  };
+  document.addEventListener("pointerover", (ev) => {
+    if ($("lightbox").hidden || !lbPick.list.length) return;
+    const at = lbNameAt(ev.target);
+    setLbHot(at ? at.name : null, !!at?.pin);
+  });
+  $("lightbox").addEventListener("click", (ev) => {
+    const at = lbNameAt(ev.target);
+    if (at) toggleLbSel(at.name);
+  });
+  $("lbLegendList").addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    const at = lbNameAt(ev.target);
+    if (!at) return;
+    ev.preventDefault();
+    toggleLbSel(at.name);
+  });
+  $("lbLegendClear").addEventListener("click", () => {
+    lbPick.sel.clear();
+    paintLbPick(true);
+  });
   $("lbMobsBtn").addEventListener("click", () => {
     state.lbMobs = !state.lbMobs;
     saveSettings();
-    drawLbMobs();
+    drawLbPoints();
+  });
+  window.addEventListener("resize", () => {
+    if ($("lightbox").hidden) return;
+    sizePoints($("lbPts"));
+    spreadLbMobs();
   });
   const lbImg = $("lbImg");
   function openLightbox(z, idx) {
     const floors = gameMaps?.[z.id] || [];
     if (!floors.length) return;
+    if (lb.zone !== z) {
+      // another area: the monster shown from the card (clicked in its list) starts kept in the big map's list
+      const rows = lib.ok && infoCard?.z === z ? lib.rowsOf(z.id) : [];
+      lbPick.sel = new Set(mobHot.sticky.map((r) => rows[r]?.name).filter(Boolean));
+      lbPick.hot = null;
+    }
     lb.zone = z;
     lb.idx = (idx + floors.length) % floors.length;
     lbImg.src = mapUrl(z.id, floors[lb.idx].map);
@@ -1731,7 +1843,7 @@ async function main() {
   const lbApply = () => {
     $("lbFrame").style.transform = `translate(${lb.x}px, ${lb.y}px) scale(${lb.s})`;
     sizePoints($("lbPts"));
-    // (2.53.0) the monster labels keep their size on screen; after a zoom they are moved off one another again
+    // (2.53.0) the names on the map keep their size on screen; after a zoom they are moved off one another again
     if ($("lbFrame").style.getPropertyValue("--inv") !== String(1 / lb.s)) {
       $("lbFrame").style.setProperty("--inv", String(1 / lb.s));
       clearTimeout(lbSpreadAt);
@@ -2028,7 +2140,7 @@ async function main() {
   state.links = saved.links ?? true;
   $("showLinks").checked = state.links;
   state.gates = saved.gates ?? true;
-  state.lbMobs = saved.lbMobs ?? true; // (2.53.0) the big map's monster labels
+  state.lbMobs = saved.lbMobs ?? true; // (2.53.0) the big map's monster list (2.54.0; labels before)
   $("showGates").checked = state.gates;
   $("showGates").disabled = !state.links;
   state.names = NAME_MODES.includes(saved.names) ? saved.names : "main";

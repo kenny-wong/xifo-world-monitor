@@ -370,23 +370,61 @@ body.lb-open .tip { display: none; }
 @media (max-width: 720px) {
   .brand h1 { font-size: 15px; }
 }
-/* (monitor 2.53.0) the big map's monster labels: one per monster of the floor, standing on its middle spawn spot,
-   the same size on screen whatever the zoom (--inv), moved to the nearest free place (--dx / --dy, screen px) with a
-   line back to its spot (.lbm-lines in the picture's SVG) */
+/* (monitor 2.54.0) the big map's monster list: a numbered row per monster of the floor beside the map, and its spawn
+   points as pins with that number in the row's colour (--hue, set from the script: the CSP allows no inline styles).
+   Pointing at a row or a pin shows that monster alone (#lbPts.lb-focus fades the rest); a kept one also gets its name
+   on the map (.lbm: the same size on screen whatever the zoom (--inv), moved off the others (--dx / --dy, screen px)
+   with a line back, .lbm-lines) */
 .lb-toggle { padding: 4px 12px; font-size: 13px; }
 .lb-toggle[aria-pressed="false"] { background: transparent; border-color: var(--panel-line); color: var(--ink-2); font-weight: 500; }
+.lb-main { flex: 1; min-height: 0; display: flex; }
+.lb-main .lb-stage { min-width: 0; }
+.lb-legend { flex: none; width: 320px; display: flex; flex-direction: column; margin-left: 12px; border: 1px solid var(--panel-line); border-radius: 10px; background: rgba(24, 21, 15, .82); overflow: hidden; }
+.lb-legend[hidden] { display: none; }
+.lbl-head { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px 2px; }
+.lbl-head b { margin-right: auto; }
+.lbl-hint { margin: 0; padding: 0 12px 8px; color: var(--ink-3); font-size: 12px; line-height: 1.35; }
+.lb-legend ol { list-style: none; margin: 0; padding: 0 6px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.lb-legend li { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 7px; cursor: pointer; font-size: 13px; }
+.lb-legend li.on { background: rgba(255, 255, 255, .1); }
+.lb-legend li.sel { border-color: hsl(var(--hue) 80% 62%); background: hsl(var(--hue) 60% 50% / .2); }
+.lb-legend li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lb-legend li .mob-ico { width: 22px; height: 22px; margin: 0; flex: none; }
+.lb-legend li .con { margin: 0; }
+.lbl-num { flex: none; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; border-radius: 999px; box-sizing: border-box;
+           background: hsl(var(--hue) 80% 66%); border: 1.5px solid #1c1a16; color: #14110a; font-weight: 700; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; }
+.lbl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-legend li.nm .lbl-name { color: #fda4af; }
+.lbl-meta { margin-left: auto; flex: none; color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+@media (max-width: 720px) {
+  .lb-main { flex-direction: column-reverse; }
+  .lb-legend { width: auto; max-height: 34vh; margin: 6px 8px 0; }
+}
+/* the pins: 16 px across on screen, the number inside */
+/* (--at: a pin's place in the block of pins that share its spot, --ox / --oy in screen px) */
+#lbPts .pt-mob.num > * { --at: translate(calc(var(--ox, 0) * var(--u) * 1px), calc(var(--oy, 0) * var(--u) * 1px)); }
+#lbPts .pt-mob.num > circle:not(.pt-hit) { fill: hsl(var(--hue) 80% 66%); stroke: #1c1a16; stroke-width: 0.09; transform: var(--at) scale(calc(var(--u) * 15)); }
+#lbPts .pt-mob.num.aggro > circle:not(.pt-hit) { stroke: #b91c1c; stroke-width: 0.14; }
+#lbPts .pt-mob.num > .pt-hit { transform: var(--at) scale(calc(var(--u) * 6.4)); }
+#lbPts .pt-mob.num > .pt-num { transform: var(--at) scale(var(--u)); font: 700 10px/1 "Segoe UI", system-ui, sans-serif; fill: #14110a; stroke: none; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+#lbPts .pt-mob.num:hover > circle:not(.pt-hit), #lbPts .pt-mob.num.on > circle:not(.pt-hit) { transform: var(--at) scale(calc(var(--u) * 19)); }
+#lbPts .pt-mob.num:hover > .pt-num, #lbPts .pt-mob.num.on > .pt-num { transform: var(--at) scale(calc(var(--u) * 1.25)); }
+#lbPts .pt-mob.num.on { filter: drop-shadow(0 0 2px #fff); }
+#lbPts.lb-focus .pt-mob.num:not(.on) { opacity: .2; }
+#lbPts.lb-focus .pt:not(.pt-mob) { opacity: .5; }
+.lbm-areas { pointer-events: none; }
+.lbm-areas polygon { fill: hsl(var(--hue) 85% 60% / .24); stroke: hsl(var(--hue) 90% 38%); stroke-width: calc(var(--u) * 1.8); stroke-linejoin: round; }
 .lb-mobs { position: absolute; inset: 0; pointer-events: none; line-height: normal; }
-.lbm { position: absolute; transform-origin: 0 0; transform: scale(var(--inv, 1)) translate(calc(-50% + var(--dx, 0px)), calc(-100% - 4px + var(--dy, 0px)));
+.lbm { position: absolute; transform-origin: 0 0; transform: scale(var(--inv, 1)) translate(calc(-50% + var(--dx, 0px)), calc(-100% - 13px + var(--dy, 0px)));
        display: flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; border-radius: 999px; white-space: nowrap;
-       background: rgba(24, 21, 15, .86); border: 1px solid rgba(240, 196, 106, .55); color: #f2e6cc; font-size: 12px;
+       background: rgba(24, 21, 15, .9); border: 1.5px solid hsl(var(--hue) 80% 62%); color: #f2e6cc; font-size: 12px;
        box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
 .lbm .mob-ico { width: 22px; height: 22px; margin: 0; flex: none; }
 .lbm b { color: #fde68a; font-weight: 700; }
 .lbm .lbm-n { color: #cbbf9f; font-size: 11px; }
 .lbm.nm .lbm-name { color: #fda4af; }
-.lbm.sel { border-color: var(--accent); background: rgba(70, 54, 20, .95); z-index: 1; }
 .lbm-lines { pointer-events: none; }
-.lbm-lines line { stroke: rgba(240, 196, 106, .9); stroke-width: calc(var(--u) * 1.3); }
+.lbm-lines line { stroke: rgba(28, 26, 22, .85); stroke-width: calc(var(--u) * 1.3); }
 .lb-credit { margin: 0; padding: 6px 14px 10px; color: var(--ink-3); font-size: 11.5px; text-align: center; }
 
 /* ---------- 1.2.0: grouping, connections, names on the map, pointing at areas ---------- */
