@@ -382,7 +382,12 @@ import world_monitor_update as update_info
 #          this screen for so long now"): /api/world is asked one request at a time and given up after 15 s
 #          (monitor-state.js worldAsker); before, a request every 5 s piled up until all the browser's connections
 #          waited on a stuck program; the pill then says "World monitor not answering"
-VERSION = "2.39.1"
+#   2.39.2 Travels listed one session twice (user, 2026-12-08: "Why Travels show 2 duplicated session?"): a test monitor
+#          kept its stand-in history in the kit's logs/atlas/ and wrote its own read places there, so the next start
+#          read both logs again from the start (every point and NM event kept 8 to 11 times). Monitor(atlas_dir=) gives
+#          tests their own folder; one process at a time writes the store (logs/atlas/owner.lock, the others read
+#          it); a log read again from its start takes nothing older than the newest second already taken
+VERSION = "2.39.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -838,7 +843,7 @@ class Database:
 
 # ---------------------------------------------------------------- the web server
 class Monitor:
-    def __init__(self, cfg, perf_csv=None):
+    def __init__(self, cfg, perf_csv=None, atlas_dir=None):
         self.cfg = cfg
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
@@ -864,6 +869,8 @@ class Monitor:
                                      self.paths["map_log"], self.bots_online, db_port=db_port)
         self.control = control_info.Control(paths.kit_dir(), players=self.players_online, cfg=cfg)   # the Server tab's Start / Stop
         self.atlas = None                           # (2.31.0) the World map's travel history (atlas_store())
+        # (2.39.2) its folder: the kit's logs/atlas/, or a test's own (a test monitor once wrote its stand-in logs there)
+        self.atlas_dir = atlas_dir or paths.kit_file("logs", "atlas")
         self.atlas_lock = threading.Lock()
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
@@ -1089,8 +1096,8 @@ class Monitor:
         with self.atlas_lock:
             if self.atlas is None:
                 maps = self.maps if self.maps.available() else None
-                self.atlas = atlas_info.Store(self.paths["server"], maps=maps, floors=self.nms.floor_heights,
-                                              nm_index=self.nm_ids)
+                self.atlas = atlas_info.Store(self.paths["server"], folder=self.atlas_dir, maps=maps,
+                                              floors=self.nms.floor_heights, nm_index=self.nm_ids)
             return self.atlas
 
     def warm_atlas(self):
@@ -1361,7 +1368,8 @@ def make_handler(monitor):
             if url.path == "/api/atlas/clear":     # (2.31.0) the World map's "Clear my history"
                 if not page_allowed(self.headers, self.server.server_address[1], "atlas"):
                     return self.send(403, {"error": "only the World map on this PC can clear the history"})
-                monitor.atlas_store().clear()
+                if not monitor.atlas_store().clear():
+                    return self.send(409, {"error": "another World monitor on this PC keeps the history: clear it there"})
                 return self.send(200, {"ok": True})
             if url.path == "/api/nms/checklist":
                 if not page_allowed(self.headers, self.server.server_address[1], "checklist"):

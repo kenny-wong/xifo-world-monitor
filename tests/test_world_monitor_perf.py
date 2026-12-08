@@ -198,7 +198,7 @@ class FakeDb:
         return 7
 
 
-mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "api.csv"))
+mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "api.csv"), atlas_dir=tempfile.mkdtemp(prefix="xifo-wm-atlas-"))
 mon.db = FakeDb()
 mon.perf.samples.extend(samples)
 check(mon.bots_online() == 7, "no live file: bots online from the database")

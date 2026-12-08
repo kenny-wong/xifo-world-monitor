@@ -161,7 +161,7 @@ try:
     check(not ug.apply()["ok"] and not os.path.exists(os.path.join(gitcopy, "world_monitor.py")), "apply refused")
 
     print("== the routes")
-    mon = wm.Monitor({"server_dir": os.path.join(tmp, "no-server")}, perf_csv=os.path.join(tmp, "perf.csv"))
+    mon = wm.Monitor({"server_dir": os.path.join(tmp, "no-server")}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
     mon.updater = up.Updater("2.6.0", here=os.path.join(tmp, "route-copy"), cache_path=os.path.join(tmp, "route.json"),
                              fetcher=Stand(), backup_root=os.path.join(tmp, "route-b"))
     os.makedirs(os.path.join(tmp, "route-copy"))

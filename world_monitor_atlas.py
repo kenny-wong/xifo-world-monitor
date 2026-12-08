@@ -20,7 +20,8 @@ in the kit folder, logs/atlas/:
                               kept for ever (the days are dropped oldest first past 3,000 hours of play); the time
                               between two points of one area is spread along the line between them, so the ways you
                               run show as well as the places you stay
-  state.json                  how far each log has been read
+  state.json                  how far each log has been read, and the newest second taken from each
+  owner.lock                  held by the one monitor process that writes the store (any other only reads it)
 """
 import gzip
 import hashlib
@@ -42,6 +43,7 @@ OUT_LAG_S = 30                  # the add-on writes "out" this long after the pl
 CELL_G = 8                      # game units: the heatmap's spots of ground (for the world map)
 CELL_M = 4                      # pixels of the 512 x 512 area map: its spots there
 HEAT_V = 2                      # heat.json's layout (1: 20-unit / 16-px spots, a point's time on its own spot only)
+OWN_RETRY_S = 30                # a monitor that does not write the store tries for its lock this often
 READ_MOST = 4 * 1024 * 1024     # bytes read from a log at one go (a long backlog is read over several calls)
 TRAIL_MOST = 20000              # points sent for one trail request at most (longer ranges are thinned)
 LIVE_EVENTS = 200
@@ -152,6 +154,23 @@ def read_new(path, st):
     return out
 
 
+def starts_over(path, st):
+    """True when the next read_new(path, st) reads the log from its start while it may hold lines taken before: no
+    fingerprint kept (state.json lost, or written by something else), a first line that is neither this file's nor the
+    renamed one's, or a file now smaller than what was read."""
+    if not st.get("head"):
+        return True
+    head = _head(path)
+    if head is None:
+        return False
+    if head != st["head"]:
+        return _head(path + ".1") != st["head"]
+    try:
+        return os.path.getsize(path) < st.get("off", 0)
+    except OSError:
+        return False
+
+
 # ---------------------------------------------------------------- the store
 def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
@@ -228,17 +247,75 @@ class Store:
         self.keep_s = keep_s
         self.day_of = day_of
         self.lock = threading.RLock()
-        self.state = _load_json(self._p("state.json"), {}) or {}
-        self.index = _load_json(self._p("index.json"), None) or {"v": 1, "days": {}, "sessions": []}
-        self.heat = _load_json(self._p("heat.json"), None) or {"v": HEAT_V, "names": {}}
         self.days = {}                  # day -> its document, while being written
         self.sig = None
         self.heat_rev = int(time.time())  # changes whenever the heatmap does (the page asks again only then)
-        if self.heat.get("v") != HEAT_V:
-            self._rebuild_heat()
+        self.owner = None               # (2.39.2) the open owner.lock while this process writes the store
+        self.own_tried = 0
+        self.seen = {}                  # file -> mtime of the copy loaded, while another process writes the store
+        self._load()
+        self._own()
 
     def _p(self, *parts):
         return os.path.join(self.folder, *parts)
+
+    def _load(self):
+        self.state = _load_json(self._p("state.json"), {}) or {}
+        self.index = _load_json(self._p("index.json"), None) or {"v": 1, "days": {}, "sessions": []}
+        self.heat = _load_json(self._p("heat.json"), None) or {"v": HEAT_V, "names": {}}
+        self.seen = {fn: self._mtime(fn) for fn in ("state.json", "index.json", "heat.json")}
+        self.heat_rev += 1
+
+    def _mtime(self, fn):
+        try:
+            return os.stat(self._p(fn)).st_mtime_ns
+        except OSError:
+            return None
+
+    def _own(self):
+        """True while this process may write the store (2.39.2). One process at a time holds logs/atlas/owner.lock:
+        two monitors on one kit (a test's real start beside the launcher's, or the old copy during a restart) each
+        read the logs into it from their own place, so every line was kept twice. The others only read what the
+        owner writes, and try for the lock again every OWN_RETRY_S."""
+        if self.owner:
+            return True
+        now = time.time()
+        if self.owner is False and now - self.own_tried < OWN_RETRY_S:
+            return False
+        self.own_tried = now
+        f = None
+        try:
+            os.makedirs(self.folder, exist_ok=True)
+            f = open(self._p("owner.lock"), "a+b")
+            f.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            if f is not None:
+                f.close()
+            self.owner = False
+            return False
+        self.owner = f
+        self._follow()                  # (what the owner before wrote)
+        if self.heat.get("v") != HEAT_V:
+            self._rebuild_heat()
+        return True
+
+    def release(self):
+        """Lets another process write the store (tests; the lock also goes when the process ends)."""
+        with self.lock:
+            if self.owner:
+                self.owner.close()
+            self.owner = None
+
+    def _follow(self):
+        """While another process writes the store: its newest state, index and heatmap."""
+        if any(self._mtime(fn) != t for fn, t in self.seen.items()):
+            self._load()
 
     def log_path(self, name):
         return os.path.join(self.server, "log", name)
@@ -258,23 +335,55 @@ class Store:
         """Reads what the logs gained since the last call into the store. Cheap when they have not changed. Returns
         how many lines were taken in."""
         with self.lock:
+            if not self._own():
+                self._follow()
+                return 0
             sig = self.signature()
             if sig == self.sig:
                 return 0
-            total = 0
+            total, read = 0, False
             while True:     # (a long backlog comes in READ_MOST pieces)
-                trail = read_new(self.log_path("player_trail.jsonl"), self.state.setdefault("trail", {}))
-                nm = read_new(self.log_path("nm_events.jsonl"), self.state.setdefault("nm", {}))
-                if not trail and not nm:
+                logs = [("trail", "player_trail.jsonl"), ("nm", "nm_events.jsonl")]
+                got = {}
+                for kind, fn in logs:
+                    st = self.state.setdefault(kind, {})
+                    again = starts_over(self.log_path(fn), st)
+                    got[kind] = (read_new(self.log_path(fn), st), again)
+                if not got["trail"][0] and not got["nm"][0]:
                     break
+                read = True
+                trail = self._fresh("trail", *got["trail"])
+                nm = self._fresh("nm", *got["nm"])
                 self._take_trail(trail)
                 self._take_nm(nm)
                 total += len(trail) + len(nm)
             if total:
                 self._prune()
+            if read:
                 self._flush()
             self.sig = self.signature()
             return total
+
+    def _fresh(self, kind, events, again):
+        """The events of a log not taken before (2.39.2): each log is in time order, so the newest second taken and how
+        many of its lines were taken are enough. A log read again from its start (again) skips that many lines of
+        that second as well as every older line; reading on from where it stopped takes every line of that second."""
+        hw = self.state.setdefault("hw", {}).setdefault(kind, {"t": 0, "n": 0, "skip": 0})
+        if again:
+            hw["skip"] = hw["n"]
+        out = []
+        for ev in events:
+            t = int(ev["t"])
+            if t < hw["t"]:
+                continue
+            if t == hw["t"] and hw["skip"] > 0:
+                hw["skip"] -= 1
+                continue
+            if t > hw["t"]:
+                hw.update(t=t, n=0, skip=0)
+            hw["n"] += 1
+            out.append(ev)
+        return out
 
     def _day(self, t):
         key = self.day_of(t)
@@ -459,8 +568,11 @@ class Store:
         self.heat_rev += 1
 
     def clear(self):
-        """Forgets the history and the heatmap (what the logs hold now is not read again)."""
+        """Forgets the history and the heatmap (what the logs hold now is not read again). False when another process
+        writes the store."""
         with self.lock:
+            if not self._own():
+                return False
             for name in os.listdir(self._p("days")) if os.path.isdir(self._p("days")) else []:
                 try:
                     os.remove(self._p("days", name))
@@ -471,6 +583,7 @@ class Store:
             self.state["open"], self.state["last"] = {}, {}
             self.days = {}
             self._flush()
+            return True
 
     # ---- questions
     def names(self):

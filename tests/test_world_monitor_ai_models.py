@@ -263,7 +263,7 @@ class FakeStatus:
         return {"ok": True, "seconds": 1.0}
 
 
-mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
 mon.status = FakeStatus()
 httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()

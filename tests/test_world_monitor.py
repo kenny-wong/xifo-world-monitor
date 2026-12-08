@@ -153,7 +153,7 @@ class FakeDb:
         return {"WAR": 22, "THF": 11} if cid == 16000001 else {}
 
 
-mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
 mon.paths = {"live": live_path, "story": os.path.join(tmp, "story.txt"), "retired": os.path.join(tmp, "none.lua"),
              "config": os.path.join(tmp, "bots_config.lua")}
 with open(mon.paths["config"], "w", encoding="utf-8") as f:   # (as the launcher writes it)

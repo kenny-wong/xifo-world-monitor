@@ -390,7 +390,7 @@ class FakeStatus:
         return {"server": self.server(), "ai": {}}
 
 
-mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
 mon.status = FakeStatus()
 mon.control = ctl.Control(kit, players=lambda: 0)
 calls = []

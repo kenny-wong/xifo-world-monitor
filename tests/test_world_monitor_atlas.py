@@ -205,13 +205,42 @@ print("== a new day, and the play time kept")
 append(trail_path, mv(T + 86400, 0, 0), mv(T + 86405, 10, 0))
 store.ingest()
 check(os.path.isfile(os.path.join(folder, "days", "%s.json.gz" % utc_day(T + 86400))), "the next day has its own file")
+# (2.39.2) two monitors on one kit: only one writes the store, the other reads what it writes
+other = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
+check(store.owner and not other.owner, "a second store on the same folder does not write it")
+append(trail_path, mv(T + 86406, 12, 0))
+check(other.ingest() == 0 and store.ingest() == 1, "only the first one reads the logs in")
+check(other.ingest() == 0 and other.index == store.index and other.sessions() == store.sessions(),
+      "the second one shows what the first one wrote")
+check(other.clear() is False and store.sessions(), "and cannot clear it")
+store.release()
+other.release()
 again = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
-check(again.ingest() == 0 and again.heat_of("Kenny")["play"] == store.heat_of("Kenny")["play"],
+check(again.owner and again.ingest() == 0 and again.heat_of("Kenny")["play"] == store.heat_of("Kenny")["play"],
       "made again (the monitor restarted): carries on where it was, nothing read twice")
+# (2.39.2) the read places lost or written by something else (a test monitor once wrote its own there): the logs
+# are read again from the start, and nothing in them is taken twice
+with open(os.path.join(folder, "state.json"), encoding="utf-8") as f:
+    st0 = json.load(f)
+again.release()
+for kind in ("trail", "nm"):
+    st0[kind] = {"off": 0, "head": "0123456789abcdef"}
+with open(os.path.join(folder, "state.json"), "w", encoding="utf-8") as f:
+    json.dump(st0, f)
+reread = at.Store(server, folder=folder, maps=fm, nm_index=lambda: ids, day_of=utc_day)
+check(reread.ingest() == 0 and reread.index == store.index and reread.heat_of("Kenny")["play"] == store.heat_of("Kenny")["play"],
+      "read places lost: the logs read again from the start add nothing")
+append(trail_path, mv(T + 86407, 14, 0), mv(T + 86407, 900, 900, name="Bob", zone=101))
+check(reread.ingest() == 2, "and what comes after is taken, two lines of one second too")
+with gzip.open(os.path.join(folder, "days", "%s.json.gz" % utc_day(T)), "rt", encoding="utf-8") as f:
+    check(len(json.load(f)["nm"]) == 3, "the NM events once each")
+reread.release()
+store = reread
 before = store.heat_of("Kenny", 100)
 with open(os.path.join(folder, "heat.json"), "w", encoding="utf-8") as f:
     json.dump({"v": 1, "names": {"Kenny": {"play": 1, "zones": {}, "g": {}, "m": {}}}}, f)     # (an older layout)
 remade = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
+remade.release()
 after = remade.heat_of("Kenny", 100)
 check(after["play"] == before["play"] and sorted(after["g"]["100"]) == sorted(before["g"]["100"])
       and sorted(after["m"]["100"]) == sorted(before["m"]["100"]) and after["zones"] == before["zones"],
@@ -232,6 +261,7 @@ small.clear()
 check(small.heat_of("Kenny")["play"] == 0 and small.sessions() == [] and not os.listdir(os.path.join(folder, "days")),
       "the history and the heatmap are gone")
 check(small.ingest() == 0, "what the logs held is not read again")
+small.release()
 
 print("== NM rows and kills")
 nms_list = [{"zone": 100, "name": "Leaping Lizzy", "kind": "lottery"}, {"zone": 101, "name": "Argus", "kind": "timed"}]
@@ -259,10 +289,13 @@ class FakeItems:
         return None
 
 
-mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
 mon.status = FakeStatus()
 mon.maps = fm
 mon.nms.items = FakeItems()
+check(os.path.normcase(mon.atlas_store().folder) == os.path.normcase(os.path.join(tmp, "atlas")),
+      "a monitor keeps the history in the folder it was given (a test's own, never the kit's)")
+mon.atlas.release()
 mon.atlas = at.Store(server, folder=os.path.join(tmp, "store2"), maps=fm, day_of=utc_day)
 live_path = mon.paths["live"]
 with open(live_path, "w", encoding="utf-8") as f:

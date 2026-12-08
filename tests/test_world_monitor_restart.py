@@ -115,7 +115,7 @@ check(why and "could not be started" in why, "it could not be started (%s)" % wh
 
 print("== /api/program and POST /api/restart")
 server = (sys.argv[1] if len(sys.argv) > 1 else wmp.server_dir()) or ""
-mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tempfile.mkdtemp(), "perf.csv"))
+mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tempfile.mkdtemp(), "perf.csv"), atlas_dir=tempfile.mkdtemp(prefix="xifo-wm-atlas-"))
 httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 base = "http://127.0.0.1:%d" % httpd.server_address[1]

@@ -137,7 +137,7 @@ try:
     rep = act.report(168)
     check(rep["log"].endswith("ollama.log") and rep["summary"]["count"] >= 0 and "requests" in rep, "a report")
     check(act.report(168)["log"] == rep["log"] and act.parsed is not None, "read again: parsed only when a file changed")
-    mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
+    mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
     mon.activity = act
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()

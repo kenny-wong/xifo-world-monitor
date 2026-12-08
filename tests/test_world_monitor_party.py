@@ -69,7 +69,7 @@ check(rep["counts"] == {"ai": 2, "line": 1, "call": 1, "you": 1} and rep["total"
 check(wm.feed_report(rows, now=10_000, since_s=60)["counts"]["ai"] == 0, "old lines are not counted as recent")
 
 print("== the route")
-mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon = wm.Monitor({"server_dir": tmp}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
 mon.paths["feed"] = os.path.join(tmp, "feed.log")
 with open(mon.paths["feed"], "w", encoding="utf-8") as f:
     f.write(text)

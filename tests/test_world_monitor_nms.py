@@ -690,7 +690,7 @@ with open(data_file, "w") as f:
                         "time": {"timer": None, "data": 3600}, "spawn": []},
                        {"zone": 2, "name": "Orctrap", "kind": "timed", "ids": [17], "lvl": [50, 52],
                         "time": {"timer": [3600, 3600]}, "spawn": [{"id": 17, "at": [600, -100], "y": 0}]}]}, f)
-mon = wm.Monitor({"server_dir": server, "ffxi_client_dir": game}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon = wm.Monitor({"server_dir": server, "ffxi_client_dir": game}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
 mon.maps = mp
 checklist_file = os.path.join(tmp, "nm_checklist.json")
 mon.nms = nms.Nms(server, None, mp, data_path=data_file, checklist_path=checklist_file)

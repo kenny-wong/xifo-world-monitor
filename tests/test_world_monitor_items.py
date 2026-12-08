@@ -142,7 +142,7 @@ check(dt["steal"][0]["desc"].startswith("DEF:3"), "card: the steal item too")
 book.items = None
 check("desc" not in book.detail(0)["drops"][0], "card: without the client, no description")
 
-mon = wm.Monitor({"server_dir": server, "ffxi_client_dir": game}, perf_csv=os.path.join(tmp, "perf.csv"))
+mon = wm.Monitor({"server_dir": server, "ffxi_client_dir": game}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"))
 mon.nms.items = reader
 httpd = ThreadingHTTPServer(("127.0.0.1", 0), wm.make_handler(mon))
 threading.Thread(target=httpd.serve_forever, daemon=True).start()

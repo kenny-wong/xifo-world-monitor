@@ -69,7 +69,7 @@ check(ja == ["unknown", "ファノエ運河", "ラテーヌ高原"], "Japanese e
 check(maps.dmsg_first_strings(b"XISTRING....", "cp1252") == [], "not a d_msg file: nothing")
 
 print("== the routes")
-mon = wm.Monitor({"server_dir": tempfile.mkdtemp(prefix="xifo-wm-lang-")}, perf_csv=os.path.join(tempfile.gettempdir(), "x.csv"))
+mon = wm.Monitor({"server_dir": tempfile.mkdtemp(prefix="xifo-wm-lang-")}, perf_csv=os.path.join(tempfile.gettempdir(), "x.csv"), atlas_dir=tempfile.mkdtemp(prefix="xifo-wm-atlas-"))
 
 
 class StandMaps:
