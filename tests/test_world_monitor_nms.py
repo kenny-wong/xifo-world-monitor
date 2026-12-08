@@ -658,6 +658,12 @@ nms.AREA_ADDED[100] = "t2"   # West Ronfaure: its untagged NM takes the area's u
 _, _, body = get("/api/nms")
 cat = json.loads(body)
 check(len(cat["nms"]) == 3 and cat["maps_ok"], "/api/nms: every NM, maps available")
+# (2.37.0) the World map's NM card: how it comes up with your rules, the same words as the NMs tab
+_, _, body = get("/api/atlas/nm?zone=2&name=Orctrap")
+an = json.loads(body)
+orc = next(n for n in cat["nms"] if n["name"] == "Orctrap")
+check(an["how"] and an["how"] == orc["yours"] and an["on"] is True and isinstance(an["notes"], list) and "kills" in an,
+      "the atlas NM card gets how it comes up beside its history (%s)" % an.get("how"))
 check(cat["nms"][2].get("added") == {"date": "7 Oct 2004", "update": "the three wyrms", "source": "https://example.org/history"}
       and cat["nms"][2]["exp"] == "cop" and cat["nms"][2]["need"] == "cop",
       "/api/nms: an NM's own date from a version update, filed under the expansion out by then")

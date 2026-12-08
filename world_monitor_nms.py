@@ -1225,6 +1225,19 @@ class Nms:
             self.history = hist
         return self.history_stamp
 
+    def how_of(self, nm):
+        """(2.37.0) How one NM comes out with this server's rules, for its card on the World map: {"how": words,
+        "notes": [...], "on": False when the server leaves it out}. The same words as the NMs tab (describe)."""
+        settings = read_settings(self.server)
+        d = describe(nm, settings)
+        zone = (self._data().get("zones") or {}).get(str(nm["zone"])) or {}
+        out = {"how": d.get("yours") or d.get("retail") or "", "notes": d.get("notes") or [],
+               "on": zone_on(zone, settings) if zone else True}
+        if not content_on(nm.get("content"), settings):
+            name = next((en for key, en, _, _, _ in EXPANSIONS if key == nm["content"]), nm["content"])
+            out.update({"on": False, "how": "not on your server: %s content is off, so the server leaves it out" % name})
+        return out
+
     def history_of(self, nm):
         """An NM's kills, drops and your deaths to it, newest first (at most HISTORY_SHOWN of each), with item
         names."""

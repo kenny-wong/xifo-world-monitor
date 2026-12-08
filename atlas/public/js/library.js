@@ -382,7 +382,7 @@ export function setupMonsters(ctx) {
     const links = studyLinks(p.name, ctx.pics?.pages?.[p.name] || (page?.[2] === "own" ? page[1] : null))
       .map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}<span aria-hidden="true"> ↗</span></a>`).join("");
     return `<header class="nm-head">
-        ${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${icon(iconOf(fam, eco), "kp-ico")}</span>`}
+        <span class="nm-pic-box">${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${icon(iconOf(fam, eco), "kp-ico")}</span>`}<span id="nmTimer" class="nm-timer" hidden></span></span>
         <div class="nm-title">
           <h3 id="nmName">${esc(p.name)}</h3>
           <p class="nm-tags"><b class="nm-tag nm-tag-${p.kind}${p.lesser ? " nm-tag-lesser" : ""}">${esc(tr(kindKey(p)))}</b>${nm?.k && p.kind !== "void" ? ` ${esc(nmKindName(nm.k, L()))}` : ""}</p>

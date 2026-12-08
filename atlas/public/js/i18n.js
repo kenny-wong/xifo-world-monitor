@@ -58,6 +58,7 @@ export const STRINGS = {
   nmReady: { en: "Ready: its placeholder can roll it", ja: "抽選可能：プレースホルダーから出現しうる" },
   nmWaiting: { en: "Waiting for its partner", ja: "相方の後に出現" },
   nmDown: { en: "Not up", ja: "未出現" },
+  nmHow: { en: "Comes up: {x}", ja: "出現：{x}" },
   nmUnknown: { en: "No live state (the NMs feed starts when the server runs the add-on)", ja: "ライブ状態なし（アドオン入りのサーバー起動で表示）" },
   chipUp: { en: "UP", ja: "出現" },
   chipDue: { en: "due", ja: "まもなく" },

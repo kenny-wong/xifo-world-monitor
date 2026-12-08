@@ -359,7 +359,8 @@ import world_monitor_update as update_info
 #          Areas (the list); a tab bar that stays at the top, the page remembered
 #   2.35.1 World map: the "World as of" timeline and its highlight switch removed from the Map page (user, 2026-12-08)
 #   2.36.0 World map: "Hide NMs that are not up" (off) replaces the timers switch; Route there on the area card; Solo / Party (6) on Where to camp; tooltips on every checkbox (user, 2026-12-08)
-VERSION = "2.36.0"
+#   2.37.0 World map NM card: how it comes up with your rules beside "Not up" (from /api/atlas/nm), the countdown beside its picture (user, 2026-12-08)
+VERSION = "2.37.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1117,10 +1118,18 @@ class Monitor:
         return atlas_info.last_kills(hist, self.nms._id_keys()[1])
 
     def atlas_nm(self, zone, name):
-        """One NM's kills, drops and your deaths to it (by its area and name), for its card on the World map."""
+        """One NM's kills, drops and your deaths to it (by its area and name), for its card on the World map, and
+        (2.37.0) how it comes out with this server's rules (beside "Not up")."""
         nms = self.nms._data().get("nms") or []
         i = self.nms._nm_index().get((zone, name))
-        return self.nms.history_of(nms[i]) if i is not None else None
+        if i is None:
+            return None
+        out = self.nms.history_of(nms[i])
+        try:
+            out.update(self.nms.how_of(nms[i]))
+        except Exception:       # the words are a help: the history still answers without them
+            pass
+        return out
 
 
 def make_handler(monitor):

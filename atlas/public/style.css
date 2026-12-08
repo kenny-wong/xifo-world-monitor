@@ -885,6 +885,10 @@ body.lb-open .pt-tip { display: flex; }
   font-size: 13px; color: var(--ink);
 }
 .nm-head { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: start; }
+.nm-pic-box { position: relative; display: block; width: 92px; height: 92px; }
+.nm-timer { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 1px 7px; border-radius: 999px; border: 1px solid rgba(0, 0, 0, .5); background: #cbd5e1; color: #111; font: 700 12px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.nm-timer[data-cls="soon"] { background: #f59e0b; }
+.nm-timer[data-cls="cooldown"] { background: #c4b5fd; }
 .nm-pic { width: 92px; height: 92px; object-fit: contain; border-radius: 8px; background: rgba(255, 255, 255, .04); }
 .nm-pic:not(.pic-cut) { object-fit: cover; border: 1px solid var(--panel-line); }
 .nm-pic-none { display: grid; place-items: center; border: 2px solid var(--k, var(--accent)); color: var(--k, var(--accent)); border-radius: 50%; }
@@ -1069,8 +1073,10 @@ body.lb-open .pt-tip { display: flex; }
 .nm-live { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--panel-line); }
 .nm-live-state { margin: 0; font-weight: 700; display: grid; gap: 2px; }
 .nm-live-state small { font-weight: 500; color: var(--ink-2); }
-.nm-live-state[data-cls="up"] span { color: #f87171; }
-.nm-live-state[data-cls="soon"] span { color: #fbbf24; }
+.nm-live-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.nm-live-state .nm-live-how { font-weight: 500; color: var(--ink-2); }
+.nm-live-state[data-cls="up"] .nm-live-st { color: #f87171; }
+.nm-live-state[data-cls="soon"] .nm-live-st { color: #fbbf24; }
 .nm-hist { margin-top: 8px; display: grid; gap: 4px; font-size: 12.5px; }
 .nm-hist h4 { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
 .nm-hist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 110px; overflow: auto; }

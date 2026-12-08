@@ -270,10 +270,13 @@ export async function setupLive(ctx) {
     const st = stateWords(row, now) || tr("nmUnknown");
     const k = killOf(key, row, now) || live.kills[key];
     const h = live.nm.hist;
+    const chip = nmChip(row, live.at, now);
+    // (1.28.0) how it comes up with this server's rules, beside its state while it is not up
+    const how = h?.how && chip?.cls !== "up" ? `<small class="nm-live-how">${esc(tr("nmHow", { x: h.how }))}</small>` : "";
     const since = opts.hist === "today" ? new Date().setHours(0, 0, 0, 0) / 1000 : opts.hist === "week" ? now - 7 * 86400 : 0;
     const list = (rows, line) => rows.filter((r) => r.t >= since).map(line).join("") || `<li class="empty">${esc(tr("hNone"))}</li>`;
     const icon = (id) => (id ? `<img class="ic" src="game/items/${id}.png" alt="" loading="lazy">` : "");
-    box.innerHTML = `<p class="nm-live-state" data-cls="${esc(nmChip(row, live.at, now)?.cls || "none")}"><span>${esc(st)}</span>${k ? `<small>${esc(tr("killedBy", { when: clock(k.t), by: whoText(k.by, k.mine) }))}</small>` : ""}</p>
+    box.innerHTML = `<p class="nm-live-state" data-cls="${esc(chip?.cls || "none")}"><span class="nm-live-row"><span class="nm-live-st">${esc(st)}</span>${how}</span>${k ? `<small>${esc(tr("killedBy", { when: clock(k.t), by: whoText(k.by, k.mine) }))}</small>` : ""}</p>
       ${h ? `<div class="nm-hist">
         <div class="seg seg-sm" role="group">${["today", "week", "all"].map((x) => `<button type="button" data-hist="${x}" aria-pressed="${opts.hist === x}">${esc(tr(`h_${x}`))}</button>`).join("")}</div>
         <p class="nm-hist-sum">${esc(tr("hSum", { k: h.kill_count, m: h.mine_count, d: h.drop_count, x: h.death_count }))}</p>
@@ -282,6 +285,7 @@ export async function setupLive(ctx) {
         ${h.deaths.length ? `<h4>${esc(tr("hDeaths"))}</h4><ul>${list(h.deaths, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${esc(r.player)}</li>`)}</ul>` : ""}
       </div>` : ""}`;
     box.hidden = false;
+    nmTimer(row, now);
     for (const b of box.querySelectorAll("[data-hist]")) {
       b.addEventListener("click", () => {
         opts.hist = b.dataset.hist;
@@ -290,6 +294,18 @@ export async function setupLive(ctx) {
       });
     }
     live.nm.place?.();
+  }
+  // (1.28.0) the countdown beside the NM's picture on its card, while a timer runs
+  function nmTimer(row, now) {
+    const t = $("nmTimer");
+    if (!t) return;
+    const chip = nmChip(row, live.at, now);
+    const counting = !!chip && chip.left != null && chip.left > 0;
+    t.hidden = !counting;
+    if (!counting) return;
+    t.textContent = shortTime(chip.left, ctx.L());
+    t.dataset.cls = chip.cls;
+    t.title = tr(chip.key, { t: shortTime(chip.left, ctx.L()) });
   }
   api.nmOpened = (p, place) => {
     const same = live.nm?.p === p;
@@ -322,8 +338,10 @@ export async function setupLive(ctx) {
   setInterval(() => {
     applyNms();
     if (live.nm && !$("nmCard").hidden) {
-      const st = $("nmLive")?.querySelector(".nm-live-state span");
-      if (st) st.textContent = stateWords(live.rows.get(nmKey(live.nm.p.zone, live.nm.p.name)), Date.now() / 1000) || tr("nmUnknown");
+      const row = live.rows.get(nmKey(live.nm.p.zone, live.nm.p.name)), now = Date.now() / 1000;
+      const st = $("nmLive")?.querySelector(".nm-live-st");
+      if (st) st.textContent = stateWords(row, now) || tr("nmUnknown");
+      nmTimer(row, now);
     }
   }, 1000);
 
