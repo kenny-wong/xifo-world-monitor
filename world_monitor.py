@@ -473,7 +473,10 @@ import world_monitor_update as update_info
 #   2.50.1 World map Monster library: the Level / Family switch stays beside "Order" in both modes (user, 2026-12-08:
 #          "should keep on same side and not moving after switch"); a Clear filters button on the Level row while any
 #          filter is set ("add clear filter button")
-VERSION = "2.50.1"
+#   2.50.2 Server tab: after Restart server (or Start) the line "The server is starting again..." stayed once the world
+#          was ready (user, 2026-12-08: "not auto freshed after done"); it now says the world is ready, or that it
+#          stopped while starting
+VERSION = "2.50.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

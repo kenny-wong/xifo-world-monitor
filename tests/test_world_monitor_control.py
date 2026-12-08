@@ -134,6 +134,33 @@ try:
 finally:
     ctl.launcher_lock_held, ctl.pid_alive, ctl.spawn_detached, ctl.core.kill = orig
 
+print("== a Start / Restart message gives way once the world is ready (2.50.1)")
+orig_alive = ctl.pid_alive
+alive = {555}
+ctl.pid_alive = lambda pid: pid in alive
+try:
+    c = ctl.Control(kit, players=lambda: 0)
+    now = int(time.time())
+    c.waiting_for(555, "The server is starting again (launcher_world.py run, pid 555)...", "The server was restarted: the world is ready.")
+    c.settle({"state": "stopped", "pid": 42, "updated": now}, False)
+    check(c.message.startswith("The server is starting again"), "the old world's status (another pid): still starting")
+    c.settle({"state": "starting", "pid": 555, "updated": now}, True)
+    check(c.message.startswith("The server is starting again"), "the new world loading: still starting")
+    c.settle({"state": "running", "pid": 555, "updated": now}, True)
+    check(c.message == "The server was restarted: the world is ready." and c.waiting is None, "the new world ready: says so")
+    c.waiting_for(555, "Starting the server (launcher_world.py run, pid 555)...", "The server is running: the world is ready.")
+    c.settle({"state": "stopped", "pid": 555, "updated": now, "problem": "xi_map stopped by itself"}, False)
+    check(c.message.startswith("The server stopped while starting"), "the new world gave up: says so")
+    c.waiting_for(556, "Starting the server (launcher_world.py run, pid 556)...", "done")
+    c.settle(None, False)
+    check(c.message.startswith("The server stopped while starting"), "it ended before writing a status: says so")
+    c.waiting_for(555, "Starting the server (launcher_world.py run, pid 555)...", "done")
+    c.message = "Asked the world to stop: the game servers and its database are stopping..."
+    c.settle({"state": "running", "pid": 555, "updated": now}, True)
+    check(c.message.startswith("Asked the world to stop") and c.waiting is None, "a message set since (Stop) is left alone")
+finally:
+    ctl.pid_alive = orig_alive
+
 print("== one game server at a time (Map comes with the database)")
 rows = {r["key"]: r for r in ctl.program_actions(dict(NONE, xi_map=True), "launcher", True)}
 check([r["key"] for r in ctl.program_actions(NONE, None, False)] == ctl.core.SERVERS, "a card for each game server, in order")

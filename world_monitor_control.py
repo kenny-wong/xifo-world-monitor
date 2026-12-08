@@ -325,12 +325,36 @@ class Control:
         self.list_procs = perf.list_processes        # (the tests stand one in)
         self.busy = None
         self.message = ""
+        self.waiting = None                          # (pid, message, done) of a world Start / Restart started
         self.lock = threading.Lock()
+
+    def waiting_for(self, pid, message, done):
+        """The message of a world just started, kept until that world is ready (then done) or gone (settle)."""
+        self.message = message
+        self.waiting = (pid, message, done)
+
+    def settle(self, world, up):
+        """(2.50.1) "The server is starting again..." stayed on the Server tab after the world was ready: a Start or
+        Restart message now gives way once the world it started (its pid) runs, or stopped. A message set since
+        (Stop, a program button) is left alone."""
+        wait = self.waiting
+        if not wait or self.message != wait[1]:
+            self.waiting = None
+            return
+        if not world or world.get("pid") != wait[0]:
+            if not pid_alive(wait[0]):               # (it ended before it wrote a status)
+                self.message, self.waiting = "The server stopped while starting: see logs/world.log.", None
+            return                                   # (the new world has not written its status yet)
+        if world.get("state") == "running" and up:
+            self.message, self.waiting = wait[2], None
+        elif not up:
+            self.message, self.waiting = "The server stopped while starting: its last lines are below.", None
 
     def report(self, server):
         programs = (server or {}).get("programs") or {}
         world = read_world(self.kit)
         up = world_alive(world, time.time(), pid_alive)
+        self.settle(world, up)
         try:
             players = self.players()
         except Exception:
@@ -370,7 +394,8 @@ class Control:
             pid = spawn_detached(core.py_cmd(os.path.join(self.kit, "launcher_world.py"), "run"), self.kit)
             if pid is None:
                 return {"ok": False, "error": "the world could not be started"}
-            self.message = "Starting the server (launcher_world.py run, pid %d)..." % pid
+            self.waiting_for(pid, "Starting the server (launcher_world.py run, pid %d)..." % pid,
+                             "The server is running: the world is ready.")
             return {"ok": True, "pid": pid}
 
     def restart(self, server, confirmed=False):
@@ -426,7 +451,8 @@ class Control:
                 pid = spawn_detached(core.py_cmd(os.path.join(self.kit, "launcher_world.py"), "run"), self.kit)
                 if pid is None:
                     raise RuntimeError("the world could not be started")
-                self.message = "The server is starting again (launcher_world.py run, pid %d)..." % pid
+                self.waiting_for(pid, "The server is starting again (launcher_world.py run, pid %d)..." % pid,
+                                 "The server was restarted: the world is ready.")
         except Exception as e:
             self.message = "The restart did not finish: %s" % e
             print("[world monitor] restart: %s" % e, file=sys.stderr)
