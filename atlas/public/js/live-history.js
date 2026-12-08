@@ -1,11 +1,10 @@
 // The World map's travel history, when the World monitor serves the atlas: your travel lines (this session, today,
-// 7 days or everything kept), where you were knocked out, the heatmap of where you go and stay (by time or visits),
-// and the replay of a session (your dot moving with the NM pops, kills and knockouts of that time). Data from the
+// 7 days or everything kept), where you were knocked out, the heatmap of where you go and stay (by time or visits; a
+// switch: while it is on the map shows nothing else, a red glow on the darkened map at every spot you went), and the replay of a session (your dot moving with the NM pops, kills and knockouts of that time). Data from the
 // monitor's /api/atlas/sessions, /trail and /heat; the maths is in live.js.
-import { ringsToPath } from "./catalog.js";
 import {
-  API, eventLine, flatPoints, heatColor, heatOnMap, heatOnWorld, HEAT_RAMP, hoursText, polyPath, rangeOf, replayAt,
-  shortTime, trailOnMap, trailOnWorld, worldSpot,
+  API, eventLine, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
+  replayAt, shortTime, trailOnMap, trailOnWorld, worldSpot,
 } from "./live.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -15,7 +14,7 @@ const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => (r.ok ? r
 export function setupHistory(ctx, live, opts, save) {
   const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
   const L = () => ctx.L();
-  const hist = { sessions: [], kept: null, trail: null, heat: null, name: null, loadedAt: 0, heatAt: 0 };
+  const hist = { sessions: [], kept: null, trail: null, heat: null, name: null, loadedAt: 0, heatAt: 0, areas: new Map() };
   const api = {};
 
   // ---- layers on the world map: the heatmap under the lines between areas, the trail above the areas ----
@@ -25,9 +24,16 @@ export function setupHistory(ctx, live, opts, save) {
   const trailG = document.createElementNS(SVGNS, "g");
   trailG.setAttribute("class", "live-trail");
   viewer.svg.append(trailG);
-  const marks = document.createElement("div"); // knockouts, heat dots of marker areas, the replay's flashes
+  const marks = document.createElement("div"); // knockouts, the replay's flashes
   marks.className = "live-layer live-hist";
   viewer.markers.append(marks);
+  const heatMarks = document.createElement("div"); // the heat of areas shown as a marker (dungeons and the like)
+  heatMarks.className = "live-heat-marks";
+  viewer.markers.append(heatMarks);
+  heatMarks.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-zone]");
+    if (b) ctx.select(Number(b.dataset.zone));
+  });
   const place = (root) => {
     for (const el of root.querySelectorAll("[data-left]")) {
       el.style.left = `${el.dataset.left}px`;
@@ -40,26 +46,120 @@ export function setupHistory(ctx, live, opts, save) {
     return withDay && d.toDateString() !== new Date().toDateString() ? `${d.toLocaleDateString(L(), { month: "short", day: "numeric" })} ${hm}` : hm;
   };
 
+  // ---- the heatmap: each area's spots drawn as soft discs on a canvas, the grey turned into the glow, kept as a
+  // picture in the world map's own pixels (drawn again only when the heatmap or its mode changes) ----
+  const PALETTE = heatPalette();
+  const discs = new Map();
+  function disc(rad) {
+    const key = Math.max(1, Math.round(rad * 2) / 2);
+    let c = discs.get(key);
+    if (c) return c;
+    c = document.createElement("canvas");
+    const d = Math.ceil(key * 2) + 2;
+    c.width = c.height = d;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(d / 2, d / 2, 0, d / 2, d / 2, key);
+    grad.addColorStop(0, "rgba(0,0,0,1)");
+    grad.addColorStop(0.35, "rgba(0,0,0,.75)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, d, d);
+    discs.set(key, c);
+    return c;
+  }
+  // A heat picture (data: URL) w x h canvas pixels of points [x, y, strength] given in units that scale times turns
+  // into pixels from (ox, oy); rad is a point's radius in those units.
+  function paintHeat(w, h, pts, rad, scale, ox, oy) {
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w));
+    c.height = Math.max(1, Math.round(h));
+    const g = c.getContext("2d");
+    // (the places you stay most glow wider, as well as brighter)
+    for (const p of pts) {
+      const d = disc(Math.max(2, rad * scale * (1 + 2 * Math.max(0, p[2] - 0.45))));
+      const half = d.width / 2;
+      g.globalAlpha = Math.min(1, p[2]);
+      g.drawImage(d, (p[0] - ox) * scale - half, (p[1] - oy) * scale - half);
+    }
+    const img = g.getImageData(0, 0, c.width, c.height);
+    const px = img.data;
+    for (let i = 3; i < px.length; i += 4) {
+      const a = px[i];
+      if (!a) continue;
+      const j = a * 4;
+      px[i - 3] = PALETTE[j];
+      px[i - 2] = PALETTE[j + 1];
+      px[i - 1] = PALETTE[j + 2];
+      px[i] = PALETTE[j + 3];
+    }
+    g.putImageData(img, 0, 0);
+    return c.toDataURL("image/png");
+  }
+  const heatPics = { key: "", job: 0 };
+  function drawHeat() {
+    const on = opts.show.heat && hist.heat && !live.replay;
+    if (!on) {
+      if (heatPics.key) {
+        heatG.innerHTML = heatMarks.innerHTML = "";
+        heatPics.key = "";
+        heatPics.job++;
+      }
+      return;
+    }
+    const key = `${hist.heat.name}|${hist.heat.rev}|${opts.heatMode}`;
+    if (key !== heatPics.key) {
+      heatPics.key = key;
+      const job = ++heatPics.job;
+      const w = heatOnWorld(hist.heat, byId, opts.heatMode, ctx.extOf);
+      heatG.innerHTML = "";
+      heatMarks.innerHTML = w.dots.map((d) => {
+        const z = byId.get(d.zone);
+        return `<button type="button" class="heat-dot" data-zone="${d.zone}" data-left="${d.at[0]}" data-top="${d.at[1]}" data-lvl="${d.level}" title="${esc(nameOf(z))}"><i></i></button>`;
+      }).join("");
+      for (const b of heatMarks.querySelectorAll(".heat-dot")) {
+        const lv = Number(b.dataset.lvl);
+        b.style.setProperty("--c", heatColor(0.3 + 0.7 * lv));
+        b.style.setProperty("--s", `${Math.round(16 + 22 * lv)}px`);
+      }
+      place(heatMarks);
+      // the areas a few at a time, so the page stays smooth while a long history is drawn
+      const todo = [...w.groups];
+      const step = () => {
+        if (job !== heatPics.job) return;
+        const t0 = performance.now();
+        while (todo.length && performance.now() - t0 < 24) {
+          const gr = todo.shift();
+          const k = Math.max(0.5, Math.min(3, 1400 / Math.max(gr.box.w, gr.box.h)));
+          const im = document.createElementNS(SVGNS, "image");
+          im.setAttribute("href", paintHeat(gr.box.w * k, gr.box.h * k, gr.pts, gr.r, k, gr.box.x, gr.box.y));
+          for (const [a, v] of [["x", gr.box.x], ["y", gr.box.y], ["width", gr.box.w], ["height", gr.box.h]]) im.setAttribute(a, String(v));
+          im.setAttribute("preserveAspectRatio", "none");
+          im.dataset.zone = String(gr.zone);
+          heatG.append(im);
+        }
+        showByExpansion();
+        if (todo.length) setTimeout(step, 0);
+      };
+      step();
+    }
+    showByExpansion();
+  }
+  // areas of an expansion turned off stay dark
+  function showByExpansion() {
+    for (const el of [...heatG.children, ...heatMarks.children]) {
+      const z = byId.get(Number(el.dataset.zone));
+      el.style.display = z && !ctx.state.exps.has(z.exp) ? "none" : "";
+    }
+  }
+
   function drawWorld() {
     const rp = live.replay;
-    // the heatmap
-    let heat = "";
+    drawHeat();
     let dots = "";
-    if (opts.show.heat && hist.heat && !rp) {
-      const w = heatOnWorld(hist.heat, byId, opts.heatMode);
-      for (const a of w.areas) {
-        const z = byId.get(a.zone);
-        if (!z || !ctx.state.exps.has(z.exp)) continue;
-        const c = heatColor(a.level);
-        if (z.shape) heat += `<path class="ha" d="${ringsToPath(z.shape)}" fill="${c}"><title>${esc(nameOf(z))}</title></path>`;
-        else if (z.at) dots += `<span class="live-heat-dot" data-left="${z.at[0]}" data-top="${z.at[1]}" data-lvl="${Math.round(a.level * 5)}" title="${esc(nameOf(z))}"><i class="hd-${Math.round(a.level * 5)}"></i></span>`;
-      }
-      for (const c of w.cells) heat += `<rect class="hc" x="${c.x}" y="${c.y}" width="${Math.max(c.w, 2)}" height="${Math.max(c.h, 2)}" fill="${heatColor(c.level)}"/>`;
-    }
-    heatG.innerHTML = heat;
     // the trail (or, in a replay, the session's whole line faint and the part played so far)
     let lines = "";
-    const segs = rp ? rp.segs : opts.show.trail ? hist.trail?.segs : null;
+    const heatOn = opts.show.heat && !rp; // (the heatmap shows nothing else)
+    const segs = rp ? rp.segs : opts.show.trail && !heatOn ? hist.trail?.segs : null;
     if (segs) {
       const t = trailOnWorld(segs, byId, ctx.extOf);
       lines += t.lines.map((l) => `<path class="tl${rp ? " faint" : ""}" d="${polyPath(l)}"/>`).join("");
@@ -73,7 +173,7 @@ export function setupHistory(ctx, live, opts, save) {
     }
     trailG.innerHTML = lines;
     // knockouts
-    const kos = rp ? rp.ko.filter((k) => k.t <= rp.t) : opts.show.deaths ? hist.trail?.ko || [] : [];
+    const kos = rp ? rp.ko.filter((k) => k.t <= rp.t) : opts.show.deaths && !heatOn ? hist.trail?.ko || [] : [];
     for (const k of kos) {
       const s = worldSpot(byId.get(k.zone), k.x, k.z, ctx.extOf(k.zone));
       if (!s) continue;
@@ -88,13 +188,35 @@ export function setupHistory(ctx, live, opts, save) {
   }
 
   // ---- on an area's map (drawn under the players and NMs, live-ui.js drawArea) ----
+  // the area's spots come with the area (asked for when its map is first shown, again when the heatmap changed)
+  const areaPics = new Map();
+  async function loadArea(zone) {
+    const a = hist.areas.get(zone);
+    if (!hist.heat || (a && (a.rev === hist.heat.rev || a.busy))) return;
+    hist.areas.set(zone, { ...(a || {}), busy: true });
+    const got = await getJson(`${API}/heat?name=${encodeURIComponent(hist.heat.name)}&zone=${zone}`);
+    hist.areas.set(zone, got && !got.same ? { rev: hist.heat.rev, heat: got } : { ...(a || {}), busy: false });
+    if (got && !got.same) ctx.refreshAreas();
+  }
+  function areaPic(zone, map) {
+    const a = hist.areas.get(zone);
+    if (!a?.heat) return null;
+    const key = `${zone}|${map}|${opts.heatMode}|${a.rev}|${hist.heat?.name}`;
+    if (!areaPics.has(key)) {
+      const h = heatOnMap(a.heat, zone, map, opts.heatMode);
+      if (areaPics.size > 40) areaPics.clear();
+      areaPics.set(key, h.pts.length ? paintHeat(1024, 1024, h.pts, h.r, 2, 0, 0) : "");
+    }
+    return areaPics.get(key);
+  }
   api.areaHtml = (zone, map) => {
     const rp = live.replay;
     let html = "";
     if (opts.show.heat && hist.heat && !rp) {
-      for (const c of heatOnMap(hist.heat, zone, map, opts.heatMode)) {
-        html += `<rect class="hm" x="${c.x}" y="${c.y}" width="${c.size}" height="${c.size}" fill="${heatColor(c.level)}"/>`;
-      }
+      loadArea(zone);
+      const pic = areaPic(zone, map);
+      if (pic) html += `<image class="hm-img" href="${pic}" x="0" y="0" width="512" height="512" preserveAspectRatio="none"/>`;
+      return html; // (the heatmap shows nothing else)
     }
     const segs = rp ? [rp.pts.filter((p) => p[0] <= rp.t)] : opts.show.trail ? hist.trail?.segs : null;
     if (segs) for (const l of trailOnMap(segs, zone, map)) if (l.length > 1) html += `<path class="tm" d="${polyPath(l)}"/>`;
@@ -113,15 +235,35 @@ export function setupHistory(ctx, live, opts, save) {
   function legend() {
     const box = $("liveHeatLegend");
     if (!opts.show.heat || !hist.heat) {
-      box.hidden = true;
+      box.textContent = "";
       return;
     }
-    const w = heatOnWorld(hist.heat, byId, opts.heatMode);
+    const w = heatOnWorld(hist.heat, byId, opts.heatMode, ctx.extOf);
+    if (!w.max) {
+      box.textContent = tr("heatEmpty");
+      return;
+    }
     const most = opts.heatMode === "visits" ? tr("heatVisits", { n: w.max }) : hoursText(w.max, L());
-    box.innerHTML = `<span>${esc(tr("heatLess"))}</span>${HEAT_RAMP.map((c) => `<i data-c="${c}"></i>`).join("")}<span>${esc(tr("heatMore", { m: most }))}</span>`;
-    for (const i of box.querySelectorAll("i[data-c]")) i.style.background = i.dataset.c;
-    box.hidden = false;
+    box.innerHTML = `<span>${esc(tr("heatLess"))}</span><b class="heat-ramp"></b><span>${esc(tr("heatMore", { m: most }))}</span>`;
+    box.querySelector(".heat-ramp").style.background = `linear-gradient(90deg, ${HEAT_RAMP.join(", ")})`;
   }
+  // ---- the switch: on the map (and in the Travels page); while on, the map shows the heatmap and nothing else ----
+  $("heatBar").hidden = false;
+  function applyHeatMode() {
+    const on = !!opts.show.heat;
+    document.body.classList.toggle("heat-mode", on);
+    $("heatSwitch").setAttribute("aria-pressed", String(on));
+    $("liveShow_heat").checked = on;
+  }
+  function setHeat(on) {
+    opts.show.heat = on;
+    save();
+    if (on && live.replay) stopReplay(true);
+    applyHeatMode();
+    load(true);
+  }
+  $("heatSwitch").addEventListener("click", () => setHeat(!opts.show.heat));
+  applyHeatMode();
   function renderSessions() {
     const k = hist.kept;
     $("liveKept").textContent = k
@@ -146,7 +288,7 @@ export function setupHistory(ctx, live, opts, save) {
     opts.moreSessions = !opts.moreSessions;
     renderSessions();
   });
-  for (const key of ["trail", "deaths", "heat"]) {
+  for (const key of ["trail", "deaths"]) {
     const box = $(`liveShow_${key}`);
     box.checked = !!opts.show[key];
     box.addEventListener("change", () => {
@@ -155,6 +297,7 @@ export function setupHistory(ctx, live, opts, save) {
       load(true);
     });
   }
+  $("liveShow_heat").addEventListener("change", (ev) => setHeat(ev.target.checked));
   $("liveRange").value = opts.range;
   $("liveRange").addEventListener("change", (ev) => {
     opts.range = ev.target.value;
@@ -186,31 +329,38 @@ export function setupHistory(ctx, live, opts, save) {
     const res = await fetch(`${API}/clear`, { method: "POST", headers: { "X-World-Monitor": "atlas", "Content-Type": "application/json" }, body: "{}" }).catch(() => null);
     $("liveClearMsg").textContent = res?.ok ? tr("cleared") : tr("clearFailed");
     hist.trail = hist.heat = null;
+    hist.areas.clear();
     load(true);
   });
 
   // ---- loading: the sessions every minute, the trail and heatmap while shown ----
   let busy = false;
   async function load(force = false) {
-    const name = live.me?.name || hist.name;
+    // you, or (when you are not in the game) the one you chose before, else the one seen last
+    const recent = live.data?.recent || [];
+    const name = live.me?.name || (opts.me && recent.includes(opts.me) ? opts.me : recent[0]) || hist.name;
     if (!name || busy) return redraw();
     const now = Date.now() / 1000;
     if (!force && name === hist.name && now - hist.loadedAt < 30) return;
     busy = true;
     try {
-      if (name !== hist.name) hist.trail = hist.heat = null;
+      if (name !== hist.name) {
+        hist.trail = hist.heat = null;
+        hist.areas.clear();
+      }
       hist.name = name;
       const s = await getJson(`${API}/sessions?name=${encodeURIComponent(name)}`);
       if (s) {
         hist.sessions = s.sessions || [];
         hist.kept = s.kept;
       }
-      if (opts.show.trail || opts.show.deaths) {
+      if ((opts.show.trail || opts.show.deaths) && !opts.show.heat) {
         const [a, b] = rangeOf(opts.range, hist.sessions, Math.floor(now));
         hist.trail = await getJson(`${API}/trail?name=${encodeURIComponent(name)}&from=${a}&to=${b}`);
       }
       if (opts.show.heat && (force || !hist.heat || now - hist.heatAt > 60)) {
-        hist.heat = await getJson(`${API}/heat?name=${encodeURIComponent(name)}`);
+        const got = await getJson(`${API}/heat?name=${encodeURIComponent(name)}&rev=${hist.heat?.rev || 0}`);
+        if (got && !got.same) hist.heat = got; // (unchanged since the last time: kept as it is)
         hist.heatAt = now;
       }
       hist.loadedAt = now;
@@ -246,6 +396,11 @@ export function setupHistory(ctx, live, opts, save) {
       at: null, flashes: [], shown: 0, zone: null, follow: true, last: performance.now(),
     };
     mapEl.classList.add("replaying");
+    if (opts.show.heat) {
+      opts.show.heat = false; // (a replay shows the way you went, not the heatmap)
+      save();
+      applyHeatMode();
+    }
     bar.hidden = false;
     const slider = $("rpSlider");
     slider.min = String(live.replay.start);

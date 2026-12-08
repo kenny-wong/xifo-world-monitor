@@ -17,12 +17,15 @@ in the kit folder, logs/atlas/:
   days/<YYYY-MM-DD>.json.gz   that day's points (each placed on its area's map: floor and spot), knockouts, NM events
   index.json                  play time per day, and the play sessions
   heat.json                   seconds and visits per area, per spot of game ground and per spot of each area map,
-                              kept for ever (the days are dropped oldest first past 3,000 hours of play)
+                              kept for ever (the days are dropped oldest first past 3,000 hours of play); the time
+                              between two points of one area is spread along the line between them, so the ways you
+                              run show as well as the places you stay
   state.json                  how far each log has been read
 """
 import gzip
 import hashlib
 import json
+import math
 import os
 import threading
 import time
@@ -36,8 +39,9 @@ STAY_CAP_S = 90                 # the add-on writes a line at least every minute
 STAY_LOST_S = 5                 # what a point counts for when the next one is that far away
 SESSION_GAP_S = 300             # a gap this long (or an "out") ends a play session
 OUT_LAG_S = 30                  # the add-on writes "out" this long after the player left
-CELL_G = 20                     # game units: the heatmap's spots of ground (for the world map)
-CELL_M = 16                     # pixels of the 512 x 512 area map: its spots there
+CELL_G = 8                      # game units: the heatmap's spots of ground (for the world map)
+CELL_M = 4                      # pixels of the 512 x 512 area map: its spots there
+HEAT_V = 2                      # heat.json's layout (1: 20-unit / 16-px spots, a point's time on its own spot only)
 READ_MOST = 4 * 1024 * 1024     # bytes read from a log at one go (a long backlog is read over several calls)
 TRAIL_MOST = 20000              # points sent for one trail request at most (longer ranges are thinned)
 LIVE_EVENTS = 200
@@ -195,6 +199,23 @@ def thin(points, most=TRAIL_MOST):
     return out[::step]
 
 
+def _cell(p, size):
+    return (int(math.floor(p[0] / size)), int(math.floor(p[1] / size)))
+
+
+def cells_between(a, b, size):
+    """The spots (cx, cy) of a size-wide grid a straight line from a to b goes through, in order, a's first and b's
+    last (looked at every half spot, so none is skipped)."""
+    n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / (size / 2.0)))
+    out = []
+    for i in range(n + 1):
+        f = i / float(n)
+        c = _cell((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f), size)
+        if not out or out[-1] != c:
+            out.append(c)
+    return out
+
+
 class Store:
     """The travel history and the heatmap in the kit folder's logs/atlas/ (see the module's notes)."""
 
@@ -209,9 +230,12 @@ class Store:
         self.lock = threading.RLock()
         self.state = _load_json(self._p("state.json"), {}) or {}
         self.index = _load_json(self._p("index.json"), None) or {"v": 1, "days": {}, "sessions": []}
-        self.heat = _load_json(self._p("heat.json"), None) or {"v": 1, "names": {}}
+        self.heat = _load_json(self._p("heat.json"), None) or {"v": HEAT_V, "names": {}}
         self.days = {}                  # day -> its document, while being written
         self.sig = None
+        self.heat_rev = int(time.time())  # changes whenever the heatmap does (the page asks again only then)
+        if self.heat.get("v") != HEAT_V:
+            self._rebuild_heat()
 
     def _p(self, *parts):
         return os.path.join(self.folder, *parts)
@@ -321,42 +345,80 @@ class Store:
         if s:
             self.index["sessions"].append([s["start"], s["end"], name, s["play"], s["zones"], s.get("ko", 0)])
 
-    def _stay(self, name, t, prev, now_pt=None):
-        """Counts the time from the point before (prev) to now on prev's area and spots, and a visit when the new
-        point (now_pt) enters an area or a spot."""
+    def _stay(self, name, t, prev, now_pt=None, count_day=True):
+        """Counts the time from the point before (prev) to now: on prev's area, and on the spots of the line from prev
+        to the new point (now_pt) when both are in one area close in time (else on prev's spot alone); a visit to the
+        area when now_pt enters it, and to each spot the line enters."""
         h = self.heat["names"].setdefault(name, {"play": 0, "zones": {}, "g": {}, "m": {}})
+        away = prev is None or t - prev[0] > STAY_CAP_S
+        moved = now_pt is not None and not away and prev[1] == now_pt[1]
+        zone = str(prev[1] if prev is not None else now_pt[1])
+        if now_pt is not None:
+            zone = str(now_pt[1]) if not moved else zone
+        g_line = m_line = None
+        if moved:
+            g_line = cells_between((prev[2], prev[4]), (now_pt[2], now_pt[4]), CELL_G)
+            if prev[5] is not None and prev[6] is not None and now_pt[5] == prev[5] and now_pt[6] is not None:
+                m_line = cells_between((prev[6], prev[7]), (now_pt[6], now_pt[7]), CELL_M)
         if prev is not None:
             gap = max(0, t - prev[0])
             stay = gap if gap <= STAY_CAP_S else STAY_LOST_S
-            zone = str(prev[1])
+            pz = str(prev[1])
             h["play"] += stay
-            z = h["zones"].setdefault(zone, [0, 0])
-            z[0] += stay
-            g = h["g"].setdefault(zone, {}).setdefault("%d,%d" % (prev[2] // CELL_G, prev[4] // CELL_G), [0, 0])
-            g[0] += stay
+            h["zones"].setdefault(pz, [0, 0])[0] += stay
+            spots = g_line[:-1] if g_line and len(g_line) > 1 else [_cell((prev[2], prev[4]), CELL_G)]
+            cells = h["g"].setdefault(pz, {})
+            for c in spots:
+                cells.setdefault("%d,%d" % c, [0, 0])[0] += stay / len(spots)
             if prev[5] is not None and prev[6] is not None:
-                m = h["m"].setdefault(zone, {}).setdefault(
-                    "%d,%d,%d" % (prev[5], int(prev[6] // CELL_M), int(prev[7] // CELL_M)), [0, 0])
-                m[0] += stay
-            day = self.index["days"].setdefault(self.day_of(prev[0]), {"play": 0, "names": []})
-            day["play"] += stay
-            if name not in day["names"]:
-                day["names"].append(name)
+                spots = m_line[:-1] if m_line and len(m_line) > 1 else [_cell((prev[6], prev[7]), CELL_M)]
+                cells = h["m"].setdefault(pz, {})
+                for c in spots:
+                    cells.setdefault("%d,%d,%d" % ((prev[5],) + c), [0, 0])[0] += stay / len(spots)
+            if count_day:
+                day = self.index["days"].setdefault(self.day_of(prev[0]), {"play": 0, "names": []})
+                day["play"] += stay
+                if name not in day["names"]:
+                    day["names"].append(name)
         if now_pt is None:
             return
-        away = prev is None or t - prev[0] > STAY_CAP_S
         zone = str(now_pt[1])
-        if away or prev[1] != now_pt[1]:
+        if not moved:
             h["zones"].setdefault(zone, [0, 0])[1] += 1
-        gk = "%d,%d" % (now_pt[2] // CELL_G, now_pt[4] // CELL_G)
-        if away or prev[1] != now_pt[1] or gk != "%d,%d" % (prev[2] // CELL_G, prev[4] // CELL_G):
-            h["g"].setdefault(zone, {}).setdefault(gk, [0, 0])[1] += 1
+        entered = g_line[1:] if moved else [_cell((now_pt[2], now_pt[4]), CELL_G)]
+        cells = h["g"].setdefault(zone, {})
+        for c in entered:
+            cells.setdefault("%d,%d" % c, [0, 0])[1] += 1
         if now_pt[5] is not None and now_pt[6] is not None:
-            mk = "%d,%d,%d" % (now_pt[5], int(now_pt[6] // CELL_M), int(now_pt[7] // CELL_M))
-            pk = None if away or prev[5] is None or prev[6] is None or prev[1] != now_pt[1] else \
-                "%d,%d,%d" % (prev[5], int(prev[6] // CELL_M), int(prev[7] // CELL_M))
-            if mk != pk:
-                h["m"].setdefault(zone, {}).setdefault(mk, [0, 0])[1] += 1
+            entered = m_line[1:] if m_line else [_cell((now_pt[6], now_pt[7]), CELL_M)]
+            cells = h["m"].setdefault(zone, {})
+            for c in entered:
+                cells.setdefault("%d,%d,%d" % ((now_pt[5],) + c), [0, 0])[1] += 1
+
+    def _rebuild_heat(self):
+        """Makes the heatmap again from the days kept (heat.json of an older layout): every player's points and outs
+        in time order, counted as when they came in."""
+        self.heat = {"v": HEAT_V, "names": {}}
+        events = {}
+        folder = self._p("days")
+        for fn in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            doc = _load_json(os.path.join(folder, fn), None) if fn.endswith(".json.gz") else None
+            if not doc:
+                continue
+            for name, pts in (doc.get("p") or {}).items():
+                events.setdefault(name, []).extend((p[0], 1, p) for p in pts)
+            for t, name in doc.get("out") or []:
+                events.setdefault(name, []).append((t, 0, None))
+        for name, evs in events.items():
+            prev = None
+            for t, kind, p in sorted(evs, key=lambda e: (e[0], e[1])):
+                if kind == 0:
+                    self._stay(name, t - OUT_LAG_S, prev, count_day=False)
+                    prev = None
+                    continue
+                self._stay(name, t, prev, p, count_day=False)
+                prev = p
+        _save_json(self._p("heat.json"), self.heat)
 
     def _take_nm(self, events):
         index = self.nm_index() if callable(self.nm_index) else (self.nm_index or {})
@@ -394,6 +456,7 @@ class Store:
         _save_json(self._p("index.json"), self.index)
         _save_json(self._p("heat.json"), self.heat)
         _save_json(self._p("state.json"), self.state)
+        self.heat_rev += 1
 
     def clear(self):
         """Forgets the history and the heatmap (what the logs hold now is not read again)."""
@@ -404,7 +467,7 @@ class Store:
                 except OSError:
                     pass
             self.index = {"v": 1, "days": {}, "sessions": []}
-            self.heat = {"v": 1, "names": {}}
+            self.heat = {"v": HEAT_V, "names": {}}
             self.state["open"], self.state["last"] = {}, {}
             self.days = {}
             self._flush()
@@ -477,14 +540,21 @@ class Store:
         t1 = FAR_T if t1 is None else t1
         return self.trail(name, t0, t1, most=1)["ko"]
 
-    def heat_of(self, name):
-        """Where a player stays: {"play", "zones": {zone: [s, visits]}, "g": {zone: [[cx, cz, s, visits]]},
-        "m": {zone: [[map, cx, cy, s, visits]]}, "cell_g", "cell_m"}."""
+    def heat_of(self, name, zone=None):
+        """Where a player stays: {"play", "zones": {zone: [s, visits]}, "g": {zone: [[cx, cz, s, visits]]}, "m": {zone:
+        [[map, cx, cy, s, visits]]} (asked for one area, its spots of ground and of its maps only; else every area's spots
+        of ground and no map spots), "cell_g", "cell_m", "rev"}. Seconds are
+        rounded to tenths."""
         with self.lock:
             h = self.heat["names"].get(name) or {"play": 0, "zones": {}, "g": {}, "m": {}}
-            g = {z: [[int(k.split(",")[0]), int(k.split(",")[1])] + v for k, v in cells.items()] for z, cells in h["g"].items()}
-            m = {z: [[int(x) for x in k.split(",")] + v for k, v in cells.items()] for z, cells in h["m"].items()}
-            return {"name": name, "play": h["play"], "zones": dict(h["zones"]), "g": g, "m": m, "cell_g": CELL_G, "cell_m": CELL_M}
+            def row(k, v):
+                return [int(x) for x in k.split(",")] + [round(v[0], 1), v[1]]
+            g = {z: [row(k, v) for k, v in cells.items()] for z, cells in h["g"].items() if zone is None or z == str(zone)}
+            m = {}
+            if zone is not None and str(zone) in h["m"]:
+                m[str(zone)] = [row(k, v) for k, v in h["m"][str(zone)].items()]
+            return {"name": name, "play": round(h["play"], 1), "zones": {z: [round(v[0], 1), v[1]] for z, v in h["zones"].items()},
+                    "g": g, "m": m, "cell_g": CELL_G, "cell_m": CELL_M, "rev": self.heat_rev}
 
     def kept(self):
         """How much is kept: play time in days/, the first day, the limit."""

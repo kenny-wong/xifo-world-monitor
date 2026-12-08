@@ -360,7 +360,12 @@ import world_monitor_update as update_info
 #   2.35.1 World map: the "World as of" timeline and its highlight switch removed from the Map page (user, 2026-12-08)
 #   2.36.0 World map: "Hide NMs that are not up" (off) replaces the timers switch; Route there on the area card; Solo / Party (6) on Where to camp; tooltips on every checkbox (user, 2026-12-08)
 #   2.37.0 World map NM card: how it comes up with your rules beside "Not up" (from /api/atlas/nm), the countdown beside its picture (user, 2026-12-08)
-VERSION = "2.37.0"
+#   2.38.0 World map heatmap as a switch (user, 2026-12-08: "red colour ... detailed to where the player stays inside
+#          the map ... all other things not shown"): Heatmap switch on the map; while on, the map is darkened and shows
+#          only a red glow (deep red to white) at every spot you went, inside each area (fitted areas exactly, drawn
+#          areas over their outline, marker areas as a glow dot) and on the area maps; finer spots (8 game units, 4 px)
+#          with the time between two points spread along the line between them; heat.json made again from the days kept
+VERSION = "2.38.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1320,7 +1325,11 @@ def make_handler(monitor):
             if url.path == "/api/atlas/heat":
                 if not name:
                     return self.send(400, {"error": "name is needed"})
-                return self.send(200, store.heat_of(name))
+                zone = num("zone", -1)
+                heat = store.heat_of(name, zone if zone is not None and zone >= 0 else None)
+                if num("rev", 0) == heat["rev"]:
+                    return self.send(200, {"same": True, "rev": heat["rev"]})
+                return self.send(200, heat)
             if url.path == "/api/atlas/kills":
                 return self.send(200, monitor.atlas_kills())
             if url.path == "/api/atlas/nm":

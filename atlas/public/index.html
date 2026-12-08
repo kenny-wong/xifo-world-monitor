@@ -15,7 +15,7 @@
   <section id="panel" class="panel" aria-label="Map controls">
     <div class="brand">
       <h1 data-i18n="title">Vana'diel Atlas</h1>
-      <span class="ver" id="version">v1.28.0</span>
+      <span class="ver" id="version">v1.29.0</span>
       <button id="panelToggle" class="icon-btn" aria-expanded="true" aria-controls="panelBody" data-i18n-title="panel" title="Show or hide the controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -80,7 +80,7 @@
           <div class="live-switches">
             <label class="check" data-i18n-title="tip_liveShow_trail" title="Lines of where you went, for the period chosen below"><input type="checkbox" id="liveShow_trail" checked> <span data-i18n="liveShowTrail">Travel lines</span></label>
             <label class="check" data-i18n-title="tip_liveShow_deaths" title="A mark where you were knocked out"><input type="checkbox" id="liveShow_deaths" checked> <span data-i18n="liveShowDeaths">Where you were knocked out</span></label>
-            <label class="check" data-i18n-title="tip_liveShow_heat" title="Colour the map by where you go and stay most (by time or by visits), from all your kept history"><input type="checkbox" id="liveShow_heat"> <span data-i18n="liveShowHeat">Heatmap: where you go and stay</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_heat" title="The map shows only where you go and stay, as a red glow from all your kept history; everything else is hidden until you turn it off"><input type="checkbox" id="liveShow_heat"> <span data-i18n="liveShowHeat">Heatmap: where you go and stay</span></label>
           </div>
           <div class="live-row">
             <select id="liveRange" data-i18n-aria="rangeH" aria-label="Which travels">
@@ -89,12 +89,7 @@
               <option value="week" data-i18n="rangeWeek">The last 7 days</option>
               <option value="all" data-i18n="rangeAll">Everything kept</option>
             </select>
-            <div class="seg seg-sm" role="group" data-i18n-aria="heatBy" aria-label="Heatmap by">
-              <button type="button" data-heat="time" aria-pressed="true" data-i18n="heatTime">Time</button>
-              <button type="button" data-heat="visits" aria-pressed="false" data-i18n="heatVisitsBtn">Visits</button>
-            </div>
           </div>
-          <p id="liveHeatLegend" class="heat-legend" hidden></p>
           <p id="liveKept" class="note"></p>
           <h3 class="live-h" data-i18n="replayH">Replay a session</h3>
           <ul id="liveSessions" class="live-sessions"></ul>
@@ -268,6 +263,19 @@
     <ul id="rpEvents" class="rp-events"></ul>
   </div>
 
+  <div id="heatBar" class="heat-bar" hidden>
+    <button type="button" id="heatSwitch" class="heat-switch" aria-pressed="false" data-i18n-title="heatSwitchTip" title="Show only where you go and stay, as a red glow (everything else on the map is hidden until you turn it off)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.2-1.2 5-2.7 6.7C7.8 10.9 6.5 12.6 6.5 15a5.5 5.5 0 0 0 11 0c0-2.4-1-4.3-2.4-5.8.1 1.5-.4 2.8-1.6 3.4.3-3.6-.6-7.4-1.5-10.1Z"/></svg>
+      <span data-i18n="heatSwitch">Heatmap</span><i class="sw" aria-hidden="true"></i>
+    </button>
+    <div class="heat-more">
+      <p id="liveHeatLegend" class="heat-legend"></p>
+      <div class="seg seg-sm" role="group" data-i18n-aria="heatBy" aria-label="Heatmap by">
+        <button type="button" data-heat="time" aria-pressed="true" data-i18n="heatTime" data-i18n-title="heatTimeTip" title="Brightest where you spend the most time">Time</button>
+        <button type="button" data-heat="visits" aria-pressed="false" data-i18n="heatVisitsBtn" data-i18n-title="heatVisitsTip" title="Brightest where you pass or come back most often">Visits</button>
+      </div>
+    </div>
+  </div>
   <div class="zoombar" role="group" aria-label="Zoom">
     <button id="zoomIn" class="icon-btn" data-i18n-title="zoomIn" title="Zoom in (+)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     <button id="zoomOut" class="icon-btn" data-i18n-title="zoomOut" title="Zoom out (-)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>

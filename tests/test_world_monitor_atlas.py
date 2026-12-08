@@ -174,9 +174,16 @@ check(h["zones"]["100"][0] == 5 + 5 + 60 + 5 + 5 and h["play"] == h["zones"]["10
 check(h["zones"]["101"][0] == 125 - at.OUT_LAG_S - 75 or h["zones"]["101"][0] == at.STAY_LOST_S,
       "the time before an out is counted to when the player left (%s)" % h["zones"]["101"])
 g = {(c[0], c[1]): c[2:] for c in h["g"]["100"]}
-check(g[(1, 10)][0] == 60 + 5 and g[(1, 10)][1] == 1, "a spot of ground: time and visits (%s)" % g)
-m = {tuple(c[:3]): c[3:] for c in h["m"]["100"]}
-check(m[(1, 17, 2)][0] == 65 and m[(0, 16, 16)][1] == 2, "spots of the area map, per floor (%s)" % m)
+check(g[(3, 26)] == [65, 1], "a spot of ground (8 game units): the time stood there and the visit (%s)" % g.get((3, 26)))
+check(abs(g[(1, 0)][0] - 2.5) < 0.05 and g[(1, 0)][1] == 2,
+      "the time between two points is spread over the spots of the line between them; each spot run through is a visit (%s)" % g.get((1, 0)))
+check(all((3, k) in g for k in range(27)), "the way north from (30, 0) to (30, 210) is a line of spots")
+check(abs(sum(c[2] for c in h["g"]["100"]) - h["zones"]["100"][0]) < 0.5, "the spots add up to the area's time")
+check(h["m"] == {}, "the area maps' spots only when an area is asked for")
+m = {tuple(c[:3]): c[3:] for c in store.heat_of("Kenny", 100)["m"]["100"]}
+check(len(m) > 5 and max(v[0] for v in m.values()) == 65 and m[(0, 64, 64)][1] == 2,
+      "spots (4 px) of the area map, per floor, along the lines too (%s)" % sorted(m)[:4])
+check(isinstance(h["rev"], int) and store.heat_of("Kenny")["rev"] == h["rev"], "a revision the page can ask again with")
 check(store.heat_of("Nobody")["play"] == 0, "nobody: an empty heatmap")
 
 print("== trails")
@@ -201,6 +208,17 @@ check(os.path.isfile(os.path.join(folder, "days", "%s.json.gz" % utc_day(T + 864
 again = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
 check(again.ingest() == 0 and again.heat_of("Kenny")["play"] == store.heat_of("Kenny")["play"],
       "made again (the monitor restarted): carries on where it was, nothing read twice")
+before = store.heat_of("Kenny", 100)
+with open(os.path.join(folder, "heat.json"), "w", encoding="utf-8") as f:
+    json.dump({"v": 1, "names": {"Kenny": {"play": 1, "zones": {}, "g": {}, "m": {}}}}, f)     # (an older layout)
+remade = at.Store(server, folder=folder, maps=fm, day_of=utc_day)
+after = remade.heat_of("Kenny", 100)
+check(after["play"] == before["play"] and sorted(after["g"]["100"]) == sorted(before["g"]["100"])
+      and sorted(after["m"]["100"]) == sorted(before["m"]["100"]) and after["zones"] == before["zones"],
+      "a heat.json of the older layout is made again from the days kept (%s / %s)" % (after["play"], before["play"]))
+with open(os.path.join(folder, "heat.json"), encoding="utf-8") as f:
+    check(json.load(f)["v"] == at.HEAT_V, "and saved in the new layout")
+check(remade.index == store.index, "without counting the play time again")
 small = at.Store(server, folder=folder, maps=fm, day_of=utc_day, keep_s=20)
 append(trail_path, mv(T + 86410, 20, 0))
 small.ingest()
@@ -297,7 +315,13 @@ check(get("/api/atlas/trail")[0] == 400 and get("/api/atlas/heat")[0] == 400, "t
 code, headers, body = get("/api/atlas/trail?name=Kenny&from=%d&events=1" % T)
 check(code == 200 and json.loads(body)["segs"] and "nm" in json.loads(body), "a trail with its events")
 code, headers, body = get("/api/atlas/heat?name=Kenny")
-check(code == 200 and json.loads(body)["play"] > 0, "a heatmap")
+check(code == 200 and json.loads(body)["play"] > 0 and json.loads(body)["m"] == {}, "a heatmap")
+rev = json.loads(body)["rev"]
+code, headers, body = get("/api/atlas/heat?name=Kenny&zone=100&rev=%d" % rev)
+check(code == 200 and json.loads(body) == {"same": True, "rev": rev}, "asked again with its revision: the same")
+code, headers, body = get("/api/atlas/heat?name=Kenny&zone=100")
+check(code == 200 and json.loads(body)["m"].get("100") and set(json.loads(body)["g"]) <= {"100"},
+      "one area's map spots when asked for, and only that area's")
 check(get("/api/atlas/nm?zone=1&name=Nobody")[0] == 404 and get("/api/atlas/nope")[0] == 404, "unknown: 404")
 code, headers, body = get("/api/atlas/kills")
 check(code == 200 and isinstance(json.loads(body), dict), "the newest kill of each NM")

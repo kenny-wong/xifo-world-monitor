@@ -139,49 +139,99 @@ export function trailOnMap(segs, zone, floor) {
 export const polyPath = (pts) => (pts.length ? `M${pts.map((p) => `${round1(p[0])} ${round1(p[1])}`).join("L")}` : "");
 const round1 = (v) => Math.round(v * 10) / 10;
 
-// The heatmap's colours, light to strong (a colour-blind safe ramp, viridis-like, ending in a warm yellow).
-export const HEAT_RAMP = ["#3b0f70", "#5c3c9c", "#2c728e", "#27ad81", "#8fd744", "#fde725"];
-// A value's colour on the ramp; t is 0..1 (a log scale is applied by heatLevel).
+// The heatmap's colours (a glow on a darkened map): from a deep red where you went once through red, orange and
+// yellow to white where you stay most. [stop 0..1, r, g, b, alpha]
+export const HEAT_STOPS = [
+  [0, 90, 0, 0, 0], [0.12, 110, 4, 0, 0.55], [0.3, 170, 10, 0, 0.85], [0.5, 230, 40, 0, 1],
+  [0.7, 255, 120, 0, 1], [0.85, 255, 200, 40, 1], [1, 255, 255, 235, 1],
+];
+// The colours the legend shows, weak to strong.
+export const HEAT_RAMP = [0.18, 0.32, 0.5, 0.66, 0.82, 1].map((t) => heatColor(t));
+// The colour at t (0..1) as CSS.
 export function heatColor(t) {
-  const n = HEAT_RAMP.length - 1;
-  const i = Math.max(0, Math.min(n, Math.round(t * n)));
-  return HEAT_RAMP[i];
+  const [r, g, b] = heatRgba(t);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+// [r, g, b, alpha 0..1] at t on the stops.
+export function heatRgba(t) {
+  const v = Math.max(0, Math.min(1, Number(t) || 0));
+  let i = 1;
+  while (i < HEAT_STOPS.length - 1 && HEAT_STOPS[i][0] < v) i++;
+  const a = HEAT_STOPS[i - 1], b = HEAT_STOPS[i];
+  const f = b[0] > a[0] ? Math.max(0, Math.min(1, (v - a[0]) / (b[0] - a[0]))) : 1;
+  return [0, 1, 2].map((k) => Math.round(a[k + 1] + (b[k + 1] - a[k + 1]) * f)).concat([a[4] + (b[4] - a[4]) * f]);
+}
+// 256 colours (r, g, b, a bytes) for a drawn strength 0..255: the canvas's grey heat turned into the glow.
+export function heatPalette() {
+  const out = new Uint8ClampedArray(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const [r, g, b, a] = heatRgba(i / 255);
+    out.set([r, g, b, Math.round(a * 255)], i * 4);
+  }
+  return out;
 }
 // 0..1 for a value against the largest, on a log scale so a few long stays don't wash out the rest.
-export const heatLevel = (v, max) => (v > 0 && max > 0 ? Math.log1p(v) / Math.log1p(max) : 0);
+export const heatLevel = (v, max) => (v > 0 && max > 0 ? Math.min(1, Math.log1p(v) / Math.log1p(max)) : 0);
+// How strongly a spot is drawn: every spot you went through shows (a faint red), the most visited is the strongest.
+export const heatStrength = (v, max) => (v > 0 ? 0.22 + 0.78 * heatLevel(v, max) : 0);
 
-// The heatmap on the world map: per area { zone, v, level } (time or visits) and spots of ground in fitted areas as
-// small squares { x, y, size, v, level }.
-export function heatOnWorld(heat, byId, mode = "time") {
+// The heatmap on the world map, every spot where it really is: per area { zone, box: {x, y, w, h} (world map pixels),
+// r (a spot's radius there), pts: [[x, y, strength]] }, fitted areas exactly and the other drawn areas spread over
+// their outline (rough); areas shown as a marker are dots: { zone, at, v, level }. The strengths are against the
+// busiest spot anywhere; areas: { zone, v, level } per area.
+export function heatOnWorld(heat, byId, mode = "time", extOf = () => null) {
   const k = mode === "visits" ? 1 : 0;
   const areas = Object.entries(heat?.zones || {}).map(([id, v]) => ({ zone: Number(id), v: v[k] })).filter((a) => a.v > 0 && byId.has(a.zone));
   const amax = Math.max(0, ...areas.map((a) => a.v));
   for (const a of areas) a.level = heatLevel(a.v, amax);
-  const cells = [];
-  const size = heat?.cell_g || 20;
-  for (const [id, list] of Object.entries(heat?.g || {})) {
-    const z = byId.get(Number(id));
-    const fit = z?.fit || z?.layoutFit || z?.twinFit;
-    if (!fit) continue;
-    for (const c of list) {
-      const v = c[2 + k];
-      if (!(v > 0)) continue;
-      const a = fitPoint(fit, c[0] * size, c[1] * size), b = fitPoint(fit, (c[0] + 1) * size, (c[1] + 1) * size);
-      cells.push({ x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]), v });
+  const size = heat?.cell_g || 8;
+  let cmax = 0;
+  for (const list of Object.values(heat?.g || {})) for (const c of list) if (c[2 + k] > cmax) cmax = c[2 + k];
+  const groups = [], dots = [];
+  for (const a of areas) {
+    const z = byId.get(a.zone);
+    const list = (heat?.g?.[String(a.zone)] || []).filter((c) => c[2 + k] > 0);
+    const fit = z.fit || z.layoutFit || z.twinFit;
+    let spot = null, unit = 0;
+    if (Array.isArray(fit) && fit.length === 4) {
+      spot = (x, y) => fitPoint(fit, x, y);
+      unit = (Math.abs(fit[0]) + Math.abs(fit[2])) / 2;
+    } else if (z.shape) {
+      const ext = extOf(a.zone), box = bbox(z.shape);
+      if (ext && ext[2] > ext[0]) {
+        spot = (x, y) => placeOnShape(ext, box, z.shape, z.at, x, y);
+        unit = box.w / (ext[2] - ext[0]);
+      }
     }
+    if (!spot || !list.length) {
+      const at = z.at || (z.shape ? (() => { const b = bbox(z.shape); return [b.x + b.w / 2, b.y + b.h / 2]; })() : null);
+      if (at) dots.push({ zone: a.zone, at, v: a.v, level: a.level });
+      continue;
+    }
+    const r = Math.max(1.2, size * unit * 0.9);
+    const pts = [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const c of list) {
+      const p = spot((c[0] + 0.5) * size, (c[1] + 0.5) * size);
+      if (!p) continue;
+      pts.push([p[0], p[1], heatStrength(c[2 + k], cmax)]);
+      x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+    }
+    if (!pts.length) continue;
+    const pad = r * 2.6; // (room for the widest glow, live-history.js paintHeat)
+    groups.push({ zone: a.zone, r, pts, box: { x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 } });
   }
-  const cmax = Math.max(0, ...cells.map((c) => c.v));
-  for (const c of cells) c.level = heatLevel(c.v, cmax);
-  return { areas, cells, max: amax };
+  return { areas, groups, dots, max: amax, cmax };
 }
 
-// The heatmap on an area's map, one floor: [{ x, y, size, v, level }] in the 512 x 512 picture's pixels.
+// The heatmap on an area's map, one floor, in the 512 x 512 picture's pixels: { r, pts: [[x, y, strength]], max }
+// (strengths against the busiest spot of that floor, so a quiet area still shows its detail).
 export function heatOnMap(heat, zone, floor, mode = "time") {
   const k = mode === "visits" ? 1 : 0;
-  const size = heat?.cell_m || 16;
+  const size = heat?.cell_m || 4;
   const list = (heat?.m?.[String(zone)] || []).filter((c) => c[0] === floor && c[3 + k] > 0);
   const max = Math.max(0, ...list.map((c) => c[3 + k]));
-  return list.map((c) => ({ x: c[1] * size, y: c[2] * size, size, v: c[3 + k], level: heatLevel(c[3 + k], max) }));
+  return { r: Math.max(3, size * 1.1), max, pts: list.map((c) => [(c[1] + 0.5) * size, (c[2] + 0.5) * size, heatStrength(c[3 + k], max)]) };
 }
 
 // Where a session's player was at time t: the point before it, moved towards the next one when both are in the same

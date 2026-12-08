@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, HEAT_RAMP, hoursText,
+  campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
   lastEvents, nextUp, nmChip, nmKey, pickMe, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft,
   trailOnMap, trailOnWorld, worldSpot,
 } from "../public/js/live.js";
@@ -104,29 +104,62 @@ test("a trail on an area's map: one floor's points, split where it left the floo
   assert.equal(polyPath([]), "");
 });
 
-test("the heatmap's colours and levels (log scale)", () => {
-  assert.equal(heatColor(0), HEAT_RAMP[0]);
-  assert.equal(heatColor(1), HEAT_RAMP[HEAT_RAMP.length - 1]);
-  assert.equal(heatColor(2), HEAT_RAMP[HEAT_RAMP.length - 1]);
+test("the heatmap's colours: deep red to white, and its levels (log scale)", () => {
+  assert.deepEqual(heatRgba(0), [90, 0, 0, 0], "nothing: clear");
+  assert.deepEqual(heatRgba(1), [255, 255, 235, 1], "the most: white");
+  assert.deepEqual(heatRgba(2), heatRgba(1));
+  const mid = heatRgba(0.5);
+  assert.ok(mid[0] > 200 && mid[1] < 60 && mid[2] === 0 && mid[3] === 1, `half way is red (${mid})`);
+  assert.equal(heatColor(0.5), `rgb(${mid[0]}, ${mid[1]}, ${mid[2]})`);
+  for (let i = 1; i < HEAT_RAMP.length; i++) assert.notEqual(HEAT_RAMP[i], HEAT_RAMP[i - 1]);
+  const pal = heatPalette();
+  assert.equal(pal.length, 1024);
+  assert.equal(pal[3], 0, "strength 0 is see-through");
+  assert.deepEqual([...pal.slice(1020)], [255, 255, 235, 255]);
+  for (let i = 1; i < 256; i++) assert.ok(pal[i * 4] >= pal[(i - 1) * 4], "red only grows");
   assert.equal(heatLevel(0, 10), 0);
   assert.equal(heatLevel(10, 10), 1);
   assert.ok(heatLevel(1, 1000) > 0.09 && heatLevel(1, 1000) < 0.2, "a short stay still shows");
+  assert.equal(heatStrength(0, 10), 0);
+  assert.ok(heatStrength(0.2, 36000) > 0.2 && heatStrength(0.2, 36000) < 0.25, "a spot run through once is a faint red");
+  assert.equal(heatStrength(36000, 36000), 1);
 });
 
-test("the heatmap on the world map and on an area's map, by time or visits", () => {
-  const heat = { zones: { 100: [3600, 2], 102: [60, 5], 999: [10, 1] }, g: { 100: [[0, 0, 600, 1], [1, 0, 60, 3]], 101: [[0, 0, 5, 1]] },
-    m: { 100: [[0, 1, 2, 600, 1], [1, 3, 3, 10, 4]] }, cell_g: 20, cell_m: 16 };
-  const w = heatOnWorld(heat, byId);
-  assert.deepEqual(w.areas.map((a) => [a.zone, a.v]), [[100, 3600], [102, 60]], "unknown areas left out");
-  assert.equal(w.areas[0].level, 1);
-  assert.equal(w.cells.length, 2, "spots only in fitted areas");
-  assert.deepEqual([w.cells[0].x, w.cells[0].y, w.cells[0].w, w.cells[0].h], [1000, 494, 6, 6]);
-  const v = heatOnWorld(heat, byId, "visits");
-  assert.equal(v.areas.find((a) => a.zone === 102).level, 1, "by visits the busiest is another");
+test("the heatmap on the world map: every spot where it is, by time or visits", () => {
+  const heat = {
+    zones: { 100: [3600, 2], 101: [60, 5], 102: [30, 1], 999: [10, 1] },
+    g: { 100: [[0, 0, 600, 1], [1, 0, 60, 3]], 101: [[0, 0, 5, 1]], 102: [[2, 2, 30, 1]] }, cell_g: 8,
+  };
+  const ext = (id) => (id === 101 ? [-100, -100, 100, 100] : null);
+  const w = heatOnWorld(heat, byId, "time", ext);
+  assert.deepEqual(w.areas.map((a) => a.zone), [100, 101, 102], "unknown areas left out");
+  assert.equal(w.cmax, 600);
+  const f = w.groups.find((g) => g.zone === 100);
+  assert.deepEqual(f.pts.map((p) => [p[0], p[1]]), [[1001.2, 498.8], [1003.6, 498.8]], "fitted: each spot's middle exactly");
+  assert.equal(f.pts[0][2], 1);
+  assert.ok(f.pts[1][2] > 0.6 && f.pts[1][2] < 0.9);
+  assert.ok(Math.abs(f.r - 8 * 0.3 * 0.9) < 1e-9, "a spot's radius on the world map");
+  assert.ok(f.box.x < 1001.2 - f.r && f.box.x + f.box.w > 1003.6 + f.r, "the box holds every spot with room for its glow");
+  const d = w.groups.find((g) => g.zone === 101);
+  assert.ok(d && d.pts.length === 1 && d.pts[0][0] > 1900 && d.pts[0][0] < 2100, "a drawn area: spread over its outline");
+  assert.deepEqual(w.dots, [{ zone: 102, at: [3000, 3000], v: 30, level: heatLevel(30, 3600) }], "an area shown as a marker: a dot");
+  assert.equal(heatOnWorld(heat, byId).groups.some((g) => g.zone === 101), false, "a drawn area without its size: no spots");
+  assert.equal(heatOnWorld(heat, byId).dots.some((x) => x.zone === 101), true, "but a dot");
+  const v = heatOnWorld(heat, byId, "visits", ext);
+  assert.equal(v.areas.find((a) => a.zone === 101).level, 1, "by visits the busiest is another");
+  assert.equal(v.groups.find((g) => g.zone === 100).pts[1][2], 1);
+  assert.deepEqual(heatOnWorld(null, byId), { areas: [], groups: [], dots: [], max: 0, cmax: 0 });
+});
+
+test("the heatmap on an area's map, one floor", () => {
+  const heat = { m: { 100: [[0, 1, 2, 600, 1], [0, 3, 3, 6, 9], [1, 3, 3, 10, 4]] }, cell_m: 4 };
   const m = heatOnMap(heat, 100, 0);
-  assert.deepEqual(m, [{ x: 16, y: 32, size: 16, v: 600, level: 1 }]);
-  assert.equal(heatOnMap(heat, 100, 1, "visits")[0].v, 4);
-  assert.deepEqual(heatOnMap(heat, 555, 0), []);
+  assert.deepEqual(m.pts.map((p) => [p[0], p[1]]), [[6, 10], [14, 14]], "each spot's middle in the picture's pixels");
+  assert.equal(m.max, 600);
+  assert.equal(m.pts[0][2], 1);
+  assert.equal(heatOnMap(heat, 100, 0, "visits").pts[1][2], 1, "by visits");
+  assert.equal(heatOnMap(heat, 100, 1).pts[0][2], 1, "against the floor's own busiest spot");
+  assert.deepEqual(heatOnMap(heat, 555, 0).pts, []);
 });
 
 test("replay: where the player was at a time, moved between close points of one floor", () => {
