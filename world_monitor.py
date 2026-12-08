@@ -443,7 +443,11 @@ import world_monitor_update as update_info
 #          a link to github.com/kenny-wong/xifo-world-monitor (still warning-coloured when the program and files differ)
 #   2.46.2 World map: a monster's picture on its map badges (and the "On the map" bar) sits on a light parchment disc
 #          (user, 2026-12-08: "the background is black and the monster icon is also black, it is not clear")
-VERSION = "2.46.2"
+#   2.47.0 World map: the picked monster's badges are the bare monster (user, 2026-12-08: "too small to show the
+#          monster", chose option 1 of the combined E + C samples): its cut-out picture at 80 px with a thin white
+#          outline, the level range on a tag under its feet, the spawn count in a red bubble at its top right; the
+#          size follows the "Monster picture size" slider (1.6 x)
+VERSION = "2.47.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -698,12 +698,9 @@ body.lb-open .pt-tip { display: flex; }
 img.fam-pic { object-fit: contain; filter: drop-shadow(0 0 1px rgba(255, 244, 220, .7)) drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); } /* a thin light rim: dark monsters (demons, slimes) still read on the dark panel */
 img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .mob-row img.mob-ico, .mob-list-area img.mob-ico { width: 24px; height: 24px; margin: -3px 0; }
-/* (2.46.2, user: "the background is black and the monster icon is also black") the picture on a light parchment
-   disc, so a dark monster reads on the dark badge */
-.mob-badge img.fam-pic, .mob-focus img.fam-pic { box-sizing: border-box; border-radius: 50%; padding: 3px; filter: none;
+/* (2.46.2) the "On the map" bar's picture on a light parchment disc, so a dark monster reads on the dark panel */
+.mob-focus img.fam-pic { box-sizing: border-box; width: 24px; height: 24px; padding: 2px; border-radius: 50%; filter: none;
   background: radial-gradient(circle, #fbf3df 0 55%, #e3d3ad 100%); box-shadow: 0 0 0 1.5px rgba(217, 180, 90, .9); }
-.mob-badge img.mob-ico { width: 36px; height: 36px; margin: -2px 0 -2px -1px; }
-.mob-focus img.fam-pic { width: 24px; height: 24px; padding: 2px; }
 .mob-more { padding: 2px 6px 8px 30px; }
 .mob-facts { margin: 0 0 4px; font-size: 12px; color: var(--ink-2); }
 .mob-areas { list-style: none; margin: 0; padding: 0; }
@@ -731,16 +728,23 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 #map.mob-focus .marker:not(.mob-in) { opacity: .3; }
 #map.mob-focus .marker.mob-in { outline: 3px solid #fff; }
 .mob-badges { pointer-events: none; }
-/* (monitor 2.44.0) the picked monster on each of its areas: its picture or icon, its level range there, how many spawn */
-.mob-badge { position: absolute; transform-origin: 0 0; transform: scale(var(--inv)) translate(-50%, calc(-100% - 8px + var(--dy, 0px))); display: flex; align-items: center; gap: 5px;
-  padding: 3px 9px 3px 4px; border-radius: 999px; background: rgba(24, 21, 15, .92); border: 2px solid var(--accent); color: #fff7e6;
-  font: 700 13px/18px system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .65); white-space: nowrap; z-index: 6; }
+/* (monitor 2.47.0, user chose option 1 of .cache/design/badge-options-2.html: "combine E and C") the picked monster on
+   each of its areas: the bare cut-out monster with a thin white outline (its family's picture, a big NM's own), its
+   level range there on a tag under its feet, the spawn count in a red bubble at its top right; 1.6 x the "Monster
+   picture size" slider (80 px at the default 50) */
+.mob-badge { --mb: calc(var(--kp-s, 50px) * 1.6); position: absolute; transform-origin: 0 0;
+  transform: scale(var(--inv)) translate(-50%, calc(-100% - 8px + var(--dy, 0px))); width: var(--mb);
+  display: flex; flex-direction: column; align-items: center; color: #fff7e6; z-index: 6; }
+.mob-badge .mb-pic { display: block; width: var(--mb); height: calc(var(--mb) * .9); object-fit: contain;
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
+.mob-badge .mb-pic.box { object-fit: cover; border-radius: 10px; border: 2px solid #fff; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6)); }
+.mob-badge svg.mb-pic { height: calc(var(--mb) * .6); filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1.5px #000); }
+.mob-badge .mb-lv { margin-top: -4px; padding: 0 8px; border-radius: 999px; background: rgba(24, 21, 15, .94); border: 1.5px solid var(--accent);
+  font: 700 13px/18px system-ui, sans-serif; white-space: nowrap; box-shadow: 0 2px 5px rgba(0, 0, 0, .5); }
+.mob-badge .mb-n { position: absolute; top: 0; right: -6px; padding: 0 6px; border-radius: 999px; background: #b91c1c; border: 1.5px solid rgba(255, 255, 255, .25);
+  font: 700 12px/18px system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
 .mob-badge::after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--accent); border-bottom: 0; }
 .mob-badge.moved::after { display: none; } /* moved off its spot by a neighbour: no pointer */
-.mob-badge .mob-ico { width: 22px; height: 22px; vertical-align: 0; }
-.mob-badge-pic { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: #2a241a; flex: none; }
-.mob-badge-pic.cut { object-fit: contain; background: none; }
-.mob-badge small { font-weight: 600; font-size: 11.5px; color: var(--ink-2); }
 /* (monitor 2.44.0) the Monsters page: only the areas and the picked monster on the map */
 #map.mon-view .kp-layer, #map.mon-view .live-nms, #map.mon-view .live-camps, #map.mon-view .live-hist,
 #map.mon-view .links, #map.mon-view .gates { display: none; }

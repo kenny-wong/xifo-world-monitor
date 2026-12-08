@@ -617,14 +617,17 @@ export function setupMonsters(ctx) {
     $("mobFocus").innerHTML = `${mobIcon(e.fam, e.eco)}<span>${esc(tr("mobOnMap", { m: e.name }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
     $("mobUnfocus").addEventListener("click", () => setFocus(null));
     const pic = picOf(e.name);
-    const face = pic ? `<img class="mob-badge-pic${pic.cut ? " cut" : ""}" src="${esc(pic.src)}" alt="">` : mobIcon(e.fam, e.eco);
+    const fam = ctx.fams?.fam?.[e.fam];
+    const face = pic ? `<img class="mb-pic${pic.cut ? "" : " box"}" src="${esc(pic.src)}" alt="">`
+      : fam ? `<img class="mb-pic${fam[2] === "cut" ? "" : " box"}" src="game/fam/${encodeURIComponent(fam[0])}" alt="">`
+        : icon(iconOf(e.fam, e.eco), `mb-pic eco-${e.eco}`);
     let html = "";
     for (const a of e.areas) {
       const z = byId.get(a.zone);
       for (const el of els.get(a.zone) || []) el.classList.add("mob-in");
       if (!z?.at || !state.exps.has(z.exp)) continue;
       const lv = a.lo === a.hi ? `Lv${a.lo}` : `Lv${a.lo}-${a.hi}`;
-      html += `<span class="mob-badge" data-n="${a.n}" data-left="${z.at[0]}" data-top="${z.at[1]}">${face}<b>${lv}</b><small>×${a.n}</small></span>`;
+      html += `<span class="mob-badge" data-n="${a.n}" data-left="${z.at[0]}" data-top="${z.at[1]}">${face}<span class="mb-lv">${lv}</span><span class="mb-n">×${a.n}</span></span>`;
     }
     badgeLayer.innerHTML = html;
     for (const b of badgeLayer.children) {
