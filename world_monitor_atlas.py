@@ -23,6 +23,7 @@ in the kit folder, logs/atlas/:
   state.json                  how far each log has been read, and the newest second taken from each
   owner.lock                  held by the one monitor process that writes the store (any other only reads it)
 """
+import bisect
 import gzip
 import hashlib
 import json
@@ -614,7 +615,9 @@ class Store:
 
     def trail(self, name, t0, t1, most=TRAIL_MOST, with_events=False):
         """Where a player went between two times: {"segs": [[[t, zone, x, z, map, px, py], ...]], "ko": [...],
-        "nm": [...] (with_events)}. A segment ends at a gap of SESSION_GAP_S or an "out"."""
+        "nm": [...] (with_events: only those while the player played, a segment's first point to a minute after its
+        last, so a replay of everything kept gets no events from the time away)}. A segment ends at a gap of
+        SESSION_GAP_S or an "out"."""
         with self.lock:
             pts, kos, outs, nms = [], [], [], []
             for d in self._days_between(t0, t1):
@@ -638,6 +641,10 @@ class Store:
             cur.append([p[0], p[1], p[2], p[4], p[5], p[6], p[7]])
         if cur:
             segs.append(cur)
+        if with_events:
+            spans = [(sg[0][0], sg[-1][0] + 60) for sg in segs]
+            starts = [a for a, _ in spans]
+            nms = [e for e in nms if (i := bisect.bisect_right(starts, e[0]) - 1) >= 0 and e[0] <= spans[i][1]]
         n = sum(len(s) for s in segs)
         if n > most:
             segs = [thin(s, max(2, most * len(s) // n)) for s in segs]

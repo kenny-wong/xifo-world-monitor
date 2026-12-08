@@ -401,7 +401,11 @@ import world_monitor_update as update_info
 #   2.41.1 the World map's heading no longer shows a version of its own (user, 2026-12-08: "no need to show monitor
 #          version in atlas heading, as every change will now inside world monitor"): the atlas has no version or
 #          deploy of its own; vanadiel-map.pages.dev stays as it was (atlas 1.30.0) and is no longer updated
-VERSION = "2.41.1"
+#   2.42.0 World map Travels: "Replay everything" plays all your kept travels from the first to now (user, 2026-12-08:
+#          "add replay everything"), each break between sessions cut to 5 s of replay (live.js playAxis / toPlay /
+#          toTime); the replay's slider, time and speed run on that clock, for one session too; /api/atlas/trail?events=1
+#          sends only the NM events of the time you played
+VERSION = "2.42.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -196,6 +196,10 @@ check([e["e"] for e in tr["nm"]] == ["spawn", "death", "drop"] and tr["nm"][1]["
 check(len(store.trail("Kenny", T + 900, T + 2000)["segs"]) == 1 and "nm" not in store.trail("Kenny", T, T + 10),
       "only the time asked for; NM events only when asked")
 check(store.deaths("Kenny")[0]["t"] == T + 80, "where you were knocked out")
+append(nm_path, {"t": T + 500, "e": "spawn", "id": 7001, "zone": 100, "name": "Leaping_Lizzy", "lvl": 12, "x": 5, "z": 6})
+store.ingest()
+check([e["t"] for e in store.trail("Kenny", T, T + 2000, with_events=True)["nm"]] == [T + 30, T + 60, T + 61],
+      "NM events only while the player played: one in the time away is left out (replay everything)")
 long = [[i, 100, (i % 50) * 3, 0] for i in range(10000)] + [[10000, 101, 0, 0]]
 thin = at.thin(long, 600)
 check(len(thin) <= 600 and thin[-1] == long[-1] and thin[0] == long[0], "a long trail is thinned, its ends kept (%d)" % len(thin))
@@ -233,7 +237,7 @@ check(reread.ingest() == 0 and reread.index == store.index and reread.heat_of("K
 append(trail_path, mv(T + 86407, 14, 0), mv(T + 86407, 900, 900, name="Bob", zone=101))
 check(reread.ingest() == 2, "and what comes after is taken, two lines of one second too")
 with gzip.open(os.path.join(folder, "days", "%s.json.gz" % utc_day(T)), "rt", encoding="utf-8") as f:
-    check(len(json.load(f)["nm"]) == 3, "the NM events once each")
+    check(len(json.load(f)["nm"]) == 4, "the NM events once each (the three of the first session, the one in the time away)")
 reread.release()
 store = reread
 before = store.heat_of("Kenny", 100)

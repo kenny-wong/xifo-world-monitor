@@ -255,6 +255,47 @@ export function replayAt(points, t) {
 // A session's points in one list, oldest first (the trail's segments joined).
 export const flatPoints = (segs) => (segs || []).flat().sort((a, b) => a[0] - b[0]);
 
+// The replay's own clock: the trail's segments played one after the other, each break between them (time out of the
+// game, often hours or days) cut to `gap` seconds of replay. {spans: [[t0, t1, p0]], total}: a span runs from game
+// time t0 to t1 and starts at p0 seconds into the replay.
+export function playAxis(segs, gap = 5) {
+  const spans = [];
+  let p = 0;
+  for (const s of [...(segs || [])].filter((s) => s?.length).sort((a, b) => a[0][0] - b[0][0])) {
+    const t0 = s[0][0], t1 = s[s.length - 1][0];
+    const last = spans[spans.length - 1];
+    if (last && t0 <= last[1]) { // (overlapping segments: one span)
+      p += Math.max(0, t1 - last[1]);
+      last[1] = Math.max(last[1], t1);
+      continue;
+    }
+    if (last) p += gap;
+    spans.push([t0, t1, p]);
+    p += t1 - t0;
+  }
+  return { spans, total: p };
+}
+
+// Game time -> seconds into the replay (a time in a break counts as the start of the span after it).
+export function toPlay(axis, t) {
+  const sp = axis?.spans || [];
+  if (!sp.length) return 0;
+  for (const [t0, t1, p0] of sp) {
+    if (t <= t1) return p0 + Math.max(0, t - t0);
+  }
+  return axis.total;
+}
+
+// Seconds into the replay -> game time (in a cut break: the start of the span after it).
+export function toTime(axis, p) {
+  const sp = axis?.spans || [];
+  if (!sp.length) return 0;
+  for (const [t0, t1, p0] of sp) {
+    if (p <= p0 + (t1 - t0)) return t0 + Math.max(0, p - p0);
+  }
+  return sp[sp.length - 1][1];
+}
+
 // The time range of a trail choice: "session" (the open or last session), "today", "week", "all".
 export function rangeOf(choice, sessions, now) {
   const day = new Date(now * 1000);

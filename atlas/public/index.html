@@ -92,7 +92,8 @@
             </select>
           </div>
           <p id="liveKept" class="note"></p>
-          <h3 class="live-h" data-i18n="replayH">Replay a session</h3>
+          <h3 class="live-h" data-i18n="replayH">Replay</h3>
+          <div class="live-row replay-all"><button type="button" id="liveReplayAll" class="pt-f" data-i18n="replayAll" disabled>Replay everything</button> <span id="liveReplayAllNote" class="note"></span></div>
           <ul id="liveSessions" class="live-sessions"></ul>
           <button type="button" id="liveMoreSessions" class="link-btn" hidden>More</button>
           <p class="live-row"><button type="button" id="liveClear" class="link-btn danger" data-i18n="clearHist">Clear my history</button> <span id="liveClearMsg" class="note"></span></p>
@@ -244,7 +245,7 @@
     <p class="lb-credit" data-i18n="mapCredit">Area maps from your FFXI client.</p>
   </div>
 
-  <div id="replayBar" class="replay-bar" hidden role="region" data-i18n-aria="replayH" aria-label="Replay a session">
+  <div id="replayBar" class="replay-bar" hidden role="region" data-i18n-aria="replayH" aria-label="Replay">
     <div class="rp-top">
       <b id="rpTitle"></b>
       <span id="rpTime" class="rp-time"></span>

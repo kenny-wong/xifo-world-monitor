@@ -1,10 +1,12 @@
 // The World map's travel history, when the World monitor serves the atlas: your travel lines (this session, today,
 // 7 days or everything kept), where you were knocked out, the heatmap of where you go and stay (by time or visits; a
-// switch: while it is on the map shows nothing else, a red glow on the darkened map at every spot you went), and the replay of a session (your dot moving with the NM pops, kills and knockouts of that time). Data from the
+// switch: while it is on the map shows nothing else, a red glow on the darkened map at every spot you went), and the replay of a session
+// or of everything kept, the breaks between sessions cut short (your dot moving with the NM pops, kills and knockouts of
+// that time). Data from the
 // monitor's /api/atlas/sessions, /trail and /heat; the maths is in live.js.
 import {
   API, eventLine, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
-  replayAt, shortTime, trailOnMap, trailOnWorld, worldSpot,
+  playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
 } from "./live.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -277,12 +279,33 @@ export function setupHistory(ctx, live, opts, save) {
       return `<li><div><b>${esc(clock(s.start))}</b><small>${esc(meta)}</small><small class="sess-where">${esc(where)}</small></div>
         <button type="button" class="pt-f" data-replay="${i}"${s.play < 10 ? " disabled" : ""}>${esc(tr("replay"))}</button></li>`;
     }).join("") || `<li class="empty">${esc(tr("sessNone"))}</li>`;
+    const all = hist.sessions.reduce((n, s) => n + (s.play || 0), 0);
+    const first = hist.sessions.length ? hist.sessions[hist.sessions.length - 1].start : null;
+    $("liveReplayAll").disabled = all < 10 || replayAllBusy;
+    $("liveReplayAllNote").textContent = all >= 10 && first != null
+      ? tr("replayAllNote", { d: shortTime(all, L()), since: new Date(first * 1000).toLocaleDateString(L(), { month: "short", day: "numeric" }) })
+      : "";
     $("liveMoreSessions").hidden = hist.sessions.length <= 8;
     $("liveMoreSessions").textContent = tr(opts.moreSessions ? "sessFewer" : "sessMore");
   }
   $("liveSessions").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-replay]");
     if (b) startReplay(hist.sessions[Number(b.dataset.replay)]);
+  });
+  let replayAllBusy = false;
+  $("liveReplayAll").addEventListener("click", async () => {
+    if (replayAllBusy || !hist.sessions.length) return;
+    replayAllBusy = true;
+    $("liveReplayAll").disabled = true;
+    $("liveReplayAll").textContent = tr("replayAllLoading");
+    const first = hist.sessions[hist.sessions.length - 1];
+    try {
+      await startReplay({ all: true, name: hist.name, start: first.start, end: Math.floor(Date.now() / 1000) });
+    } finally {
+      replayAllBusy = false;
+      $("liveReplayAll").textContent = tr("replayAll");
+      renderSessions();
+    }
   });
   $("liveMoreSessions").addEventListener("click", () => {
     opts.moreSessions = !opts.moreSessions;
@@ -389,10 +412,13 @@ export function setupHistory(ctx, live, opts, save) {
     const tr0 = await getJson(`${API}/trail?name=${encodeURIComponent(hist.name)}&from=${s.start}&to=${s.end + 60}&events=1`);
     if (!tr0?.segs?.length) return;
     const pts = flatPoints(tr0.segs);
+    // (the replay's clock: the breaks between sessions cut to a few seconds, so everything kept plays without the
+    // hours away from the game)
+    const axis = playAxis(tr0.segs);
     stopReplay(true);
     live.replay = {
-      s, segs: tr0.segs, pts, ko: tr0.ko || [], nm: (tr0.nm || []).filter((e) => e.e !== "despawn"),
-      t: pts[0][0], start: pts[0][0], end: pts[pts.length - 1][0], speed: opts.rpSpeed || 60, playing: true,
+      s: { ...s, name: s.name || hist.name }, segs: tr0.segs, pts, ko: tr0.ko || [], nm: (tr0.nm || []).filter((e) => e.e !== "despawn"),
+      axis, p: 0, t: pts[0][0], speed: opts.rpSpeed || 60, playing: true,
       at: null, flashes: [], shown: 0, zone: null, follow: true, last: performance.now(),
     };
     mapEl.classList.add("replaying");
@@ -403,9 +429,11 @@ export function setupHistory(ctx, live, opts, save) {
     }
     bar.hidden = false;
     const slider = $("rpSlider");
-    slider.min = String(live.replay.start);
-    slider.max = String(live.replay.end);
-    $("rpTitle").textContent = tr("rpTitle", { when: clock(s.start), d: shortTime(s.play, L()) });
+    slider.min = "0";
+    slider.max = String(Math.max(1, Math.ceil(axis.total)));
+    $("rpTitle").textContent = s.all
+      ? tr("rpTitleAll", { since: new Date(pts[0][0] * 1000).toLocaleString(L(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), d: shortTime(axis.total, L()) })
+      : tr("rpTitle", { when: clock(s.start), d: shortTime(s.play, L()) });
     for (const b of bar.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === live.replay.speed));
     $("rpEvents").innerHTML = "";
     $("rpFollow").checked = true;
@@ -429,8 +457,9 @@ export function setupHistory(ctx, live, opts, save) {
     const dt = (now - rp.last) / 1000;
     rp.last = now;
     if (rp.playing) {
-      rp.t = Math.min(rp.end, rp.t + dt * rp.speed);
-      if (rp.t >= rp.end) rp.playing = false;
+      rp.p = Math.min(rp.axis.total, rp.p + dt * rp.speed);
+      rp.t = toTime(rp.axis, rp.p);
+      if (rp.p >= rp.axis.total) rp.playing = false;
       frame();
     }
     requestAnimationFrame(loop);
@@ -461,8 +490,8 @@ export function setupHistory(ctx, live, opts, save) {
   function renderReplay() {
     const rp = live.replay;
     if (!rp) return;
-    $("rpSlider").value = String(Math.round(rp.t));
-    $("rpTime").textContent = `${clock(rp.t)} · ${shortTime(rp.t - rp.start, L())} / ${shortTime(rp.end - rp.start, L())}`;
+    $("rpSlider").value = String(Math.round(rp.p));
+    $("rpTime").textContent = `${clock(rp.t)} · ${shortTime(rp.p, L())} / ${shortTime(rp.axis.total, L())}`;
     $("rpPlay").textContent = rp.playing ? "❚❚" : "▶";
     $("rpPlay").setAttribute("aria-label", tr(rp.playing ? "rpPause" : "rpPlay"));
     const at = rp.at;
@@ -486,7 +515,10 @@ export function setupHistory(ctx, live, opts, save) {
   $("rpPlay").addEventListener("click", () => {
     const rp = live.replay;
     if (!rp) return;
-    if (!rp.playing && rp.t >= rp.end) rp.t = rp.start;
+    if (!rp.playing && rp.p >= rp.axis.total) {
+      rp.p = 0;
+      rp.t = toTime(rp.axis, 0);
+    }
     rp.playing = !rp.playing;
     rp.last = performance.now();
     renderReplay();
@@ -494,7 +526,8 @@ export function setupHistory(ctx, live, opts, save) {
   $("rpSlider").addEventListener("input", (ev) => {
     const rp = live.replay;
     if (!rp) return;
-    rp.t = Number(ev.target.value);
+    rp.p = Number(ev.target.value);
+    rp.t = toTime(rp.axis, rp.p);
     frame(true);
   });
   for (const b of bar.querySelectorAll("[data-speed]")) {

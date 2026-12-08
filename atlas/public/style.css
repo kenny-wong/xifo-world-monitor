@@ -1170,6 +1170,9 @@ body.heat-mode .live-heat-marks { display: block; }
 .live-sessions li > div { display: grid; min-width: 0; }
 .live-sessions small { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-sessions .empty { display: block; color: var(--ink-3); }
+.replay-all .pt-f { opacity: 1; font-weight: 600; }
+.replay-all .pt-f:disabled { opacity: .45; cursor: default; }
+.replay-all .note { margin: 0; font-size: 12px; color: var(--ink-3); }
 .link-btn.danger { color: #fca5a5; }
 
 #map.replaying .live-mark:not(.replay), #map.replaying .live-nms { display: none; }

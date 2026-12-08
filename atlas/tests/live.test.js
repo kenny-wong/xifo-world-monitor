@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
-  lastEvents, nextUp, nmChip, nmKey, pickMe, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft,
+  lastEvents, nextUp, nmChip, nmKey, pickMe, playAxis, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft, toPlay, toTime,
   trailOnMap, trailOnWorld, worldSpot,
 } from "../public/js/live.js";
 
@@ -170,6 +170,28 @@ test("replay: where the player was at a time, moved between close points of one 
   assert.equal(replayAt(pts, 205).x, 50, "another floor next: no moving between");
   assert.equal(replayAt(pts, 999).zone, 101);
   assert.equal(replayAt([], 1), null);
+});
+
+test("replay everything: the breaks between sessions cut short", () => {
+  const seg = (a, b) => [[a, 100, 0, 0, 0, 0, 0], [b, 100, 0, 0, 0, 0, 0]];
+  const axis = playAxis([seg(5000, 5600), seg(1000, 2000), seg(90000, 90100)], 5);
+  assert.deepEqual(axis.spans, [[1000, 2000, 0], [5000, 5600, 1005], [90000, 90100, 1610]], "oldest first, 5 s per break");
+  assert.equal(axis.total, 1710);
+  assert.equal(toPlay(axis, 1500), 500);
+  assert.equal(toPlay(axis, 3000), 1005, "a time in a break: the next session's start");
+  assert.equal(toPlay(axis, 5100), 1105);
+  assert.equal(toPlay(axis, 999999), 1710);
+  assert.equal(toTime(axis, 500), 1500);
+  assert.equal(toTime(axis, 1002), 5000, "inside a cut break: the next session's start");
+  assert.equal(toTime(axis, 1105), 5100);
+  assert.equal(toTime(axis, 1710), 90100);
+  assert.equal(toTime(axis, 5000), 90100);
+  for (const t of [1000, 1999, 5000, 5300, 90050]) assert.equal(toTime(axis, toPlay(axis, t)), t, "there and back");
+  const one = playAxis([seg(100, 400)]);
+  assert.deepEqual(one, { spans: [[100, 400, 0]], total: 300 }, "one session: its own length");
+  assert.deepEqual(playAxis([seg(100, 400), seg(300, 600)]).spans, [[100, 600, 0]], "overlaps join");
+  assert.deepEqual(playAxis([]), { spans: [], total: 0 });
+  assert.equal(toTime(playAxis([]), 10), 0);
 });
 
 test("the trail's time range", () => {
