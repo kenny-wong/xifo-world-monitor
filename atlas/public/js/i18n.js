@@ -387,6 +387,7 @@ export const STRINGS = {
   mobNone: { en: "No monsters match.", ja: "該当するモンスターはいません。" },
   mobOnMap: { en: "On the map: where {m} lives", ja: "地図に表示中：{m}の生息地" },
   mobClear: { en: "Stop showing", ja: "表示をやめる" },
+  lbMobNames: { en: "Monster names", ja: "モンスター名" },
   mobShow: { en: "Show where it lives", ja: "生息地を地図に表示" },
   mobNoData: { en: "The monster library needs the files made from the game data (tools/extract_mobs.py).", ja: "モンスター図鑑にはゲームデータから作るファイルが必要です（tools/extract_mobs.py）。" },
   mobHint: { en: "Lv · spawns · areas. Click a monster for its areas.", ja: "レベル・出現数・エリア数。クリックで生息エリアを表示。" },

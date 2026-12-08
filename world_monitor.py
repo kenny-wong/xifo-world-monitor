@@ -504,7 +504,11 @@ import world_monitor_update as update_info
 #   2.52.0 World map: a monster clicked in the area card's list stands, as its picture, on each of its spawn points on the
 #          card's area map and the big map (user, 2026-12-08: "when clicked on monster, show its icon and spawn points on
 #          the map", "the mini map on the right side", "also the map in full screen mode")
-VERSION = "2.52.0"
+#   2.53.0 World map, big area map: every monster of the floor shown gets a label with its picture, name, levels there and
+#          spawns (user, 2026-12-08: "When opened full screen, show all monster name and icons, level range, spawn on
+#          the map"), on its middle spawn spot, the same size whatever the zoom, moved to the nearest free place with a
+#          line back (labels.js spreadNear); a "Monster names" switch in the bar hides them (kept in the settings)
+VERSION = "2.53.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

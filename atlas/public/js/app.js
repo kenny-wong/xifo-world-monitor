@@ -5,7 +5,7 @@ import {
   START_STEP, ringsToPath, timelineIndex, upTo,
 } from "./catalog.js";
 import { GROUP_MODES, LAND_BY_KEY, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
-import { declutter, edgePointer, labelPriority } from "./labels.js";
+import { declutter, edgePointer, labelPriority, spreadNear } from "./labels.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
 import { POINT_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, voidSpots } from "./points.js";
@@ -69,6 +69,7 @@ function saveSettings() {
     collapsed: state.collapsed,
     pts: state.pts,
     ptab: state.ptab,
+    lbMobs: state.lbMobs,
     ...(lib.settings?.() || {}),
   };
   try {
@@ -1613,7 +1614,69 @@ async function main() {
     const floors = gameMaps?.[lb.zone?.id] || [];
     if (lb.data && floors[lb.idx]) drawPoints($("lbPts"), lb.data, floors[lb.idx].map);
     else $("lbPts").innerHTML = "";
+    drawLbMobs();
   }
+  // (2.53.0, user: "When opened full screen, show all monster name and icons, level range, spawn on the map") a label
+  // per monster of the floor shown: icon, name, levels, spawns; standing on its middle spawn spot, kept the same size
+  // on screen while zooming (--inv) and moved to the nearest free place (spreadNear), NMs and most spawns first, with a
+  // line back to its spot
+  function drawLbMobs() {
+    const box = $("lbMobs");
+    const floors = gameMaps?.[lb.zone?.id] || [];
+    $("lbMobsBtn").setAttribute("aria-pressed", String(state.lbMobs));
+    $("lbMobsBtn").hidden = !lb.data?.mobs?.length;
+    if (!state.lbMobs || !lb.data || !floors[lb.idx] || !lib.ok) {
+      box.innerHTML = "";
+      return;
+    }
+    const list = lib.floorMobs(lb.zone.id, lb.data, floors[lb.idx].map);
+    const pinned = new Set(mobHot.sticky);
+    box.innerHTML = list.map((m, i) => `<span class="lbm${m.nm ? " nm" : ""}${m.rows.some((r) => pinned.has(r)) ? " sel" : ""}" data-i="${i}" data-x="${m.x}" data-y="${m.y}" data-prio="${m.n + (m.nm ? 1000 : 0)}">${m.icon}`
+      + `<span class="lbm-name">${esc(m.name)}</span> <b>Lv${esc(m.lv)}</b>${m.con ? `<span class="con con-${m.con}"></span>` : ""}<span class="lbm-n">×${m.n}</span></span>`).join("");
+    for (const el of box.children) {
+      el.style.left = `${(Number(el.dataset.x) / 512) * 100}%`;
+      el.style.top = `${(Number(el.dataset.y) / 512) * 100}%`;
+    }
+    spreadLbMobs();
+  }
+  function spreadLbMobs() {
+    const els = [...$("lbMobs").children];
+    for (const el of els) {
+      el.style.setProperty("--dx", "0px");
+      el.style.setProperty("--dy", "0px");
+    }
+    const items = els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { key: el.dataset.i, x: r.left, y: r.top, w: r.width, h: r.height, prio: Number(el.dataset.prio) };
+    });
+    const moves = spreadNear(items, 2, 6);
+    const svg = $("lbPts");
+    const u = 512 / (svg.getBoundingClientRect().width || 512); // picture units per screen px
+    let lines = svg.querySelector(".lbm-lines");
+    if (!lines) {
+      lines = document.createElementNS(SVGNS, "g");
+      lines.setAttribute("class", "lbm-lines");
+    }
+    svg.append(lines);
+    let html = "";
+    els.forEach((el, k) => {
+      const [dx, dy] = moves.get(el.dataset.i) || [0, 0];
+      el.style.setProperty("--dx", `${dx}px`);
+      el.style.setProperty("--dy", `${dy}px`);
+      const moved = dx !== 0 || dy !== 0;
+      el.classList.toggle("moved", moved);
+      if (moved) {
+        const x = Number(el.dataset.x), y = Number(el.dataset.y);
+        html += `<line x1="${x}" y1="${y}" x2="${x + dx * u}" y2="${y + (dy - 4 - items[k].h / 2) * u}"/>`;
+      }
+    });
+    lines.innerHTML = html;
+  }
+  $("lbMobsBtn").addEventListener("click", () => {
+    state.lbMobs = !state.lbMobs;
+    saveSettings();
+    drawLbMobs();
+  });
   const lbImg = $("lbImg");
   function openLightbox(z, idx) {
     const floors = gameMaps?.[z.id] || [];
@@ -1664,9 +1727,16 @@ async function main() {
       closeLightbox();
     }
   });
+  let lbSpreadAt = null;
   const lbApply = () => {
     $("lbFrame").style.transform = `translate(${lb.x}px, ${lb.y}px) scale(${lb.s})`;
     sizePoints($("lbPts"));
+    // (2.53.0) the monster labels keep their size on screen; after a zoom they are moved off one another again
+    if ($("lbFrame").style.getPropertyValue("--inv") !== String(1 / lb.s)) {
+      $("lbFrame").style.setProperty("--inv", String(1 / lb.s));
+      clearTimeout(lbSpreadAt);
+      lbSpreadAt = setTimeout(spreadLbMobs, 150);
+    }
   };
   function resetLb() {
     lb.s = 1;
@@ -1958,6 +2028,7 @@ async function main() {
   state.links = saved.links ?? true;
   $("showLinks").checked = state.links;
   state.gates = saved.gates ?? true;
+  state.lbMobs = saved.lbMobs ?? true; // (2.53.0) the big map's monster labels
   $("showGates").checked = state.gates;
   $("showGates").disabled = !state.links;
   state.names = NAME_MODES.includes(saved.names) ? saved.names : "main";

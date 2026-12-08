@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spreadBoxes, declutter, edgePointer, labelPriority } from "../public/js/labels.js";
+import { spreadBoxes, spreadNear, declutter, edgePointer, labelPriority } from "../public/js/labels.js";
 import { zoomBand } from "../public/js/view.js";
 
 test("declutter keeps the more important of two overlapping names", () => {
@@ -40,6 +40,20 @@ test("edgePointer pulls an off-screen point to the screen edge, pointing at it",
   const behindPanel = edgePointer(100, 450, 1600, 900, { left: 340 }); // on screen, but under the panel
   assert.equal(Math.round(behindPanel.x), 368);
   assert.equal(behindPanel.angle, 180);
+});
+
+test("(monitor 2.53.0) spreadNear: the most important stays, the others go to the nearest free place, sideways too", () => {
+  const box = (key, x, y, prio) => ({ key, x, y, w: 100, h: 20, prio });
+  const out = spreadNear([box("a", 0, 0, 1), box("b", 0, 0, 9), box("c", 400, 0, 5)], 0);
+  assert.deepEqual(out.get("b"), [0, 0], "the most important stays");
+  assert.deepEqual(out.get("a"), [0, -20], "the nearest free place: one box height up");
+  assert.deepEqual(out.get("c"), [0, 0], "one far away is not moved");
+  // a column of boxes above and below: the next one goes beside it
+  const col = [box("m", 0, 0, 9), ...[-1, 1].map((k) => box(`v${k}`, 0, k * 20, 8))];
+  const side = spreadNear([...col, box("x", 0, 0, 1)], 0, 1);
+  assert.deepEqual(side.get("x"), [-100, 0], "boxes above and below: a whole box width sideways (half still overlaps)");
+  const none = spreadNear([box("p", 0, 0, 2), box("q", 0, 0, 1)], 0, 0);
+  assert.deepEqual(none.get("q"), [-100, 0], "with no steps up or down it still moves sideways");
 });
 
 test("(monitor 2.44.0) spreadBoxes: the most important box stays, an overlapping one moves a box height away", () => {

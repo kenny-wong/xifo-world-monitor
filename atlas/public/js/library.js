@@ -197,6 +197,25 @@ export function setupMonsters(ctx) {
     const fam = ctx.fams?.mob?.[r.name] || ctx.fams?.fam?.[r.fam];
     return fam ? { src: `game/fam/${encodeURIComponent(fam[0])}`, cut: fam[2] === "cut" } : null;
   };
+  // (monitor 2.53.0, user: "When opened full screen, show all monster name and icons, level range, spawn on the map")
+  // every monster of an area with spawns on one floor of its map, for the big map's labels: where to stand (its spawn
+  // spot nearest the middle of its spots there), its icon, its levels and spawns on that floor
+  api.floorMobs = (zoneId, d, map) => {
+    const rows = byZone.get(zoneId) || [];
+    return areaMonsters(rows).map((m) => {
+      const here = rows.filter((r) => m.rows.includes(r.i) && (d.mobs[r.i]?.p || []).some((q) => q[0] === map));
+      const spots = here.flatMap((r) => d.mobs[r.i].p.filter((q) => q[0] === map));
+      if (!spots.length) return null;
+      const cx = spots.reduce((t, q) => t + q[1], 0) / spots.length;
+      const cy = spots.reduce((t, q) => t + q[2], 0) / spots.length;
+      const at = spots.reduce((b, q) => (Math.hypot(q[1] - cx, q[2] - cy) < Math.hypot(b[1] - cx, b[2] - cy) ? q : b));
+      const levels = areaMonsters(here)[0].levels;
+      return {
+        name: m.name, rows: m.rows, nm: isNm(m), x: at[1], y: at[2], n: spots.reduce((t, q) => t + (q[3] || 1), 0),
+        lv: levelText(levels), icon: mobIcon(m.fam, m.eco, "mob-ico", m.name), con: api.conFor(m.lo, m.hi),
+      };
+    }).filter(Boolean);
+  };
   api.picHtml = (name) => {
     const pic = picOf(name);
     // (a picture given by hand carries no wiki credit)

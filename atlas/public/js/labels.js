@@ -35,6 +35,29 @@ export function spreadBoxes(items, gap = 3, tries = 4) {
   return out;
 }
 
+// (monitor 2.53.0) Like spreadBoxes, but a box may also move sideways: each goes to the free place nearest its own
+// (whole box heights up or down, at most `tries` each way, combined with half or whole box widths left or right),
+// the most important first. A box with no free place within reach stays put. items as for declutter.
+// Returns a Map key -> [dx, dy] (screen px; [0, 0] when not moved).
+export function spreadNear(items, gap = 3, tries = 6) {
+  const placed = [];
+  const out = new Map();
+  const hits = (it, dx, dy) => placed.some((p) => it.x + dx < p.x + p.w + gap && p.x < it.x + dx + it.w + gap && it.y + dy < p.y + p.h + gap && p.y < it.y + dy + it.h + gap);
+  const order = items.slice().sort((a, b) => b.prio - a.prio || a.y - b.y || a.x - b.x);
+  for (const it of order) {
+    const cands = [];
+    for (let k = -tries; k <= tries; k++) {
+      for (const sx of [0, -0.5, 0.5, -1, 1]) cands.push([sx * (it.w + gap) || 0, k * (it.h + gap) || 0]); // (no -0)
+    }
+    // nearest first; on a tie up before down, then straight before sideways
+    cands.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || a[1] - b[1] || Math.abs(a[0]) - Math.abs(b[0]));
+    const free = cands.find(([dx, dy]) => !hits(it, dx, dy)) || [0, 0];
+    placed.push({ ...it, x: it.x + free[0], y: it.y + free[1] });
+    out.set(it.key, free);
+  }
+  return out;
+}
+
 // How much a label matters at a zoom band ("far", "mid", "near"); 0 = not shown at that zoom.
 // kind: "region" for region names, else the area's kind; drawn: the area has a coloured shape.
 export function labelPriority(kind, drawn, zoom) {

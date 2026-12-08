@@ -370,6 +370,23 @@ body.lb-open .tip { display: none; }
 @media (max-width: 720px) {
   .brand h1 { font-size: 15px; }
 }
+/* (monitor 2.53.0) the big map's monster labels: one per monster of the floor, standing on its middle spawn spot,
+   the same size on screen whatever the zoom (--inv), moved to the nearest free place (--dx / --dy, screen px) with a
+   line back to its spot (.lbm-lines in the picture's SVG) */
+.lb-toggle { padding: 4px 12px; font-size: 13px; }
+.lb-toggle[aria-pressed="false"] { background: transparent; border-color: var(--panel-line); color: var(--ink-2); font-weight: 500; }
+.lb-mobs { position: absolute; inset: 0; pointer-events: none; line-height: normal; }
+.lbm { position: absolute; transform-origin: 0 0; transform: scale(var(--inv, 1)) translate(calc(-50% + var(--dx, 0px)), calc(-100% - 4px + var(--dy, 0px)));
+       display: flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; border-radius: 999px; white-space: nowrap;
+       background: rgba(24, 21, 15, .86); border: 1px solid rgba(240, 196, 106, .55); color: #f2e6cc; font-size: 12px;
+       box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
+.lbm .mob-ico { width: 22px; height: 22px; margin: 0; flex: none; }
+.lbm b { color: #fde68a; font-weight: 700; }
+.lbm .lbm-n { color: #cbbf9f; font-size: 11px; }
+.lbm.nm .lbm-name { color: #fda4af; }
+.lbm.sel { border-color: var(--accent); background: rgba(70, 54, 20, .95); z-index: 1; }
+.lbm-lines { pointer-events: none; }
+.lbm-lines line { stroke: rgba(240, 196, 106, .9); stroke-width: calc(var(--u) * 1.3); }
 .lb-credit { margin: 0; padding: 6px 14px 10px; color: var(--ink-3); font-size: 11.5px; text-align: center; }
 
 /* ---------- 1.2.0: grouping, connections, names on the map, pointing at areas ---------- */
