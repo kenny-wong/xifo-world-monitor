@@ -7,7 +7,7 @@ import {
 } from "./mobs.js";
 import { WORDS, abyssiteName, expName } from "./i18n.js";
 import { bbox } from "./catalog.js";
-import { declutter } from "./labels.js";
+import { declutter, spreadBoxes } from "./labels.js";
 import { nmKindName, span, spawnLines } from "./points.js";
 import { dropRows, dropsHtml, itemTipHtml } from "./items.js";
 
@@ -260,6 +260,7 @@ export function setupMonsters(ctx) {
   let declutterTimer = 0;
   api.declutter = () => {
     avoidRings();
+    spreadBadges();
     const cards = kpEls.filter(({ p, el }) => isBig(p) && !el.classList.contains("off") && !el.classList.contains("live-hide"));
     for (const { el } of cards) el.classList.remove("no-name");
     // zoomed in, every card keeps its name; farther out the names give way (and on the far band none show)
@@ -580,7 +581,9 @@ export function setupMonsters(ctx) {
     setFocus(api.focus === name ? null : name, { fly: api.focus !== name });
   });
 
-  // ---- one monster on the world map: its areas stand out, with how many spawn there ----
+  // ---- one monster on the world map: its areas stand out, each with the monster's picture (big NMs) or icon, its
+  // level range there and how many spawn there (monitor 2.44.0, user: "show the icon of the monster on map", "mark their
+  // LV range on the map too") ----
   const badgeLayer = document.createElement("div");
   badgeLayer.className = "mob-badges";
   viewer.markers.append(badgeLayer);
@@ -605,17 +608,39 @@ export function setupMonsters(ctx) {
     if (!e) return;
     $("mobFocus").innerHTML = `${icon(iconOf(e.fam, e.eco), `mob-ico eco-${e.eco}`)}<span>${esc(tr("mobOnMap", { m: e.name }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
     $("mobUnfocus").addEventListener("click", () => setFocus(null));
+    const pic = picOf(e.name);
+    const face = pic ? `<img class="mob-badge-pic${pic.cut ? " cut" : ""}" src="${esc(pic.src)}" alt="">` : icon(iconOf(e.fam, e.eco), `mob-ico eco-${e.eco}`);
     let html = "";
     for (const a of e.areas) {
       const z = byId.get(a.zone);
       for (const el of els.get(a.zone) || []) el.classList.add("mob-in");
-      if (z?.at && state.exps.has(z.exp)) html += `<span class="mob-badge" data-left="${z.at[0]}" data-top="${z.at[1]}">×${a.n}</span>`;
+      if (!z?.at || !state.exps.has(z.exp)) continue;
+      const lv = a.lo === a.hi ? `Lv${a.lo}` : `Lv${a.lo}-${a.hi}`;
+      html += `<span class="mob-badge" data-n="${a.n}" data-left="${z.at[0]}" data-top="${z.at[1]}">${face}<b>${lv}</b><small>×${a.n}</small></span>`;
     }
     badgeLayer.innerHTML = html;
     for (const b of badgeLayer.children) {
       b.style.left = `${b.dataset.left}px`;
       b.style.top = `${b.dataset.top}px`;
     }
+    spreadBadges();
+  }
+  // badges of areas close together would cover each other: the one with the most spawns stays on its area, the
+  // others move up or down out of the way (without their pointer), again at every zoom (labels.js spreadBoxes)
+  function spreadBadges() {
+    const list = [...badgeLayer.children];
+    if (!list.length) return;
+    for (const b of list) b.style.setProperty("--dy", "0px");
+    const items = list.map((b, i) => {
+      const r = b.getBoundingClientRect();
+      return { key: i, x: r.left, y: r.top, w: r.width, h: r.height, prio: Number(b.dataset.n) || 0 };
+    });
+    const dys = spreadBoxes(items, 3);
+    list.forEach((b, i) => {
+      const dy = dys.get(i) || 0;
+      b.style.setProperty("--dy", `${dy}px`);
+      b.classList.toggle("moved", dy !== 0);
+    });
   }
 
   // ======== where to hunt ========

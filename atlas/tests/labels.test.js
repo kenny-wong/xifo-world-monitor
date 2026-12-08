@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { declutter, edgePointer, labelPriority } from "../public/js/labels.js";
+import { spreadBoxes, declutter, edgePointer, labelPriority } from "../public/js/labels.js";
 import { zoomBand } from "../public/js/view.js";
 
 test("declutter keeps the more important of two overlapping names", () => {
@@ -40,4 +40,14 @@ test("edgePointer pulls an off-screen point to the screen edge, pointing at it",
   const behindPanel = edgePointer(100, 450, 1600, 900, { left: 340 }); // on screen, but under the panel
   assert.equal(Math.round(behindPanel.x), 368);
   assert.equal(behindPanel.angle, 180);
+});
+
+test("(monitor 2.44.0) spreadBoxes: the most important box stays, an overlapping one moves a box height away", () => {
+  const box = (key, x, y, prio) => ({ key, x, y, w: 100, h: 20, prio });
+  const out = spreadBoxes([box("a", 0, 0, 14), box("b", 50, 5, 28), box("c", 400, 0, 1)], 3);
+  assert.equal(out.get("b"), 0, "the most spawns stays on its area");
+  assert.equal(out.get("a"), -23, "the other goes up one box height and the gap");
+  assert.equal(out.get("c"), 0, "one far away is not moved");
+  const three = spreadBoxes([box(1, 0, 0, 3), box(2, 0, 0, 2), box(3, 0, 0, 1)], 0);
+  assert.deepEqual([three.get(1), three.get(2), three.get(3)], [0, -20, 20]);
 });

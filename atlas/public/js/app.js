@@ -701,6 +701,9 @@ async function main() {
       b.tabIndex = b.dataset.ptab === tab ? 0 : -1;
     }
     for (const p of document.querySelectorAll("[data-ptab-panel]")) p.hidden = p.dataset.ptabPanel !== tab;
+    // (monitor 2.44.0, user: "temporarily turn off other things shown on the map") the Monsters page shows the areas and
+    // the monsters only: key places (HNMs, NMs, teleports), live NMs, camps, travel lines and connections hide meanwhile
+    mapEl.classList.toggle("mon-view", tab === "mon");
     // the Monsters page is not left as two folded headings: the library opens the first time
     if (tab === "mon" && !$("huntBox").open && !$("mobBox").open && !$("mobBox").hidden) $("mobBox").open = true;
     $("panelBody").scrollTop = ptabScroll[tab] || 0;

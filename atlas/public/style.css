@@ -675,7 +675,11 @@ body.lb-open .pt-tip { display: flex; }
 .mob-hint, .hunt-note { font-size: 11.5px; color: var(--ink-3); margin: 6px 0 0; }
 
 /* the library */
-.mob-list { margin-top: 6px; max-height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+/* (monitor 2.44.0, user: "use up the area like Map to show the long list") no box of its own: the panel grows to the
+   window and scrolls, like the Areas page; the search and filters stay on top while the list scrolls under them */
+.mob-list { margin-top: 6px; }
+#mobBox[open] .mob-tools { position: sticky; top: 0; z-index: 3; background: rgb(30 27 23); padding-bottom: 6px; box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .5); }
+@media (max-height: 640px) { #mobBox[open] .mob-tools { position: static; box-shadow: none; } }
 .mob-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: left; font-size: 13px; }
 .mob-row:hover, .mob-row:focus-visible { background: rgba(255, 255, 255, .08); outline: none; }
 .mob.open > .mob-row { background: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -709,10 +713,23 @@ body.lb-open .pt-tip { display: flex; }
 #map.mob-focus .marker:not(.mob-in) { opacity: .3; }
 #map.mob-focus .marker.mob-in { outline: 3px solid #fff; }
 .mob-badges { pointer-events: none; }
-.mob-badge { position: absolute; transform-origin: 0 0; transform: scale(var(--inv)) translate(-50%, -150%); padding: 1px 7px; border-radius: 9px; background: var(--accent); color: #18150f; font: 700 12px/16px system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0, 0, 0, .6); white-space: nowrap; z-index: 6; }
+/* (monitor 2.44.0) the picked monster on each of its areas: its picture or icon, its level range there, how many spawn */
+.mob-badge { position: absolute; transform-origin: 0 0; transform: scale(var(--inv)) translate(-50%, calc(-100% - 8px + var(--dy, 0px))); display: flex; align-items: center; gap: 5px;
+  padding: 3px 9px 3px 4px; border-radius: 999px; background: rgba(24, 21, 15, .92); border: 2px solid var(--accent); color: #fff7e6;
+  font: 700 13px/18px system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0, 0, 0, .65); white-space: nowrap; z-index: 6; }
+.mob-badge::after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--accent); border-bottom: 0; }
+.mob-badge.moved::after { display: none; } /* moved off its spot by a neighbour: no pointer */
+.mob-badge .mob-ico { width: 22px; height: 22px; vertical-align: 0; }
+.mob-badge-pic { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: #2a241a; flex: none; }
+.mob-badge-pic.cut { object-fit: contain; background: none; }
+.mob-badge small { font-weight: 600; font-size: 11.5px; color: var(--ink-2); }
+/* (monitor 2.44.0) the Monsters page: only the areas and the picked monster on the map */
+#map.mon-view .kp-layer, #map.mon-view .live-nms, #map.mon-view .live-camps, #map.mon-view .live-hist,
+#map.mon-view .links, #map.mon-view .gates { display: none; }
+.mon-view-note { margin: 4px 0 8px; }
 
 /* where to hunt */
-.hunt-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 440px; overflow-y: auto; overscroll-behavior: contain; }
+.hunt-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .hunt-list li { display: flex; gap: 8px; padding: 6px 4px; border-top: 1px solid rgba(255, 244, 220, .06); }
 .hunt-list li:first-child { border-top: 0; }
 .hunt-n { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--c); color: #111; font-weight: 700; font-size: 12px; }

@@ -420,7 +420,12 @@ import world_monitor_update as update_info
 #   2.43.2 World map: Dangruf Wadi's dots line up with the drawn area (user, 2026-12-08: "why the dots is shifting in
 #          the world map?"; players and NMs stood west of it): its fit to the game moved 30 px east and 5 px up
 #          (atlas/tools/map-fits.json), its two roads traced again and the catalogue rebuilt
-VERSION = "2.43.2"
+#   2.44.0 World map Monsters page (user, 2026-12-08): the lists use the panel's full height like the Areas page, the
+#          library's search and filters staying on top as it scrolls; while the page is open the map hides the key
+#          places (HNMs, NMs, teleports), live NMs, camps, travel lines and connections, so the monster's areas stand
+#          out; the picked monster shows on each of its areas as a badge with its picture (big NMs) or icon, its level
+#          range there and its spawn count, badges of close areas moved apart (labels.js spreadBoxes)
+VERSION = "2.44.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

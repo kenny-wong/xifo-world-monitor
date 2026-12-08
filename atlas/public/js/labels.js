@@ -16,6 +16,25 @@ export function declutter(items, gap = 3) {
   return shown;
 }
 
+// (monitor 2.44.0) Boxes that must all show (a monster's badge on each of its areas): the one that matters most stays
+// where it is, each next one moves up or down by whole box heights to the nearest free place (at most `tries` steps
+// each way; past that it stays put). items as for declutter. Returns a Map key -> dy (screen px, 0 when not moved).
+export function spreadBoxes(items, gap = 3, tries = 4) {
+  const placed = [];
+  const out = new Map();
+  const hits = (it, dy) => placed.some((p) => it.x < p.x + p.w + gap && p.x < it.x + it.w + gap && it.y + dy < p.y + p.h + gap && p.y < it.y + dy + it.h + gap);
+  const order = items.slice().sort((a, b) => b.prio - a.prio || a.y - b.y || a.x - b.x);
+  for (const it of order) {
+    const step = it.h + gap;
+    let dy = 0;
+    for (let k = 1; hits(it, dy) && k <= tries * 2; k++) dy = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * step;
+    if (hits(it, dy)) dy = 0;
+    placed.push({ ...it, y: it.y + dy });
+    out.set(it.key, dy);
+  }
+  return out;
+}
+
 // How much a label matters at a zoom band ("far", "mid", "near"); 0 = not shown at that zoom.
 // kind: "region" for region names, else the area's kind; drawn: the area has a coloured shape.
 export function labelPriority(kind, drawn, zoom) {
