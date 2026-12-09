@@ -527,7 +527,10 @@ import world_monitor_update as update_info
 #          shows, its group unfolds and the row is scrolled into view (user, 2026-12-09: "click on area will jump to
 #          area in the list"); opening the Areas page later jumps to it then. No more underlines on the World map: links and
 #          clickable names brighten or get a light background when pointed at (user: "it is quite ugly")
-VERSION = "2.56.0"
+#   2.57.0 World map, Areas list: inside a group the areas go by type (City, Field, Dungeon, Battlefield, Instanced area,
+#          Ship or airship, Other), then by name, and fields show their type again (user, 2026-12-09: "Add back the type
+#          field", "inside group sort by type: City, Field, Dungeon .... other"; groups.js byKindThenName)
+VERSION = "2.57.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

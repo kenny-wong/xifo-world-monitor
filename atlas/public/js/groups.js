@@ -44,6 +44,17 @@ export const KIND_COLORS = {
 };
 export const KIND_KEYS = Object.keys(KINDS);
 
+// (monitor 2.57.0, user: "inside group sort by type: City, Field, Dungeon ... other") the order of areas inside a
+// group of the list: by type in this order, then by name
+export const LIST_KIND_ORDER = ["city", "field", "dungeon", "battlefield", "instance", "transport", "other"];
+export function byKindThenName(nameOf, lang) {
+  const rank = (z) => {
+    const i = LIST_KIND_ORDER.indexOf(z.kind);
+    return i < 0 ? LIST_KIND_ORDER.length : i;
+  };
+  return (a, b) => rank(a) - rank(b) || nameOf(a).localeCompare(nameOf(b), lang);
+}
+
 // The group an area falls in for a mode ("none" when it has no region).
 export function groupKey(zone, mode) {
   if (mode === "land") return landOf(zone);

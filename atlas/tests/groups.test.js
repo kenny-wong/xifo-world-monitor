@@ -75,3 +75,15 @@ test("past regions get no name on the map", () => {
   const sq = [[[0, 0], [10, 0], [10, 10], [0, 10]]];
   assert.equal(regionAnchors([{ region: "The Derfland Front", shape: sq, at: [5, 5] }]).size, 0);
 });
+
+test("areas inside a list group go by type (city, field, dungeon ... other), then by name", async () => {
+  const { byKindThenName } = await import("../public/js/groups.js");
+  const zs = [
+    { name: "North Gustaberg", kind: "field" }, { name: "Waughroon Shrine", kind: "battlefield" }, { name: "Bastok Mines", kind: "city" },
+    { name: "Zeruhn Mines", kind: "dungeon" }, { name: "Dangruf Wadi", kind: "dungeon" }, { name: "South Gustaberg", kind: "field" },
+    { name: "Somewhere", kind: "other" }, { name: "Odd", kind: "unknown-kind" },
+  ];
+  assert.deepEqual(zs.sort(byKindThenName((z) => z.name, "en")).map((z) => z.name), [
+    "Bastok Mines", "North Gustaberg", "South Gustaberg", "Dangruf Wadi", "Zeruhn Mines", "Waughroon Shrine", "Somewhere", "Odd",
+  ]);
+});

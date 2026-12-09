@@ -4,7 +4,7 @@ import {
   EXPANSIONS, EXP_BY_KEY, EXP_KEYS, bbox, countByExpansion, filterZones,
   START_STEP, ringsToPath, timelineIndex, upTo,
 } from "./catalog.js";
-import { GROUP_MODES, LAND_BY_KEY, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
+import { GROUP_MODES, LAND_BY_KEY, byKindThenName, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
 import { clusterOffsets, declutter, edgePointer, labelPriority, spreadNear } from "./labels.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
@@ -2012,7 +2012,7 @@ async function main() {
     const folded = new Set(state.collapsed[state.group] || []);
     let html = "";
     for (const [k, zs] of groups) {
-      if (!state.query) zs.sort(byName);
+      if (!state.query) zs.sort(byKindThenName(nameOf, state.lang));
       const head = byExp ? `data-exp="${k}"` : `data-gc="${groupColor(state.group, k, regionPalette)}"`;
       const open = !!state.query || !folded.has(k); // a search shows every match, folded or not
       const hasMe = !!meZ && zs.includes(meZ);
@@ -2021,7 +2021,7 @@ async function main() {
         + `<button type="button" class="grp grp-show" data-grp-show="${esc(k)}" title="${esc(tr("listGrpHint"))}"><span class="sw"></span><span class="grp-nm">${groupHtml(k)}</span> <span class="count">${zs.length}</span>${hasMe ? `<span class="me-dot" title="${esc(tr("listMeTag"))}"></span>` : ""}</button></h3><ul${open ? "" : " hidden"}>`;
       html += zs.map((z) => {
         const sub = otherName(z, names, L());
-        const meta = [gameMaps?.[z.id] ? '<span class="has-map" aria-hidden="true">▦</span>' : "", z.kind === "field" || state.group === "kind" ? "" : esc(kindName(z.kind, WORDS))].filter(Boolean).join(" ");
+        const meta = [gameMaps?.[z.id] ? '<span class="has-map" aria-hidden="true">▦</span>' : "", state.group === "kind" ? "" : esc(kindName(z.kind, WORDS))].filter(Boolean).join(" ");
         const me = z === meZ;
         const cls = [me ? "me" : "", z.id === state.selected ? "sel" : ""].filter(Boolean).join(" ");
         return `<li${byExp ? "" : ` data-exp="${z.exp}"`}${cls ? ` class="${cls}"` : ""}><button class="link-btn" data-goto="${z.id}">${byExp ? "" : `<span class="dot" title="${esc(expName(z.exp, L()))}"></span>`}<span class="nm">${esc(nameOf(z))}</span>${sub ? `<span class="sub" lang="${L() === "ja" ? "en" : "ja"}">${esc(sub)}</span>` : ""}</button><span class="kind">${me ? `<span class="me-tag">${esc(tr("listMeTag"))}</span>` : ""}${meta}</span></li>`;
