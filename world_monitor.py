@@ -523,7 +523,11 @@ import world_monitor_update as update_info
 #          (folded too) and a "You are here: <area>" link above the list that unfolds the group and scrolls to the row.
 #          A group heading's name lights its areas on the map when pointed at (the others fade) and shows them all on a
 #          click (user, 2026-12-09); its chevron folds it. The Map page's legend lights its groups the same way
-VERSION = "2.55.0"
+#   2.56.0 World map: an area picked on the map (or anywhere else) is marked in the Areas list, and while the Areas page
+#          shows, its group unfolds and the row is scrolled into view (user, 2026-12-09: "click on area will jump to
+#          area in the list"); opening the Areas page later jumps to it then. No more underlines on the World map: links and
+#          clickable names brighten or get a light background when pointed at (user: "it is quite ugly")
+VERSION = "2.56.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

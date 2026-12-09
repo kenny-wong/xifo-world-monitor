@@ -135,7 +135,7 @@ h1, h2, h3 { margin: 0; }
 .icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
 .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; }
-.link-btn:hover { text-decoration: underline; }
+.link-btn:hover { filter: brightness(1.25); } /* (2.56.0, user: no underlines, "quite ugly") */
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .search { position: relative; padding: 0 12px 12px 16px; }
@@ -521,7 +521,6 @@ html[lang="ja"] .lbl.region { text-transform: none; letter-spacing: .12em; }
 .list h3 { gap: 0; }
 .list .grp.grp-fold { width: 22px; flex: none; justify-content: center; padding: 6px 0; }
 .list .grp.grp-show { flex: 1; min-width: 0; width: auto; }
-.list .grp-show:hover .grp-nm { text-decoration: underline; }
 #map.grp-focus .zone:not(.grp-in) { fill-opacity: calc(var(--fill) * .3); stroke-opacity: .3; }
 #map.grp-focus .zone.grp-in { fill-opacity: calc(var(--fill) + .3); stroke: #fff; stroke-width: calc(2.5px * var(--inv)); }
 #map.grp-focus .marker:not(.grp-in) { opacity: .3; }
@@ -533,6 +532,8 @@ html[lang="ja"] .lbl.region { text-transform: none; letter-spacing: .12em; }
 /* (2.55.0) your area while the map server runs: green like your mark on the map */
 .list-tools .list-me { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4ade80; font-weight: 600; }
 .list-tools .list-me::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, .35); vertical-align: 1px; }
+.list li.sel { background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.list li.sel .nm { color: var(--accent); }
 .list li.me { background: rgba(34, 197, 94, .14); box-shadow: inset 3px 0 0 #22c55e; }
 .list li.me .nm { color: #bbf7d0; font-weight: 600; }
 .list li.me.flash { animation: me-flash 1.4s ease-out 2; }
@@ -663,7 +664,7 @@ body.lb-open .pt-tip { display: flex; }
 .pt-exit { cursor: pointer; }
 .pt-ico.pt-exit { background: #22c55e; border-color: #052e16; border-radius: 3px; }
 .lbl.region.show { pointer-events: auto; cursor: zoom-in; }
-.lbl.region.show:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.lbl.region.show:hover { color: #fff; }
 
 /* ---------- 1.6.0: curved links and routes, where you arrive ---------- */
 .route-seg { fill: none; }
@@ -799,7 +800,7 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .mob-grp.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .mob-grp .grp.grp-fold { width: 22px; flex: none; justify-content: center; padding: 6px 0; }
 .mob-grp .grp.grp-show { flex: 1; min-width: 0; width: auto; }
-.mob-grp .grp-show:hover .grp-nm { text-decoration: underline; }
+.mob-grp .grp-show:hover { background: rgba(255, 255, 255, .06); }
 .mob-grp .grp { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; padding: 2px 0; text-align: left; }
 .mob-grp .grp img.mob-ico { width: 26px; height: 26px; margin: -3px 0; }
 .mob-grp .count { margin-left: 4px; color: var(--ink-3); font-weight: 400; font-size: 12px; }
@@ -1084,7 +1085,7 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .nm-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 9px 0 0; }
 .nm-links span { color: var(--ink-3); }
 .nm-links a { color: var(--accent); font-weight: 600; text-decoration: none; }
-.nm-links a:hover { text-decoration: underline; }
+.nm-links a:hover { filter: brightness(1.25); }
 .nm-src { margin: 6px 0 0; color: var(--ink-3); font-size: 11px; }
 @media (max-width: 720px) {
   .nm-card { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; max-height: 62vh; }

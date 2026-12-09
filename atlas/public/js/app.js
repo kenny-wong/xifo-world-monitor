@@ -735,6 +735,7 @@ async function main() {
     // the Monsters page is not left as two folded headings: the library opens the first time
     if (tab === "mon" && !$("huntBox").open && !$("mobBox").open && !$("mobBox").hidden) $("mobBox").open = true;
     $("panelBody").scrollTop = ptabScroll[tab] || 0;
+    if (tab === "areas") showListSel(); // (2.56.0) an area picked on the map meanwhile
     if (save) saveSettings();
   }
   $("ptabs").addEventListener("click", (ev) => {
@@ -958,6 +959,7 @@ async function main() {
     const z = id != null ? byId.get(id) : null;
     if (!z) {
       $("info").hidden = true;
+      markListSel();
       if (lib.ok) lib.clearArea();
       updateLinks();
       updateLabels();
@@ -974,6 +976,7 @@ async function main() {
     renderInfo(z);
     if (fly) flyToZone(z);
     writeHash();
+    showListSel(); // (2.56.0) the Areas list jumps to it
   }
 
   function flyToZone(z) {
@@ -2020,14 +2023,35 @@ async function main() {
         const sub = otherName(z, names, L());
         const meta = [gameMaps?.[z.id] ? '<span class="has-map" aria-hidden="true">▦</span>' : "", z.kind === "field" || state.group === "kind" ? "" : esc(kindName(z.kind, WORDS))].filter(Boolean).join(" ");
         const me = z === meZ;
-        return `<li${byExp ? "" : ` data-exp="${z.exp}"`}${me ? ' class="me"' : ""}><button class="link-btn" data-goto="${z.id}">${byExp ? "" : `<span class="dot" title="${esc(expName(z.exp, L()))}"></span>`}<span class="nm">${esc(nameOf(z))}</span>${sub ? `<span class="sub" lang="${L() === "ja" ? "en" : "ja"}">${esc(sub)}</span>` : ""}</button><span class="kind">${me ? `<span class="me-tag">${esc(tr("listMeTag"))}</span>` : ""}${meta}</span></li>`;
+        const cls = [me ? "me" : "", z.id === state.selected ? "sel" : ""].filter(Boolean).join(" ");
+        return `<li${byExp ? "" : ` data-exp="${z.exp}"`}${cls ? ` class="${cls}"` : ""}><button class="link-btn" data-goto="${z.id}">${byExp ? "" : `<span class="dot" title="${esc(expName(z.exp, L()))}"></span>`}<span class="nm">${esc(nameOf(z))}</span>${sub ? `<span class="sub" lang="${L() === "ja" ? "en" : "ja"}">${esc(sub)}</span>` : ""}</button><span class="kind">${me ? `<span class="me-tag">${esc(tr("listMeTag"))}</span>` : ""}${meta}</span></li>`;
       }).join("");
       html += "</ul>";
     }
     $("list").innerHTML = html || `<p class="empty">${esc(tr("noMatch"))}</p>`;
     paint($("list"));
   }
-  $("listBox").addEventListener("toggle", renderList);
+  $("listBox").addEventListener("toggle", () => {
+    renderList();
+    showListSel();
+  });
+
+  // (2.56.0, user: "click on area will jump to area in the list") the selected area's row is marked; while the Areas
+  // page shows, its group unfolds and the row is scrolled into view when it is out of sight
+  function markListSel() {
+    for (const li of $("list").querySelectorAll("li.sel")) li.classList.remove("sel");
+    const b = state.selected != null ? $("list").querySelector(`[data-goto="${state.selected}"]`) : null;
+    b?.closest("li").classList.add("sel");
+    return b?.closest("li") || null;
+  }
+  function showListSel() {
+    const row = markListSel();
+    if (!row || state.ptab !== "areas" || !$("listBox").open) return;
+    const grp = row.closest("ul")?.previousElementSibling?.querySelector("[data-grp]");
+    if (grp?.getAttribute("aria-expanded") === "false") setFolded([grp.dataset.grp], false);
+    const box = $("panelBody").getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (r.top < box.top + 40 || r.bottom > box.bottom - 8) row.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
 
   // fold a group of the list away, or all of them; remembered per grouping
   function setFolded(keys, fold) {
