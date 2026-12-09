@@ -514,7 +514,16 @@ import world_monitor_update as update_info
 #          and its spawn points are pins with that number in the row's colour; pins that share a spot (up to ten did,
 #          one on top of the other) stand in a small block in number order. Pointing at a row or a pin shows that
 #          monster alone with its spawn areas; a click keeps it, with its name on the map; "Show all" lets go
-VERSION = "2.54.0"
+#   2.55.0 World map, area maps: the legend has a chip of its own for each kind of teleport (Home points, Survival
+#          guides, Teleport crags, Cavernous Maws, Waypoints), each in the colour of its marks and switched on its own,
+#          instead of one "Teleports" chip in the home point colour; survival guides are pink, not a green close to the
+#          exits' (user, 2026-12-09: "Why on the mini map survival guide missing the legend? ... use another color"). The
+#          Areas list marks your area while the map server runs (user, 2026-12-09: "Showing where am I in the Areas tab
+#          also (if map server is connected)"): a green row with "You are here", a green dot on its group's heading
+#          (folded too) and a "You are here: <area>" link above the list that unfolds the group and scrolls to the row.
+#          A group heading's name lights its areas on the map when pointed at (the others fade) and shows them all on a
+#          click (user, 2026-12-09); its chevron folds it. The Map page's legend lights its groups the same way
+VERSION = "2.55.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

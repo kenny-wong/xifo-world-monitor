@@ -4,6 +4,9 @@
 // exits, teleports (game/mobs/<zone>.json "tp"), NMs, the Voidwalker NMs' spots, monster spawns ("m"), quest NPCs,
 // mission NPCs
 export const POINT_KINDS = ["exit", "tp", "nm", "vw", "mob", "q", "m"];
+// The kinds of teleport marks, in the legend's order; each has its own switch (on.tp_<kind>, on unless false).
+export const TP_KINDS = ["home", "guide", "crag", "maw", "waypoint"];
+export const tpShown = (on, tk) => !!on.tp && on[`tp_${tk}`] !== false;
 
 // The spots an area's Voidwalker NMs stand hidden at: all of them share the same ones (tools/voidwalker.py), so they
 // are drawn once, not once per NM. [[map, px, py, grid]]
@@ -166,7 +169,7 @@ export function placesOn(data, map, on) {
   });
   if (on.tp) {
     (data.tp || []).forEach((t, i) => {
-      if (t[2] === map) out.push({ kind: "tp", tk: t[0], i, x: t[3], y: t[4], grid: t[5] });
+      if (t[2] === map && tpShown(on, t[0])) out.push({ kind: "tp", tk: t[0], i, x: t[3], y: t[4], grid: t[5] });
     });
   }
   if (on.exit) {

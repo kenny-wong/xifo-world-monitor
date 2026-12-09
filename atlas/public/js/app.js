@@ -8,7 +8,7 @@ import { GROUP_MODES, LAND_BY_KEY, groupColor, groupKey, groupOrder, groupZones,
 import { clusterOffsets, declutter, edgePointer, labelPriority, spreadNear } from "./labels.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
-import { POINT_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, voidSpots } from "./points.js";
+import { POINT_KINDS, TP_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, tpShown, voidSpots } from "./points.js";
 import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
 import { linkPath, routeChain, smoothPath } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
@@ -676,11 +676,27 @@ async function main() {
   }
   $("legend").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-leg]");
-    if (!b) return;
-    const pts = zones.filter((z) => z.at && state.exps.has(z.exp) && groupKey(z, state.group) === b.dataset.leg)
-      .flatMap((z) => (z.shape ? z.shape.flat() : [z.at]));
-    if (pts.length) flyToBox(bbox([pts]), 0.75, 0.6);
+    if (b) flyToGroup(groupMembers(b.dataset.leg, false));
   });
+  // a group's areas: those the list shows (expansions and search), or the legend's (expansions only)
+  function groupMembers(key, listed) {
+    const from = listed ? filterZones(zones, { exps: state.exps, query: state.query }) : zones.filter((z) => state.exps.has(z.exp));
+    return from.filter((z) => groupKey(z, state.group) === key);
+  }
+  function flyToGroup(zs) {
+    const pts = zs.filter((z) => z.at).flatMap((z) => (z.shape ? z.shape.flat() : [z.at]));
+    if (pts.length) flyToBox(bbox([pts]), 0.75, 0.6);
+  }
+  // (2.55.0) the group pointed at: its areas stand out, the others fade (#map.grp-focus, .grp-in)
+  let hotGroup = null;
+  function setHotGroup(key, listed = true) {
+    if (hotGroup === key) return;
+    for (const list of els.values()) for (const el of list) el.classList.remove("grp-in");
+    hotGroup = key;
+    mapEl.classList.toggle("grp-focus", key != null);
+    if (key == null) return;
+    for (const z of groupMembers(key, listed)) for (const el of els.get(z.id) || []) el.classList.add("grp-in");
+  }
 
   // (monitor 2.44.1, user: "option to totally remove coloured zone") the left end is Off: no fill and no outline, the
   // areas still light up when pointed at or picked, and still take clicks
@@ -1392,8 +1408,8 @@ async function main() {
     }
     if (i < 0 || !at) return;
     const shownAs = d.nm[i]?.vw && pk === "nm" ? "vw" : pk; // a Voidwalker NM: the area's Voidwalker spots
-    if (!state.pts[shownAs]) {
-      state.pts = { ...state.pts, [shownAs]: true };
+    if (pk === "tp" ? !tpShown(state.pts, p.kind) : !state.pts[shownAs]) {
+      state.pts = { ...state.pts, [shownAs]: true, ...(pk === "tp" ? { [`tp_${p.kind}`]: true } : {}) };
       renderPointsUi();
     }
     card0SetFloor(at[0]);
@@ -1431,8 +1447,13 @@ async function main() {
     };
     const label = { exit: "ptExit", tp: "ptTp", nm: "ptNm", vw: "ptVw", mob: "ptMob", q: "ptQuest", m: "ptMission" };
     const box = $("ptFilters");
-    box.innerHTML = `<span class="pt-show">${esc(tr("ptShow"))}</span>` + POINT_KINDS.filter((k) => counts[k]).map((k) =>
-      `<button type="button" class="pt-f" data-pf="${k}" aria-pressed="${state.pts[k]}"><span class="pt-ico pt-${k}"></span>${esc(tr(label[k]))} <span class="count">${counts[k]}</span></button>`).join("");
+    // teleports: one chip per kind (home points, survival guides...), each in its own colour
+    const placedTp = d.tp.filter((t) => t[2] != null).map((t) => t[0]);
+    const tpKinds = [...TP_KINDS, ...placedTp].filter((k, j, a) => placedTp.includes(k) && a.indexOf(k) === j);
+    const chip = (pf, ico, text, n, on) => `<button type="button" class="pt-f" data-pf="${pf}" aria-pressed="${on}"><span class="pt-ico ${ico}"></span>${esc(text)} <span class="count">${n}</span></button>`;
+    box.innerHTML = `<span class="pt-show">${esc(tr("ptShow"))}</span>` + POINT_KINDS.filter((k) => counts[k]).map((k) => (k === "tp"
+      ? tpKinds.map((tk) => chip(`tp_${tk}`, `pt-tp tp-${tk}`, tr(`kp_${tk}`) || tr(label.tp), placedTp.filter((x) => x === tk).length, tpShown(state.pts, tk))).join("")
+      : chip(k, `pt-${k}`, tr(label[k]), counts[k], state.pts[k]))).join("");
     box.hidden = false;
     const row = (kind, p, i) => {
       const at = p.at ? (kind === "nm" ? p.at[0] : p.at) : null;
@@ -1450,8 +1471,18 @@ async function main() {
       + list("m", "missionNpcs", d.npc.map((p, i) => [p, i]).filter(([p]) => p.m));
     for (const b of box.querySelectorAll("[data-pf]")) {
       b.addEventListener("click", () => {
-        state.pts = { ...state.pts, [b.dataset.pf]: !state.pts[b.dataset.pf] };
-        b.setAttribute("aria-pressed", String(state.pts[b.dataset.pf]));
+        const pf = b.dataset.pf;
+        if (pf.startsWith("tp_")) {
+          const tk = pf.slice(3);
+          if (!state.pts.tp) { // every teleport was off (the one Teleports switch before 2.55.0): turn on only this kind
+            state.pts = { ...state.pts, tp: true };
+            for (const k of tpKinds) state.pts[`tp_${k}`] = k === tk;
+          } else state.pts = { ...state.pts, [pf]: !tpShown(state.pts, tk) };
+          for (const c of box.querySelectorAll('[data-pf^="tp_"]')) c.setAttribute("aria-pressed", String(tpShown(state.pts, c.dataset.pf.slice(3))));
+        } else {
+          state.pts = { ...state.pts, [pf]: !state.pts[pf] };
+          b.setAttribute("aria-pressed", String(state.pts[pf]));
+        }
         drawMiniPoints();
         if (lb.zone && lb.data) drawLbPoints();
         saveSettings();
@@ -1962,7 +1993,14 @@ async function main() {
   });
 
   // ---- the list of all areas, grouped like the map is coloured; both languages' names ----
+  // (2.55.0) state.meZone: your area while the map server runs (live-ui.js meZone), marked in the list
   function renderList() {
+    const meZ = state.meZone != null ? byId.get(state.meZone) : null;
+    $("listMe").hidden = !meZ;
+    if (meZ) {
+      $("listMe").textContent = tr("listMe", { a: nameOf(meZ) });
+      $("listMe").title = tr("listMeTip");
+    }
     const list = filterZones(zones, { exps: state.exps, query: state.query });
     $("listCount").textContent = String(list.length);
     if (!$("listBox").open) return;
@@ -1974,11 +2012,15 @@ async function main() {
       if (!state.query) zs.sort(byName);
       const head = byExp ? `data-exp="${k}"` : `data-gc="${groupColor(state.group, k, regionPalette)}"`;
       const open = !!state.query || !folded.has(k); // a search shows every match, folded or not
-      html += `<h3 ${head}><button type="button" class="grp" data-grp="${esc(k)}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span><span class="sw"></span><span class="grp-nm">${groupHtml(k)}</span> <span class="count">${zs.length}</span></button></h3><ul${open ? "" : " hidden"}>`;
+      const hasMe = !!meZ && zs.includes(meZ);
+      // (2.55.0) the chevron folds; the name lights the group's areas on the map when pointed at and shows them all on a click
+      html += `<h3 ${head}${hasMe ? ' class="has-me"' : ""}><button type="button" class="grp grp-fold" data-grp="${esc(k)}" aria-expanded="${open}" title="${esc(tr(open ? "collapseAll" : "expandAll"))}"><span class="chev" aria-hidden="true"></span></button>`
+        + `<button type="button" class="grp grp-show" data-grp-show="${esc(k)}" title="${esc(tr("listGrpHint"))}"><span class="sw"></span><span class="grp-nm">${groupHtml(k)}</span> <span class="count">${zs.length}</span>${hasMe ? `<span class="me-dot" title="${esc(tr("listMeTag"))}"></span>` : ""}</button></h3><ul${open ? "" : " hidden"}>`;
       html += zs.map((z) => {
         const sub = otherName(z, names, L());
         const meta = [gameMaps?.[z.id] ? '<span class="has-map" aria-hidden="true">▦</span>' : "", z.kind === "field" || state.group === "kind" ? "" : esc(kindName(z.kind, WORDS))].filter(Boolean).join(" ");
-        return `<li${byExp ? "" : ` data-exp="${z.exp}"`}><button class="link-btn" data-goto="${z.id}">${byExp ? "" : `<span class="dot" title="${esc(expName(z.exp, L()))}"></span>`}<span class="nm">${esc(nameOf(z))}</span>${sub ? `<span class="sub" lang="${L() === "ja" ? "en" : "ja"}">${esc(sub)}</span>` : ""}</button><span class="kind">${meta}</span></li>`;
+        const me = z === meZ;
+        return `<li${byExp ? "" : ` data-exp="${z.exp}"`}${me ? ' class="me"' : ""}><button class="link-btn" data-goto="${z.id}">${byExp ? "" : `<span class="dot" title="${esc(expName(z.exp, L()))}"></span>`}<span class="nm">${esc(nameOf(z))}</span>${sub ? `<span class="sub" lang="${L() === "ja" ? "en" : "ja"}">${esc(sub)}</span>` : ""}</button><span class="kind">${me ? `<span class="me-tag">${esc(tr("listMeTag"))}</span>` : ""}${meta}</span></li>`;
       }).join("");
       html += "</ul>";
     }
@@ -1996,6 +2038,7 @@ async function main() {
       const b = $("list").querySelector(`[data-grp="${CSS.escape(k)}"]`);
       if (!b) continue;
       b.setAttribute("aria-expanded", String(!fold));
+      b.title = tr(fold ? "expandAll" : "collapseAll");
       b.closest("h3").nextElementSibling.hidden = fold;
     }
     state.collapsed = { ...state.collapsed, [state.group]: [...set] };
@@ -2004,9 +2047,38 @@ async function main() {
   $("list").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-grp]");
     if (b) setFolded([b.dataset.grp], b.getAttribute("aria-expanded") === "true");
+    const show = ev.target.closest("[data-grp-show]");
+    if (show) flyToGroup(groupMembers(show.dataset.grpShow, true));
   });
+  // (2.55.0) pointing at a group's name in the list (or a group in the Map page's legend) lights its areas on the map
+  const grpTarget = (ev) => ev.target.closest?.("#list [data-grp-show], #legend [data-leg]");
+  const grpKeyOf = (b) => b && (b.dataset.grpShow ?? b.dataset.leg);
+  for (const type of ["pointerover", "focusin"]) {
+    document.addEventListener(type, (ev) => {
+      if (ev.pointerType === "touch") return;
+      const b = grpTarget(ev);
+      const k = grpKeyOf(b);
+      if (k === hotGroup) return;
+      setHotGroup(k == null ? null : k, b?.closest("#list") != null);
+    });
+  }
   const allGroups = () => groupOrder(state.group, zones);
   $("expandAll").addEventListener("click", () => setFolded(allGroups(), false));
+  // (2.55.0) "You are here: ...": unfold your area's group and bring its row into view
+  $("listMe").addEventListener("click", () => {
+    const meZ = byId.get(state.meZone);
+    if (!meZ) return;
+    if (!$("listBox").open) $("listBox").open = true; // (renders the list now, not at its toggle event)
+    const key = [...groupZones([meZ], state.group, groupOrder(state.group, zones)).keys()][0];
+    if (key != null && (state.collapsed[state.group] || []).includes(key)) setFolded([key], false);
+    else renderList();
+    const row = $("list").querySelector("li.me");
+    if (!row) return; // filtered out by the search or the expansions
+    row.scrollIntoView({ block: "center", behavior: "smooth" });
+    row.classList.remove("flash");
+    void row.offsetWidth;
+    row.classList.add("flash");
+  });
   $("collapseAll").addEventListener("click", () => setFolded(allGroups(), true));
 
   // ---- minimap ----
@@ -2133,6 +2205,7 @@ async function main() {
   setPanelWidth(saved.panelW ?? PANEL_WIDTH);
   setInfoWidth(saved.infoW ?? INFO_WIDTH);
   if (saved.pts && typeof saved.pts === "object") for (const k of POINT_KINDS) if (typeof saved.pts[k] === "boolean") state.pts[k] = saved.pts[k];
+  if (saved.pts && typeof saved.pts === "object") for (const k of TP_KINDS) if (typeof saved.pts[`tp_${k}`] === "boolean") state.pts[`tp_${k}`] = saved.pts[`tp_${k}`];
   if (saved.pts && saved.pts.exit === undefined) state.pts.exit = true; // exits came in 1.5.0
   if (saved.collapsed && typeof saved.collapsed === "object") {
     for (const m of GROUP_MODES) if (Array.isArray(saved.collapsed[m])) state.collapsed[m] = saved.collapsed[m].map(String);
@@ -2160,6 +2233,11 @@ async function main() {
   setupLive({
     viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area, L,
     card: () => infoCard, lib: () => lib, first: firstLive,
+    meZone: (id) => { // your area, or null when the map server is not running
+      if (state.meZone === id) return;
+      state.meZone = id;
+      renderList();
+    },
     // the Live and Travels pages, shown since the start, get their contents
     liveTabs: () => {
       for (const id of ["liveBox", "travelBox"]) $(id).removeAttribute("data-wait");

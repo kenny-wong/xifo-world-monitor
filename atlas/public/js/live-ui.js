@@ -555,6 +555,7 @@ export async function setupLive(ctx) {
       opts.me = live.me.name;
       save();
     }
+    ctx.meZone?.(d.live?.ok && live.me && byId.has(live.me.zone) ? live.me.zone : null); // (2.55.0) the Areas list marks it
     drawPlayers();
     drawOtherNms();
     applyNms();

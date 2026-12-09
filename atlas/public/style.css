@@ -517,10 +517,28 @@ html[lang="ja"] .lbl.region { text-transform: none; letter-spacing: .12em; }
 .grp-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chev { width: 8px; height: 8px; flex: none; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
 .grp[aria-expanded="false"] .chev { transform: rotate(-45deg); }
+/* (2.55.0) list headings: the chevron folds, the name shows the group on the map */
+.list h3 { gap: 0; }
+.list .grp.grp-fold { width: 22px; flex: none; justify-content: center; padding: 6px 0; }
+.list .grp.grp-show { flex: 1; min-width: 0; width: auto; }
+.list .grp-show:hover .grp-nm { text-decoration: underline; }
+#map.grp-focus .zone:not(.grp-in) { fill-opacity: calc(var(--fill) * .3); stroke-opacity: .3; }
+#map.grp-focus .zone.grp-in { fill-opacity: calc(var(--fill) + .3); stroke: #fff; stroke-width: calc(2.5px * var(--inv)); }
+#map.grp-focus .marker:not(.grp-in) { opacity: .3; }
+#map.grp-focus .marker.grp-in { outline: 3px solid #fff; z-index: 4; }
 .list li { padding-left: 19px; border-radius: 6px; }
 .list-group-row { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 12.5px; color: var(--ink-2); }
 .list-group-row .seg { flex: 1; margin-top: 0; }
 .list-tools { display: flex; gap: 6px; justify-content: flex-end; margin: 2px 0 -4px; font-size: 12.5px; color: var(--ink-3); }
+/* (2.55.0) your area while the map server runs: green like your mark on the map */
+.list-tools .list-me { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4ade80; font-weight: 600; }
+.list-tools .list-me::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, .35); vertical-align: 1px; }
+.list li.me { background: rgba(34, 197, 94, .14); box-shadow: inset 3px 0 0 #22c55e; }
+.list li.me .nm { color: #bbf7d0; font-weight: 600; }
+.list li.me.flash { animation: me-flash 1.4s ease-out 2; }
+@keyframes me-flash { 50% { background: rgba(34, 197, 94, .38); } }
+.list .me-tag { margin-right: 6px; padding: 1px 6px; border-radius: 6px; background: #166534; color: #dcfce7; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.list h3 .me-dot { flex: none; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, .35); }
 .goto:hover { text-decoration: none; }
 .kids .goto { padding: 2px 6px; margin-left: -6px; border-radius: 6px; }
 .kids .goto:hover, .kids .goto:focus-visible { background: rgba(255, 255, 255, .07); }
@@ -700,7 +718,7 @@ body.lb-open .pt-tip { display: flex; }
 .kp-pop { --k: #e879f9; }
 .kp-aby { --k: #fb923c; }
 .kp-home { --k: #7dd3fc; width: 24px; height: 24px; }
-.kp-guide { --k: #86efac; width: 24px; height: 24px; }
+.kp-guide { --k: #f472b6; width: 24px; height: 24px; }
 .kp-crag { --k: #67e8f9; }
 .kp-maw { --k: #c4b5fd; width: 24px; height: 24px; }
 .kp-waypoint { --k: #5eead4; width: 24px; height: 24px; }
@@ -727,7 +745,7 @@ body.lb-open .pt-tip { display: flex; }
 .kp-f-pop { --k: #e879f9; }
 .kp-f-aby { --k: #fb923c; }
 .kp-f-home { --k: #7dd3fc; }
-.kp-f-guide { --k: #86efac; }
+.kp-f-guide { --k: #f472b6; } /* (2.55.0) pink: the green was too close to the exits */
 .kp-f-crag { --k: #67e8f9; }
 .kp-f-maw { --k: #c4b5fd; }
 .kp-f-waypoint { --k: #5eead4; }
@@ -877,12 +895,17 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .pt-mob:hover > *, .pt-mob.hot > * { transform: scale(calc(var(--u) * 8)); }
 .pt-mob.mob-sel > * { stroke: var(--accent); stroke-width: 0.5; transform: scale(calc(var(--u) * 7)); }
 .pt-tp > * { fill: #7dd3fc; stroke: #0c2a3a; stroke-width: 0.3; }
-.pt-tp.tp-guide > * { fill: #86efac; stroke: #052e16; }
+.pt-tp.tp-guide > * { fill: #f472b6; stroke: #500724; }
 .pt-tp.tp-crag > * { fill: #67e8f9; }
 .pt-tp.tp-maw > * { fill: #c4b5fd; stroke: #2e1065; }
 .pt-tp.tp-waypoint > * { fill: #5eead4; stroke: #042f2e; }
 .pt-ico.pt-mob { background: #f5efe2; border-color: #1c1a16; width: 8px; height: 8px; }
 .pt-ico.pt-tp { background: #7dd3fc; border-color: #0c2a3a; border-radius: 1px; transform: rotate(45deg) scale(.85); }
+/* (2.55.0) one legend chip per teleport kind, in the colour of its marks */
+.pt-ico.pt-tp.tp-guide { background: #f472b6; border-color: #500724; }
+.pt-ico.pt-tp.tp-crag { background: #67e8f9; }
+.pt-ico.pt-tp.tp-maw { background: #c4b5fd; border-color: #2e1065; }
+.pt-ico.pt-tp.tp-waypoint { background: #5eead4; border-color: #042f2e; }
 .mob-spawn polygon { fill: rgba(240, 196, 106, .28); stroke: #f0c46a; stroke-width: calc(var(--u) * 1.6); stroke-linejoin: round; pointer-events: none; }
 /* (monitor 2.52.0) the clicked monster's picture standing on each of its spawn points (sized in screen px by --u) */
 .mob-faces { pointer-events: none; }

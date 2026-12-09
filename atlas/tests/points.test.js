@@ -71,3 +71,15 @@ test("an area's Voidwalker spots are drawn once as their own kind, not once per 
   assert.deepEqual(placesOn(data, 1, { vw: true }).map((p) => `${p.kind}:${p.i}`), ["vw:2"]);
   assert.deepEqual(voidSpots({ nm: [{ n: "x" }] }), []);
 });
+
+test("each kind of teleport (home point, survival guide...) has its own switch on the area map", async () => {
+  const { TP_KINDS, tpShown } = await import("../public/js/points.js");
+  assert.deepEqual(TP_KINDS.slice(0, 2), ["home", "guide"]);
+  const data = { tp: [["home", "Home Point #1", 0, 1, 1, "A-1"], ["guide", "Survival Guide", 0, 2, 2, "B-2"], ["home", "Home Point #2", 1, 3, 3, "C-3"]] };
+  const marks = (on) => placesOn(data, 0, on).map((p) => `${p.tk}:${p.i}`);
+  assert.deepEqual(marks({ tp: true }), ["home:0", "guide:1"]);
+  assert.deepEqual(marks({ tp: true, tp_guide: false }), ["home:0"]);
+  assert.deepEqual(marks({ tp: false, tp_guide: true }), []); // the Teleports switch of older settings still turns them all off
+  assert.equal(tpShown({ tp: true }, "guide"), true);
+  assert.equal(tpShown({ tp: true, tp_home: false }, "home"), false);
+});
