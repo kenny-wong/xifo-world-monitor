@@ -341,7 +341,32 @@ check("after its own kill the spot rolls again 5 min later" in d["notes"], "lott
 check(nms.drop_chance(150) == 15.0 and nms.drop_chance(150, 2.0) == 30.0, "drop chance: common 15%, x2 = 30%")
 check(nms.drop_chance(150, 2.0, 1) == 60.0 and nms.drop_chance(150, 2.0, 2) == 80.0 and nms.drop_chance(150, 1.0, 4) == 45.0,
       "drop chance with Treasure Hunter: TH1 30% x2, TH2 40% x2, TH4 45%")
-check(nms.drop_chance(1000, 0.5) == 100.0 and nms.drop_chance(0, 9) == 0.0, "an 'always' drop stays always, none stays none")
+check(nms.drop_chance(1000) == 100.0 and nms.drop_chance(1000, 20.0, 4) == 100.0 and nms.drop_chance(0, 9) == 0.0,
+      "an 'always' drop stays always at x1 and more, none stays none")
+check(nms.drop_chance(1000, 0.5) == 50.0 and nms.drop_chance(1000, 0.0) == 0.0,
+      "below x1 an 'always' drop is multiplied too, as the server rolls it; x0 = no drops")
+# (2.58.1) the rate a drop is multiplied by: notorious monsters can have their own
+with tempfile.TemporaryDirectory() as rate_dir:
+    def rates(default, local=None):
+        """(a notorious monster's, another monster's) rate with these lines in default/map.lua and settings/map.lua"""
+        os.makedirs(os.path.join(rate_dir, "settings", "default"), exist_ok=True)
+        for name, lines in (("default/map.lua", default), ("map.lua", local or [])):
+            with open(os.path.join(rate_dir, "settings", name), "w") as f:
+                f.write("xi.settings.map = {" + chr(10) + "".join("    %s,%s" % (x, chr(10)) for x in lines) + "}" + chr(10))
+        return nms.drop_multiplier(rate_dir, True), nms.drop_multiplier(rate_dir)
+
+    ALL, OWN = "Monster item drops", "Notorious monster drops"
+    both = ["DROP_RATE_MULTIPLIER = 1.0", "NM_DROP_RATE_MULTIPLIER = -1.0"]
+    check(rates(both, ["DROP_RATE_MULTIPLIER = 2.0", "NM_DROP_RATE_MULTIPLIER = 20.0"]) == ((20.0, OWN), (2.0, ALL)),
+          "drop rate: an NM takes its own x20, other monsters x2")
+    check(rates(both, ["NM_DROP_RATE_MULTIPLIER = 20.0", "DROP_RATE_MULTIPLIER = 2.0"]) == ((20.0, OWN), (2.0, ALL)),
+          "drop rate: in either order in the file")
+    check(rates(both, ["DROP_RATE_MULTIPLIER = 2.0", "NM_DROP_RATE_MULTIPLIER = -1.0"]) == ((2.0, ALL), (2.0, ALL)),
+          "drop rate: below 0 = the same as other monsters")
+    check(rates(both, ["DROP_RATE_MULTIPLIER = 2.0", "NM_DROP_RATE_MULTIPLIER = 0.0"])[0] == (0.0, OWN), "drop rate: 0 = NMs drop nothing")
+    check(rates(both) == ((1.0, ALL), (1.0, ALL)), "drop rate: the defaults when nothing is set")
+    check(rates(both[:1], ["DROP_RATE_MULTIPLIER = 2.0", "NM_DROP_RATE_MULTIPLIER = 20.0"])[0] == (2.0, ALL),
+          "drop rate: a server without the NM setting uses the one rate for all")
 check(nms.drop_chance(240, 5.0) == 100.0, "never over 100%")
 check(nms.drop_chance(200) == 15.0, "a chance between brackets takes its bracket's (20% rolls as 15%), as the server")
 timed = {"kind": "timed", "name": "Argus", "ids": [1, 2], "cond": [], "time": {"timer": [64800, 75600], "first": None}}
@@ -719,6 +744,23 @@ check(bs[0]["name"] == "Horns of War" and bs[1] == {"k": "zeni", "price": [2000,
 check(pn.detail(0)["pops"][0]["items"][0]["sources"][0]["k"] == "battle" and pn.sources_of("nothing") == [],
       "an item with no source: an empty list")
 
+# (2.58.1) the card's chances: a notorious monster's own rate, and the common one for one listed only for its long timer
+rate_server = os.path.join(tmp, "rate-server")
+os.makedirs(os.path.join(rate_server, "settings", "default"))
+with open(os.path.join(rate_server, "settings", "default", "map.lua"), "w") as f:
+    f.write(chr(10).join(["xi.settings.map = {", "    DROP_RATE_MULTIPLIER = 2.0,", "    NM_DROP_RATE_MULTIPLIER = 20.0,", "}"]))
+rate_file = os.path.join(tmp, "nm_rates.json")
+with open(rate_file, "w") as f:
+    json.dump({"zones": {}, "items": {}, "nms": [
+        {"zone": 100, "name": "Marked", "kind": "timed", "ids": [1], "spawn": [], "time": {}, "drops": [["ice_shield", 10]]},
+        {"zone": 100, "name": "Unmarked", "kind": "timed", "ids": [2], "spawn": [], "time": {}, "big": True, "drops": [["ice_shield", 10]]}]}, f)
+rn = nms.Nms(rate_server, None, mp, data_path=rate_file, checklist_path=os.path.join(tmp, "ck_rates.json"))
+marked, unmarked = rn.detail(0), rn.detail(1)
+check((marked["drop_rule"], marked["drop_rate"], marked["drops"][0]["yours"]) == ("Notorious monster drops", 20.0, 20.0),
+      "detail: a notorious monster's 1% drop at x20 = 20%")
+check((unmarked["drop_rule"], unmarked["drop_rate"], unmarked["drops"][0]["yours"]) == ("Monster item drops", 2.0, 2.0),
+      "detail: a monster not marked notorious keeps the common rate, 1% at x2 = 2%")
+
 print("== routes")
 os.makedirs(os.path.join(server, "settings", "default"))
 with open(os.path.join(server, "settings", "default", "main.lua"), "w") as f:
@@ -918,7 +960,7 @@ _, _, body = get("/api/nms/detail?i=0")
 dt = json.loads(body)
 check(dt["hp"] == 230 and dt["behave"] == ["links"] and dt["steal"][0]["name"] == "Lizard Tail", "/api/nms/detail: HP, behaviour, steal")
 check(dt["drops"][0]["slug"] == "bounding_boots" and dt["drops"][0]["rate"] == 15.0, "/api/nms/detail: key drops first, rate in %")
-check(dt["drop_rate"] == 2.0 and dt["drops"][0]["yours"] == 30.0 and dt["drops"][0]["th"] == [60.0, 80.0, 85.0, 90.0],
+check(dt["drop_rule"] == "Monster item drops" and dt["drop_rate"] == 2.0 and dt["drops"][0]["yours"] == 30.0 and dt["drops"][0]["th"] == [60.0, 80.0, 85.0, 90.0],
       "/api/nms/detail: your chance (Monster item drops x2) and with TH1 to TH4: %s" % dt["drops"][0])
 grp = [x for x in dt["drops"] if x.get("group")][0]
 check(abs(grp["items"][0]["rate"] - 7.5) < 0.01 and abs(grp["items"][1]["rate"] - 2.5) < 0.01,

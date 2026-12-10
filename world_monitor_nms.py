@@ -192,18 +192,30 @@ def stat_multiplier(server):
     return 1.0
 
 
-def drop_multiplier(server):
-    """map.DROP_RATE_MULTIPLIER (settings/map.lua, else the default; RULES "Monster item drops"): the map server
-    multiplies every drop roll's chance by it (mob_entity.cpp DropItems). A hardcore character can carry its own."""
+def drop_multiplier(server, notorious=False):
+    """(multiplier, the RULES setting it comes from): the map server multiplies every drop roll's chance by it
+    (mob_entity.cpp DropItems). map.DROP_RATE_MULTIPLIER ("Monster item drops") from settings/map.lua, else the default.
+    (2.58.1) A monster marked notorious takes map.NM_DROP_RATE_MULTIPLIER ("Notorious monster drops") on a server that
+    has it (its default settings list it), unless it is below 0: the same as other monsters. A hardcore character can
+    carry its own rate."""
+    texts = []
     for name in (os.path.join("settings", "map.lua"), os.path.join("settings", "default", "map.lua")):
         try:
             with open(os.path.join(server, name), "r", encoding="utf-8", errors="replace") as f:
-                m = re.search(r"^\s*DROP_RATE_MULTIPLIER\s*=\s*(-?[0-9.]+)", f.read(), re.M)
+                texts.append(f.read())
         except OSError:
-            continue
-        if m:
-            return max(0.0, float(m.group(1)))
-    return 1.0
+            texts.append("")
+
+    def value(key):
+        found = [re.search(r"^\s*%s\s*=\s*(-?[0-9.]+)" % key, text, re.M) for text in texts]
+        return next((float(m.group(1)) for m in found if m), None)
+
+    if notorious and re.search(r"^\s*NM_DROP_RATE_MULTIPLIER\s*=", texts[1], re.M):
+        own = value("NM_DROP_RATE_MULTIPLIER")
+        if own is not None and own >= 0:
+            return own, "Notorious monster drops"
+    normal = value("DROP_RATE_MULTIPLIER")
+    return (1.0 if normal is None else max(0.0, normal)), "Monster item drops"
 
 
 # Treasure Hunter: a drop's chance (in 1/10000) is replaced by its bracket's chance at the TH level
@@ -230,10 +242,11 @@ TH_BRACKETS = [2400, 1500, 1000, 500, 100, 50, 0]
 
 def drop_chance(rate, multiplier=1.0, th=0):
     """The chance in % a kill drops an item (or a group) of zone data rate `rate` (per mille: common = 150), as the
-    map server rolls it: Treasure Hunter's bracket chance, times map.DROP_RATE_MULTIPLIER, at most 100."""
+    map server rolls it: Treasure Hunter's bracket chance, times the drop rate (drop_multiplier), at most 100. An
+    'always' drop has no bracket, but is multiplied too (2.58.1): below x1 it is no longer certain."""
     base = max(0, min(10000, int(rate * 10)))
     if base in (0, 10000):
-        return 100.0 if base else 0.0
+        return round(min(100.0, base * multiplier / 100.0), 2)
     bracket = next(k for k, lo in enumerate(TH_BRACKETS) if base >= lo)
     return round(min(100.0, TH_TABLE[max(0, min(14, th))][bracket] * multiplier / 100.0), 2)
 
@@ -1373,9 +1386,10 @@ class Nms:
             out["stat"] = {"names": ["STR", "DEX", "VIT", "AGI", "INT", "MND", "CHR"], "lvl": nm.get("lvl"),
                            "lo": [int(v * rate) for v in nm["stat"]["lo"]], "hi": [int(v * rate) for v in nm["stat"]["hi"]],
                            "ranks": nm["stat"].get("ranks", "").upper(), "rate": rate}
-        # (2026-12-05) each chance as on retail ("rate") and on this world ("yours": Monster item drops in RULES,
+        # (2026-12-05) each chance as on retail ("rate") and on this world ("yours": the drop rate in RULES,
         # without Treasure Hunter; "th": with TH1 to TH4)
-        mult = drop_multiplier(self.server)
+        # (2.58.1) "big" = in this list for its long timer, but not marked notorious: other monsters' rate
+        mult, out["drop_rule"] = drop_multiplier(self.server, notorious=not nm.get("big"))
         out["drop_rate"] = mult
 
         def chances(rate, share=1.0):

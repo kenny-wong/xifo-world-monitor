@@ -1159,7 +1159,7 @@ export function phText(n, short = false) {
   return (n.ph || []).map((p) => (short || !p.lvl ? p.name : `${p.name} (Lv ${levelText(p.lvl)})`)).join(', ');
 }
 
-// (2026-12-05) a drop's chance on retail and on this world (Monster item drops in RULES, no Treasure Hunter); the
+// (2026-12-05) a drop's chance on retail and on this world (the drop rate in RULES, no Treasure Hunter); the
 // title gives it with TH1 to TH4
 // (2026-12-08) an item or set rolled more than once a kill (it.rolls, world_monitor_nms.py detail): each roll's
 // chances; "100% + 10%" when they differ, else the one chance
@@ -1319,10 +1319,11 @@ function dropsHtml(d, entry) {
       + `<td colspan="2">One of these${rollsMark(dr)}</td>${chanceCells(dr)}<td></td></tr>`;
     rows += dr.items.slice().sort((a, b) => (b.key - a.key) || b.rate - a.rate).map((x) => itemRow(x, true, got)).join('');
   }
+  const rule = `${d.drop_rule ?? 'Monster item drops'} x${d.drop_rate ?? 1}`;   // (2.58.1) NMs can have their own rate
   return `<table class="grid drops"><thead><tr><th></th><th>Drop</th><th></th><th class="num" title="Chance a kill on retail (one item of a group shares the group's chance)">Retail</th>`
-    + `<th class="num" title="Chance a kill on your world: Monster item drops x${d.drop_rate ?? 1} (RULES), without Treasure Hunter. Point at a chance for TH1 to TH4">Yours</th>`
+    + `<th class="num" title="Chance a kill on your world: ${rule} (RULES), without Treasure Hunter. Point at a chance for TH1 to TH4">Yours</th>`
     + `<th class="got" title="Tick the drops you got">Got</th></tr></thead><tbody>${rows}</tbody></table>`
-    + `<p class="hint">Yours: Monster item drops x${d.drop_rate ?? 1} in RULES, without Treasure Hunter; point at a chance to see it with TH1 to TH4.</p>`;
+    + `<p class="hint">Yours: ${rule} in RULES, without Treasure Hunter; point at a chance to see it with TH1 to TH4.</p>`;
 }
 
 // (2026-12-05) an NM's kills and drops, newest first, from the NM log (kept for good in <kit>/nm_history.json)

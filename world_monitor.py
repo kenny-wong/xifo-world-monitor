@@ -534,7 +534,10 @@ import world_monitor_update as update_info
 #          stamped in the program itself and not from the files: the release ("v0.4.19"), and a server with a version line
 #          of its own on top of it (OWN_VERSION.txt) gets both ("v0.4.19 by ... + v0.1.0 by ..."). When the files moved on
 #          since the build, their version follows (world_monitor_version.py)
-VERSION = "2.58.0"
+#   2.58.1 an NM's card: your drop chances follow "Notorious monster drops" in RULES on a server that has that setting;
+#          they always took "Monster item drops" (user, 2026-12-10). The card names the setting it used. With a rate below
+#          x1 an "always" drop shows its lower chance, as the server rolls it
+VERSION = "2.58.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
