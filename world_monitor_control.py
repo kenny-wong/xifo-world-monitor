@@ -324,7 +324,7 @@ class Control:
         self.cfg = cfg if cfg is not None else {}
         self.players = players or (lambda: None)
         self.list_procs = perf.list_processes        # (the tests stand one in)
-        self.version = version.Version(self.cfg.get("server_dir"), core.exe_name("xi_map"))   # (2.58.0) the Map card's
+        self.version = version.Version(self.cfg.get("server_dir"), core.exe_name("xi_map"), kit=self.kit)   # (2.58.0) the Map card's
         self.busy = None
         self.message = ""
         self.waiting = None                          # (pid, message, done) of a world Start / Restart started

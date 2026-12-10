@@ -110,6 +110,40 @@ if shutil.which("git"):
     program(repo, "dev (0123456789)")
     os.utime(os.path.join(repo, EXE), (2, 2))
     check(ver.Version(repo, EXE).read()["text"] == "dev (0123456789)", "a commit this folder does not have: the stamp")
+
+    print("== what is in the version (2.59.0)")
+    kit = os.path.join(tmp, "kit")
+    os.makedirs(kit)
+    with open(os.path.join(kit, "PATCH-NOTES.md"), "w", encoding="utf-8") as f:
+        f.write("# Notes\n\n## v1.3.0 \u00b7 2 May\n\n### New\n\u2022 later\n\n## v1.2.0 \u00b7 1 May 2026\n\n### New\n\u2022 a thing\n- another\n\n### Fixes\n\u2022 a fix\n\n## v1.1.0\n\u2022 old\n")
+    notes = ver.parse_notes(open(os.path.join(kit, "PATCH-NOTES.md"), encoding="utf-8").read(), "v1.2.0")
+    check(notes == {"date": "1 May 2026", "groups": [{"title": "New", "items": ["a thing", "another"]}, {"title": "Fixes", "items": ["a fix"]}]},
+          "one release's notes, and no other's: %s" % notes)
+    check(ver.parse_notes("## v1.2.0\n", "v9.9.9") is None and ver.parse_notes(None, "v1.2.0") is None, "a release the file does not have")
+    own(repo, "0.3.0", by="T")
+    commit("Own 0.3.0: zone.lua tidied")
+    git("commit", "-q", "--allow-empty", "-m", "a feature")
+    git("-c", "user.name=Other", "commit", "-q", "--allow-empty", "--author", "Other <o@example.com>", "-m", "someone else's change")
+    own(repo, "0.4.0", by="T")
+    top = commit("Own 0.4.0 (same number as the kit)")
+    own(repo, "0.5.0", by="T")
+    commit("Own 0.5.0: not built yet")
+    program(repo, "dev (%s)" % top)
+    v = ver.Version(repo, EXE, kit=kit)
+    got = v.patch()
+    check(got["release"] == {"version": "v1.2.0", "by": "Upstream", "date": "1 May 2026", "groups": notes["groups"]}, "the release with its notes")
+    rows = got["own"]["versions"]
+    check([r["version"] for r in rows] == ["0.4.0", "0.3.0", "0.2.0", "0.1.0"], "own versions, newest first, none after the one that runs: %s" % [r["version"] for r in rows])
+    check(rows[0]["changes"] == [{"where": "server", "text": "A feature"}], "only the own author's commits; a commit that only sets the number is left out: %s" % rows[0])
+    check(rows[1]["changes"] == [{"where": "server", "text": "zone.lua tidied"}], "a file name keeps its small letter: %s" % rows[1])
+    merged = ver.merge_history([("server", [{"version": "0.9.0", "date": "d1", "changes": ["s"]}]), ("launcher", [{"version": "0.9.0", "date": "d2", "changes": ["l"]},
+                               {"version": "0.10.0", "date": "d3", "changes": ["x"]}])], "0.9.0")
+    check(merged == [{"version": "0.9.0", "date": "d2", "changes": [{"where": "server", "text": "s"}, {"where": "launcher", "text": "l"}]}], "server and kit under one number, 0.10 after 0.9")
+    check(ver.Version(tmp, EXE, git=lambda *a: None, kit=kit).patch() == {"release": None, "own": None}, "nothing known: both empty")
+    with open(os.path.join(tmp, "VERSION.txt"), "w", encoding="utf-8") as f:
+        f.write("v1.2.0\n")
+    plain = ver.Version(tmp, EXE, git=lambda *a: None, kit=kit).patch()
+    check(plain["own"] is None and plain["release"]["groups"] == notes["groups"], "a release download: its notes only")
 else:
     print("   (no git here: skipped)")
 

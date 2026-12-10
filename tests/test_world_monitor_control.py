@@ -481,14 +481,20 @@ console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, 
   page.programState({ key: 'xi_map', running: false, db: false }),
   page.restartText({ owner: 'world' }).includes('world stops'), page.restartText({ owner: 'launcher' }).includes('the five start again'),
   page.restartText({ owner: 'none' }).includes("launcher's way"),
-  page.versionText({ running: true }), page.versionText({ running: true, version: { text: 'v1.2.3', commit: 'abc1234', dirty: true, files: 'v0.3.0' } })]));
+  page.versionText({ running: true }), page.versionText({ running: true, version: { text: 'v1.2.3', commit: 'abc1234', dirty: true, files: 'v0.3.0' } }),
+  page.patchHtml(null), page.patchHtml({ release: { version: 'v1.2.0', by: '', date: '', groups: [] }, own: null }),
+  page.patchHtml({ release: { version: 'v1.2.0', by: 'A', date: '9 May', groups: [{ title: 'New', items: ['<b>x</b>'] }] },
+    own: { version: '0.2.0', by: 'B', versions: [{ version: '0.2.0', date: 'd2', changes: [{ where: 'launcher', text: 'two' }] }, { version: '0.1.0', date: 'd1', changes: [{ where: 'server', text: 'one' }] }] } })]));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "server-control.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
     if res.returncode != 0:
         check(False, "server-control.js loads in Node: %s" % res.stderr.strip()[-300:])
     else:
-        o = json.loads(res.stdout)
+        *o, none, bare, both = json.loads(res.stdout)
+        check(none == "" and bare.count("<article") == 1 and "No patch notes" in bare, "patchHtml: nothing known, and a release without notes")
+        check(both.count("<article") == 2 and "&lt;b&gt;x" in both and "v1.2.0" in both and both.index("two") < both.index("Earlier versions") < both.index("one")
+              and "patch-where\">launcher" in both, "patchHtml: the release and the own version side by side, earlier versions after it")
         check(o == ["", "Stopped", "The launcher window holds the server", "The launcher window is open",
                     "Started without the launcher window (launcher_world.py): starting", "Running without the launcher (xi_map)",
                     "stopped", "map running, database answers", "map stopped, database stopped", True, True, True, None,

@@ -537,7 +537,10 @@ import world_monitor_update as update_info
 #   2.58.1 an NM's card: your drop chances follow "Notorious monster drops" in RULES on a server that has that setting;
 #          they always took "Monster item drops" (user, 2026-12-10). The card names the setting it used. With a rate below
 #          x1 an "always" drop shows its lower chance, as the server rolls it
-VERSION = "2.58.1"
+#   2.59.0 Server tab: what is in the version that runs, in two lists side by side (user, 2026-12-10): the release's patch
+#          notes (the kit's PATCH-NOTES.md), and the changes of the server's own version line when it has one, from the
+#          git history of the server and the kit, its earlier versions folded (/api/server/patch)
+VERSION = "2.59.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1378,6 +1381,8 @@ def make_handler(monitor):
                     return self.send(200, monitor.nms_live())
                 if url.path == "/api/server/control":
                     return self.send(200, monitor.control.report(monitor.status.server()))
+                if url.path == "/api/server/patch":
+                    return self.send(200, monitor.control.version.patch())
                 if url.path == "/api/nms/checklist":
                     return self.send(200, monitor.nms.checklist())
                 if url.path == "/api/nms/events":
