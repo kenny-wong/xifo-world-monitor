@@ -530,7 +530,11 @@ import world_monitor_update as update_info
 #   2.57.0 World map, Areas list: inside a group the areas go by type (City, Field, Dungeon, Battlefield, Instanced area,
 #          Ship or airship, Other), then by name, and fields show their type again (user, 2026-12-09: "Add back the type
 #          field", "inside group sort by type: City, Field, Dungeon .... other"; groups.js byKindThenName)
-VERSION = "2.57.0"
+#   2.58.0 Server tab: the Map card says which version of the map server runs (user, 2026-12-10), read from the commit
+#          stamped in the program itself and not from the files: the release ("v0.4.19"), and a server with a version line
+#          of its own on top of it (OWN_VERSION.txt) gets both ("v0.4.19 by ... + v0.1.0 by ..."). When the files moved on
+#          since the build, their version follows (world_monitor_version.py)
+VERSION = "2.58.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

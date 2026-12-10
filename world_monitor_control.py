@@ -34,6 +34,7 @@ except ImportError:         # (no kit anywhere: the monitor cannot show or start
     raise SystemExit("World monitor: the XI: Forever Offline kit was not found (its launcher_core.py). Start the monitor "
                      "with --kit <the kit folder>, or set XIFO_KIT.")
 import world_monitor_perf as perf
+import world_monitor_version as version
 
 LAUNCHER_MUTEX = "XIForeverOfflineLauncher"     # launcher_gui.pyw and launcher_world.py take it (one at a time)
 STATUS_FILE = "world-status.json"               # launcher_world.py's, in logs
@@ -323,6 +324,7 @@ class Control:
         self.cfg = cfg if cfg is not None else {}
         self.players = players or (lambda: None)
         self.list_procs = perf.list_processes        # (the tests stand one in)
+        self.version = version.Version(self.cfg.get("server_dir"), core.exe_name("xi_map"))   # (2.58.0) the Map card's
         self.busy = None
         self.message = ""
         self.waiting = None                          # (pid, message, done) of a world Start / Restart started
@@ -363,6 +365,9 @@ class Control:
         out = state(programs, launcher_lock_held(), world, up, players, self.busy, launcher=link)
         out["programs"] = program_actions(programs, out["owner"], port_open(self.cfg.get("db_port", 3306)), self.busy,
                                           launcher=link)
+        for row in out["programs"]:
+            if row["key"] == "xi_map":
+                row["version"] = self.version.read()
         out["log"] = log_tail(self.kit) if world else []
         out["message"] = self.message
         return out

@@ -14,6 +14,17 @@ export function programState(p) {
   return `map ${own}, database ${p.db ? 'answers' : 'stopped'}`;
 }
 
+// The Map card's version line and its tooltip: what the running map server was built from, or what a start would run.
+// DOM-free (tested).
+export function versionText(p) {
+  const v = p.version;
+  if (!v?.text) return null;
+  const notes = [p.running ? 'The version of the map server that is running.' : 'The version the map server starts with.'];
+  if (v.commit) notes.push(`Built from commit ${v.commit}${v.dirty ? ', with changes that were not committed' : ''}.`);
+  if (v.files) notes.push(`The server's files are ${v.files} now: build the server and restart it to run that.`);
+  return { text: `${v.text}${v.dirty ? ' (changed)' : ''}`, files: v.files ? `files: ${v.files}` : '', title: notes.join(' ') };
+}
+
 function drawPrograms(d) {
   const box = $('#srv-programs');
   if (!box) return;
@@ -26,8 +37,10 @@ function drawPrograms(d) {
       : button(p, 'start', 'Start', 'go', p.can_start, p.key === 'xi_map' ? 'Start the map server (and the database first when it does not answer)' : `Start ${p.key}`);
     // (2026-12-04) a stopped server that cannot be started says why on its card, not only in the button's tooltip
     const why = !p.running && !p.can_start && p.why ? `<span class="muted srv-prog-why">${esc(p.why)}</span>` : '';
+    const v = versionText(p);
+    const version = v ? `<span class="srv-prog-version" title="${esc(v.title)}">${esc(v.text)}${v.files ? ` <span class="srv-prog-files">${esc(v.files)}</span>` : ''}</span>` : '';
     return `<div class="srv-prog ${p.running ? 'on' : 'off'}"><span class="pg-dot"></span><span class="srv-prog-name"><b>${esc(p.label)}</b>`
-      + `<span class="muted">${esc(programState(p))}</span>${why}</span><span class="srv-prog-acts">${buttons}</span></div>`;
+      + `<span class="muted">${esc(programState(p))}</span>${version}${why}</span><span class="srv-prog-acts">${buttons}</span></div>`;
   }).join('');
 }
 

@@ -480,7 +480,8 @@ console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, 
   page.programState({ key: 'xi_search', running: false }), page.programState({ key: 'xi_map', running: true, db: true }),
   page.programState({ key: 'xi_map', running: false, db: false }),
   page.restartText({ owner: 'world' }).includes('world stops'), page.restartText({ owner: 'launcher' }).includes('the five start again'),
-  page.restartText({ owner: 'none' }).includes("launcher's way")]));
+  page.restartText({ owner: 'none' }).includes("launcher's way"),
+  page.versionText({ running: true }), page.versionText({ running: true, version: { text: 'v1.2.3', commit: 'abc1234', dirty: true, files: 'v0.3.0' } })]));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "server-control.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -490,7 +491,10 @@ console.log(JSON.stringify([page.ownerText(null), page.ownerText({ owner: null, 
         o = json.loads(res.stdout)
         check(o == ["", "Stopped", "The launcher window holds the server", "The launcher window is open",
                     "Started without the launcher window (launcher_world.py): starting", "Running without the launcher (xi_map)",
-                    "stopped", "map running, database answers", "map stopped, database stopped", True, True, True],
+                    "stopped", "map running, database answers", "map stopped, database stopped", True, True, True, None,
+                    {"text": "v1.2.3 (changed)", "files": "files: v0.3.0", "title": "The version of the map server that is running. "
+                     "Built from commit abc1234, with changes that were not committed. The server's files are v0.3.0 now: "
+                     "build the server and restart it to run that."}],
               "ownerText and programState: who holds the server and each card's state, in words: %s" % o)
 
 print("== a real start on its own, its output in a file (2.10.6)")

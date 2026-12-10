@@ -567,6 +567,8 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .srv-prog.off .pg-dot { background: var(--off); }
 .srv-prog-name { display: flex; flex-direction: column; line-height: 1.25; margin-right: auto; min-width: 0; }
 .srv-prog-name .muted { font-size: 11.5px; }
+.srv-prog-version { font-size: 11.5px; margin-top: 2px; }
+.srv-prog-files { color: var(--warn); }
 .btn.small { padding: 3px 12px; font-size: 12px; }
 .srv-prog-acts { display: flex; gap: 6px; flex: none; }
 .srv-body { padding: 8px 12px 10px; }
