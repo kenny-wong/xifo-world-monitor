@@ -548,7 +548,14 @@ import world_monitor_update as update_info
 #   2.60.2 NMs tab and World map: Beadeaux showed a "Dummy Map" with every NM on it (user, 2026-12-12). The client ships
 #          two unfinished placeholder maps (Beadeaux map 16, area 171 map 0), one dark patch that won every floor
 #          match; the map table leaves them out (maps.DUMMY_FILES) and the atlas's placements are made again
-VERSION = "2.60.2"
+#   2.60.3 Floors of NM spawns and players (user, 2026-12-12: DeVyu Headhunter on the wrong Beadeaux map). Maps.scores
+#          no longer counts a picture's grid lines as drawn (grid_lines: a floor covers the grid with its rooms, so
+#          another floor's bare grid looked drawn), and a spot inside a patch only one floor drew goes to the floor
+#          whose picture changes sharply at the patch's edge (Maps._patch_owner): a room filled near the parchment's
+#          usual colour had lost to a bare floor's darker stain; only for a close call (PATCH_CLOSE). Checked on the
+#          atlas's NMs and NPCs of every area with several floors: about 90 places moved, nearly all onto the floor
+#          that draws them
+VERSION = "2.60.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

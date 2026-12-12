@@ -22,6 +22,7 @@ import collections
 import hashlib
 import itertools
 import json
+import math
 import operator
 import os
 import re
@@ -327,6 +328,49 @@ def background_of(width, height, rgb):
     return r * 16 + 8, g * 16 + 8, b * 16 + 8
 
 
+GRID_STEP = 32      # px of the 512 map between two grid lines
+GRID_SAMPLES = 24   # pixels read along each line for grid_lines
+# (2.60.3) Maps._patch_owner: floors differ at a pixel when their colours spread this much (bare parchment of two
+# floors: about 8, up to 24; a room drawn on one: 70 and more); rays per spot, how far they go (px of the 512 map),
+# how many pixels in a row make the patch's edge, and how sharp the owner's change there must be
+PATCH_DIFFER = 36
+PATCH_RAYS = 16
+PATCH_REACH = 160
+PATCH_EDGE = 3
+PATCH_JUMP = 30
+PATCH_CLOSE = 0.5   # the patch's floor goes first only when its own score is at least this share of the best one's
+
+
+def grid_lines(width, height, rgb, bg):
+    """(2.60.3) Where a map's grid lines are: (columns, rows), each a set of offsets within one grid step, in the
+    picture's own pixels (x % step in columns is on a vertical line); empty for a picture without a grid. The lines
+    are 1 px wide every 32 px of the 512 map, but they start at 16 or 20 px depending on the picture, so they are
+    found in the picture: the offsets whose pixels are clearly further from the parchment than the rest. DOM-free."""
+    step = max(1, int(round(GRID_STEP * width / 512.0)))
+
+    def lines(axis):
+        size = width if axis == 0 else height
+        other = height if axis == 0 else width
+        across = [int(other * (i + 0.5) / GRID_SAMPLES) for i in range(GRID_SAMPLES)]
+        means = []
+        for off in range(step):
+            tot = n = 0
+            for start in range(step, size - step, step):
+                for o in across:
+                    x, y = (start + off, o) if axis == 0 else (o, start + off)
+                    r, g, b = rgb(x, y)
+                    tot += abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2])
+                    n += 1
+            means.append(tot / n if n else 0)
+        low = sorted(means)[len(means) // 2]
+        top = max(means)
+        if top < low * 1.5 + 8:
+            return set()
+        return {off for off, v in enumerate(means) if v > low + (top - low) / 2}
+
+    return lines(0), lines(1)
+
+
 def ink_at(width, height, rgba, bg, px, py, size=512):
     """How much is drawn at and right around (px, py) on a picture scaled to size x size: the mean distance from the
     parchment colour bg (0 = plain parchment). A spawn area on another floor lands on plain parchment."""
@@ -536,6 +580,7 @@ class Maps:
         self.lock = threading.Lock()
         self.decoded = {}    # file id -> (w, h, rgba) or None
         self.backgrounds = {}  # file id -> parchment colour
+        self.grids = {}      # (2.60.3) file id -> its grid lines (grid_lines), which Maps.scores does not count as ink
         self.pngs = {}       # file id -> PNG bytes
         self.textures = {}   # (path, texture name) -> texture, while logos are made (several share one texture)
         self.pixel_lock = threading.Lock()
@@ -789,16 +834,26 @@ class Maps:
                 pix = self.pixels(m["file"])     # (2.40.1) only the pixels looked at, not the whole picture
                 if pix is not None and m["file"] not in self.backgrounds:
                     self.backgrounds[m["file"]] = background_of(pix.width, pix.height, pix.rgb)
-                readers[m["file"]] = pix and (pix, self.backgrounds[m["file"]])
+                if pix is not None and m["file"] not in self.grids:
+                    self.grids[m["file"]] = grid_lines(pix.width, pix.height, pix.rgb, self.backgrounds[m["file"]])
+                readers[m["file"]] = pix and (pix, self.backgrounds[m["file"]], self.grids[m["file"]])
             return readers[m["file"]]
 
+        def on_grid(pix, cols, rows, x, y):
+            step = max(1, int(round(GRID_STEP * pix.width / 512.0)))
+            return x % step in cols or y % step in rows
+
         def ink(m, px, py):
-            """How far one pixel at (px, py) of the 512 picture is from the parchment, or None off the picture."""
-            pix, bg = reader(m)
+            """How far one pixel at (px, py) of the 512 picture is from the parchment, or None off the picture or on
+            one of its grid lines (2.60.3): a floor draws its rooms over the grid, so where another floor has rooms
+            this one showed bare grid lines, and those counted as drawn."""
+            pix, bg, (cols, rows) = reader(m)
             x, y = int(px * pix.width / 512.0), int(py * pix.height / 512.0)
             key = (m["file"], x, y)
             if key not in seen:
-                if 0 <= x < pix.width and 0 <= y < pix.height:
+                if on_grid(pix, cols, rows, x, y):
+                    seen[key] = None
+                elif 0 <= x < pix.width and 0 <= y < pix.height:
                     r, g, b = pix.rgb(x, y)
                     seen[key] = abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2])
                 else:
@@ -841,4 +896,85 @@ class Maps:
                 score = sum(drawn(m, px, py, INK_SPOT) + drawn(m, px, py, OWN_RING) for px, py in inside) / len(points)
             ranked.append((m["map"], score))
         ranked.sort(key=lambda r: -r[1])
+        if len(ranked) > 1:
+            owner = self._patch_owner(maps, reader, on_grid, points)
+            # (only a close call: where the floors do not share one parchment, or by the picture's burnt edge, the
+            # patches can mislead, and a floor the ink clearly prefers stays first)
+            if owner is not None and owner != ranked[0][0] and dict(ranked)[owner] >= PATCH_CLOSE * ranked[0][1]:
+                ranked.sort(key=lambda r: r[0] != owner)
         return ranked
+
+    def _patch_owner(self, maps, reader, on_grid, points):
+        """(2.60.3) The floor that drew the patch a spot lies in, when the pictures say so clearly, else None. Ink
+        alone cannot tell: a room's fill can be near the parchment's usual colour while a bare floor's parchment is
+        stained darker there (Beadeaux: the spawns in floor 1's rooms went to the tunnels floor). But the floors share
+        one parchment, nearly pixel for pixel where they are bare, so where they differ one of them drew, and at the
+        patch's edge that floor's picture changes sharply (its outline, or its fill giving way to parchment) while a
+        bare floor's parchment just goes on. From the spot's place on each floor, rays go out to where the floors agree
+        again and compare each floor's change there; a floor whose patch it is in at most rays wins."""
+        pics = [(m, reader(m)) for m in maps]
+        pics = [(m, got) for m, got in pics if got]
+        if len(pics) < 2:
+            return None
+
+        def colours(qx, qy):
+            out = []
+            for m, (pix, _, (cols, rows)) in pics:
+                x, y = int(qx * pix.width / 512.0), int(qy * pix.height / 512.0)
+                if not (0 <= x < pix.width and 0 <= y < pix.height) or on_grid(pix, cols, rows, x, y):
+                    return None
+                out.append(pix.rgb(x, y))
+            return out
+
+        def spread(cs):
+            return sum(max(c[i] for c in cs) - min(c[i] for c in cs) for i in range(3))
+
+        def mean(rows, k):
+            got = [r[k] for r in rows]
+            return [sum(c[i] for c in got) / len(got) for i in range(3)]
+
+        best = {}
+        for m, _ in pics:
+            onto = [to_pixel(m, x, z) for x, z in points]
+            onto = [(px, py) for px, py in onto if FRAME <= px < 512 - FRAME and FRAME <= py < 512 - FRAME]
+            if not onto:
+                continue
+            sx, sy = sum(p[0] for p in onto) / len(onto), sum(p[1] for p in onto) / len(onto)
+            here = colours(sx, sy)
+            if here is None or spread(here) < PATCH_DIFFER:
+                continue
+            wins = rays = 0
+            for a in range(PATCH_RAYS):
+                dx, dy = math.cos(2 * math.pi * a / PATCH_RAYS), math.sin(2 * math.pi * a / PATCH_RAYS)
+                trail, agree = [], 0
+                for t in range(1, PATCH_REACH):
+                    cs = colours(sx + dx * t, sy + dy * t)
+                    if cs is None:
+                        continue
+                    trail.append((spread(cs) < PATCH_DIFFER, cs))
+                    agree = agree + 1 if trail[-1][0] else 0
+                    if agree == PATCH_EDGE:
+                        break
+                if agree < PATCH_EDGE or len(trail) < 2 * PATCH_EDGE:
+                    continue
+                inside = [cs for same, cs in trail[-2 * PATCH_EDGE:-PATCH_EDGE]]
+                outside = [cs for same, cs in trail[-PATCH_EDGE:]]
+                jumps = []
+                for k in range(len(pics)):
+                    # (the strongest pixel against the parchment outside: a dark outline and a light fill averaged
+                    # would come out near the parchment's colour)
+                    o_c = mean(outside, k)
+                    jumps.append(max(sum(abs(cs[k][c] - o_c[c]) for c in range(3)) for cs in inside))
+                order = sorted(range(len(jumps)), key=lambda k: -jumps[k])
+                rays += 1
+                if pics[order[0]][0] is m and jumps[order[0]] >= PATCH_JUMP and jumps[order[0]] >= 2 * jumps[order[1]]:
+                    wins += 1
+            if rays >= PATCH_RAYS // 4:
+                best[m["map"]] = wins / float(rays)
+        if not best:
+            return None
+        top = max(best, key=best.get)
+        others = [v for k, v in best.items() if k != top]
+        if best[top] >= 0.5 and all(v < 0.25 for v in others):
+            return top
+        return None

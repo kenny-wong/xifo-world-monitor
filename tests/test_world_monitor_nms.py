@@ -298,6 +298,62 @@ check(maps.place_players([{"zone": 100, "x": -460, "z": -277, "y": 99}], mp, flo
 bad = lambda z: 1 / 0
 check(maps.place_players([{"zone": 2, "x": 600, "z": -100, "y": -5}], mp, bad)[0]["map"] == 1, "heights that fail: the picture's floor")
 
+print("== grid lines and the patch a spot is in (2.60.3)")
+
+
+def map_pal(w, h, colours, colour_at):
+    """A palette map with its own colours [(r, g, b), ...]; colour_at(x, y) -> palette index."""
+    pal = b"".join(bytes([b, g, r, 128]) for r, g, b in colours) + bytes(4 * (256 - len(colours)))
+    pix = b"".join(bytes(colour_at(x, y) for x in range(w)) for y in reversed(range(h)))
+    return bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(w, h) + pal + pix
+
+
+PARCH, STAIN, FILL, LINE, GRIDC = (232, 200, 136), (218, 185, 109), (236, 210, 150), (200, 160, 80), (190, 150, 90)
+# a grid like the client's: 1 px lines every 32 px, columns from 20, rows from 16
+gridded = maps.MapPixels(map_pal(512, 512, [PARCH, GRIDC], lambda x, y: 1 if x % 32 == 20 or y % 32 == 16 else 0))
+gl = maps.grid_lines(512, 512, gridded.rgb, PARCH)
+check(gl == ({20}, {16}), "grid lines found in the picture, where they start on it: %s" % (gl,))
+plain = maps.MapPixels(map_pal(512, 512, [PARCH, STAIN], lambda x, y: 1 if 100 <= x < 140 and 200 <= y < 260 else 0))
+check(maps.grid_lines(512, 512, plain.rgb, PARCH) == (set(), set()), "a picture without a grid: no lines")
+
+# area 4, two floors on one parchment with a darker stain in the middle (both floors). Floor 1 draws a small room over
+# it: outline and a fill near the parchment's usual colour, so by ink alone floor 2's stain looked a little more drawn
+# (40 to 32 here, 28 to 23 for Nickel Quadav NM in Beadeaux). Area 5: the same with a room too big for its walls to
+# count and a darker stain, so the ink clearly prefers floor 2 (76 to 0) and the patch test does not overrule it
+game2 = os.path.join(tmp, "game2")
+os.makedirs(os.path.join(game2, "ROM", "3"))
+vt, ft = bytearray(0x14C0 + 500), bytearray((0x14C0 + 500) * 2)
+for file_id, name in ((0x14C0 + 1, 1), (0x14C0 + 2, 2), (0x14C0 + 3, 3), (0x14C0 + 4, 4)):
+    vt[file_id] = 1
+    struct.pack_into("<H", ft, file_id * 2, 3 * 128 + name)
+with open(os.path.join(game2, "VTABLE.DAT"), "wb") as f:
+    f.write(bytes(vt))
+with open(os.path.join(game2, "FTABLE.DAT"), "wb") as f:
+    f.write(bytes(ft))
+stain = lambda x, y: 20 <= x < 44 and 20 <= y < 44
+
+
+def room_floor(lo, hi, stain_colour):
+    in_room = lambda x, y: lo <= x <= hi and lo <= y <= hi
+    on_wall = lambda x, y: in_room(x, y) and (x in (lo, hi) or y in (lo, hi))
+    return map_pal(64, 64, [PARCH, stain_colour, FILL, LINE],
+                   lambda x, y: 3 if on_wall(x, y) else 2 if in_room(x, y) else 1 if stain(x, y) else 0)
+
+
+for name, data in ((1, room_floor(30, 34, STAIN)), (2, map_pal(64, 64, [PARCH, STAIN], lambda x, y: 1 if stain(x, y) else 0)),
+                   (3, room_floor(24, 39, (216, 182, 104))),
+                   (4, map_pal(64, 64, [PARCH, (216, 182, 104)], lambda x, y: 1 if stain(x, y) else 0))):
+    with open(os.path.join(game2, "ROM", "3", "%d.DAT" % name), "wb") as f:
+        f.write(data)
+two = {z: [{"map": 1, "order": 1, "scale": 1, "file": 0x14C0 + first, "offX": -256, "offY": -256},
+           {"map": 2, "order": 2, "scale": 1, "file": 0x14C0 + first + 1, "offX": -256, "offY": -256}]
+       for z, first in ((4, 1), (5, 3))}
+m2 = maps.Maps(game2, cache_dir=os.path.join(tmp, "cache2"), table=two)
+check(m2.place(4, [(0, 0)]) == 1, "a spot in a room one floor draws over a stain the floors share is on that floor: %s"
+      % m2.scores(4, [(0, 0)]))
+check(m2.place(4, [(150, 150), (160, 150), (150, 160)]) is not None, "a spot where the floors agree still gets a floor")
+check(m2.place(5, [(0, 0)]) == 2, "a floor the ink clearly prefers is not overruled by the patch test: %s" % m2.scores(5, [(0, 0)]))
+
 # ----------------------------------------------------------------- settings and words
 print("== settings and how NMs spawn")
 local = "xi.settings.main = {\n    NM_TIMED_RESPAWN = 0.05,\n    ENABLE_WOTG      = 0,\n}\n"
