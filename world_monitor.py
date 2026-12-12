@@ -545,7 +545,10 @@ import world_monitor_update as update_info
 #   2.60.1 World map, travel lines: no long line across an area when you leave it (user, 2026-12-12). The trail add-on
 #          wrote a point mid zone change, tagged with the old area at the next area's spot; it now skips players with
 #          status DISAPPEAR, and the page drops such points from logs written before (dropZoningPoints).
-VERSION = "2.60.1"
+#   2.60.2 NMs tab and World map: Beadeaux showed a "Dummy Map" with every NM on it (user, 2026-12-12). The client ships
+#          two unfinished placeholder maps (Beadeaux map 16, area 171 map 0), one dark patch that won every floor
+#          match; the map table leaves them out (maps.DUMMY_FILES) and the atlas's placements are made again
+VERSION = "2.60.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

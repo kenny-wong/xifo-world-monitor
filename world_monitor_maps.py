@@ -65,8 +65,16 @@ HEADER_AT = 0x41
 
 
 # ---------------------------------------------------------------- the table (tested)
+# (2.60.2) Unfinished maps the client ships as placeholders: a rough shape with "Dummy Map" written across it
+# (Beadeaux map 16 "m_147_16", area 171 map 0 "m_171_00"). The game never shows them; they were all one dark patch,
+# so Maps.scores put every spawn and player of the area on them. Found by matching the watermark's pixels against
+# all 829 pictures of the client: only these two have it, the next best match is far off.
+DUMMY_FILES = frozenset({5353, 5408})
+
+
 def load_table(path=TABLE_FILE):
-    """{zone id: [map, ...]} with each map {"map", "order", "scale", "file", "offX", "offY"}, in the game's order."""
+    """{zone id: [map, ...]} with each map {"map", "order", "scale", "file", "offX", "offY"}, in the game's order.
+    The placeholder maps (DUMMY_FILES) are left out."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             raw = json.load(f)
@@ -76,6 +84,8 @@ def load_table(path=TABLE_FILE):
     for row in raw.get("maps") or []:
         zone, idx, order, cat, scale, pic, off_x, off_y = row
         base = PICTURE_BASE.get(cat, OTHER_BASE)
+        if base + pic in DUMMY_FILES:
+            continue
         out.setdefault(int(zone), []).append({"map": idx, "order": order, "scale": scale, "file": base + pic,
                                               "offX": off_x, "offY": off_y})
     for maps in out.values():

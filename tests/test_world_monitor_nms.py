@@ -59,6 +59,18 @@ check(table[100][0]["file"] == 0x14C0 + 1, "picture file id = base (category 0) 
 check(table[7][0]["file"] == 0x1592 + 5, "another category uses the other base")
 check([x["map"] for x in table[2]] == [0, 1], "an area's maps in map order")
 check(maps.load_table(os.path.join(tmp, "missing.json")) == {}, "no table file: no maps")
+# (2.60.2) the client's placeholder "Dummy Map" pictures are left out of the table
+dummy_file = os.path.join(tmp, "map_table_dummy.json")
+with open(dummy_file, "w") as f:
+    json.dump({"maps": [[147, 1, 1, 0, 2, 39, -272, -256], [147, 16, 0, 0, 2, 0x14E9 - 0x14C0, -272, -256],
+                        [171, 0, 0, 0, 2, 0x1520 - 0x14C0, 0, 0], [171, 1, 1, 0, 2, 7, -256, -248]]}, f)
+no_dummy = maps.load_table(dummy_file)
+check([x["map"] for x in no_dummy[147]] == [1] and [x["map"] for x in no_dummy[171]] == [1],
+      "placeholder maps (Beadeaux 16, area 171 map 0) are not in the table")
+shipped = maps.load_table()
+check([x["map"] for x in shipped.get(147, [])] == [1, 15], "shipped table: Beadeaux keeps its two real maps only")
+check([x["map"] for x in shipped.get(171, [])] == [1, 2, 3], "shipped table: area 171 keeps its three real maps only")
+check(not any(x["file"] in maps.DUMMY_FILES for ms in shipped.values() for x in ms), "shipped table: no placeholder map")
 
 
 def bmp_header(w, h):
