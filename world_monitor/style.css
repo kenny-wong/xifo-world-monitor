@@ -131,7 +131,7 @@ h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .am-who { flex: 1 0 auto; min-height: 140px; }
 .am-who-body { padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .am-who-body h3 { margin: 4px 0 0; font-size: 12px; color: var(--muted); font-weight: 600; }
-.am-who-body .hist { height: 90px; }
+.am-who-body .hist { height: 110px; }
 .am-who-body .bars { gap: 3px; }
 .am-floors { display: flex; gap: 4px; flex-wrap: wrap; }
 .am-floors[hidden] { display: none; }
@@ -216,9 +216,13 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .b-value { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* level histogram */
-.hist { display: flex; align-items: flex-end; gap: 3px; height: 120px; padding: 10px 12px 22px; }
+.hist { display: flex; align-items: flex-end; gap: 3px; height: 130px; padding: 32px 12px 22px; container-type: inline-size; }
 .h-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
-.h-bar { display: block; background: var(--town); border-radius: 3px 3px 0 0; min-height: 1px; }
+.h-bar { display: block; background: var(--town); border-radius: 3px 3px 0 0; min-height: 1px; position: relative; }
+.h-n { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 2px; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.h-n.zero { color: var(--muted); opacity: .6; }
+/* too narrow for side-by-side numbers (about 20 px a bar or less): write them upwards */
+@container (max-width: 380px) { .h-n { writing-mode: vertical-rl; transform: translateX(-50%) rotate(180deg); padding: 2px 0 0; } }
 .h-label { position: absolute; bottom: -17px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--muted); }
 
 /* news feed */

@@ -246,7 +246,7 @@ function drawLevels(t) {
   const levels = t.levels || [];
   const max = Math.max(1, ...levels);
   $('#levels').innerHTML = levels.map((n, i) => `<div class="h-col" title="Levels ${i * 5 + 1}-${i * 5 + 5}: ${fmt(n)} bots">
-      <span class="h-bar" style="height:${(100 * n) / max}%"></span><span class="h-label">${i * 5 + 1}</span></div>`).join('');
+      <span class="h-bar" style="height:${(100 * n) / max}%"><span class="h-n${n ? '' : ' zero'}">${fmt(n)}</span></span><span class="h-label">${i * 5 + 1}</span></div>`).join('');
 }
 
 async function drawNews() {
@@ -302,7 +302,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.59.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.60.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {

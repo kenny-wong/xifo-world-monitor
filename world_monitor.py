@@ -540,7 +540,9 @@ import world_monitor_update as update_info
 #   2.59.0 Server tab: what is in the version that runs, in two lists side by side (user, 2026-12-10): the release's patch
 #          notes (the kit's PATCH-NOTES.md), and the changes of the server's own version line when it has one, from the
 #          git history of the server and the kit, its earlier versions folded (/api/server/patch)
-VERSION = "2.59.0"
+#   2.60.0 Levels charts (World tab, an area's "Levels here"): each bar shows how many bots it counts above it (user,
+#          2026-12-12: "also show the bots actual count on each level range")
+VERSION = "2.60.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

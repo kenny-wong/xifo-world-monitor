@@ -349,7 +349,7 @@ function drawWho(bots, opts) {
   const lvTitle = (l) => (l.from === l.to ? `Level ${l.from}` : `Levels ${l.from}-${l.to}`);
   const most = Math.max(1, ...w.jobs.map((j) => j.n));
   box.innerHTML = '<h3>Levels here</h3><div class="hist">'
-    + w.levels.map((l) => `<div class="h-col" title="${lvTitle(l)}: ${fmt(l.n)} bot${l.n === 1 ? '' : 's'}"><span class="h-bar" style="height:${(100 * l.n) / top}%"></span>`
+    + w.levels.map((l) => `<div class="h-col" title="${lvTitle(l)}: ${fmt(l.n)} bot${l.n === 1 ? '' : 's'}"><span class="h-bar" style="height:${(100 * l.n) / top}%"><span class="h-n${l.n ? '' : ' zero'}">${fmt(l.n)}</span></span>`
       + `<span class="h-label">${l.from}</span></div>`).join('')
     + '</div><h3>Jobs here</h3><div class="bars">'
     + w.jobs.map((j) => `<button type="button" class="bar${opts.job === j.job ? ' sel' : ''}" data-job="${esc(j.job)}" title="${opts.job === j.job ? 'Show every job again' : `Show only ${esc(j.job)} in the bot list`}">`
