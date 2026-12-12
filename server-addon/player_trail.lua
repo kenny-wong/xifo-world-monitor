@@ -8,6 +8,7 @@
 --      since its last line, changed area, changed level or job, or stood still for a minute (so the monitor knows the
 --      player was there).
 --      l, j (level, main job) only on the first line in an area and when they change.
+--      Nothing while the player is mid zone change (status DISAPPEAR): their position is already the next area's.
 --   {"t":time,"e":"out","n":"Kenny"}
 --      the player has been in no area for 30 s (logged out; zoning takes a few seconds and is not an "out")
 --   {"t":time,"e":"ko","n":"Kenny","zone":100,"x":-300,"y":2,"z":150,"l":37,"j":"WAR","by":"Leaping_Lizzy"}
@@ -86,6 +87,12 @@ end
 
 -- Looks at one real player in an area; writes a move line when it is due. True when it wrote one.
 function xi.playerTrail.check(player, zoneId, now)
+    -- Mid zone change (a zone line, a warp): the server has already moved the player to where they land in the next
+    -- area, but they are still listed in this one. A line now would put the next area's spot in this area.
+    if xi.status and player:getStatus() == xi.status.DISAPPEAR then
+        return false
+    end
+
     local name = player:getName()
     local pos  = player:getPos()
     local lvl  = player:getMainLvl()

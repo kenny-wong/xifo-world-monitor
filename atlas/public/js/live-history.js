@@ -6,7 +6,7 @@
 // monitor's /api/atlas/sessions, /trail and /heat; the maths is in live.js.
 import { WORDS } from "./i18n.js";
 import {
-  API, eventLine, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
+  API, dropZoningPoints, eventLine, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
   playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
 } from "./live.js";
 
@@ -380,7 +380,7 @@ export function setupHistory(ctx, live, opts, save) {
       }
       if ((opts.show.trail || opts.show.deaths) && !opts.show.heat) {
         const [a, b] = rangeOf(opts.range, hist.sessions, Math.floor(now));
-        hist.trail = await getJson(`${API}/trail?name=${encodeURIComponent(name)}&from=${a}&to=${b}`);
+        hist.trail = dropZoningPoints(await getJson(`${API}/trail?name=${encodeURIComponent(name)}&from=${a}&to=${b}`));
       }
       if (opts.show.heat && (force || !hist.heat || now - hist.heatAt > 60)) {
         const got = await getJson(`${API}/heat?name=${encodeURIComponent(name)}&rev=${hist.heat?.rev || 0}`);
@@ -410,7 +410,7 @@ export function setupHistory(ctx, live, opts, save) {
   const bar = $("replayBar");
   async function startReplay(s) {
     if (!s || !hist.name) return;
-    const tr0 = await getJson(`${API}/trail?name=${encodeURIComponent(hist.name)}&from=${s.start}&to=${s.end + 60}&events=1`);
+    const tr0 = dropZoningPoints(await getJson(`${API}/trail?name=${encodeURIComponent(hist.name)}&from=${s.start}&to=${s.end + 60}&events=1`));
     if (!tr0?.segs?.length) return;
     const pts = flatPoints(tr0.segs);
     // (the replay's clock: the breaks between sessions cut to a few seconds, so everything kept plays without the

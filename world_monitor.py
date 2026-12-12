@@ -542,7 +542,10 @@ import world_monitor_update as update_info
 #          git history of the server and the kit, its earlier versions folded (/api/server/patch)
 #   2.60.0 Levels charts (World tab, an area's "Levels here"): each bar shows how many bots it counts above it (user,
 #          2026-12-12: "also show the bots actual count on each level range")
-VERSION = "2.60.0"
+#   2.60.1 World map, travel lines: no long line across an area when you leave it (user, 2026-12-12). The trail add-on
+#          wrote a point mid zone change, tagged with the old area at the next area's spot; it now skips players with
+#          status DISAPPEAR, and the page drops such points from logs written before (dropZoningPoints).
+VERSION = "2.60.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

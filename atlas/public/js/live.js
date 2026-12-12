@@ -96,6 +96,17 @@ export function nextUp(rows, askedAt, now, keep = () => true, most = 8) {
     .slice(0, most);
 }
 
+// A trail without the points written mid zone change: the server moves you to where you land in the next area while
+// you are still listed in the old one, so travel logs from before monitor 2.60.1 can hold a point tagged with the old
+// area at the next area's spot (a long line across the old area). Such a point stands within 2 units of the next
+// point, which is in another area. Takes and gives { segs, ... } (the /trail answer); other fields are kept.
+export function dropZoningPoints(trail) {
+  if (!trail?.segs) return trail;
+  const near = (a, b) => Math.abs(a[2] - b[2]) <= 2 && Math.abs(a[3] - b[3]) <= 2;
+  const segs = trail.segs.map((seg) => seg.filter((p, i) => !(seg[i + 1] && seg[i + 1][1] !== p[1] && near(p, seg[i + 1]))));
+  return { ...trail, segs };
+}
+
 // Trail segments ([[t, zone, x, z, floor, px, py]]) as lines on the world map: { lines: [[[x, y], ...]], jumps:
 // [[from, to]] } (a jump joins two areas the trail went between, or a gap the map could not place).
 export function trailOnWorld(segs, byId, extOf) {

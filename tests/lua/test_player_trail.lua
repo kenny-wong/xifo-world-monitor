@@ -2,8 +2,9 @@
 -- monitor's World map. Checks: a real player's first look writes a move line with level and job, standing still writes
 -- nothing until a minute has passed, a move of 4 yalms (or a height change) writes a line without level and job, a
 -- new area or a level change brings them back, bots are left out, a player gone for 30 s gets "out" (and zoning for
--- a few seconds does not), a knockout says where and by which monster, the tick only looks every 5 s, text is
--- escaped, the file is renamed .1 past 16 MB, and both overrides call the original. No server; files go to a temp folder.
+-- a few seconds does not), nothing is written mid zone change, a knockout says where and by which monster, the tick
+-- only looks every 5 s, text is escaped, the file is renamed .1 past 16 MB, and both overrides call the original. No
+-- server; files go to a temp folder.
 --   luajit test_player_trail.lua <server dir> <server-addon dir>      (or python tests/test_world_monitor_addon_lua.py)
 local server = arg[1] or '.'
 local addon  = arg[2] or 'server-addon'
@@ -38,6 +39,7 @@ local function newEntity(id, opts)
     function e:getMainLvl() return self.lvl end
     function e:getMainJob() return self.job end
     function e:getZoneID() return self.zone end
+    function e:getStatus() return self.status or 0 end
     function e:getNotorietyList() return self.noto end
     return e
 end
@@ -56,7 +58,7 @@ function GetZone(id)
     end }
 end
 
-xi = { objType = { PC = 0x01, NPC = 0x02, MOB = 0x04, PET = 0x08, TRUST = 0x20 },
+xi = { objType = { PC = 0x01, NPC = 0x02, MOB = 0x04, PET = 0x08, TRUST = 0x20 }, status = { NORMAL = 0, DISAPPEAR = 2 },
     server = { onTimeServerTick = function() end }, player = { onPlayerDeath = function() end } }
 
 local overrides = {}
@@ -125,6 +127,14 @@ now = now + 5
 me.lvl = 38
 ok(xi.playerTrail.tick(now) == 1 and last():find('"l":38,"j":"WAR"}', 1, true) ~= nil,
     string.format('a level up brings level and job back (%s)', last()))
+
+-- zoning: still listed in the old area but already at the next area's spot (status DISAPPEAR): no line
+me.status = xi.status.DISAPPEAR
+me.pos = { x = 900, y = 2.2, z = -900 }
+now = now + 5
+ok(xi.playerTrail.tick(now) == 0, 'mid zone change: nothing written (the position is the next area\'s)')
+me.status = nil
+me.pos = { x = -295, y = 7.5, z = 153 }
 
 -- zoning: gone for a few seconds, then in another area
 inZone[100] = { bot }

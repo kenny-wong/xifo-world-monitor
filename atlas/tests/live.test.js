@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
   lastEvents, nextUp, nmChip, nmKey, pickMe, playAxis, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft, toPlay, toTime,
-  trailOnMap, trailOnWorld, worldSpot,
+  trailOnMap, trailOnWorld, worldSpot, dropZoningPoints,
 } from "../public/js/live.js";
 
 const fitted = { id: 100, fit: [0.3, 1000, -0.3, 500], at: [1000, 500], shape: [[[900, 400], [1100, 400], [1100, 600], [900, 600]]] };
@@ -93,6 +93,18 @@ test("a trail on the world map: lines within areas, jumps between them, marker a
   assert.deepEqual(lines, [[[1000, 500], [1030, 500]]]);
   assert.deepEqual(jumps, [[[1030, 500], [3000, 3000]], [[3000, 3000], [1030, 470]]]);
   assert.deepEqual(trailOnWorld([[[0, 999, 0, 0]]], byId).lines, [], "an unknown area is skipped");
+});
+
+test("a point written mid zone change (old area, next area's spot) is dropped", () => {
+  // Konschtat Highlands (108) into Pashhow Marshlands (109), as a travel log from before 2.60.1 holds it.
+  const segs = [[[1, 108, 550, 707, 0, 366, 122.6], [6, 108, -541, -648, 0, 147.8, 393.6], [13, 109, -541, -648, 0, 147.8, 393.6],
+    [25, 109, -498, -615, 0, 156.4, 387]]];
+  const out = dropZoningPoints({ name: "a", segs, ko: [] });
+  assert.deepEqual(out.segs[0].map((p) => p[0]), [1, 13, 25]);
+  assert.deepEqual(out.ko, [], "the other fields are kept");
+  const plain = [[[1, 100, 0, 0], [6, 100, 50, 50], [13, 102, 1, 1]]];
+  assert.equal(dropZoningPoints({ segs: plain }).segs[0].length, 3, "a normal change of area keeps every point");
+  assert.equal(dropZoningPoints(null), null);
 });
 
 test("a trail on an area's map: one floor's points, split where it left the floor", () => {
