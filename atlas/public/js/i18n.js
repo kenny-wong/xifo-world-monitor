@@ -169,6 +169,7 @@ export const STRINGS = {
   beatH: { en: "NMs you beat", ja: "倒したNM" },
   beatNote: { en: "Each journey runs from your kill before (or entering the area) to the kill. Pick one to light it in gold.", ja: "道のりは前に倒したとき（またはエリアに入ったとき）から倒すまで。選ぶと金色で表示。" },
   beatNm: { en: "NM", ja: "NM" },
+  beatStack: { en: "{n} NMs beaten here · {k} kills", ja: "ここで倒したNM {n}体・{k}回" },
   beatKills: { en: "Beaten {n}×", ja: "{n}回倒した" },
   beatMoreKills: { en: "and {n} more", ja: "ほか{n}回" },
   beatNoDrop: { en: "no drop", ja: "ドロップなし" },

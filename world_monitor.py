@@ -588,7 +588,12 @@ import world_monitor_update as update_info
 #   2.63.2 World map: travel lines easier to see (user, 2026-12-13: "show the blue line more clear"): each line has a
 #          dark casing under it (all casings first, then the colours), a little wider and fully opaque, on the world map
 #          and the area maps (whose line is the same cyan now); a picked journey's gold line has a brown casing
-VERSION = "2.63.2"
+#   2.63.3 World map, NMs you beat (user, 2026-12-13): an area shown only as a marker (Gusgen Mines) put all its NMs'
+#          trophies on one spot, so only the top one showed: now one trophy for them all, its badge a list of every NM
+#          (HNM / NM, name, level, kills) and its hover box each NM's kills with their drops. No badge is hidden any more
+#          ("why one trophy missing the name badge?"): each goes beside its trophy on the right, else the left, else a
+#          row or a few up or down, never over another trophy
+VERSION = "2.63.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

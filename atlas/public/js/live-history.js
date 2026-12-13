@@ -5,7 +5,6 @@
 // that time). Data from the
 // monitor's /api/atlas/sessions, /trail and /heat; the maths is in live.js.
 import { WORDS } from "./i18n.js";
-import { declutter } from "./labels.js";
 import {
   API, beatGroups, dropZoningPoints, eventLine, levelText, nmJourneys, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
   playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
@@ -40,9 +39,9 @@ export function setupHistory(ctx, live, opts, save) {
     if (b) ctx.select(Number(b.dataset.zone));
   });
   marks.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-beat-key]");
-    const g = b && hist.groups.find((o) => o.key === b.dataset.beatKey);
-    if (g) pickJourney(g.last.t);
+    const b = ev.target.closest("[data-beat-key], [data-beat-zone]");
+    const gs = b ? groupsAt(b) : [];
+    if (gs.length) pickJourney(gs.reduce((a, g) => (g.last.t > a.last.t ? g : a)).last.t);
   });
   const place = (root) => {
     for (const el of root.querySelectorAll("[data-left]")) {
@@ -205,15 +204,30 @@ export function setupHistory(ctx, live, opts, save) {
       dots += `<span class="live-ko" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(tr("koTip", { when: clock(k.t), by: k.by || "?", lv: k.lvl ?? "?", a: byId.get(k.zone) ? nameOf(byId.get(k.zone)) : "" }))}"><i></i></span>`;
     }
     // a trophy where you beat each NM (a click picks its journey)
+    // (2.63.3) an area shown only as a marker (Gusgen Mines) puts all its NMs on one spot: one trophy for them all,
+    // its badge a list of every NM (the newest kill first)
     if (beatOn) {
+      const spots = new Map();
       for (const g of hist.groups) {
         const s = worldSpot(byId.get(g.zone), g.last.x, g.last.z, ctx.extOf(g.zone));
         if (!s) continue;
+        const key = s.marker ? `zone:${g.zone}` : g.key;
+        if (!spots.has(key)) spots.set(key, { at: s.at, zone: g.zone, groups: [] });
+        spots.get(key).groups.push(g);
+      }
+      const row = (g) => {
         const f = nmFacts(g.zone, g.name);
-        const on = pick && g.kills.includes(pick);
-        dots += `<button type="button" class="live-beat${on ? " on" : ""}${f.hnm ? " hnm" : ""}" data-beat-key="${esc(g.key)}" data-left="${s.at[0]}" data-top="${s.at[1]}" aria-label="${esc(g.name)}"><i></i>`
-          + `<span class="beat-tag"><b class="beat-kind${f.hnm ? " hnm" : ""}">${esc(tr(f.hnm ? "kpTag_hnm" : "beatNm"))}</b><span class="beat-name">${esc(g.name)}</span>`
-          + `${f.lv ? `<em>${esc(f.lv)}</em>` : ""}${g.kills.length > 1 ? `<span class="beat-n">×${g.kills.length}</span>` : ""}</span></button>`;
+        return `<span class="beat-row-tag"><b class="beat-kind${f.hnm ? " hnm" : ""}">${esc(tr(f.hnm ? "kpTag_hnm" : "beatNm"))}</b><span class="beat-name">${esc(g.name)}</span>`
+          + `${f.lv ? `<em>${esc(f.lv)}</em>` : ""}${g.kills.length > 1 ? `<span class="beat-n">×${g.kills.length}</span>` : ""}</span>`;
+      };
+      for (const sp of spots.values()) {
+        const gs = [...sp.groups].sort((a, b) => b.last.t - a.last.t);
+        const on = pick && gs.some((g) => g.kills.includes(pick));
+        const hnm = gs.some((g) => nmFacts(g.zone, g.name).hnm);
+        const many = gs.length > 1;
+        const attr = many ? `data-beat-zone="${sp.zone}"` : `data-beat-key="${esc(gs[0].key)}"`;
+        dots += `<button type="button" class="live-beat${on ? " on" : ""}${hnm ? " hnm" : ""}${many ? " stack" : ""}" ${attr} data-left="${sp.at[0]}" data-top="${sp.at[1]}" aria-label="${esc(gs.map((g) => g.name).join(", "))}"><i></i>`
+          + `<span class="beat-tag${many ? " list" : ""}">${gs.map(row).join("")}</span></button>`;
       }
     }
     // the replay's flashes (NM events of the last few seconds of play time)
@@ -224,7 +238,9 @@ export function setupHistory(ctx, live, opts, save) {
     place(marks);
     declutterSoon(0);
   }
-  // the trophies' badges never overlap: the picked NM's first, then HNMs, then the newest kills (the trophies all stay)
+  // (2.63.3) every badge is shown and none overlaps: each goes beside its trophy on the right if that is free, else on
+  // the left, else a row or a few up or down (on either side); never over another trophy. The picked NM's first, then
+  // HNMs, a marker area's list, then the newest kills. One with no free place stays on the right.
   let declutterTimer = 0;
   function declutterSoon(wait = 120) {
     clearTimeout(declutterTimer);
@@ -233,17 +249,35 @@ export function setupHistory(ctx, live, opts, save) {
   function declutterBeats() {
     const tags = [...marks.querySelectorAll(".live-beat .beat-tag")];
     if (!tags.length) return;
+    for (const tag of tags) {
+      tag.style.removeProperty("--bx");
+      tag.style.removeProperty("--by");
+    }
     const rank = new Map(hist.groups.map((g, i) => [g.key, i]));
-    const items = tags.map((tag, i) => {
-      tag.classList.remove("hide");
+    const gap = 2;
+    const placed = [...marks.querySelectorAll(".live-beat > i")].map((i) => i.getBoundingClientRect())
+      .map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
+    const items = tags.map((tag) => {
       const b = tag.parentElement, r = tag.getBoundingClientRect(), ir = b.querySelector("i").getBoundingClientRect();
-      const box = { x: Math.min(r.left, ir.left), y: Math.min(r.top, ir.top), w: Math.max(r.right, ir.right) - Math.min(r.left, ir.left),
-        h: Math.max(r.bottom, ir.bottom) - Math.min(r.top, ir.top) };
-      const prio = (b.classList.contains("on") ? 1e6 : 0) + (b.classList.contains("hnm") ? 1e5 : 0) + (rank.get(b.dataset.beatKey) || 0);
-      return { key: i, prio, ...box };
-    });
-    const shown = declutter(items, 2);
-    tags.forEach((tag, i) => tag.classList.toggle("hide", !shown.has(i)));
+      const prio = (b.classList.contains("on") ? 1e6 : 0) + (b.classList.contains("hnm") ? 1e5 : 0) + (b.classList.contains("stack") ? 5e4 : 0)
+        + (rank.get(b.dataset.beatKey) || 0);
+      // the left place mirrors the right one round the trophy
+      const left = ir.left - (r.left - ir.right) - r.width - r.left;
+      return { tag, prio, x: r.left, y: r.top, w: r.width, h: r.height, left };
+    }).sort((a, b) => b.prio - a.prio);
+    const hits = (x, y, w, h) => placed.some((p) => x < p.x + p.w + gap && p.x < x + w + gap && y < p.y + p.h + gap && p.y < y + h + gap);
+    for (const it of items) {
+      const cands = [];
+      for (let k = 0; k <= 4; k++) {
+        for (const dy of k ? [-k, k] : [0]) for (const dx of [0, it.left]) cands.push([dx, dy * (it.h + gap)]);
+      }
+      const [dx, dy] = cands.find(([cx, cy]) => !hits(it.x + cx, it.y + cy, it.w, it.h)) || [0, 0];
+      placed.push({ x: it.x + dx, y: it.y + dy, w: it.w, h: it.h });
+      if (dx || dy) {
+        it.tag.style.setProperty("--bx", `${Math.round(dx)}px`);
+        it.tag.style.setProperty("--by", `${Math.round(dy)}px`);
+      }
+    }
   }
   api.declutterSoon = () => declutterSoon();
 
@@ -393,10 +427,17 @@ export function setupHistory(ctx, live, opts, save) {
       + `${esc(d.itemName || `#${d.item}`)}${d.n > 1 ? ` <b class="beat-dn">×${d.n}</b>` : ""}</span>`).join("");
   }
   // the hover box of a trophy: every kill of that NM in the period chosen, newest first, with what it dropped
-  function groupTip(g) {
+  function groupTip(g, most = 12, alone = true) {
     const f = nmFacts(g.zone, g.name);
     const rows = [...g.kills].reverse();
-    const shown = rows.slice(0, 12);
+    const shown = rows.slice(0, most);
+    if (!alone) {
+      return `<span class="tip-h beat-sub"><b>${esc(g.name)}</b> ${esc([tr(f.hnm ? "kpTag_hnm" : "beatNm"), f.lv, tr("beatKills", { n: g.kills.length })].filter(Boolean).join(" · "))}</span>`
+        + shown.map((j) => `<span class="tip-line beat-kill"><span class="beat-when">${esc(clock(j.t))}</span>`
+          + `<small>${esc([shortTime(j.dur, L()), yalms(j.dist), j.kos ? tr("sessKo", { n: j.kos }) : ""].filter(Boolean).join(" · "))}</small>`
+          + `<span class="beat-drops">${dropsHtml(j)}</span></span>`).join("")
+        + (rows.length > shown.length ? `<span class="tip-line">${esc(tr("beatMoreKills", { n: rows.length - shown.length }))}</span>` : "");
+    }
     return `<b>${esc(g.name)}</b><span class="tip-kind">${esc([tr(f.hnm ? "kpTag_hnm" : "beatNm"), f.lv, areaOf(g.zone)].filter(Boolean).join(" · "))}</span>`
       + `<span class="tip-h">${esc(tr("beatKills", { n: g.kills.length }))}</span>`
       + shown.map((j) => `<span class="tip-line beat-kill"><span class="beat-when">${esc(clock(j.t))}</span>`
@@ -405,14 +446,30 @@ export function setupHistory(ctx, live, opts, save) {
       + (rows.length > shown.length ? `<span class="tip-line">${esc(tr("beatMoreKills", { n: rows.length - shown.length }))}</span>` : "")
       + `<span class="tip-kind">${esc(tr("beatClick"))}</span>`;
   }
+  // the NMs a trophy stands for: one, or (a marker area's trophy) every NM beaten there, the newest kill first
+  function groupsAt(el) {
+    if (el.dataset.beatZone != null) {
+      return hist.groups.filter((g) => g.zone === Number(el.dataset.beatZone)).sort((a, b) => b.last.t - a.last.t);
+    }
+    const g = hist.groups.find((o) => o.key === el.dataset.beatKey);
+    return g ? [g] : [];
+  }
   const groupAt = (target) => {
-    const el = target?.closest?.(".live-beat[data-beat-key], .bm[data-beat-key]");
-    return el ? hist.groups.find((g) => g.key === el.dataset.beatKey) || null : null;
+    const el = target?.closest?.(".live-beat[data-beat-key], .live-beat[data-beat-zone], .bm[data-beat-key]");
+    return el ? groupsAt(el)[0] || null : null;
   };
+  // several NMs: the area, then each NM with its kills (fewer rows each, so the box stays on screen)
+  function stackTip(gs) {
+    const kills = gs.reduce((n, g) => n + g.kills.length, 0);
+    return `<b>${esc(areaOf(gs[0].zone))}</b><span class="tip-kind">${esc(tr("beatStack", { n: gs.length, k: kills }))}</span>`
+      + gs.map((g) => groupTip(g, 3, false)).join("")
+      + `<span class="tip-kind">${esc(tr("beatClick"))}</span>`;
+  }
   // (world map) app.js shows this in its own hover box at once, as it does for the NMs' cards
   api.tipAt = (target) => {
-    const g = groupAt(target);
-    return g ? groupTip(g) : null;
+    const el = target?.closest?.(".live-beat[data-beat-key], .live-beat[data-beat-zone]");
+    const gs = el ? groupsAt(el) : [];
+    return gs.length > 1 ? stackTip(gs) : gs.length ? groupTip(gs[0]) : null;
   };
   // (area maps) the same box beside the pointer
   const tipEl = $("tip");
