@@ -53,6 +53,32 @@ export function nmRegion(zone, name) {
   return 'Other';
 }
 
+// (2.63.0, user 2026-12-13: "the Qulun Dome map should go after Beadeaux") a region's areas by name, except that an inner area
+// goes right after the dungeon it is entered from (zone.after, from the server's inner_areas), when both are in the
+// same region: Beadeaux, Qulun Dome, then Pashhow Marshlands. Each area sorts by the names on its way in.
+export function areaOrder(ids, zoneOf, nameOf, regionOf) {
+  const parentOf = (z) => {
+    const p = zoneOf(z)?.after;
+    return p != null && p !== z && regionOf(p) === regionOf(z) ? p : null;
+  };
+  const path = (z) => {
+    const names = [];
+    const seen = new Set();
+    for (let c = z; c != null && !seen.has(c); c = parentOf(c)) { seen.add(c); names.unshift(nameOf(c)); }
+    return names;
+  };
+  const paths = new Map(ids.map((z) => [z, path(z)]));
+  return ids.slice().sort((a, b) => {
+    const pa = paths.get(a);
+    const pb = paths.get(b);
+    for (let k = 0; k < Math.min(pa.length, pb.length); k += 1) {
+      const c = pa[k].localeCompare(pb[k]);
+      if (c) return c;
+    }
+    return pa.length - pb.length;
+  });
+}
+
 export function clock(s) {
   s = Math.max(0, Math.round(s || 0));
   if (s < 60) return `${s} s`;
@@ -916,7 +942,7 @@ async function drawRegion(list) {
   el.className = 'nm-cards scroll';
   const zones = {};
   for (const n of list) if (regionOf(n.zone) === S.region) (zones[n.zone] = zones[n.zone] || []).push(n);
-  const ids = Object.keys(zones).map(Number).sort((a, b) => zoneName(a).localeCompare(zoneName(b)));
+  const ids = areaOrder(Object.keys(zones).map(Number), (z) => S.cat.zones[String(z)], zoneName, regionOf);
   if (!ids.length) { el.innerHTML = '<p class="empty">No NMs here with these filters.</p>'; el.dataset.drawn = ''; el.style.gridTemplateColumns = ''; return; }
   // (every area's spawn data first, so the cards are drawn once, pictures and all: no flicker at each refresh)
   if (S.cat.maps_ok) await Promise.all(ids.filter((z) => S.cat.zones[String(z)]?.maps).map((z) => area(z).catch(() => null)));

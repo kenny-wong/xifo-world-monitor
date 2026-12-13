@@ -302,6 +302,43 @@ def load_data(path=DATA_FILE):
         return {"zones": {}, "nms": []}
 
 
+# (2.63.0, user 2026-12-13: "the Qulun Dome map should go after Beadeaux") An inner part of a dungeon, entered only from that
+# dungeon (Qulun Dome from Beadeaux, Monastic Cavern from Davoi, a battlefield such as Horlais Peak from Yughott Grotto),
+# is listed right after it on the NMs tab, not by name. Read from the atlas: its zone lines (exits.json) and area kinds.
+ATLAS_EXITS = os.path.join(HERE, "atlas", "public", "game", "exits.json")
+ATLAS_ZONES = os.path.join(HERE, "atlas", "public", "data", "zones.json")
+INNER_KINDS = ("dungeon", "battlefield")
+
+
+def inner_areas(exits, kinds):
+    """{area: the dungeon it is entered from} for each dungeon or battlefield whose zone lines all lead to one dungeon.
+    exits: {area: [[to, ...], ...]} (both ways are counted); kinds: {area: "dungeon" | "field" | ...}."""
+    near = {}
+    for a, lines in (exits or {}).items():
+        for line in lines or []:
+            if line and int(line[0]) != int(a):
+                near.setdefault(int(a), set()).add(int(line[0]))
+                near.setdefault(int(line[0]), set()).add(int(a))
+    out = {}
+    for a, ns in near.items():
+        if len(ns) == 1 and kinds.get(a) in INNER_KINDS:
+            p = next(iter(ns))
+            if kinds.get(p) == "dungeon" and not (len(near.get(p, ())) == 1 and kinds.get(a) == "dungeon"):
+                out[a] = p      # (two dungeons that only lead to each other: neither is inside the other)
+    return out
+
+
+def load_inner_areas(exits_path=ATLAS_EXITS, zones_path=ATLAS_ZONES):
+    try:
+        with open(exits_path, "r", encoding="utf-8") as f:
+            exits = json.load(f)
+        with open(zones_path, "r", encoding="utf-8") as f:
+            kinds = {int(z["id"]): z.get("kind") for z in json.load(f).get("zones") or []}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+    return inner_areas(exits, kinds)
+
+
 # ---------------------------------------------------------------- how an NM spawns, in words (tested)
 def dur(s):
     s = int(round(s))
@@ -1110,10 +1147,14 @@ class Nms:
         settings = read_settings(self.server)
         d = self._data()
         zones = {}
+        if getattr(self, "inner", None) is None:
+            self.inner = load_inner_areas()
         for zid, z in (d.get("zones") or {}).items():
             row = dict(z)
             row["on"] = zone_on(z, settings)
             row["maps"] = len(self.maps.maps_of(int(zid))) if self.maps else 0
+            if int(zid) in self.inner:
+                row["after"] = self.inner[int(zid)]     # (2.63.0) listed right after this area (inner_areas)
             zones[zid] = row
         nms = []
         for i, nm in enumerate(d.get("nms") or []):

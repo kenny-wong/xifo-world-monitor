@@ -516,6 +516,15 @@ for folder, zid in enum.items():
         types, respawn, window = spawn_attr(tm, entries)
         notorious = "notorious" in (tm.get("type") or [])
         src = read(os.path.join(zdir, "mobs", name + ".lua"))
+        # (2026-12-13) or the script its spawns name: ZaDha_Adamantking_QD runs mobs/ZaDha_Adamantking.lua, and without
+        # it the NM was "unused" and hidden. Only a script no other monster of the area is named after (Vee Ladu the
+        # Titterer 2 is four copies of Vee Ladu, listed already), and one that sets when it comes back (a [POP] server
+        # variable or a respawn time when it leaves): other copies run by a script (Pandemonium Warden 2-7, an avatar's
+        # pet, the Gargoyle 5158 set) stay as they were, out of the open-world lists
+        for script in sorted({e.get("script") for _, e in entries if isinstance(e, dict) and e.get("script")} - {name}):
+            other = read(os.path.join(zdir, "mobs", script + ".lua")) if script not in templates else ""
+            if not src and re.search(r"'\[POP\]|setRespawnTime", fn_body(other, "onMobDespawn")):
+                src = other
         init, desp = fn_body(src, "onMobInitialize"), fn_body(src, "onMobDespawn")
         consts = local_consts(src)
         timer = None

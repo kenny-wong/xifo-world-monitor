@@ -987,6 +987,23 @@ check(key_of(lambda d: d["nms"][nm_data["nms"].index(spawned)].update({"notes": 
 check(key_of(lambda d: d["nms"][nm_data["nms"].index(spawned)]["spawn"][0].update({"y": 12345})) != base_key
       and key_of(lambda d: d["nms"].insert(0, {"zone": 1, "name": "first", "spawn": []})) != base_key,
       "(2.40.1) and different after a spawn changes or the NMs' order (placements name an NM by its index)")
+# (2.63.0) inner areas: a dungeon or battlefield whose zone lines all lead to one dungeon is listed after it
+inner = nms.inner_areas({"147": [[109, 1], [148, 15], [148, 15]], "148": [[147, 0]], "139": [[142, 0]], "193": [[102, 0]],
+                         "1": [[2, 0]], "2": [[1, 0]], "23": [[22, 0]], "142": [[100, 0], [139, 0]]},
+                        {147: "dungeon", 148: "dungeon", 109: "field", 139: "battlefield", 142: "dungeon", 193: "dungeon",
+                         102: "field", 1: "dungeon", 2: "dungeon", 22: "dungeon", 23: "battlefield", 100: "field"})
+check(inner == {148: 147, 139: 142, 23: 22},
+      "(2.63.0) inner_areas: Qulun Dome after Beadeaux, a battlefield after its dungeon; not a dungeon off a field, not two "
+      "dungeons that only lead to each other, not a dungeon whose one way out is a battlefield: %s" % inner)
+real = nms.load_inner_areas()
+check(real.get(148) == 147 and real.get(150) == 149 and 193 not in real,
+      "(2.63.0) from the atlas's own files: Qulun Dome after Beadeaux, Monastic Cavern after Davoi, Ordelle's Caves by name")
+# (2.63.0) Za'Dha Adamantking (Qulun Dome) runs a script named after it, not its template: shown, with the other kings
+kings = {(n["zone"], n["name"]): n for n in nms.load_data()["nms"]}
+zadha = kings.get((148, "ZaDha Adamantking QD")) or {}
+check(zadha.get("kind") == "timed" and "Diamond Quadav" in zadha.get("how", "")
+      and all("Takes the place of" in (kings.get(k) or {}).get("how", "") for k in ((150, "Overlord Bakgodek"), (151, "Tzee Xicu the Manifest"))),
+      "(2.63.0) Za'Dha Adamantking is in the open-world lists, and the three beastman kings say how they take their placeholder's place")
 # (2.60.4) a change to the floor rules (world_monitor_maps.py) works the placements out again: 2.60.3 kept the old ones
 orig_digest = nms.Nms.__dict__["floor_rules_digest"]   # (the staticmethod itself)
 try:
@@ -1191,6 +1208,11 @@ const out = {
     page.upSince([{ t: 1, e: 'spawn', i: 5 }, { t: 2, e: 'despawn', i: 5 }], 5), page.upSince([], 5),
     page.upSince([{ t: 1, e: 'spawn', i: 5 }, { t: 2, e: 'ph', i: 5, roll: 'up' }], 5)],
   region: [page.nmRegion(100, 'West Ronfaure'), page.nmRegion(134, 'Dynamis-Beaucedine'), page.nmRegion(33, "Al'Taieu"), page.nmRegion(220, 'Ship bound for Selbina')],
+  areaOrder: (() => {
+    const zs = { 147: { name: 'Beadeaux' }, 148: { name: 'Qulun Dome', after: 147 }, 109: { name: 'Pashhow Marshlands' },
+      103: { name: 'Abyssea' }, 9: { name: 'Zed Inner', after: 148 }, 5: { name: 'Away', after: 77 } };
+    return page.areaOrder([109, 148, 9, 147, 103, 5], (z) => zs[z], (z) => zs[z].name, (z) => (z === 5 ? 'Elsewhere' : 'Derfland'));
+  })(),
   sources: page.sourcesLines([{ k: 'drop', mob: 'Behemoth', area: "Behemoth's Dominion", rate: 10 }, { k: 'battle', name: 'Horns of War', area: 'Horlais Peak' },
     { k: 'zeni', price: [2000, 5000], seals: ['Maroon Seal'] }, { k: 'craft', craft: 'Cooking', lvl: 41, with: ['Salt', 'Meat'] },
     { k: 'shop', name: 'Bajahb', area: 'Whitegate', price: 1200 }, { k: 'fish', area: 'Lake A' }, { k: 'fish', area: 'Lake B' },
@@ -1281,6 +1303,9 @@ console.log(JSON.stringify(out));
         check([b["text"] for b in bt] == ["4/45", "45", "1/61"], "world map bubble: up / all, or all when none is up: %s" % bt)
         check(bt[0]["font"] == 9.5 and bt[2]["font"] < 9.5, "world map bubble: the text shrinks only to fit a small bubble: %s" % bt)
         check(o["region"] == ["Ronfaure", "Dynamis", "Tu'Lia", "Sea routes"], "regions, with the extra bubbles")
+        check(o["areaOrder"] == [103, 5, 147, 148, 9, 109],
+              "(2.63.0) a region's areas by name, an inner area right after the dungeon it is entered from (Qulun Dome after "
+              "Beadeaux, and one inside it after that), not when that dungeon is in another region: %s" % o["areaOrder"])
         check(o["you"] == [1, "You: La Theine Plateau G-8", "Kenny: Ghelsba"], "where you are: the players on a map with a spot, the You button: %s" % o["you"])
         ev = o["evView"]
         check([v["label"] for v in ev] == ["Spawned", "Killed", "Killed", "Killed", "Despawned", "Despawned", "Placeholder", "Placeholder", "Placeholder", "Placeholder"]

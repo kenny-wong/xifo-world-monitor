@@ -575,7 +575,14 @@ import world_monitor_update as update_info
 #          far out. Pointing at a trophy shows at once every kill of it in the period, newest first, with time taken,
 #          yalms and what it dropped (the same item counted once); the same on the area maps. A click shows the way to
 #          the last kill
-VERSION = "2.62.0"
+#   2.63.0 NMs tab (user, 2026-12-13): an inner part of a dungeon is listed right after it, not by name ("the Qulun
+#          Dome map should go after Beadeaux"): Beadeaux, Qulun Dome, then Pashhow Marshlands; also Monastic Cavern after Davoi,
+#          Altar Room after Castle Oztroja, battlefields after their dungeon (nms.inner_areas from the atlas's zone lines
+#          and area kinds; nms.js areaOrder). Za'Dha Adamantking shows in Qulun Dome ("why Za'Dha Adamantking is
+#          hidden"): make_nm_data.py looked only for a script named after the monster's template, not the one its spawn
+#          names (ZaDha_Adamantking_QD runs ZaDha_Adamantking.lua), so it counted as unused. It and the other two
+#          beastman kings (Overlord Bakgodek, Tzee Xicu the Manifest) say how they take their placeholder's place
+VERSION = "2.63.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
