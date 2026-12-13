@@ -987,6 +987,15 @@ check(key_of(lambda d: d["nms"][nm_data["nms"].index(spawned)].update({"notes": 
 check(key_of(lambda d: d["nms"][nm_data["nms"].index(spawned)]["spawn"][0].update({"y": 12345})) != base_key
       and key_of(lambda d: d["nms"].insert(0, {"zone": 1, "name": "first", "spawn": []})) != base_key,
       "(2.40.1) and different after a spawn changes or the NMs' order (placements name an NM by its index)")
+# (2.60.4) a change to the floor rules (world_monitor_maps.py) works the placements out again: 2.60.3 kept the old ones
+orig_digest = nms.Nms.__dict__["floor_rules_digest"]   # (the staticmethod itself)
+try:
+    nms.Nms.floor_rules_digest = staticmethod(lambda: "other floor rules")
+    check(key_of(lambda d: None) != base_key, "(2.60.4) the placements' key changes with the floor rules' code")
+finally:
+    nms.Nms.floor_rules_digest = orig_digest
+check(len(nms.Nms.floor_rules_digest()) == 40 and key_of(lambda d: None) == base_key,
+      "(2.60.4) and stays the same while that code does")
 warm = nms.Nms(server, None, mp, data_path=data_file, checklist_path=checklist_file)
 warm.places_key = None
 os.remove(places_file)

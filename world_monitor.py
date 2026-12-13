@@ -555,7 +555,10 @@ import world_monitor_update as update_info
 #          usual colour had lost to a bare floor's darker stain; only for a close call (PATCH_CLOSE). Checked on the
 #          atlas's NMs and NPCs of every area with several floors: about 90 places moved, nearly all onto the floor
 #          that draws them
-VERSION = "2.60.3"
+#   2.60.4 NMs tab: DeVyu Headhunter still on Beadeaux's second map after 2.60.3 (user, 2026-12-13). The tab's kept
+#          placements (places.json) were made by the old floor rules and their key did not change with them; the key now
+#          holds the text of world_monitor_maps.py, so any change to the floor rules works them out again
+VERSION = "2.60.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

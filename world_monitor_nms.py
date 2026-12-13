@@ -1025,13 +1025,25 @@ class Nms:
     # they are worked out once, not after every start. They depend only on the NM data, the map table and the client.
     # (2.40.1) Only on the NMs' order, areas and spawns of the NM data: the whole file was in the key, so a change to the
     # cards' text (2.38.1 and 2.39.0: pop items, where to get them) threw every placement away at the next start.
+    # (2.60.4) The floor rules live in world_monitor_maps.py, so its text is in the key too: 2.60.3 changed them without
+    # raising PLACES_FORMAT, and the NMs tab kept showing DeVyu Headhunter on Beadeaux's second map from the old file.
     PLACES_FORMAT = 3   # (2.50.4) floors from the ink each floor draws itself (Maps.scores)
 
     def places_path(self):
         return os.path.join(self.maps.cache_dir, "places.json") if self.maps else None
 
+    @staticmethod
+    def floor_rules_digest():
+        """The text of world_monitor_maps.py, where the floor rules are: any change to it works the places out again."""
+        import world_monitor_maps as wm
+        try:
+            with open(wm.__file__, "rb") as f:
+                return hashlib.sha1(f.read().replace(b"\r\n", b"\n")).hexdigest()
+        except OSError:
+            return ""
+
     def places_signature(self):
-        h = hashlib.sha1(b"%d|" % self.PLACES_FORMAT)
+        h = hashlib.sha1(b"%d|%s|" % (self.PLACES_FORMAT, self.floor_rules_digest().encode("ascii")))
         # (what area() reads: an NM's index, its area and its spawns' ids, points and heights)
         spawns = [[nm.get("zone"), nm.get("spawn") or []] for nm in self._data().get("nms") or []]
         h.update(json.dumps(spawns, sort_keys=True, default=str).encode("utf-8"))
