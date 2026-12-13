@@ -455,6 +455,20 @@ check(code == 200 and "Kenny" in ss["names"] and ss["kept"]["limit"] == at.KEEP_
 check(get("/api/atlas/trail")[0] == 400 and get("/api/atlas/heat")[0] == 400, "trail and heat need a name")
 code, headers, body = get("/api/atlas/trail?name=Kenny&from=%d&events=1" % T)
 check(code == 200 and json.loads(body)["segs"] and "nm" in json.loads(body), "a trail with its events")
+
+
+class StubStore:      # (2.61.0) the drops in a trail carry their item's name, for "NMs you beat"
+    def trail(self, name, t0, t1, with_events=False):
+        return {"segs": [], "ko": [], "nm": [{"t": 1, "e": "drop", "item": 15351, "mine": True},
+                                             {"t": 1, "e": "death", "item": None}]}
+
+
+keep_store = mon.atlas_store
+mon.atlas_store = lambda: StubStore()
+named = mon.atlas_trail("Kenny", 0, 10, with_events=True)
+mon.atlas_store = keep_store
+check(named["nm"][0].get("itemName") and "itemName" not in named["nm"][1],
+      "a drop in a trail gets its item's name, other events none (%s)" % named["nm"])
 code, headers, body = get("/api/atlas/heat?name=Kenny")
 check(code == 200 and json.loads(body)["play"] > 0 and json.loads(body)["m"] == {}, "a heatmap")
 rev = json.loads(body)["rev"]

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
   lastEvents, nextUp, nmChip, nmKey, pickMe, playAxis, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft, toPlay, toTime,
-  trailOnMap, trailOnWorld, worldSpot, dropZoningPoints,
+  trailOnMap, trailOnWorld, worldSpot, dropZoningPoints, nmJourneys,
 } from "../public/js/live.js";
 
 const fitted = { id: 100, fit: [0.3, 1000, -0.3, 500], at: [1000, 500], shape: [[[900, 400], [1100, 400], [1100, 600], [900, 600]]] };
@@ -105,6 +105,34 @@ test("a point written mid zone change (old area, next area's spot) is dropped", 
   const plain = [[[1, 100, 0, 0], [6, 100, 50, 50], [13, 102, 1, 1]]];
   assert.equal(dropZoningPoints({ segs: plain }).segs[0].length, 3, "a normal change of area keeps every point");
   assert.equal(dropZoningPoints(null), null);
+});
+
+test("NMs you beat: a journey from the kill before, the session's start or entering the area, to the kill", () => {
+  // walk in area 100, cross into 102 at t=20, kill A at 40, walk on, kill B at 70; a knockout at 50; B drops twice
+  const seg = [[0, 100, 0, 0, 0, 1, 1], [10, 100, 30, 40, 0, 2, 2], [20, 102, 0, 0, 0, 3, 3], [30, 102, 3, 4, 0, 4, 4],
+    [40, 102, 6, 8, 0, 5, 5], [55, 102, 6, 20, 1, 6, 6], [70, 102, 6, 30, 1, 7, 7]];
+  const nm = [
+    { t: 40, e: "death", zone: 102, name: "A", x: 6, z: 8, by: "Me", who: "you", mine: true },
+    { t: 45, e: "death", zone: 102, name: "Other", x: 0, z: 0, by: "Bot", who: "", mine: false },
+    { t: 70, e: "death", zone: 102, name: "B", x: 6, z: 30, by: "Me", who: "you", mine: true },
+    { t: 71, e: "drop", zone: 102, name: "B", mine: true, item: 12, itemName: "Thing" },
+    { t: 72, e: "drop", zone: 102, name: "B", mine: true, item: 13 },
+    { t: 72, e: "drop", zone: 102, name: "B", mine: false, item: 14 },
+    { t: 400, e: "drop", zone: 102, name: "B", mine: true, item: 15 },
+  ];
+  const js = nmJourneys({ segs: [seg], ko: [{ t: 50 }], nm });
+  assert.deepEqual(js.map((j) => [j.n, j.name, j.start, j.dur]), [[1, "A", 20, 20], [2, "B", 40, 30]],
+    "A from entering the area (not the walk before), B from A; others' kills are left out");
+  assert.deepEqual(js[0].pts.map((p) => p[0]), [20, 30, 40]);
+  assert.equal(js[0].dist, 10, "3-4-5 steps within the area");
+  assert.deepEqual(js[0].spot, [0, 5, 5], "the area map spot: the trail point at the kill");
+  assert.deepEqual(js[1].spot, [1, 7, 7], "on the floor the kill was on");
+  assert.equal(js[0].kos, 0);
+  assert.equal(js[1].kos, 1, "the knockout on the way to B");
+  assert.deepEqual(js[1].drops, [{ item: 12, itemName: "Thing" }, { item: 13, itemName: null }], "your drops within 2 minutes");
+  assert.deepEqual(nmJourneys({ segs: [[[0, 100, 0, 0]]], nm: [{ t: 999, e: "death", mine: true, name: "C", zone: 100 }] })[0].pts, [],
+    "a kill outside the trail still counts, without a line");
+  assert.deepEqual(nmJourneys(null), []);
 });
 
 test("a trail on an area's map: one floor's points, split where it left the floor", () => {

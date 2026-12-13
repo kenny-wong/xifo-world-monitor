@@ -81,6 +81,7 @@
           <div class="live-switches">
             <label class="check" data-i18n-title="tip_liveShow_trail" title="Lines of where you went, for the period chosen below"><input type="checkbox" id="liveShow_trail" checked> <span data-i18n="liveShowTrail">Travel lines</span></label>
             <label class="check" data-i18n-title="tip_liveShow_deaths" title="A mark where you were knocked out"><input type="checkbox" id="liveShow_deaths" checked> <span data-i18n="liveShowDeaths">Where you were knocked out</span></label>
+            <label class="check" data-i18n-title="tip_liveShow_beat" title="A trophy where you beat each NM; pick one (on the map or in the list below) to light the way you went to it"><input type="checkbox" id="liveShow_beat" checked> <span data-i18n="liveShowBeat">NMs you beat</span></label>
             <label class="check" data-i18n-title="tip_liveShow_heat" title="The map shows only where you go and stay, as a red glow from all your kept history; everything else is hidden until you turn it off"><input type="checkbox" id="liveShow_heat"> <span data-i18n="liveShowHeat">Heatmap: where you go and stay</span></label>
           </div>
           <div class="live-row">
@@ -92,6 +93,10 @@
             </select>
           </div>
           <p id="liveKept" class="note"></p>
+          <h3 class="live-h" data-i18n="beatH">NMs you beat</h3>
+          <p class="note" data-i18n="beatNote">Each journey runs from your kill before (or entering the area) to the kill. Pick one to light it in gold.</p>
+          <ul id="liveBeat" class="live-sessions live-beat-list"></ul>
+          <button type="button" id="liveMoreBeat" class="link-btn" hidden>More</button>
           <h3 class="live-h" data-i18n="replayH">Replay</h3>
           <div class="live-row replay-all"><button type="button" id="liveReplayAll" class="pt-f" data-i18n="replayAll" disabled>Replay everything</button> <span id="liveReplayAllNote" class="note"></span></div>
           <ul id="liveSessions" class="live-sessions"></ul>

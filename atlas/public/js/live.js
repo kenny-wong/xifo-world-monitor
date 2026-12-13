@@ -107,6 +107,47 @@ export function dropZoningPoints(trail) {
   return { ...trail, segs };
 }
 
+// The NMs you beat, each with the way you went to it (user, 2026-12-13, monitor 2.61.0): one journey per kill of
+// yours ("death" event with mine), oldest first. A journey starts at the latest of: your kill before, the start of the
+// session (trail segment) the kill is in, and when you last came into the NM's area; it ends at the kill.
+// trail: the /trail answer with events ({ segs, ko, nm }). Gives [{ n (1, 2, ... in time order), t, start, name, zone,
+// x, z, by, who, pts (the trail points of the journey, as in segs), spot ([floor, px, py] on the area map, from the
+// trail point nearest the kill, or null), dur (s), dist (game units walked within the area), kos (your knockouts on
+// the way), drops ([{ item, itemName }]: what it dropped to you within 2 minutes of the kill) }].
+export function nmJourneys(trail) {
+  const segs = trail?.segs || [], nm = trail?.nm || [], kos = trail?.ko || [];
+  const kills = nm.filter((e) => e.e === "death" && e.mine).sort((a, b) => a.t - b.t);
+  const out = [];
+  let before = -Infinity;
+  for (const k of kills) {
+    const seg = segs.find((s) => s.length && s[0][0] <= k.t && k.t <= s[s.length - 1][0] + 60);
+    let pts = [], start = k.t, spot = null;
+    if (seg) {
+      let i = -1;
+      for (let j = 0; j < seg.length && seg[j][0] <= k.t; j++) i = j;
+      let first = i;
+      while (first > 0 && seg[first - 1][1] === k.zone) first--;
+      const entered = i >= 0 && seg[i][1] === k.zone ? seg[first][0] : k.t;
+      start = Math.max(before, seg[0][0], entered);
+      pts = seg.filter((p) => p[0] >= start && p[0] <= k.t);
+      const near = [...pts].reverse().find((p) => p[1] === k.zone && p[5] != null);
+      if (near) spot = [near[4], near[5], near[6]];
+    }
+    let dist = 0;
+    for (let j = 1; j < pts.length; j++) {
+      if (pts[j][1] === pts[j - 1][1]) dist += Math.hypot(pts[j][2] - pts[j - 1][2], pts[j][3] - pts[j - 1][3]);
+    }
+    const drops = nm.filter((e) => e.e === "drop" && e.mine && e.name === k.name && e.zone === k.zone && e.t >= k.t && e.t <= k.t + 120)
+      .map((e) => ({ item: e.item, itemName: e.itemName || null }));
+    out.push({
+      n: out.length + 1, t: k.t, start, name: k.name, zone: k.zone, x: k.x, z: k.z, by: k.by, who: k.who, pts, spot,
+      dur: Math.max(0, k.t - start), dist: Math.round(dist), kos: kos.filter((o) => o.t > start && o.t <= k.t).length, drops,
+    });
+    before = k.t;
+  }
+  return out;
+}
+
 // Trail segments ([[t, zone, x, z, floor, px, py]]) as lines on the world map: { lines: [[[x, y], ...]], jumps:
 // [[from, to]] } (a jump joins two areas the trail went between, or a gap the map could not place).
 export function trailOnWorld(segs, byId, extOf) {

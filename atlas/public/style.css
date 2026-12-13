@@ -1295,7 +1295,25 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .live-trail .tj { fill: none; stroke: #22d3ee; stroke-width: calc(2px * var(--inv)); stroke-dasharray: calc(5px * var(--inv)) calc(6px * var(--inv)); stroke-opacity: .7; }
 .live-trail .faint { stroke-opacity: .28; }
 .live-trail .now { stroke: #4ade80; stroke-opacity: 1; stroke-width: calc(3.5px * var(--inv)); }
+.live-trail .jy { fill: none; stroke: #fbbf24; stroke-width: calc(4.5px * var(--inv)); stroke-linecap: round; stroke-linejoin: round; }
+.live-trail .jy.jump { stroke-width: calc(2.5px * var(--inv)); stroke-dasharray: calc(5px * var(--inv)) calc(6px * var(--inv)); }
 .live-heat { pointer-events: none; }
+/* (2.61.0) NMs you beat: a trophy at each kill spot, its journey in gold when picked */
+.live-beat { position: absolute; width: 0; height: 0; padding: 0; border: 0; background: none; transform: scale(var(--inv)); z-index: 7; pointer-events: auto; cursor: pointer; }
+.live-beat i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #422006 url("img/trophy.svg") center / 14px no-repeat; border: 2px solid #fbbf24; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.live-beat:hover i, .live-beat:focus-visible i { background-color: #713f12; }
+.live-beat.on i { width: 28px; height: 28px; left: -14px; top: -14px; background-size: 18px; border-color: #fff; box-shadow: 0 0 0 3px #fbbf24, 0 1px 6px rgba(0, 0, 0, .7); }
+.pts .tm.faint { stroke-opacity: .3; }
+.pts .tmj { fill: none; stroke: #f59e0b; stroke-width: calc(var(--u) * 3.2); stroke-linecap: round; stroke-linejoin: round; }
+.pts .bm circle { fill: #422006; stroke: #fbbf24; stroke-width: .35; transform: scale(calc(var(--u) * 5)); }
+.pts .bm path { fill: #fbbf24; transform: scale(calc(var(--u) * 5)); }
+.pts .bm.on circle { stroke: #fff; }
+.live-beat-list .beat-row { cursor: pointer; border-radius: 6px; }
+.live-beat-list .beat-row:hover, .live-beat-list .beat-row:focus-visible { background: rgba(251, 191, 36, .12); outline: none; }
+.live-beat-list .beat-row.on { background: rgba(251, 191, 36, .22); box-shadow: inset 3px 0 0 #fbbf24; }
+.live-beat-list .beat-ic { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -1px; background: url("img/trophy.svg") center / contain no-repeat; }
+.live-beat-list .beat-drops { display: inline-flex; gap: 2px; vertical-align: middle; margin-left: 4px; }
+.live-beat-list .beat-drops .ic { width: 16px; height: 16px; }
 .live-ko { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 6; pointer-events: auto; }
 .live-ko i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: #111827; border: 2px solid #f87171; }
 .live-ko i::before, .live-ko i::after { content: ""; position: absolute; left: 7px; top: 2px; width: 2px; height: 10px; background: #f87171; transform: rotate(45deg); }

@@ -34,7 +34,7 @@ export async function setupLive(ctx) {
   const opts = {
     me: typeof saved.me === "string" ? saved.me : null,
     follow: saved.follow === true,
-    show: { me: true, players: true, nms: true, kills: true, camps: true, trail: true, deaths: true, heat: false, ...(saved.show || {}) },
+    show: { me: true, players: true, nms: true, kills: true, camps: true, trail: true, deaths: true, beat: true, heat: false, ...(saved.show || {}) },
     range: ["session", "today", "week", "all"].includes(saved.range) ? saved.range : "session",
     heatMode: saved.heatMode === "visits" ? "visits" : "time",
     rpSpeed: [1, 10, 60, 300].includes(saved.rpSpeed) ? saved.rpSpeed : 60,

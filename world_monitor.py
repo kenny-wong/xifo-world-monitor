@@ -563,7 +563,13 @@ import world_monitor_update as update_info
 #          the trail was only stretched over the outline's box; refit by the edges of the two mazes (atlas
 #          tools/map-fits.json "manual"), so the trail, your dot, knockouts and its NMs sit on the mazes. (The data went
 #          in with commit 1c27029, wrongly titled 2.60.2.)
-VERSION = "2.60.5"
+#   2.61.0 World map, Travels: "NMs you beat" (user, 2026-12-13: "the journey of how I beat each NM in the travel line"):
+#          a trophy where you beat each NM (world map and area maps) and a list in the Travels page (area, when, time
+#          taken, yalms walked, knockouts on the way, drops with icons); picking one lights its journey in gold over the
+#          faded trail and flies to it, opening its area on the kill's floor; Replay plays that journey alone. A
+#          journey runs from your kill before, the session's start or entering the NM's area, whichever is latest
+#          (atlas live.js nmJourneys). /api/atlas/trail?events=1 names each drop's item (Monitor.atlas_trail)
+VERSION = "2.61.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1334,6 +1340,23 @@ class Monitor:
         hist = self.nms.history or nms_info.load_history(self.nms.history_path)
         return atlas_info.last_kills(hist, self.nms._id_keys()[1])
 
+    def atlas_trail(self, name, t0, t1, with_events=False):
+        """Where a player went (Store.trail); with the NM events, each drop also carries its item's name ("itemName"),
+        for the World map's "NMs you beat" list (2.61.0)."""
+        out = self.atlas_store().trail(name, t0, t1, with_events=with_events)
+        drops = [e for e in out.get("nm") or [] if e.get("e") == "drop" and e.get("item")]
+        if drops:
+            slugs, names = self.nms._slug_of_item(), {}
+            for e in drops:
+                if e["item"] not in names:
+                    try:
+                        names[e["item"]] = self.nms.item_name(e["item"], slugs)
+                    except Exception:   # (a name is a help: the drop still shows its icon without one)
+                        names[e["item"]] = None
+                if names[e["item"]]:
+                    e["itemName"] = names[e["item"]]
+        return out
+
     def atlas_nm(self, zone, name):
         """One NM's kills, drops and your deaths to it (by its area and name), for its card on the World map, and
         (2.37.0) how it comes out with this server's rules (beside "Not up")."""
@@ -1535,7 +1558,7 @@ def make_handler(monitor):
                 if not name:
                     return self.send(400, {"error": "name is needed"})
                 t1 = num("to") or atlas_info.FAR_T
-                return self.send(200, store.trail(name, num("from", 0) or 0, t1, with_events=(q.get("events") or [""])[0] == "1"))
+                return self.send(200, monitor.atlas_trail(name, num("from", 0) or 0, t1, with_events=(q.get("events") or [""])[0] == "1"))
             if url.path == "/api/atlas/heat":
                 if not name:
                     return self.send(400, {"error": "name is needed"})

@@ -6,7 +6,7 @@
 // monitor's /api/atlas/sessions, /trail and /heat; the maths is in live.js.
 import { WORDS } from "./i18n.js";
 import {
-  API, dropZoningPoints, eventLine, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
+  API, dropZoningPoints, eventLine, nmJourneys, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
   playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
 } from "./live.js";
 
@@ -17,7 +17,8 @@ const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => (r.ok ? r
 export function setupHistory(ctx, live, opts, save) {
   const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
   const L = () => WORDS; // (monitor 2.43.0) times and dates are the page's words: English whatever the language choice
-  const hist = { sessions: [], kept: null, trail: null, heat: null, name: null, loadedAt: 0, heatAt: 0, areas: new Map() };
+  const hist = { sessions: [], kept: null, trail: null, heat: null, name: null, loadedAt: 0, heatAt: 0, areas: new Map(),
+    journeys: [], pick: null, beatAll: false };
   const api = {};
 
   // ---- layers on the world map: the heatmap under the lines between areas, the trail above the areas ----
@@ -36,6 +37,10 @@ export function setupHistory(ctx, live, opts, save) {
   heatMarks.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-zone]");
     if (b) ctx.select(Number(b.dataset.zone));
+  });
+  marks.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-beat]");
+    if (b) pickJourney(Number(b.dataset.beat));
   });
   const place = (root) => {
     for (const el of root.querySelectorAll("[data-left]")) {
@@ -163,10 +168,19 @@ export function setupHistory(ctx, live, opts, save) {
     let lines = "";
     const heatOn = opts.show.heat && !rp; // (the heatmap shows nothing else)
     const segs = rp ? rp.segs : opts.show.trail && !heatOn ? hist.trail?.segs : null;
+    const beatOn = !rp && !heatOn && opts.show.beat;
+    const pick = beatOn ? picked() : null;
     if (segs) {
       const t = trailOnWorld(segs, byId, ctx.extOf);
-      lines += t.lines.map((l) => `<path class="tl${rp ? " faint" : ""}" d="${polyPath(l)}"/>`).join("");
-      lines += t.jumps.map(([a, b]) => `<path class="tj${rp ? " faint" : ""}" d="${polyPath([a, b])}"/>`).join("");
+      const faint = rp || pick ? " faint" : "";
+      lines += t.lines.map((l) => `<path class="tl${faint}" d="${polyPath(l)}"/>`).join("");
+      lines += t.jumps.map(([a, b]) => `<path class="tj${faint}" d="${polyPath([a, b])}"/>`).join("");
+    }
+    // (2.61.0) the journey picked in "NMs you beat", in gold over the rest
+    if (pick) {
+      const t = trailOnWorld([pick.pts], byId, ctx.extOf);
+      lines += t.lines.map((l) => `<path class="jy" d="${polyPath(l)}"/>`).join("");
+      lines += t.jumps.map(([a, b]) => `<path class="jy jump" d="${polyPath([a, b])}"/>`).join("");
     }
     if (rp) {
       const done = rp.pts.filter((p) => p[0] <= rp.t);
@@ -181,6 +195,14 @@ export function setupHistory(ctx, live, opts, save) {
       const s = worldSpot(byId.get(k.zone), k.x, k.z, ctx.extOf(k.zone));
       if (!s) continue;
       dots += `<span class="live-ko" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(tr("koTip", { when: clock(k.t), by: k.by || "?", lv: k.lvl ?? "?", a: byId.get(k.zone) ? nameOf(byId.get(k.zone)) : "" }))}"><i></i></span>`;
+    }
+    // a trophy where you beat each NM (a click picks its journey)
+    if (beatOn) {
+      for (const j of hist.journeys) {
+        const s = worldSpot(byId.get(j.zone), j.x, j.z, ctx.extOf(j.zone));
+        if (!s) continue;
+        dots += `<button type="button" class="live-beat${pick === j ? " on" : ""}" data-beat="${j.t}" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(beatTip(j))}"><i></i></button>`;
+      }
     }
     // the replay's flashes (NM events of the last few seconds of play time)
     if (rp) {
@@ -222,7 +244,15 @@ export function setupHistory(ctx, live, opts, save) {
       return html; // (the heatmap shows nothing else)
     }
     const segs = rp ? [rp.pts.filter((p) => p[0] <= rp.t)] : opts.show.trail ? hist.trail?.segs : null;
-    if (segs) for (const l of trailOnMap(segs, zone, map)) if (l.length > 1) html += `<path class="tm" d="${polyPath(l)}"/>`;
+    const pick = !rp && opts.show.beat ? picked() : null;
+    if (segs) for (const l of trailOnMap(segs, zone, map)) if (l.length > 1) html += `<path class="tm${pick ? " faint" : ""}" d="${polyPath(l)}"/>`;
+    if (pick) for (const l of trailOnMap([pick.pts], zone, map)) if (l.length > 1) html += `<path class="tmj" d="${polyPath(l)}"/>`;
+    if (!rp && opts.show.beat) {
+      for (const j of hist.journeys) {
+        if (j.zone !== zone || !j.spot || j.spot[0] !== map) continue;
+        html += `<g class="bm${pick === j ? " on" : ""}" transform="translate(${j.spot[1]} ${j.spot[2]})"><circle r="1.6"/><path d="M-.75 -.7h1.5v.5a.75 .75 0 0 1 -1.5 0Z M-.2 .5h.4v.45h-.4Z"/><title>${esc(beatTip(j))}</title></g>`;
+      }
+    }
     const kos = rp ? rp.ko.filter((k) => k.t <= rp.t) : opts.show.deaths ? hist.trail?.ko || [] : [];
     for (const k of kos) {
       if (k.zone !== zone || k.map !== map || !k.c) continue;
@@ -289,6 +319,78 @@ export function setupHistory(ctx, live, opts, save) {
     $("liveMoreSessions").hidden = hist.sessions.length <= 8;
     $("liveMoreSessions").textContent = tr(opts.moreSessions ? "sessFewer" : "sessMore");
   }
+  // ---- (2.61.0) the NMs you beat in the period chosen, newest first: a click lights the way you went to it ----
+  const picked = () => (hist.pick == null ? null : hist.journeys.find((j) => j.t === hist.pick) || null);
+  const areaOf = (z) => (byId.get(z) ? nameOf(byId.get(z)) : String(z));
+  const yalms = (d) => tr("beatYalms", { n: d.toLocaleString(L()) });
+  function beatTip(j) {
+    const drops = j.drops.map((d) => d.itemName || `#${d.item}`).join(", ");
+    return [tr("beatTip", { n: j.name, a: areaOf(j.zone), when: clock(j.t) }), `${shortTime(j.dur, L())} · ${yalms(j.dist)}`,
+      j.kos ? tr("sessKo", { n: j.kos }) : "", drops ? tr("beatDrops", { d: drops }) : ""].filter(Boolean).join("\n");
+  }
+  function renderBeat() {
+    const all = [...hist.journeys].reverse();
+    const rows = hist.beatAll ? all : all.slice(0, 8);
+    $("liveBeat").innerHTML = rows.map((j) => {
+      const meta = [shortTime(j.dur, L()), yalms(j.dist), j.kos ? tr("sessKo", { n: j.kos }) : ""].filter(Boolean).join(" · ");
+      const drops = j.drops.map((d) => `<img class="ic" src="game/items/${d.item}.png" alt="${esc(d.itemName || "")}" title="${esc(d.itemName || `#${d.item}`)}" loading="lazy">`).join("");
+      return `<li class="beat-row${hist.pick === j.t ? " on" : ""}" data-beat-row="${j.t}" tabindex="0" title="${esc(tr("beatPick"))}">
+        <div><b><i class="beat-ic" aria-hidden="true"></i>${esc(j.name)}</b><small>${esc(areaOf(j.zone))} · ${esc(clock(j.t))}</small>
+        <small>${esc(meta)}${drops ? ` <span class="beat-drops">${drops}</span>` : ""}</small></div>
+        <button type="button" class="pt-f" data-beat-replay="${j.t}"${j.dur < 10 ? " disabled" : ""}>${esc(tr("replay"))}</button></li>`;
+    }).join("") || `<li class="empty">${esc(tr("beatNone"))}</li>`;
+    $("liveMoreBeat").hidden = all.length <= 8;
+    $("liveMoreBeat").textContent = tr(hist.beatAll ? "sessFewer" : "beatMore", { n: all.length });
+  }
+  function pickJourney(t, fly = true) {
+    hist.pick = hist.pick === t ? null : t;
+    const j = picked();
+    if (j && !hist.beatAll && [...hist.journeys].reverse().indexOf(j) >= 8) hist.beatAll = true; // (its row shown)
+    renderBeat();
+    redraw();
+    if (!j || !fly) return;
+    document.querySelector(`#liveBeat [data-beat-row="${j.t}"]`)?.scrollIntoView({ block: "nearest" });
+    if (opts.follow) { // (looking back at a journey: the map stops following you)
+      opts.follow = false;
+      if ($("liveFollow")) $("liveFollow").checked = false;
+      save();
+    }
+    if (ctx.state.selected !== j.zone) ctx.select(j.zone, { fly: false });
+    const card = ctx.card();
+    if (card?.z.id === j.zone && j.spot) {
+      const idx = card.floors.findIndex((f) => f.map === j.spot[0]);
+      if (idx >= 0 && idx !== card.shown) card.setFloor(idx);
+    }
+    const t0 = trailOnWorld([j.pts], byId, ctx.extOf);
+    const pts = t0.lines.flat().concat(t0.jumps.flat());
+    const end = worldSpot(byId.get(j.zone), j.x, j.z, ctx.extOf(j.zone));
+    if (end) pts.push(end.at);
+    if (!pts.length) return;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    ctx.flyToBox({ x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, 0.7, 2.5);
+  }
+  $("liveBeat").addEventListener("click", (ev) => {
+    const r = ev.target.closest("[data-beat-replay]");
+    if (r) {
+      const j = hist.journeys.find((o) => o.t === Number(r.dataset.beatReplay));
+      if (j) startReplay({ start: j.start, end: j.t, play: j.dur, name: hist.name, beat: j.name });
+      return;
+    }
+    const row = ev.target.closest("[data-beat-row]");
+    if (row) pickJourney(Number(row.dataset.beatRow));
+  });
+  $("liveBeat").addEventListener("keydown", (ev) => {
+    const row = ev.target.closest("[data-beat-row]");
+    if (row && (ev.key === "Enter" || ev.key === " ") && ev.target === row) {
+      ev.preventDefault();
+      pickJourney(Number(row.dataset.beatRow));
+    }
+  });
+  $("liveMoreBeat").addEventListener("click", () => {
+    hist.beatAll = !hist.beatAll;
+    renderBeat();
+  });
   $("liveSessions").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-replay]");
     if (b) startReplay(hist.sessions[Number(b.dataset.replay)]);
@@ -312,7 +414,7 @@ export function setupHistory(ctx, live, opts, save) {
     opts.moreSessions = !opts.moreSessions;
     renderSessions();
   });
-  for (const key of ["trail", "deaths"]) {
+  for (const key of ["trail", "deaths", "beat"]) {
     const box = $(`liveShow_${key}`);
     box.checked = !!opts.show[key];
     box.addEventListener("change", () => {
@@ -378,9 +480,11 @@ export function setupHistory(ctx, live, opts, save) {
         hist.sessions = s.sessions || [];
         hist.kept = s.kept;
       }
-      if ((opts.show.trail || opts.show.deaths) && !opts.show.heat) {
+      if ((opts.show.trail || opts.show.deaths || opts.show.beat) && !opts.show.heat) {
         const [a, b] = rangeOf(opts.range, hist.sessions, Math.floor(now));
-        hist.trail = dropZoningPoints(await getJson(`${API}/trail?name=${encodeURIComponent(name)}&from=${a}&to=${b}`));
+        hist.trail = dropZoningPoints(await getJson(`${API}/trail?name=${encodeURIComponent(name)}&from=${a}&to=${b}&events=1`));
+        hist.journeys = nmJourneys(hist.trail);
+        if (hist.pick != null && !picked()) hist.pick = null;
       }
       if (opts.show.heat && (force || !hist.heat || now - hist.heatAt > 60)) {
         const got = await getJson(`${API}/heat?name=${encodeURIComponent(name)}&rev=${hist.heat?.rev || 0}`);
@@ -392,6 +496,7 @@ export function setupHistory(ctx, live, opts, save) {
       busy = false;
     }
     renderSessions();
+    renderBeat();
     redraw();
   }
   function redraw() {
@@ -402,6 +507,7 @@ export function setupHistory(ctx, live, opts, save) {
   api.tick = () => load(false); // with each live answer
   api.applyLanguage = () => {
     renderSessions();
+    renderBeat();
     redraw();
     if (live.replay) renderReplay();
   };
@@ -432,7 +538,9 @@ export function setupHistory(ctx, live, opts, save) {
     const slider = $("rpSlider");
     slider.min = "0";
     slider.max = String(Math.max(1, Math.ceil(axis.total)));
-    $("rpTitle").textContent = s.all
+    $("rpTitle").textContent = s.beat
+      ? tr("rpTitleBeat", { n: s.beat, when: clock(s.start), d: shortTime(s.play, L()) })
+      : s.all
       ? tr("rpTitleAll", { since: new Date(pts[0][0] * 1000).toLocaleString(L(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), d: shortTime(axis.total, L()) })
       : tr("rpTitle", { when: clock(s.start), d: shortTime(s.play, L()) });
     for (const b of bar.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === live.replay.speed));
