@@ -608,7 +608,10 @@ import world_monitor_update as update_info
 #          and World map. Also NMs: how a force-pop NM comes out (user: "Missed how to force pop it", Dreadbug):
 #          key items were never found (the server writes xi.keyItem), Abyssea's ??? and item numbers in a trade
 #          were not read, and NMs called by examining something on a quest got their own words (tools/nm_how.json)
-VERSION = "2.65.0"
+#   2.65.1 NMs tab and World map list only monsters the server marks notorious (user, 2026-12-13: "Puroboros in
+#          Nest is not a NM"): Puroboros, Anemone, Foul Meat, Goblin Gruel and the two Ghelsba Orcs, plain monsters
+#          with a long respawn, are gone
+VERSION = "2.65.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

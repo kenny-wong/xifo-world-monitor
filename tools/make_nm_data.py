@@ -560,8 +560,10 @@ for folder, zid in enum.items():
         m = re.search(r"SetServerVariable\(\s*'\[POP\][^']*'\s*,\s*GetSystemTime\(\)\s*\+\s*([^)]+)\)", desp)
         if m:
             popVar = ev(m.group(1), consts)
-        timedByData = (respawn or 0) >= 3600 and "normal" in types and not entries == []
-        if not notorious and not (isinstance(timer, list) and timer[0] >= 3600) and not timedByData:
+        # (2.65.1, user 2026-12-13: "Puroboros in Crawlers' Nest is not a NM") only monsters the zone data marks
+        # notorious. A plain monster with a long respawn (Puroboros, Anemone, Foul Meat, Goblin Gruel, the Ghelsba Orcs)
+        # is no longer listed.
+        if not notorious:
             continue
         if not entries:
             continue  # a template nothing places
@@ -622,8 +624,6 @@ for folder, zid in enum.items():
                            "ranks": "".join("?abcdefg"[r] for r in ranks)}
         if tm.get("content") and tm.get("content") != "none":
             rec["content"] = tm["content"]  # the content it came with (rotz, wotg, abyssea, rov...), over its area's
-        if not notorious:
-            rec["big"] = True  # not marked notorious: an hour or more between spawns
         if name in KINGS and folder in ("dragons_aery", "valley_of_sorrows", "behemoths_dominion"):
             kind = "king"
             # (2026-12-08) and the ??? and item that call it when Land Kings on a timer is off
