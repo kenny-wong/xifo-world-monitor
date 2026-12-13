@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
   lastEvents, nextUp, nmChip, nmKey, pickMe, playAxis, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft, toPlay, toTime,
-  trailOnMap, trailOnWorld, worldSpot, dropZoningPoints, nmJourneys,
+  trailOnMap, trailOnWorld, worldSpot, dropZoningPoints, nmJourneys, beatGroups, levelText,
 } from "../public/js/live.js";
 
 const fitted = { id: 100, fit: [0.3, 1000, -0.3, 500], at: [1000, 500], shape: [[[900, 400], [1100, 400], [1100, 600], [900, 600]]] };
@@ -133,6 +133,17 @@ test("NMs you beat: a journey from the kill before, the session's start or enter
   assert.deepEqual(nmJourneys({ segs: [[[0, 100, 0, 0]]], nm: [{ t: 999, e: "death", mine: true, name: "C", zone: 100 }] })[0].pts, [],
     "a kill outside the trail still counts, without a line");
   assert.deepEqual(nmJourneys(null), []);
+});
+
+test("NMs you beat: one trophy per NM, at its last kill; level text for the badge", () => {
+  const j = (t, zone, name, x) => ({ t, zone, name, x, z: 0 });
+  const gs = beatGroups([j(1, 147, "A", 1), j(2, 147, "B", 2), j(3, 147, "A", 3), j(4, 148, "A", 4)]);
+  assert.deepEqual(gs.map((g) => [g.key, g.kills.length, g.last.x]), [["147:B", 1, 2], ["147:A", 2, 3], ["148:A", 1, 4]],
+    "same name in another area is another NM; ordered by each one's last kill");
+  assert.deepEqual(beatGroups(null), []);
+  assert.equal(levelText([45, 45]), "Lv45");
+  assert.equal(levelText([25, 27]), "Lv25-27");
+  assert.equal(levelText(null), "");
 });
 
 test("a trail on an area's map: one floor's points, split where it left the floor", () => {

@@ -148,6 +148,22 @@ export function nmJourneys(trail) {
   return out;
 }
 
+// The journeys (nmJourneys) grouped by NM (area and name), one trophy each (user, 2026-12-13, monitor 2.62.0): [{ key
+// "<zone>:<name>", name, zone, kills (its journeys, oldest first), last (the newest: the trophy stands where it was) }],
+// in the order of each NM's last kill.
+export function beatGroups(journeys) {
+  const by = new Map();
+  for (const j of journeys || []) {
+    const key = `${j.zone}:${j.name}`;
+    if (!by.has(key)) by.set(key, { key, name: j.name, zone: j.zone, kills: [] });
+    by.get(key).kills.push(j);
+  }
+  return [...by.values()].map((g) => ({ ...g, last: g.kills[g.kills.length - 1] })).sort((a, b) => a.last.t - b.last.t);
+}
+
+// A level range as the badge writes it: [45, 45] -> "Lv45", [25, 27] -> "Lv25-27", none -> "".
+export const levelText = (lv) => (Array.isArray(lv) && lv[0] != null ? `Lv${lv[0]}${lv[1] != null && lv[1] !== lv[0] ? `-${lv[1]}` : ""}` : "");
+
 // Trail segments ([[t, zone, x, z, floor, px, py]]) as lines on the world map: { lines: [[[x, y], ...]], jumps:
 // [[from, to]] } (a jump joins two areas the trail went between, or a gap the map could not place).
 export function trailOnWorld(segs, byId, extOf) {

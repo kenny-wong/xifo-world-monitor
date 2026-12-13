@@ -5,8 +5,9 @@
 // that time). Data from the
 // monitor's /api/atlas/sessions, /trail and /heat; the maths is in live.js.
 import { WORDS } from "./i18n.js";
+import { declutter } from "./labels.js";
 import {
-  API, dropZoningPoints, eventLine, nmJourneys, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
+  API, beatGroups, dropZoningPoints, eventLine, levelText, nmJourneys, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
   playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
 } from "./live.js";
 
@@ -18,7 +19,7 @@ export function setupHistory(ctx, live, opts, save) {
   const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
   const L = () => WORDS; // (monitor 2.43.0) times and dates are the page's words: English whatever the language choice
   const hist = { sessions: [], kept: null, trail: null, heat: null, name: null, loadedAt: 0, heatAt: 0, areas: new Map(),
-    journeys: [], pick: null, beatAll: false };
+    journeys: [], groups: [], pick: null, beatAll: false, nmRows: new Map() };
   const api = {};
 
   // ---- layers on the world map: the heatmap under the lines between areas, the trail above the areas ----
@@ -39,8 +40,9 @@ export function setupHistory(ctx, live, opts, save) {
     if (b) ctx.select(Number(b.dataset.zone));
   });
   marks.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-beat]");
-    if (b) pickJourney(Number(b.dataset.beat));
+    const b = ev.target.closest("[data-beat-key]");
+    const g = b && hist.groups.find((o) => o.key === b.dataset.beatKey);
+    if (g) pickJourney(g.last.t);
   });
   const place = (root) => {
     for (const el of root.querySelectorAll("[data-left]")) {
@@ -198,10 +200,14 @@ export function setupHistory(ctx, live, opts, save) {
     }
     // a trophy where you beat each NM (a click picks its journey)
     if (beatOn) {
-      for (const j of hist.journeys) {
-        const s = worldSpot(byId.get(j.zone), j.x, j.z, ctx.extOf(j.zone));
+      for (const g of hist.groups) {
+        const s = worldSpot(byId.get(g.zone), g.last.x, g.last.z, ctx.extOf(g.zone));
         if (!s) continue;
-        dots += `<button type="button" class="live-beat${pick === j ? " on" : ""}" data-beat="${j.t}" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(beatTip(j))}"><i></i></button>`;
+        const f = nmFacts(g.zone, g.name);
+        const on = pick && g.kills.includes(pick);
+        dots += `<button type="button" class="live-beat${on ? " on" : ""}${f.hnm ? " hnm" : ""}" data-beat-key="${esc(g.key)}" data-left="${s.at[0]}" data-top="${s.at[1]}" aria-label="${esc(g.name)}"><i></i>`
+          + `<span class="beat-tag"><b class="beat-kind${f.hnm ? " hnm" : ""}">${esc(tr(f.hnm ? "kpTag_hnm" : "beatNm"))}</b><span class="beat-name">${esc(g.name)}</span>`
+          + `${f.lv ? `<em>${esc(f.lv)}</em>` : ""}${g.kills.length > 1 ? `<span class="beat-n">×${g.kills.length}</span>` : ""}</span></button>`;
       }
     }
     // the replay's flashes (NM events of the last few seconds of play time)
@@ -210,7 +216,30 @@ export function setupHistory(ctx, live, opts, save) {
     }
     marks.innerHTML = dots;
     place(marks);
+    declutterSoon(0);
   }
+  // the trophies' badges never overlap: the picked NM's first, then HNMs, then the newest kills (the trophies all stay)
+  let declutterTimer = 0;
+  function declutterSoon(wait = 120) {
+    clearTimeout(declutterTimer);
+    declutterTimer = setTimeout(() => requestAnimationFrame(declutterBeats), wait);
+  }
+  function declutterBeats() {
+    const tags = [...marks.querySelectorAll(".live-beat .beat-tag")];
+    if (!tags.length) return;
+    const rank = new Map(hist.groups.map((g, i) => [g.key, i]));
+    const items = tags.map((tag, i) => {
+      tag.classList.remove("hide");
+      const b = tag.parentElement, r = tag.getBoundingClientRect(), ir = b.querySelector("i").getBoundingClientRect();
+      const box = { x: Math.min(r.left, ir.left), y: Math.min(r.top, ir.top), w: Math.max(r.right, ir.right) - Math.min(r.left, ir.left),
+        h: Math.max(r.bottom, ir.bottom) - Math.min(r.top, ir.top) };
+      const prio = (b.classList.contains("on") ? 1e6 : 0) + (b.classList.contains("hnm") ? 1e5 : 0) + (rank.get(b.dataset.beatKey) || 0);
+      return { key: i, prio, ...box };
+    });
+    const shown = declutter(items, 2);
+    tags.forEach((tag, i) => tag.classList.toggle("hide", !shown.has(i)));
+  }
+  api.declutterSoon = () => declutterSoon();
 
   // ---- on an area's map (drawn under the players and NMs, live-ui.js drawArea) ----
   // the area's spots come with the area (asked for when its map is first shown, again when the heatmap changed)
@@ -248,9 +277,11 @@ export function setupHistory(ctx, live, opts, save) {
     if (segs) for (const l of trailOnMap(segs, zone, map)) if (l.length > 1) html += `<path class="tm${pick ? " faint" : ""}" d="${polyPath(l)}"/>`;
     if (pick) for (const l of trailOnMap([pick.pts], zone, map)) if (l.length > 1) html += `<path class="tmj" d="${polyPath(l)}"/>`;
     if (!rp && opts.show.beat) {
-      for (const j of hist.journeys) {
-        if (j.zone !== zone || !j.spot || j.spot[0] !== map) continue;
-        html += `<g class="bm${pick === j ? " on" : ""}" transform="translate(${j.spot[1]} ${j.spot[2]})"><circle r="1.6"/><path d="M-.75 -.7h1.5v.5a.75 .75 0 0 1 -1.5 0Z M-.2 .5h.4v.45h-.4Z"/><title>${esc(beatTip(j))}</title></g>`;
+      for (const g of hist.groups) {
+        const sp = g.last.spot;
+        if (g.zone !== zone || !sp || sp[0] !== map) continue;
+        const on = pick && g.kills.includes(pick);
+        html += `<g class="bm${on ? " on" : ""}" data-beat-key="${esc(g.key)}" transform="translate(${sp[1]} ${sp[2]})"><circle r="1.6"/><path d="M-.75 -.7h1.5v.5a.75 .75 0 0 1 -1.5 0Z M-.2 .5h.4v.45h-.4Z"/></g>`;
       }
     }
     const kos = rp ? rp.ko.filter((k) => k.t <= rp.t) : opts.show.deaths ? hist.trail?.ko || [] : [];
@@ -323,11 +354,85 @@ export function setupHistory(ctx, live, opts, save) {
   const picked = () => (hist.pick == null ? null : hist.journeys.find((j) => j.t === hist.pick) || null);
   const areaOf = (z) => (byId.get(z) ? nameOf(byId.get(z)) : String(z));
   const yalms = (d) => tr("beatYalms", { n: d.toLocaleString(L()) });
-  function beatTip(j) {
-    const drops = j.drops.map((d) => d.itemName || `#${d.item}`).join(", ");
-    return [tr("beatTip", { n: j.name, a: areaOf(j.zone), when: clock(j.t) }), `${shortTime(j.dur, L())} · ${yalms(j.dist)}`,
-      j.kos ? tr("sessKo", { n: j.kos }) : "", drops ? tr("beatDrops", { d: drops }) : ""].filter(Boolean).join("\n");
+  // an NM's level and whether it is an HNM: a big NM on the map that is not a "lesser" one (as the map's own tags say),
+  // its level from there, else from the area's NM list (game/points/<zone>.json, asked for once)
+  function nmFacts(zone, name) {
+    const kp = (ctx.lib()?.kpList?.() || []).map((o) => o.p).find((p) => p.zone === zone && p.name === name && p.lv);
+    const hnm = !!kp && kp.kind === "hnm" && !kp.lesser;
+    if (kp) return { hnm, lv: levelText(kp.lv) };
+    if (!hist.nmRows.has(zone)) {
+      hist.nmRows.set(zone, null);
+      getJson(`game/points/${zone}.json`).then((d) => {
+        hist.nmRows.set(zone, d?.nm || []);
+        drawWorld();
+        renderBeat();
+        ctx.refreshAreas();
+      });
+    }
+    const row = (hist.nmRows.get(zone) || []).find((r) => r.n === name);
+    return { hnm: false, lv: levelText(row?.lv) };
   }
+  // what one kill dropped, the same item counted once ("Quadav Charm ×4")
+  function dropsHtml(j) {
+    if (!j.drops.length) return `<span class="beat-drop none">${esc(tr("beatNoDrop"))}</span>`;
+    const by = new Map();
+    for (const d of j.drops) by.set(d.item, { ...d, n: (by.get(d.item)?.n || 0) + 1 });
+    return [...by.values()].map((d) => `<span class="beat-drop"><img class="ic" src="game/items/${d.item}.png" alt="" loading="lazy">`
+      + `${esc(d.itemName || `#${d.item}`)}${d.n > 1 ? ` <b class="beat-dn">×${d.n}</b>` : ""}</span>`).join("");
+  }
+  // the hover box of a trophy: every kill of that NM in the period chosen, newest first, with what it dropped
+  function groupTip(g) {
+    const f = nmFacts(g.zone, g.name);
+    const rows = [...g.kills].reverse();
+    const shown = rows.slice(0, 12);
+    return `<b>${esc(g.name)}</b><span class="tip-kind">${esc([tr(f.hnm ? "kpTag_hnm" : "beatNm"), f.lv, areaOf(g.zone)].filter(Boolean).join(" · "))}</span>`
+      + `<span class="tip-h">${esc(tr("beatKills", { n: g.kills.length }))}</span>`
+      + shown.map((j) => `<span class="tip-line beat-kill"><span class="beat-when">${esc(clock(j.t))}</span>`
+        + `<small>${esc([shortTime(j.dur, L()), yalms(j.dist), j.kos ? tr("sessKo", { n: j.kos }) : ""].filter(Boolean).join(" · "))}</small>`
+        + `<span class="beat-drops">${dropsHtml(j)}</span></span>`).join("")
+      + (rows.length > shown.length ? `<span class="tip-line">${esc(tr("beatMoreKills", { n: rows.length - shown.length }))}</span>` : "")
+      + `<span class="tip-kind">${esc(tr("beatClick"))}</span>`;
+  }
+  const groupAt = (target) => {
+    const el = target?.closest?.(".live-beat[data-beat-key], .bm[data-beat-key]");
+    return el ? hist.groups.find((g) => g.key === el.dataset.beatKey) || null : null;
+  };
+  // (world map) app.js shows this in its own hover box at once, as it does for the NMs' cards
+  api.tipAt = (target) => {
+    const g = groupAt(target);
+    return g ? groupTip(g) : null;
+  };
+  // (area maps) the same box beside the pointer
+  const tipEl = $("tip");
+  document.addEventListener("pointermove", (ev) => {
+    if (!tipEl || !ev.target.closest?.(".pts")) return;
+    const g = groupAt(ev.target);
+    if (!g) {
+      if (tipEl.dataset.beat) {
+        tipEl.hidden = true;
+        delete tipEl.dataset.beat;
+      }
+      return;
+    }
+    tipEl.innerHTML = groupTip(g);
+    tipEl.dataset.beat = "1";
+    tipEl.hidden = false;
+    const r = tipEl.getBoundingClientRect();
+    const y = ev.clientY + 18 + r.height > window.innerHeight ? Math.max(8, ev.clientY - r.height - 10) : ev.clientY + 18;
+    const x = ev.clientX + 14 + r.width > window.innerWidth ? ev.clientX - r.width - 14 : ev.clientX + 14;
+    tipEl.style.transform = `translate(${Math.max(8, x)}px, ${y}px)`;
+  });
+  document.addEventListener("click", (ev) => {
+    const el = ev.target.closest?.(".pts .bm[data-beat-key]");
+    const g = el && hist.groups.find((o) => o.key === el.dataset.beatKey);
+    if (!g) return;
+    ev.stopPropagation();
+    pickJourney(g.last.t, false);
+  }, true);
+  const kindBadge = (j) => {
+    const f = nmFacts(j.zone, j.name);
+    return `<span class="beat-kind${f.hnm ? " hnm" : ""}">${esc(tr(f.hnm ? "kpTag_hnm" : "beatNm"))}</span>${f.lv ? `<span class="beat-lv">${esc(f.lv)}</span>` : ""}`;
+  };
   function renderBeat() {
     const all = [...hist.journeys].reverse();
     const rows = hist.beatAll ? all : all.slice(0, 8);
@@ -335,7 +440,7 @@ export function setupHistory(ctx, live, opts, save) {
       const meta = [shortTime(j.dur, L()), yalms(j.dist), j.kos ? tr("sessKo", { n: j.kos }) : ""].filter(Boolean).join(" · ");
       const drops = j.drops.map((d) => `<img class="ic" src="game/items/${d.item}.png" alt="${esc(d.itemName || "")}" title="${esc(d.itemName || `#${d.item}`)}" loading="lazy">`).join("");
       return `<li class="beat-row${hist.pick === j.t ? " on" : ""}" data-beat-row="${j.t}" tabindex="0" title="${esc(tr("beatPick"))}">
-        <div><b><i class="beat-ic" aria-hidden="true"></i>${esc(j.name)}</b><small>${esc(areaOf(j.zone))} · ${esc(clock(j.t))}</small>
+        <div><b><i class="beat-ic" aria-hidden="true"></i>${kindBadge(j)}${esc(j.name)}</b><small>${esc(areaOf(j.zone))} · ${esc(clock(j.t))}</small>
         <small>${esc(meta)}${drops ? ` <span class="beat-drops">${drops}</span>` : ""}</small></div>
         <button type="button" class="pt-f" data-beat-replay="${j.t}"${j.dur < 10 ? " disabled" : ""}>${esc(tr("replay"))}</button></li>`;
     }).join("") || `<li class="empty">${esc(tr("beatNone"))}</li>`;
@@ -484,6 +589,7 @@ export function setupHistory(ctx, live, opts, save) {
         const [a, b] = rangeOf(opts.range, hist.sessions, Math.floor(now));
         hist.trail = dropZoningPoints(await getJson(`${API}/trail?name=${encodeURIComponent(name)}&from=${a}&to=${b}&events=1`));
         hist.journeys = nmJourneys(hist.trail);
+        hist.groups = beatGroups(hist.journeys);
         if (hist.pick != null && !picked()) hist.pick = null;
       }
       if (opts.show.heat && (force || !hist.heat || now - hist.heatAt > 60)) {

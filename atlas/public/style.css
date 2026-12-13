@@ -1303,6 +1303,25 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .live-beat i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #422006 url("img/trophy.svg") center / 14px no-repeat; border: 2px solid #fbbf24; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
 .live-beat:hover i, .live-beat:focus-visible i { background-color: #713f12; }
 .live-beat.on i { width: 28px; height: 28px; left: -14px; top: -14px; background-size: 18px; border-color: #fff; box-shadow: 0 0 0 3px #fbbf24, 0 1px 6px rgba(0, 0, 0, .7); }
+/* (2.62.0) one trophy per NM, a badge beside it: HNM / NM, name, level, how many kills */
+.live-beat .beat-tag { position: absolute; left: 13px; top: -9px; display: flex; align-items: center; gap: 4px; white-space: nowrap;
+  padding: 1px 6px 1px 2px; border-radius: 999px; background: rgba(17, 24, 39, .9); border: 1px solid #fbbf24; color: #fff;
+  font: 600 11px/15px system-ui, sans-serif; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); pointer-events: auto; }
+.live-beat.on .beat-tag { left: 16px; border-color: #fff; }
+.live-beat .beat-tag.hide { display: none; }
+#map[data-zoom="far"] .live-beat .beat-tag { display: none; }
+.beat-kind { display: inline-block; padding: 0 4px; border-radius: 999px; background: #475569; color: #fff; font: 700 9.5px/14px system-ui, sans-serif; letter-spacing: .02em; }
+.beat-kind.hnm { background: #b91c1c; }
+.live-beat .beat-tag em { font-style: normal; color: #fcd34d; }
+.live-beat .beat-n { padding: 0 4px; border-radius: 999px; background: #fbbf24; color: #422006; font-size: 10px; line-height: 14px; }
+.tip .beat-kill { display: grid; gap: 1px; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, .08); }
+.tip .beat-when { font-weight: 600; }
+.tip .beat-drops { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.tip .beat-drop { display: inline-flex; align-items: center; gap: 3px; }
+.tip .beat-drop .ic { width: 16px; height: 16px; }
+.tip .beat-drop.none { opacity: .6; font-style: italic; }
+.live-beat-list .beat-kind { margin-right: 4px; vertical-align: 1px; }
+.live-beat-list .beat-lv { margin-right: 5px; color: #fcd34d; font-weight: 600; font-size: 11px; }
 .pts .tm.faint { stroke-opacity: .3; }
 .pts .tmj { fill: none; stroke: #f59e0b; stroke-width: calc(var(--u) * 3.2); stroke-linecap: round; stroke-linejoin: round; }
 .pts .bm circle { fill: #422006; stroke: #fbbf24; stroke-width: .35; transform: scale(calc(var(--u) * 5)); }
@@ -1413,3 +1432,5 @@ body.heat-mode .live-heat-marks { display: block; }
 .live-title { display: flex; align-items: center; gap: 8px; }
 .live-box h2 { margin-bottom: 4px; }
 @media (max-width: 720px) { .ptabs { margin: 0 -12px; padding: 6px 12px 0; } .ptabs button { font-size: 12px; } }
+.tip:has(.beat-kill) { max-width: 320px; }
+.tip .beat-dn { font-size: 11px; color: #fcd34d; }

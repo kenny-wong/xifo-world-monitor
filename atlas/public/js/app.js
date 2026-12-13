@@ -446,6 +446,7 @@ async function main() {
       updateLabels();
       placePointer();
       if (lib.ok) lib.declutterSoon();
+      live?.declutterSoon?.();
     });
   }
 
@@ -852,9 +853,10 @@ async function main() {
       tip.hidden = true;
       return;
     }
-    const kp = lib.ok ? lib.kpAt(ev.target) : null;
-    if (kp) {
-      tip.innerHTML = lib.kpTip(kp);
+    const beat = live?.beatTipAt?.(ev.target);
+    const kp = beat ? null : lib.ok ? lib.kpAt(ev.target) : null;
+    if (beat || kp) {
+      tip.innerHTML = beat || lib.kpTip(kp);
       tip.hidden = false;
       const r = tip.getBoundingClientRect();
       const y = ev.clientY + 18 + r.height > window.innerHeight ? ev.clientY - r.height - 10 : ev.clientY + 18;

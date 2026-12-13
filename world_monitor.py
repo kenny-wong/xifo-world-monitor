@@ -569,7 +569,13 @@ import world_monitor_update as update_info
 #          faded trail and flies to it, opening its area on the kill's floor; Replay plays that journey alone. A
 #          journey runs from your kill before, the session's start or entering the NM's area, whichever is latest
 #          (atlas live.js nmJourneys). /api/atlas/trail?events=1 names each drop's item (Monitor.atlas_trail)
-VERSION = "2.61.0"
+#   2.62.0 World map, NMs you beat (user, 2026-12-13): one trophy per NM, at its last kill (beatGroups), with a badge
+#          beside it: HNM (red, a big NM that is not a lesser one, as the map's own tags) or NM, its name, level and how
+#          many kills; badges that would overlap give way (the picked NM, HNMs, the newest first) and hide when zoomed
+#          far out. Pointing at a trophy shows at once every kill of it in the period, newest first, with time taken,
+#          yalms and what it dropped (the same item counted once); the same on the area maps. A click shows the way to
+#          the last kill
+VERSION = "2.62.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

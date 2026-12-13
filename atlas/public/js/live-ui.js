@@ -608,6 +608,9 @@ export async function setupLive(ctx) {
     renderFeed();
     applyNms();
   };
+  // (2.62.0) the trophies of the NMs you beat: their hover box (app.js shows it) and their badges' declutter
+  api.beatTipAt = (target) => history.tipAt(target);
+  api.declutterSoon = () => history.declutterSoon();
   update(first);
   setTimeout(poll, POLL_MS);
   return api;
