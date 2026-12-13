@@ -548,6 +548,9 @@ def describe(nm, settings):
     notes += nm.get("cond") or []
     if len(nm.get("ids") or []) > 1:
         notes.append("%d spawn points" % len(nm["ids"]))
+    # (2.66.1) an NM with two spawn points in one shared slot (Black Triple Stars) lists that slot once per id, which
+    # wrote every slot note twice: each note once
+    notes = list(dict.fromkeys(notes))
     return {"retail": retail, "yours": yours, "notes": notes, "kept": kept, "ph": ph}
 
 

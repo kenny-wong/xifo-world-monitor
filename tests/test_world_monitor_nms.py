@@ -419,6 +419,11 @@ check("each kill of its placeholder makes the spot roll 5 min later, when it res
       "lottery: the roll comes when the spot respawns: %s" % d["notes"])
 check(any(n.startswith("after its own kill it is back 5 min later") for n in d["notes"]),
       "lottery: 100%% and a cooldown shorter than the respawn: back every respawn: %s" % d["notes"])
+# (2.66.1) two spawn points in one shared slot: the slot is listed once per id, its notes only once
+twin = dict(emperor, ids=[1, 2], time=dict(emperor["time"], slots=emperor["time"]["slots"] * 2))
+d = nms.describe(twin, fast)
+check(len(d["notes"]) == len(set(d["notes"])) and "2 spawn points" in d["notes"],
+      "one slot listed twice: each note once: %s" % d["notes"])
 d = nms.describe(emperor, dict(st, NM_LOTTERY_CHANCE=1.0, NM_LOTTERY_COOLDOWN=1.0))
 check(any(n.startswith("after its own kill a placeholder comes back 5 min later") for n in d["notes"]),
       "lottery on retail rules: a placeholder first while the cooldown runs: %s" % d["notes"])

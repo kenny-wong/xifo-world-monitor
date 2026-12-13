@@ -619,7 +619,9 @@ import world_monitor_update as update_info
 #          still runs the old server add-on has a button that installs the add-on again and restarts the map
 #          server (through the launcher when it holds it); with players in the game it asks first (Restart anyway /
 #          Cancel), then follows the restart and says what came of it (POST /api/addon/restart)
-VERSION = "2.66.0"
+#   2.66.1 an NM card's notes each once (user, 2026-12-13: "Why the notes of this NM is so duplicated"): an NM with two
+#          spawn points in one shared slot (Black Triple Stars) listed the slot once per id, so every slot note twice
+VERSION = "2.66.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
