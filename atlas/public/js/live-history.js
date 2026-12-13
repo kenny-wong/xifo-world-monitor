@@ -167,7 +167,13 @@ export function setupHistory(ctx, live, opts, save) {
     drawHeat();
     let dots = "";
     // the trail (or, in a replay, the session's whole line faint and the part played so far)
-    let lines = "";
+    // (2.63.2) every line drawn twice: a dark casing under all of them, then the colours, so they stand out on any
+    // area's colour (casings first, so crossing lines are not cut by each other's casing)
+    let under = "", lines = "";
+    const draw = (cls, d) => {
+      under += `<path class="case ${cls}" d="${d}"/>`;
+      lines += `<path class="${cls}" d="${d}"/>`;
+    };
     const heatOn = opts.show.heat && !rp; // (the heatmap shows nothing else)
     const segs = rp ? rp.segs : opts.show.trail && !heatOn ? hist.trail?.segs : null;
     const beatOn = !rp && !heatOn && opts.show.beat;
@@ -175,22 +181,22 @@ export function setupHistory(ctx, live, opts, save) {
     if (segs) {
       const t = trailOnWorld(segs, byId, ctx.extOf);
       const faint = rp || pick ? " faint" : "";
-      lines += t.lines.map((l) => `<path class="tl${faint}" d="${polyPath(l)}"/>`).join("");
-      lines += t.jumps.map(([a, b]) => `<path class="tj${faint}" d="${polyPath([a, b])}"/>`).join("");
+      for (const l of t.lines) draw(`tl${faint}`, polyPath(l));
+      for (const [a, b] of t.jumps) draw(`tj${faint}`, polyPath([a, b]));
     }
     // (2.61.0) the journey picked in "NMs you beat", in gold over the rest
     if (pick) {
       const t = trailOnWorld([pick.pts], byId, ctx.extOf);
-      lines += t.lines.map((l) => `<path class="jy" d="${polyPath(l)}"/>`).join("");
-      lines += t.jumps.map(([a, b]) => `<path class="jy jump" d="${polyPath([a, b])}"/>`).join("");
+      for (const l of t.lines) draw("jy", polyPath(l));
+      for (const [a, b] of t.jumps) draw("jy jump", polyPath([a, b]));
     }
     if (rp) {
       const done = rp.pts.filter((p) => p[0] <= rp.t);
       const t = trailOnWorld([done], byId, ctx.extOf);
-      lines += t.lines.map((l) => `<path class="tl now" d="${polyPath(l)}"/>`).join("");
-      lines += t.jumps.map(([a, b]) => `<path class="tj now" d="${polyPath([a, b])}"/>`).join("");
+      for (const l of t.lines) draw("tl now", polyPath(l));
+      for (const [a, b] of t.jumps) draw("tj now", polyPath([a, b]));
     }
-    trailG.innerHTML = lines;
+    trailG.innerHTML = under + lines;
     // knockouts
     const kos = rp ? rp.ko.filter((k) => k.t <= rp.t) : opts.show.deaths && !heatOn ? hist.trail?.ko || [] : [];
     for (const k of kos) {
@@ -274,8 +280,14 @@ export function setupHistory(ctx, live, opts, save) {
     }
     const segs = rp ? [rp.pts.filter((p) => p[0] <= rp.t)] : opts.show.trail ? hist.trail?.segs : null;
     const pick = !rp && opts.show.beat ? picked() : null;
-    if (segs) for (const l of trailOnMap(segs, zone, map)) if (l.length > 1) html += `<path class="tm${pick ? " faint" : ""}" d="${polyPath(l)}"/>`;
-    if (pick) for (const l of trailOnMap([pick.pts], zone, map)) if (l.length > 1) html += `<path class="tmj" d="${polyPath(l)}"/>`;
+    let under = "", over = ""; // (2.63.2) a dark casing under the lines, as on the world map
+    const draw = (cls, d) => {
+      under += `<path class="case ${cls}" d="${d}"/>`;
+      over += `<path class="${cls}" d="${d}"/>`;
+    };
+    if (segs) for (const l of trailOnMap(segs, zone, map)) if (l.length > 1) draw(`tm${pick ? " faint" : ""}`, polyPath(l));
+    if (pick) for (const l of trailOnMap([pick.pts], zone, map)) if (l.length > 1) draw("tmj", polyPath(l));
+    html += under + over;
     if (!rp && opts.show.beat) {
       for (const g of hist.groups) {
         const sp = g.last.spot;

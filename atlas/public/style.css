@@ -1291,12 +1291,19 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 
 /* your travels: lines, knockouts, heatmap (world map and area maps), the sessions, the replay bar */
 .live-trail { pointer-events: none; }
-.live-trail .tl { fill: none; stroke: #22d3ee; stroke-width: calc(3px * var(--inv)); stroke-linecap: round; stroke-linejoin: round; stroke-opacity: .9; paint-order: stroke; }
-.live-trail .tj { fill: none; stroke: #22d3ee; stroke-width: calc(2px * var(--inv)); stroke-dasharray: calc(5px * var(--inv)) calc(6px * var(--inv)); stroke-opacity: .7; }
+.live-trail .tl { fill: none; stroke: #22d3ee; stroke-width: calc(3.5px * var(--inv)); stroke-linecap: round; stroke-linejoin: round; stroke-opacity: 1; }
+.live-trail .tj { fill: none; stroke: #22d3ee; stroke-width: calc(2.5px * var(--inv)); stroke-dasharray: calc(6px * var(--inv)) calc(6px * var(--inv)); stroke-opacity: .95; }
 .live-trail .faint { stroke-opacity: .28; }
 .live-trail .now { stroke: #4ade80; stroke-opacity: 1; stroke-width: calc(3.5px * var(--inv)); }
 .live-trail .jy { fill: none; stroke: #fbbf24; stroke-width: calc(4.5px * var(--inv)); stroke-linecap: round; stroke-linejoin: round; }
 .live-trail .jy.jump { stroke-width: calc(2.5px * var(--inv)); stroke-dasharray: calc(5px * var(--inv)) calc(6px * var(--inv)); }
+/* (2.63.2) the dark casing under each line (drawn first), so the lines read on any area's colour */
+.live-trail .case { stroke: #06202e; stroke-opacity: .8; }
+.live-trail .case.tl { stroke-width: calc(6.5px * var(--inv)); }
+.live-trail .case.tj { stroke-width: calc(5px * var(--inv)); }
+.live-trail .case.now { stroke-width: calc(7px * var(--inv)); }
+.live-trail .case.jy { stroke: #3b2203; stroke-width: calc(8px * var(--inv)); }
+.live-trail .case.faint { stroke-opacity: .2; }
 .live-heat { pointer-events: none; }
 /* (2.61.0) NMs you beat: a trophy at each kill spot, its journey in gold when picked */
 .live-beat { position: absolute; width: 0; height: 0; padding: 0; border: 0; background: none; transform: scale(var(--inv)); z-index: 7; pointer-events: auto; cursor: pointer; }
@@ -1338,7 +1345,10 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .live-ko i::before, .live-ko i::after { content: ""; position: absolute; left: 7px; top: 2px; width: 2px; height: 10px; background: #f87171; transform: rotate(45deg); }
 .live-ko i::after { transform: rotate(-45deg); }
 .pts .hm { fill-opacity: .55; }
-.pts .tm { fill: none; stroke: #0891b2; stroke-width: calc(var(--u) * 2.4); stroke-linecap: round; stroke-linejoin: round; stroke-opacity: .9; }
+.pts .tm { fill: none; stroke: #22d3ee; stroke-width: calc(var(--u) * 2.6); stroke-linecap: round; stroke-linejoin: round; stroke-opacity: 1; }
+.pts .case.tm { stroke: #06202e; stroke-width: calc(var(--u) * 5); stroke-opacity: .75; }
+.pts .case.tm.faint { stroke-opacity: .2; }
+.pts .case.tmj { stroke: #3b2203; stroke-width: calc(var(--u) * 5.8); stroke-opacity: .8; }
 .pts .km path { stroke: #dc2626; stroke-width: .5; fill: none; transform: scale(calc(var(--u) * 5)); }
 /* the heatmap switch: while on, a red glow on the darkened map and nothing else (world map and area maps) */
 .heat-bar {
