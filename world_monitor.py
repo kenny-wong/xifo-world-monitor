@@ -600,7 +600,15 @@ import world_monitor_update as update_info
 #          2026-12-13: "show the stronger one NM here"): Za'Dha Adamantking at Qulun Dome, with Diamond Quadav (the
 #          placeholder it replaces) in the next slot; the same for Overlord Bakgodek and Tzee Xicu the Manifest
 #          (atlas mobs.js ringSlots; library.js lays the ring out in slot order)
-VERSION = "2.64.0"
+#   2.65.0 An area's map buttons carry the number the game's map shows (user, 2026-12-13: "Nest has no map 4", "match
+#          the map 1 to map 3 to actual map label on the map"). In seven areas the client's map 14 is a small piece of
+#          another floor that the HD pack draws as that whole floor (Crawlers' Nest 14 = Map #3); it is folded into
+#          that floor (maps.SAME_FLOOR). Pso'Xja, Arrapago Reef and Delkfutt's Tower are numbered as their pictures
+#          say (maps.MAP_LABELS; Pso'Xja's five Map #16 maps are 16a-16e) and listed by number. NMs tab, World tab
+#          and World map. Also NMs: how a force-pop NM comes out (user: "Missed how to force pop it", Dreadbug):
+#          key items were never found (the server writes xi.keyItem), Abyssea's ??? and item numbers in a trade
+#          were not read, and NMs called by examining something on a quest got their own words (tools/nm_how.json)
+VERSION = "2.65.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

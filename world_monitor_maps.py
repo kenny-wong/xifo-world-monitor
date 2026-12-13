@@ -72,10 +72,57 @@ HEADER_AT = 0x41
 # all 829 pictures of the client: only these two have it, the next best match is far off.
 DUMMY_FILES = frozenset({5353, 5408})
 
+# (2.65.0) Pieces of a floor (user, 2026-12-13: "Crawlers' Nest has no map 4"). In seven areas the client's map 14 is a
+# small piece of another floor: a dead end or side room drawn alone on its own picture, with that floor's scale and
+# offset. The HD map pack draws the whole floor for it, pixel for pixel the same picture as the floor's, labelled with
+# the floor's number (Crawlers' Nest 14 and 17 are both "Map #3"). The piece is left out and its floor stands for it.
+# {piece's file: floor's file}. Found by comparing the HD pack's pictures of maps that share a scale and offset; King
+# Ranperre's Tomb (190) has no HD picture but the same kind of piece with only one floor at its offset. Ordelle's Caves,
+# Outer Horutoto and Fei'Yin also have a map 14 piece, but two floors share its offset and nothing says which one it
+# belongs to, so they stay as they are.
+SAME_FLOOR = {5425: 5429,     # King Ranperre's Tomb 14 -> 2
+              5427: 5431,     # Dangruf Wadi 14 -> 1
+              5533: 5442,     # The Eldieme Necropolis 14 -> 16 ("Map #2")
+              5534: 5444,     # Gusgen Mines 14 -> 15 ("Map #2")
+              5535: 5528,     # Crawlers' Nest 14 -> 17 ("Map #3")
+              5536: 5450,     # Maze of Shakhrami 14 -> 16 ("Map #2")
+              5537: 5461}     # Garlaige Citadel 14 -> 3 ("Map #3")
+
+# (2.65.0) The number each map is shown with: the "Map #N" the HD pack writes on it (user, 2026-12-13: "match the map 1 to
+# map 3 to actual map label on the map"). It is the map's place in the area's list (pieces left out) except in these
+# areas, read off the pictures. Several Pso'Xja maps are all "Map #16" (its tower entrances, at different offsets) and
+# Delkfutt's Tower's two stairs both "Map #5": the page tells them apart with a letter (16a, 16b, ...).
+MAP_LABELS = {
+    # Pso'Xja (9)
+    5694: 1, 5695: 3, 5696: 5, 5697: 6, 5698: 8, 5699: 9, 5700: 10, 5701: 16, 5702: 16, 5703: 16, 5704: 16,
+    5705: 12, 5706: 13, 5707: 14, 5708: 15, 5709: 16,
+    # Arrapago Reef (54)
+    53303: 1, 53304: 4, 53305: 5, 53398: 6, 53399: 7, 53400: 8, 53401: 9, 53402: 10, 53403: 11, 53404: 2, 53405: 3,
+    # Upper Delkfutt's Tower (158)
+    5519: 5, 5520: 5,
+}
+
+
+def label_maps(maps):
+    """(2.65.0) Gives an area's maps (in map order) each its "label", the number the page shows ("3", or "16a" when
+    several maps share a number), and returns them sorted by it."""
+    nums = [MAP_LABELS.get(m["file"], k + 1) for k, m in enumerate(maps)]
+    seen = collections.Counter(nums)
+    used = collections.Counter()
+    for m, n in zip(maps, nums):
+        if seen[n] > 1:
+            m["label"] = "%d%s" % (n, "abcdefghijklmnopqrstuvwxyz"[used[n]])
+            used[n] += 1
+        else:
+            m["label"] = str(n)
+    order = {id(m): (n, k) for k, (m, n) in enumerate(zip(maps, nums))}
+    return sorted(maps, key=lambda m: order[id(m)])
+
 
 def load_table(path=TABLE_FILE):
-    """{zone id: [map, ...]} with each map {"map", "order", "scale", "file", "offX", "offY"}, in the game's order.
-    The placeholder maps (DUMMY_FILES) are left out."""
+    """{zone id: [map, ...]} with each map {"map", "order", "scale", "file", "offX", "offY", "label"}, sorted by label
+    (the game's order but for a few areas, MAP_LABELS). The placeholder maps (DUMMY_FILES) and the pieces of a floor
+    (SAME_FLOOR) are left out."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             raw = json.load(f)
@@ -85,12 +132,13 @@ def load_table(path=TABLE_FILE):
     for row in raw.get("maps") or []:
         zone, idx, order, cat, scale, pic, off_x, off_y = row
         base = PICTURE_BASE.get(cat, OTHER_BASE)
-        if base + pic in DUMMY_FILES:
+        if base + pic in DUMMY_FILES or base + pic in SAME_FLOOR:
             continue
         out.setdefault(int(zone), []).append({"map": idx, "order": order, "scale": scale, "file": base + pic,
                                               "offX": off_x, "offY": off_y})
-    for maps in out.values():
+    for zone, maps in out.items():
         maps.sort(key=lambda m: m["map"])
+        out[zone] = label_maps(maps)
     return out
 
 

@@ -396,7 +396,7 @@ function drawAreaMap(zone, areaName, opts) {
   floors.innerHTML = maps.length > 1 ? maps.map((mm, k) => {
     const n = placed.filter((b) => b.map === mm.map).length;
     const you = d.players.some((p) => p.map === mm.map);
-    return `<button type="button" data-map="${mm.map}" class="${mm.map === AREA.map ? 'on' : ''}">Map ${k + 1}${n ? ` <span class="muted">${n}</span>` : ''}${you ? ' <span class="you">you</span>' : ''}</button>`;
+    return `<button type="button" data-map="${mm.map}" class="${mm.map === AREA.map ? 'on' : ''}">Map ${esc(mm.label ?? String(k + 1))}${n ? ` <span class="muted">${n}</span>` : ''}${you ? ' <span class="you">you</span>' : ''}</button>`;
   }).join('') : '';
   floors.onclick = (e) => {
     const btn = e.target.closest('button[data-map]');

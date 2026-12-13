@@ -998,6 +998,10 @@ async function main() {
   const link = (z) =>
     `<button class="link-btn goto" data-goto="${z.id}" data-exp="${z.exp}"${state.group !== "exp" ? ` data-gc="${colorOf(z)}"` : ""}><span class="sw"></span>${esc(nameOf(z))}</button>`;
   const mapUrl = (zone, idx) => `game/maps/${zone}-${idx}.webp`;
+  // (2.65.0) a floor's name: the number its picture shows ("3", "16a"; maps.json "label"), with "/ count" when that is
+  // simply its place in the list
+  const floorLabel = (floors, i) => floors[i]?.label ?? String(i + 1);
+  const floorCount = (floors, i) => (floorLabel(floors, i) === String(i + 1) ? `${i + 1}/${floors.length}` : floorLabel(floors, i));
 
   // The area's own in-game map(s): a picture with a button per floor; click it for the large view.
   function mapSection(z) {
@@ -1005,9 +1009,9 @@ async function main() {
     const floors = gameMaps[z.id] || [];
     if (!floors.length) return `<h3>${esc(tr("areaMap"))}</h3><p class="note">${esc(tr("noMap"))}</p>`;
     const tabs = floors.length > 1
-      ? `<div class="floors" role="tablist">${floors.map((f, i) => `<button role="tab" class="floor" data-floor="${i}" aria-selected="${i === 0}">${i + 1}</button>`).join("")}</div>`
+      ? `<div class="floors" role="tablist">${floors.map((f, i) => `<button role="tab" class="floor" data-floor="${i}" aria-selected="${i === 0}">${esc(floorLabel(floors, i))}</button>`).join("")}</div>`
       : "";
-    return `<h3>${esc(tr("areaMap"))}${floors.length > 1 ? ` <span class="count">${esc(tr("floor", { n: `1/${floors.length}` }))}</span>` : ""}</h3>${tabs}
+    return `<h3>${esc(tr("areaMap"))}${floors.length > 1 ? ` <span class="count">${esc(tr("floor", { n: floorCount(floors, 0) }))}</span>` : ""}</h3>${tabs}
       ${arrivalNote(z)}
       <div id="ptFilters" class="pt-filters" hidden></div>
       <button class="mini-map" id="miniMap" title="${esc(tr("enlarge"))}"><img id="miniMapImg" src="${mapUrl(z.id, floors[0].map)}" alt="${esc(nameOf(z))}" width="${floors[0].w}" height="${floors[0].h}"><svg id="miniPts" class="pts" viewBox="0 0 512 512" preserveAspectRatio="none" aria-hidden="true"></svg></button>
@@ -1058,7 +1062,7 @@ async function main() {
       $("miniMapImg").src = mapUrl(z.id, floors[i].map);
       for (const o of $("infoBody").querySelectorAll("[data-floor]")) o.setAttribute("aria-selected", String(Number(o.dataset.floor) === i));
       const c = $("infoBody").querySelector("h3 .count");
-      if (c) c.textContent = tr("floor", { n: `${i + 1}/${floors.length}` });
+      if (c) c.textContent = tr("floor", { n: floorCount(floors, i) });
       drawMiniPoints();
       if (!card.data) live?.drawArea($("miniPts"), z.id, floors[i].map);
     };
@@ -1462,7 +1466,7 @@ async function main() {
     box.hidden = false;
     const row = (kind, p, i) => {
       const at = p.at ? (kind === "nm" ? p.at[0] : p.at) : null;
-      const floorNote = at && infoCard.floors.length > 1 ? ` · ${tr("floor", { n: infoCard.floors.findIndex((f) => f.map === at[0]) + 1 })}` : "";
+      const floorNote = at && infoCard.floors.length > 1 ? ` · ${tr("floor", { n: floorLabel(infoCard.floors, infoCard.floors.findIndex((f) => f.map === at[0])) })}` : "";
       const meta = kind === "nm"
         ? `${p.lv ? `Lv${p.lv[0]}${p.lv[1] !== p.lv[0] ? `-${p.lv[1]}` : ""} · ` : ""}${at ? at[3] || "" : tr("noSpot")}${p.at?.length > 1 ? ` ×${p.at.length}` : ""}`
         : `${at ? at[3] || "" : tr("noSpot")}`;
@@ -1834,7 +1838,7 @@ async function main() {
     lbImg.src = mapUrl(z.id, floors[lb.idx].map);
     lbImg.alt = nameOf(z);
     $("lbTitle").textContent = nameOf(z);
-    $("lbFloor").textContent = floors.length > 1 ? tr("floor", { n: `${lb.idx + 1}/${floors.length}` }) : "";
+    $("lbFloor").textContent = floors.length > 1 ? tr("floor", { n: floorCount(floors, lb.idx) }) : "";
     $("lbPrev").hidden = $("lbNext").hidden = floors.length < 2;
     $("lightbox").hidden = false;
     document.body.classList.add("lb-open");

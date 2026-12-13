@@ -342,6 +342,8 @@ _subzones = _mobutils[_mobutils.find("auto CheckSubJobZone("):]
 SUB_JOB_ZONES = {z.lower() for z in re.findall(r"ZoneId::(\w+)", _subzones[:_subzones.find("\n}\n")]) if z != "Unknown"}
 ERA = era_timers()
 ITEM_ENUM = uses_mod.enum_ids(read(P("scripts", "enum", "item.lua")))
+# (2.65.0) every item id, for plain item numbers in a ???'s trade check (not all have an xi.item name)
+ITEM_IDS = {int(i) for i in re.findall(r"VALUES \((\d+),", read(P("sql", "item_basic.sql")))}
 mobDrops = {}  # (2026-12-08) item slug -> [(monster, zone id, rate)] of every placed monster, for the pop items
 zones = {}
 for folder, zid in enum.items():
@@ -419,12 +421,21 @@ for folder, zid in enum.items():
                 mobSpawnRefs.setdefault(nm, set()).add(caller)
     for f in glob.glob(os.path.join(zdir, "npcs", "*.lua")):
         src = read(f); npc = os.path.basename(f)[:-4]
-        if not re.search(r"popFromQM|SpawnMob", src):
+        # (2.65.0) and the Abyssea ??? (xi.abyssea.qmOnTrade / qmOnTrigger), which call their NM themselves
+        if not re.search(r"popFromQM|SpawnMob|abyssea\.qmOn(?:Trade|Trigger)", src):
             continue
-        # (2026-12-07) the items its onTrade takes (not the ones it only names, like a reward)
+        # (2026-12-07) the items its onTrade takes (not the ones it only names, like a reward); (2.65.0) with plain
+        # item numbers in a trade check (npcUtil.tradeHas(trade, { 1186, { 1187, 3 } })), kept as numbers
         bodies = "\n".join(uses_mod.trade_bodies(src))
         items = sorted(set(re.findall(r"xi\.item\.(\w+)", bodies)))
-        kis = sorted(set(re.findall(r"xi\.ki\.(\w+)", src)))
+        items += sorted({int(n) for args in uses_mod.TRADE_CALL.findall(bodies) for n in uses_mod.NUMBER.findall(args)
+                         if int(n) in ITEM_IDS})
+        # (2.65.0) the key items it needs: the server writes xi.keyItem.NAME (never xi.ki.NAME, which this looked for
+        # before), checked with hasKeyItem (not one it must not have, nor one it gives) or listed to an Abyssea ???
+        kis = re.findall(r"(?<!not )(?<![\w.:])\w+:hasKeyItem\(\s*xi\.keyItem\.(\w+)", src)
+        for args in re.findall(r"abyssea\.qmOnTrigger\s*\(([^)]*)\)", src):
+            kis += re.findall(r"xi\.keyItem\.(\w+)", args)
+        kis = sorted(set(kis))
         # (2026-12-08) a ??? that calls one of two NMs by the item traded (Behemoth / King Behemoth): each NM gets
         # only the item checked right before its popFromQM
         paired = {}
@@ -712,7 +723,7 @@ SLUG_OF = {v: k for k, v in SLUG_IDS.items()}
 pop_slugs = set()
 for n in nms:
     for p in (n.get("time") or {}).get("pops") or []:
-        p["items"] = [SLUG_OF.get(ITEM_ENUM.get(x)) or x.lower() for x in p["items"]]
+        p["items"] = [SLUG_OF.get(x if isinstance(x, int) else ITEM_ENUM.get(x)) or str(x).lower() for x in p["items"]]
         pop_slugs.update(p["items"])
 used_items |= pop_slugs
 for m in ITEM_ROWS:

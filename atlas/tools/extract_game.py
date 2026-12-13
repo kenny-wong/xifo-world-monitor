@@ -4,7 +4,7 @@ expansion logos and every area's in-game map (with the HD map packs the game use
 Writes public/game/ (git-ignored: these are Square Enix's pictures and stay on this PC):
     names.json          {"zones": {id: {"en", "ja"}}, "regions": {en: ja}, "logos": ["<exp>-<lang>", ...]}
     logos/<exp>-<lang>.png
-    maps/<zone>-<map>.webp, maps.json  {zone: [{"map", "w", "h"}, ...]} (floors by map number)
+    maps/<zone>-<map>.webp, maps.json  {zone: [{"map", "w", "h", "label"}, ...]} (floors in the monitor's order)
 
 Uses the World monitor's client reader (../world_monitor_maps.py and its map_table.json) and
 pillow. The client and Ashita folders come from the kit's config.json:
@@ -95,14 +95,19 @@ def main():
     jobs = [(z, m["map"], m["file"], args.size) for z, ms in sorted(_maps.table.items()) if z in wanted for m in ms]
     print(f"maps: {len(jobs)} pictures from {len({j[0] for j in jobs})} areas, {args.jobs} at a time ...")
     index = {}
+    labels = {(z, m["map"]): m["label"] for z, ms in _maps.table.items() for m in ms}
     with ProcessPoolExecutor(args.jobs, initializer=init_worker, initargs=(game, ashita)) as pool:
         for n, (zone, idx, wh) in enumerate(pool.map(one_map, jobs, chunksize=4), 1):
             if wh:
-                index.setdefault(str(zone), []).append({"map": idx, "w": wh[0], "h": wh[1]})
+                index.setdefault(str(zone), []).append({"map": idx, "w": wh[0], "h": wh[1],
+                                                        "label": labels[(zone, idx)]})
             if n % 100 == 0:
                 print(f"  {n}/{len(jobs)}")
-    for ms in index.values():
-        ms.sort(key=lambda m: m["map"])  # (floors by map number, as the World monitor lists them)
+    # (2.65.0) floors in the World monitor's order: by the number the game's map shows ("label"; the map number but for
+    # a few areas, world_monitor_maps.MAP_LABELS)
+    order = {(z, m["map"]): k for z, ms in _maps.table.items() for k, m in enumerate(ms)}
+    for zone, ms in index.items():
+        ms.sort(key=lambda m: order[(int(zone), m["map"])])
     (OUT / "maps.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
     size = sum(p.stat().st_size for p in (OUT / "maps").glob("*.webp"))
     print(f"maps: {sum(len(v) for v in index.values())} written, {size / 1e6:.1f} MB")

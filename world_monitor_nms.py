@@ -494,8 +494,14 @@ def describe(nm, settings):
             items = ", ".join(item_name(i) for i in p.get("items") or [])
             kis = ", ".join(item_name(i.lower()) for i in p.get("kis") or [])
             at = "its ???" if npc_label(p["npc"]) == "???" else npc_label(p["npc"])
-            retail = ("trade %s to %s" % (items, at) if items else "at %s" % at) + (
-                " (key item: %s)" % kis if kis else "")
+            # (2.65.0) a ??? that only checks key items: "examine its ??? with the key items A, B"
+            n_ki = len(p.get("kis") or [])
+            if items:
+                retail = "trade %s to %s" % (items, at) + (" (key item: %s)" % kis if kis else "")
+            elif kis:
+                retail = "examine %s with the key item%s %s" % (at, "s" if n_ki > 1 else "", kis)
+            else:
+                retail = "examine %s" % at
         else:
             retail = "from an NPC or ??? in the area"
         yours = retail

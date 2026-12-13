@@ -71,6 +71,25 @@ shipped = maps.load_table()
 check([x["map"] for x in shipped.get(147, [])] == [1, 15], "shipped table: Beadeaux keeps its two real maps only")
 check([x["map"] for x in shipped.get(171, [])] == [1, 2, 3], "shipped table: area 171 keeps its three real maps only")
 check(not any(x["file"] in maps.DUMMY_FILES for ms in shipped.values() for x in ms), "shipped table: no placeholder map")
+# (2.65.0) pieces of a floor are folded into it, and each map carries the number its picture shows
+check([(x["map"], x["label"]) for x in shipped.get(197, [])] == [(15, "1"), (16, "2"), (17, "3")],
+      "shipped table: Crawlers' Nest has Maps 1-3, its map 14 piece folded into Map 3 (17)")
+check([x["map"] for x in shipped.get(196, [])] == [1, 15, 16, 17], "shipped table: Gusgen Mines without its map 14 piece")
+check(not any(x["file"] in maps.SAME_FLOOR for ms in shipped.values() for x in ms), "shipped table: no folded piece")
+check(all(any(x["file"] == f for x in ms) for ms in [sum(shipped.values(), [])] for f in maps.SAME_FLOOR.values()),
+      "every folded piece's floor is in the table")
+check([x["map"] for x in shipped.get(54, [])] == [1, 10, 11, 2, 3, 4, 5, 6, 7, 8, 9]
+      and [x["label"] for x in shipped[54]] == [str(n) for n in range(1, 12)],
+      "shipped table: Arrapago Reef listed by the numbers on its maps (map 10 is Map #2)")
+check([x["label"] for x in shipped.get(9, [])][:7] == ["1", "3", "5", "6", "8", "9", "10"]
+      and [x["label"] for x in shipped[9]][-5:] == ["16a", "16b", "16c", "16d", "16e"],
+      "shipped table: Pso'Xja's numbers, its five Map #16 maps told apart by a letter")
+check([x["label"] for x in shipped.get(158, [])] == ["1", "2", "3", "4", "5a", "5b"], "shipped table: Delkfutt's two stairs maps")
+check(all([x["label"] for x in ms] == [str(k + 1) for k in range(len(ms))] for z, ms in shipped.items() if z not in (9, 54, 158)),
+      "everywhere else a map's number is its place in the list")
+fake = [{"map": 1, "file": 1}, {"map": 2, "file": 53304}, {"map": 3, "file": 3}]
+check([(x["map"], x["label"]) for x in maps.label_maps(fake)] == [(1, "1"), (3, "3"), (2, "4")],
+      "label_maps: a known number (MAP_LABELS) sorts the map by it")
 
 
 def bmp_header(w, h):
@@ -772,7 +791,7 @@ check(nms.describe(fp, st)["yours"] == "trade Glowstone to its ???", "force pop:
       % nms.describe(fp, st)["yours"])
 fk = {"kind": "forcepop", "name": "X", "ids": [1], "time": {"pops": [{"npc": "Rabbit_Footprint", "items": [],
                                                                           "kis": ["MOONLIGHT_ORE"]}]}}
-check(nms.describe(fk, st)["yours"] == "at Rabbit Footprint (key item: Moonlight Ore)", "force pop with a key item: %s"
+check(nms.describe(fk, st)["yours"] == "examine Rabbit Footprint with the key item Moonlight Ore", "force pop with a key item: %s"
       % nms.describe(fk, st)["yours"])
 check(nms.title_case("early bird catches the wyrm") == "Early Bird Catches the Wyrm", "battlefield names in title case")
 check("search=Red+Pondweed" in nms.item_link("Red Pondweed") and nms.item_link("x").startswith("https://www.bg-wiki.com/"),
@@ -1220,7 +1239,9 @@ const out = {
   pop: page.popHtml([{ npc: '???', items: [{ slug: 'savory_shank', name: 'Savory Shank', link: 'https://www.bg-wiki.com/x?search=Savory+Shank', sources: [] }],
     kis: [{ name: 'Some Key', link: 'https://www.bg-wiki.com/k' }] }]),
   popTip: page.itemTipHtml({ slug: 'savory_shank', name: 'Savory Shank', kind: 'item', link: 'l', sources: [] }),
-  popHow: [page.spawnHow({ kind: 'forcepop', yours: 'trade Glowstone to its ???' }), page.spawnHow({ kind: 'forcepop', yours: 'trade A, B to Rabbit Footprint (key item: Moon Ore)' })],
+  popHow: [page.spawnHow({ kind: 'forcepop', yours: 'trade Glowstone to its ???' }), page.spawnHow({ kind: 'forcepop', yours: 'trade A, B to Rabbit Footprint (key item: Moon Ore)' }),
+    page.spawnHow({ kind: 'forcepop', yours: 'examine its ??? with the key item Moon Ore' }),
+    page.spawnHow({ kind: 'forcepop', yours: 'Examine the ??? on the quest A Boy\'s Dream. Nothing to trade.' })],
 };
 console.log(JSON.stringify(out));
 """
@@ -1244,7 +1265,8 @@ console.log(JSON.stringify(out));
               "popHtml: the item a hover target and a BG-Wiki link, the key item a link: %s" % o["pop"])
         check("Where to get it" in o["popTip"] and "Not in the server" in o["popTip"] and "BG-Wiki page" in o["popTip"],
               "the pop item's hover box says where to get it (or that the server's data has nothing)")
-        check(o["popHow"] == ["called at its ??? with Glowstone", "called at Rabbit Footprint with A, B"],
+        check(o["popHow"] == ["called at its ??? with Glowstone", "called at Rabbit Footprint with A, B",
+                      "called at its ??? with the key item Moon Ore", "Examine the ??? on the quest A Boy's Dream."],
               "spawn history: how a force pop came up, from the new words: %s" % o["popHow"])
         check(o["clock"] == ["42 s", "10 min", "1 h 5 min", "2 d"], "clock: %s" % o["clock"])
         check(o["lvl"] == ["9-10", "75", ""], "level text")

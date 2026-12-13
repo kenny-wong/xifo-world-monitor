@@ -141,6 +141,11 @@ export function spawnHow(nm, pop) {
     // (2026-12-08) "trade Glowstone to its ???" -> "called at its ??? with Glowstone"
     const m = /^trade (.+) to (.+?)( \(key item.*)?$/.exec(nm.yours || '');
     if (m) return `called at ${m[2]} with ${m[1]}`;
+    // (2.65.0) "examine its ??? with the key item X" -> "called at its ??? with the key item X"; a written sentence
+    // (tools/nm_how.json, "Examine the ??? on the quest ...") gives its first sentence
+    const e = /^examine (.+)$/.exec(nm.yours || '');
+    if (e) return `called at ${e[1]}`;
+    if (/^[A-Z]/.test(nm.yours || '')) return firstSentence(nm.yours);
     return nm.yours ? `called ${nm.yours}` : 'called at its ???';
   }
   return firstSentence(nm.yours);
@@ -1031,7 +1036,7 @@ async function drawArea(list) {
   if (a.zone !== z && S.cat.maps_ok) return;
   if (!a.maps.some((m) => m.map === S.map)) S.map = a.maps[0]?.map ?? 0;
   $('#nm-floors').innerHTML = a.maps.length > 1
-    ? a.maps.map((m, k) => `<button data-map="${m.map}" class="${m.map === S.map ? 'on' : ''}">Map ${k + 1}`
+    ? a.maps.map((m, k) => `<button data-map="${m.map}" class="${m.map === S.map ? 'on' : ''}">Map ${esc(m.label ?? String(k + 1))}`
       + `${S.players.some((p) => p.zone === z && p.map === m.map) ? ' <span class="you" title="You are on this map">you</span>' : ''}</button>`).join('') : '';
 
   const spawnsOf = {};
