@@ -596,7 +596,11 @@ import world_monitor_update as update_info
 #   2.63.4 World map, NMs you beat (user, 2026-12-13: "the hover too long for multiple NM badge"): in a marker area's
 #          list badge each NM's name has its own hover box (its kills and drops) and click (the way to its last kill);
 #          the trophy itself shows one short line per NM (kills, last kill)
-VERSION = "2.63.4"
+#   2.64.0 World map: in a ring of cards round an area's marker the stronger big NM takes the first (top) slot (user,
+#          2026-12-13: "show the stronger one NM here"): Za'Dha Adamantking at Qulun Dome, with Diamond Quadav (the
+#          placeholder it replaces) in the next slot; the same for Overlord Bakgodek and Tzee Xicu the Manifest
+#          (atlas mobs.js ringSlots; library.js lays the ring out in slot order)
+VERSION = "2.64.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

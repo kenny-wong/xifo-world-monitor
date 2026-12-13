@@ -3,7 +3,7 @@
 import {
   BIG_KINDS, ECOSYSTEMS, FLAG, HUNT_COLORS, KEY_KINDS, areaMonsters, conOf, detectsOf, ecoName, expandMobs, huntBand,
   familyName, fitPoint, groupByFamily, iconOf, isAggro, isNm, keyPlaces, levelText, library, placeExp, placeOnShape, rankHunting, ringOffsets, ringRadius,
-  itemWords, ringTurn, strongestByGroup, studyLinks, turned, VOID_MAP_TIER, voidLadder, voidSource,
+  itemWords, ringSlots, ringTurn, strongestByGroup, studyLinks, turned, VOID_MAP_TIER, voidLadder, voidSource,
 } from "./mobs.js";
 import { WORDS, abyssiteName, expName } from "./i18n.js";
 import { bbox } from "./catalog.js";
@@ -98,14 +98,19 @@ export function setupMonsters(ctx) {
   const isBig = (p) => BIG_KINDS.has(p.kind);
   const kindKey = (p) => (p.lesser ? "k_lesser" : `k_${p.kind}`);
   const ringBig = new Set(places.filter((p) => !p.at && isBig(p)).map((p) => p.zone));
-  const ringI = new Map();
+  // (monitor 2.64.0) the stronger big NM of a ring takes its first slot (ringSlots): Za'Dha Adamantking over Diamond Quadav
+  const ringList = new Map();
   for (const p of places) {
     const z = byId.get(p.zone);
     if (p.at || !z.at) continue;
-    const i = ringI.get(p.zone) || 0;
-    ringI.set(p.zone, i + 1);
-    p.at = z.at;
-    p.ring = i;
+    (ringList.get(p.zone) || ringList.set(p.zone, []).get(p.zone)).push(p);
+  }
+  for (const list of ringList.values()) {
+    const slots = ringSlots(list, isBig);
+    list.forEach((p, i) => {
+      p.at = byId.get(p.zone).at;
+      p.ring = slots[i];
+    });
   }
   // the ring's radius follows the picture size
   const ringOff = (p) => ringOffsets(ringN.get(p.zone), ringBig.has(p.zone) ? ringRadius(ringN.get(p.zone), state.kpSize) : 20)[p.ring];
@@ -125,6 +130,7 @@ export function setupMonsters(ctx) {
     }
     ringNow.clear();
     for (const [zone, list] of byRing) {
+      list.sort((a, b) => a.p.ring - b.p.ring); // (monitor 2.64.0) in slot order: the stronger big NM first (ringSlots)
       const big = list.some((k) => isBig(k.p));
       const g = { list, big, offs: ringOffsets(list.length, big ? ringRadius(list.length, state.kpSize) : 20), turn: 0 };
       ringNow.set(zone, g);

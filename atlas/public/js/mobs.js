@@ -376,6 +376,24 @@ export function strongestByGroup(places, groupOf = (p) => p.zone) {
   return top;
 }
 
+// (monitor 2.64.0, user 2026-12-13: "show the stronger one NM here") The slots of a ring round an area's marker:
+// list holds one area's ring places in their data order; returns the slot of each (same order). The big NMs share the
+// slots they had among themselves, the stronger first (not a lesser one, then most HP, then the higher level), so in
+// Qulun Dome Za'Dha Adamantking takes the top slot and Diamond Quadav, the placeholder it replaces, the next one.
+// Everything else (teleports, home points) keeps its slot.
+export function ringSlots(list, isBig) {
+  const slots = list.map((_, i) => i);
+  const big = list.map((p, i) => i).filter((i) => isBig(list[i]));
+  const strength = (p) => [p.lesser ? 0 : 1, p.hp || 0, p.lv?.[1] || 0, STRONGER_KINGS.has(p.name) ? 1 : 0];
+  const order = big.slice().sort((a, b) => {
+    const sa = strength(list[a]), sb = strength(list[b]);
+    for (let k = 0; k < sa.length; k++) if (sa[k] !== sb[k]) return sb[k] - sa[k];
+    return a - b;
+  });
+  order.forEach((i, k) => { slots[i] = big[k]; });
+  return slots;
+}
+
 // An item key as words: "seal_of_suzaku" -> "Seal of Suzaku".
 export const itemWords = (key) => String(key || "").replace(/_/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(Of|The|And)\b/g, (w) => w.toLowerCase());
 

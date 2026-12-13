@@ -205,6 +205,25 @@ test("the strongest big NM of a group with several is picked by HP, then level",
   assert.equal(strongestByGroup([...aery].reverse()).get(154).name, "Nidhogg");
 });
 
+test("the stronger big NM of a ring takes its first slot; other places keep theirs (monitor 2.64.0)", async () => {
+  const { ringSlots, BIG_KINDS } = await import("../public/js/mobs.js");
+  const isBig = (p) => BIG_KINDS.has(p.kind);
+  // Qulun Dome: Diamond Quadav (a lesser NM) comes first in the data, Za'Dha Adamantking replaces it
+  const qulun = [
+    { kind: "hnm", name: "Diamond Quadav", hp: 4000, lv: [75, 75], lesser: true },
+    { kind: "hnm", name: "Za'Dha Adamantking", hp: 30000, lv: [85, 85] },
+  ];
+  assert.deepEqual(ringSlots(qulun, isBig), [1, 0]);
+  // a teleport between them keeps its slot; the big ones swap the two they had
+  const mixed = [qulun[0], { kind: "guide", name: "Survival Guide" }, qulun[1]];
+  assert.deepEqual(ringSlots(mixed, isBig), [2, 1, 0]);
+  // a Land King and its stronger version with the same figures: the stronger one first; already in order: unchanged
+  const aery = [{ kind: "hnm", name: "Nidhogg", hp: 60000, lv: [90, 90] }, { kind: "hnm", name: "Fafnir", hp: 60000, lv: [90, 90] }];
+  assert.deepEqual(ringSlots(aery, isBig), [0, 1]);
+  assert.deepEqual(ringSlots([...aery].reverse(), isBig), [1, 0]);
+  assert.deepEqual(ringSlots([], isBig), []);
+});
+
 test("links to read more about a monster are built from its name", async () => {
   const { studyLinks } = await import("../public/js/mobs.js");
   const links = studyLinks("Jailer of Love");
