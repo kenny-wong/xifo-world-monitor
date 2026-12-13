@@ -6,7 +6,7 @@
    (a watershed that grows every seed through the drawn areas).
 3. Trace each zone's area into polygons in source-image pixels.
 
-Writes public/data/zone-shapes.json. Needs numpy, opencv-python-headless,
+Writes public/data/zone-shapes.json; tools/shape-fixes.json (outlines drawn by hand) replaces the trace for its areas. Needs numpy, opencv-python-headless,
 pillow, scipy and scikit-image (dev only; the site itself has no dependencies):
 
     python tools/make_zones.py [--preview out.jpg]
@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "source" / "world-map.jpg"
 PLACES = ROOT / "tools" / "places.json"
 OUT = ROOT / "public" / "data" / "zone-shapes.json"
+FIXES = ROOT / "tools" / "shape-fixes.json"  # outlines drawn by hand, used in place of the trace
 F = 3  # work at a third of the size
 COMPACT = 0.006  # 0 follows colour edges only; higher gives rounder zones
 LAND = np.array([242, 218, 162])
@@ -133,6 +134,8 @@ def main():
     a, art, cont = drawn_areas(im)
     ids, markers = split(a, art, cont, places)
     shapes = trace(ids, markers)
+    if FIXES.exists():
+        shapes.update(json.loads(FIXES.read_text(encoding="utf-8")).get("shapes") or {})
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({"width": im.size[0], "height": im.size[1], "shapes": shapes},
                               separators=(",", ":")), encoding="utf-8")
