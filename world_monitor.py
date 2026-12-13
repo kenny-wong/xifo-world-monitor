@@ -558,7 +558,12 @@ import world_monitor_update as update_info
 #   2.60.4 NMs tab: DeVyu Headhunter still on Beadeaux's second map after 2.60.3 (user, 2026-12-13). The tab's kept
 #          placements (places.json) were made by the old floor rules and their key did not change with them; the key now
 #          holds the text of world_monitor_maps.py, so any change to the floor rules works them out again
-VERSION = "2.60.4"
+#   2.60.5 World map: Beadeaux fitted to game coordinates by hand (user, 2026-12-13: travel line not on its drawing).
+#          The fit tool had put its in-game map 60 px west and 100 px south of the drawn mazes, so it was rejected and
+#          the trail was only stretched over the outline's box; refit by the edges of the two mazes (atlas
+#          tools/map-fits.json "manual"), so the trail, your dot, knockouts and its NMs sit on the mazes. (The data went
+#          in with commit 1c27029, wrongly titled 2.60.2.)
+VERSION = "2.60.5"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
