@@ -724,6 +724,9 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .nm-live.on { color: var(--on); }
 .nm-live.warn { color: var(--warn); }
 .nm-live.off { color: var(--muted); }
+/* (2.67.0) the Vana'diel clock, just before the live line */
+.nm-vclock { margin-left: auto; flex: none; white-space: nowrap; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-weight: 600; font-size: 12px; font-variant-numeric: tabular-nums; }
+.nm-vclock + .nm-live { margin-left: 0; }
 .nm-kinds-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 18px 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg.wrap { flex-wrap: wrap; border: 0; gap: 4px; overflow: visible; }

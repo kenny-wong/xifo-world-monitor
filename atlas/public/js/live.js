@@ -72,7 +72,8 @@ export function timeLeft(row, askedAt, now) {
 
 // The chip an NM gets on the world map: { cls, key, left } (key: the words' i18n key).
 //   up: it is up; soon: its timer ends within 30 minutes; respawn / cooldown: a timer runs; ready: a lottery NM whose
-//   placeholder may roll it; waiting: after its partner; down: nothing runs. null when nothing is known.
+//   placeholder may roll it; waiting: after its partner; down: nothing runs; (monitor 2.67.0) hours: outside the game
+//   hours it may come out in, left = until they start. null when nothing is known.
 export function nmChip(row, askedAt, now) {
   if (!row) return null;
   const left = timeLeft(row, askedAt, now);
@@ -82,6 +83,7 @@ export function nmChip(row, askedAt, now) {
     return { cls: left <= 1800 ? "soon" : row.s, key: row.s === "respawn" ? "nmRespawn" : "nmCooldown", left };
   }
   if (row.s === "ready") return { cls: "ready", key: "nmReady", left: null };
+  if (row.s === "hours") return { cls: "waiting", key: "nmHours", left };
   if (row.s === "waiting") return { cls: "waiting", key: "nmWaiting", left: null };
   if (row.s === "down") return { cls: "down", key: "nmDown", left: null };
   return null;

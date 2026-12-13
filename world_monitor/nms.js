@@ -94,15 +94,29 @@ export function levelText(lvl) {
   return lvl[0] === lvl[1] ? String(lvl[0]) : `${lvl[0]}-${lvl[1]}`;
 }
 
+// (2.67.0, user 2026-12-13: "add the game clock") Vana'diel time as the map server counts it: from this Earth second, 25
+// times as fast (a game hour is 144 s). Earth unix seconds -> { h, m, text: "07:45" }. DOM-free (tested).
+const VANA_EPOCH = 1009810800;
+export function vanaClock(now) {
+  const mins = Math.floor((now - VANA_EPOCH) * 25 / 60);
+  const h = Math.floor(mins / 60) % 24;
+  const m = mins % 60;
+  return { h, m, text: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` };
+}
+const hh = (h) => `${String(h).padStart(2, '0')}:00`;
+
 // the words of an NM's state, and its colour class
 export function stateText(st, kind) {
   if (!st) return { text: kind === 'lottery' || kind === 'timed' || kind === 'king' || kind === 'condition' ? 'no data' : '', cls: 's-none' };
   const paused = st.paused ? ' (paused)' : '';
+  // (2.67.0) inside its game hours: until when
+  const until = st.closes != null && st.hours ? `, until ${hh(st.hours[1])} (${clock(st.closes)})` : '';
   switch (st.s) {
     case 'up': return { text: st.hpp != null ? `Up, ${st.hpp}% HP${st.count > 1 ? ` (${st.count})` : ''}` : 'Up at the last save', cls: 's-up' };
-    case 'respawn': return { text: st.left <= 0 ? 'Due now' : `In ${clock(st.left)}${paused}`, cls: st.left < 3600 ? 's-soon' : 's-wait' };
+    case 'respawn': return { text: st.left <= 0 ? `Due now${until}` : `In ${clock(st.left)}${paused}`, cls: st.left < 3600 ? 's-soon' : 's-wait' };
     case 'cooldown': return { text: `Cooldown ${clock(st.left)}${paused}`, cls: 's-wait' };
-    case 'ready': return { text: 'Can pop now', cls: 's-ready' };
+    case 'ready': return { text: `Can pop now${until}`, cls: 's-ready' };
+    case 'hours': return { text: `Out of its hours: from ${hh(st.hours[0])} Vana'diel, in ${clock(st.left)}`, cls: 's-wait' };
     case 'waiting': return { text: 'Waiting its turn', cls: 's-wait' };
     case 'down': return { text: 'Not up', cls: 's-none' };
     default: return { text: '', cls: 's-none' };
@@ -1855,4 +1869,13 @@ export function setupNms() {
     pickZone(z, Number(t.dataset.i));
   });
   setInterval(tickNext, 1000);
+  setInterval(tickVanaClock, 1000);
+  tickVanaClock();
+}
+
+// (2.67.0) the game clock beside the live line, from the monitor's clock (S.clockOff: its offset from this browser's)
+function tickVanaClock() {
+  const el = $('#nm-vclock');
+  if (!el || el.closest('.view')?.hidden) return;
+  el.textContent = `Vana'diel ${vanaClock(Date.now() / 1000 + (S.clockOff || 0)).text}`;
 }

@@ -546,6 +546,12 @@ def describe(nm, settings):
     if nm.get("note"):
         notes.append(nm["note"])
     notes += nm.get("cond") or []
+    # (2.67.0) when its placeholders leave before the NM's own hours end: a placeholder sent away is not killed, so it
+    # opens no roll
+    ph_hours = [h for h in nm.get("ph_hours") or [] if h != nm.get("hours")]
+    if ph_hours:
+        notes.append("its placeholders are out only Vana'diel %s; one sent away at the end of its hours is not killed,"
+                     " so it opens no roll" % " or ".join("%02d:00-%02d:00" % tuple(h) for h in ph_hours))
     if len(nm.get("ids") or []) > 1:
         notes.append("%d spawn points" % len(nm["ids"]))
     # (2.66.1) an NM with two spawn points in one shared slot (Black Triple Stars) lists that slot once per id, which
@@ -732,12 +738,39 @@ def id_state(mid, live, saved, now, mode, server_up):
     return {"s": "unknown", "src": "saved"}
 
 
-STATE_ORDER = {"up": 0, "respawn": 1, "cooldown": 2, "ready": 3, "waiting": 4, "down": 5, "unknown": 6}
+STATE_ORDER = {"up": 0, "respawn": 1, "cooldown": 2, "ready": 3, "hours": 4, "waiting": 5, "down": 6, "unknown": 7}
+
+# (2.67.0, user 2026-12-13: "add the game clock") Vana'diel time, as the map server counts it (vana_time.h): it starts at
+# this Earth second and runs 25 times as fast, so a game hour is 144 s and a game day 57.6 min
+VANA_EPOCH = 1009810800
+VANA_HOUR_S = 144
 
 
-def nm_state(nm, states):
+def vana_clock(now):
+    """Earth unix seconds -> (game hour, game minute)"""
+    m = int((now - VANA_EPOCH) * 25 // 60)
+    return (m // 60) % 24, m % 60
+
+
+def in_hours(hour, hours):
+    """True when a game hour is inside [start, end), a window past midnight included (the spawn handler's hourInWindow)"""
+    start, end = hours
+    if start <= end:
+        return start <= hour < end
+    return hour >= start or hour < end
+
+
+def until_hour(now, hour):
+    """Earth seconds until the game clock next reads hour:00 (0 when it does now)"""
+    into_day = (now - VANA_EPOCH) * 25 % 86400   # game seconds into the game day
+    return ((hour * 3600 - into_day) % 86400) / 25
+
+
+def nm_state(nm, states, now=None):
     """An NM's state from its mob ids' states: up when any is up, else the one coming first. A lottery NM that is
-    not up with no cooldown running is "ready" (its placeholder may roll it)."""
+    not up with no cooldown running is "ready" (its placeholder may roll it). (2.67.0) An NM with game hours (`hours`)
+    is "hours" outside them, with `left` the Earth seconds until they start, unless its timer or cooldown ends later;
+    inside them a ready or due NM gets `closes`, the seconds until they end."""
     best = None
     for s in states:
         if best is None:
@@ -751,6 +784,17 @@ def nm_state(nm, states):
         best["s"] = "ready"
     if best["s"] == "up":
         best["count"] = sum(1 for s in states if s["s"] == "up")
+    hours = nm.get("hours")
+    if hours and now is not None and best["s"] not in ("up", "unknown"):
+        hour = vana_clock(now)[0]
+        timed = best["s"] in ("respawn", "cooldown")
+        if not in_hours(hour, hours):
+            opens = until_hour(now, hours[0])
+            if not timed or best.get("left", 0) <= opens:
+                best = {"s": "hours", "left": round(opens), "hours": hours, "src": best.get("src")}
+        elif not timed or best.get("left", 0) <= 0:
+            best["closes"] = round(until_hour(now, hours[1]))
+            best["hours"] = hours
     return best
 
 
@@ -1227,7 +1271,7 @@ class Nms:
         states = {}
         counts = {s: 0 for s in STATE_ORDER}
         for i, nm in enumerate(nms):
-            st = nm_state(nm, [id_state(mid, live, saved, now, mode, server_up) for mid in nm.get("ids") or []])
+            st = nm_state(nm, [id_state(mid, live, saved, now, mode, server_up) for mid in nm.get("ids") or []], now)
             counts[st["s"]] += 1
             if st["s"] != "unknown":
                 states[i] = st

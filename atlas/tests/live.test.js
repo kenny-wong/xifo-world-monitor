@@ -74,6 +74,8 @@ test("NM timers count down from when the monitor answered; the chip says what co
   assert.deepEqual(nmChip({ s: "respawn", left: 60 }, 0, 100), { cls: "soon", key: "nmDue", left: 0 });
   assert.deepEqual(nmChip({ s: "cooldown", left: 3600 }, 0, 0), { cls: "cooldown", key: "nmCooldown", left: 3600 });
   assert.equal(nmChip({ s: "ready" }, 0, 0).key, "nmReady");
+  // (monitor 2.67.0) outside its game hours: counts down to when they start
+  assert.deepEqual(nmChip({ s: "hours", left: 600, hours: [18, 6] }, 0, 100), { cls: "waiting", key: "nmHours", left: 500 });
   assert.equal(nmChip({ s: "waiting" }, 0, 0).key, "nmWaiting");
   assert.equal(nmChip({ s: "down" }, 0, 0).key, "nmDown");
   assert.equal(nmChip({ s: "unknown" }, 0, 0), null);

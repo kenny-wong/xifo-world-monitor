@@ -389,6 +389,24 @@ for folder, zid in enum.items():
             window = sa.get("window", window)
         return sorted(types) or ["normal"], respawn, window
 
+    def hours_of(types, window):
+        """(2.67.0) the game hours it may be out, [start, end) as the map server's spawn handler reads them: its own
+        window, else at_night 20-4, at_evening 18-6; None when any hour will do"""
+        if window:
+            return [int(window.get("start", 0)), int(window.get("end", 0))]
+        if "at_night" in types:
+            return [20, 4]
+        if "at_evening" in types:
+            return [18, 6]
+        return None
+
+    def hours_of_id(mid):
+        """(2.67.0) one spawn's hours (a placeholder's): its own spawn attributes over its template's"""
+        s = spawns.get(mid) or spawns.get(str(mid)) or {}
+        tm = templates.get(s.get("template")) or {}
+        types, _, window = spawn_attr(tm, [(mid, s)])
+        return hours_of(types, window)
+
     # placeholder (phOnDespawn) calls and other references in this zone
     phCalls, popRefs, mobSpawnRefs = {}, {}, {}
     # (2026-12-06) the mob ids of each NM's placeholders, for their live positions on the NMs tab's maps: the slot
@@ -582,6 +600,10 @@ for folder, zid in enum.items():
         rec = {"zone": zid, "name": name.replace("_", " "), "ids": [sid for sid, _ in entries], "types": types,
                "cond": cond, "species": tm.get("species") or "", "jobs": ((tm.get("attributes") or {}).get("jobs") or [])[:2],
                "lvl": level_range(entries), "spawn": [p for p in (spawn_place(sid, s, regions) for sid, s in entries) if p]}
+        # (2.67.0, user 2026-12-13: "add the game clock") the game hours it may come out in, for the page's clock
+        hours = hours_of(types, window)
+        if hours:
+            rec["hours"] = hours
         # (2026-12-03) the details: HP / MP when the zone data sets them, behaviour, drops and steal
         attrs = tm.get("attributes") or {}
         stats = attrs.get("stats") or {}
@@ -649,6 +671,12 @@ for folder, zid in enum.items():
                 rec["ph_lvl"] = phLv
             if phIds.get(name):
                 rec["ph_ids"] = sorted(phIds[name] - set(int(i) for i in rec["ids"]))
+                # (2.67.0) the hours its placeholders may be out in, when every one of them has some: a placeholder
+                # sent away at the end of its hours is not killed, so it opens no roll (Black Triple Stars' Midnight
+                # Wings leave at 04:00, two game hours before the NM's own 06:00)
+                phHours = [hours_of_id(mid) for mid in rec["ph_ids"]]
+                if phHours and all(phHours):
+                    rec["ph_hours"] = sorted({tuple(h) for h in phHours})
         elif popVar is not None:
             kind = "timed"
             rec["time"] = {"timer": popVar, "data": None, "first": None, "serverVar": True}

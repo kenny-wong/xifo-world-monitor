@@ -841,7 +841,7 @@ def nm_rows(nms_list, states):
             continue
         nm = nms_list[i]
         row = {"i": i, "zone": nm["zone"], "name": nm["name"], "kind": nm.get("kind"), "s": st["s"]}
-        for k in ("left", "src", "paused", "hpp", "x", "z", "lvl", "maxhp", "count"):
+        for k in ("left", "src", "paused", "hpp", "x", "z", "lvl", "maxhp", "count", "hours", "closes"):
             if st.get(k) is not None:
                 row[k] = st[k]
         out.append(row)

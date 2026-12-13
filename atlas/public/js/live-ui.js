@@ -182,7 +182,7 @@ export async function setupLive(ctx) {
     // (1.31.0, the user chose option G) an NM that is up gets no chip: sonar rings at its spot and a live dot in its name
     if (chip.cls === "up") return "";
     if (chip.left != null && chip.left > 0) return shortTime(chip.left, WORDS);
-    return tr(chip.key === "nmDue" ? "chipDue" : chip.key === "nmReady" ? "chipReady" : chip.key === "nmWaiting" ? "chipWait" : "chipDown");
+    return tr(chip.key === "nmDue" ? "chipDue" : chip.key === "nmReady" ? "chipReady" : chip.key === "nmWaiting" || chip.key === "nmHours" ? "chipWait" : "chipDown");
   };
   function applyNms() {
     const L = lib();

@@ -621,7 +621,12 @@ import world_monitor_update as update_info
 #          Cancel), then follows the restart and says what came of it (POST /api/addon/restart)
 #   2.66.1 an NM card's notes each once (user, 2026-12-13: "Why the notes of this NM is so duplicated"): an NM with two
 #          spawn points in one shared slot (Black Triple Stars) listed the slot once per id, so every slot note twice
-VERSION = "2.66.1"
+#   2.67.0 the game clock (user, 2026-12-13: "add the game clock"): a Vana'diel clock beside the NMs tab's live line;
+#          an NM that comes out only in certain game hours (Black Triple Stars 18:00-06:00) says "Out of its hours:
+#          from 18:00 Vana'diel, in 26 min" instead of "Can pop now", and "Can pop now, until 06:00 (24 min)" inside
+#          them, on the World map too; its card says when its placeholders leave before its own hours end (one sent
+#          away is not killed, so it opens no roll). make_nm_data writes each NM's hours and its placeholders'
+VERSION = "2.67.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -627,6 +627,32 @@ check(nms.nm_state(timed, [{"s": "respawn", "left": 300}, {"s": "up", "hpp": 10}
 check(nms.nm_state(timed, [{"s": "respawn", "left": 300}, {"s": "respawn", "left": 100}])["left"] == 100,
       "else the one coming first")
 check(nms.nm_state(lotto, [{"s": "down", "src": "live"}])["s"] == "ready", "a lottery NM with no cooldown can pop")
+# (2.67.0) the game clock: a game day is 3456 s from the Vana'diel epoch, a game hour 144 s
+day0 = nms.VANA_EPOCH + 3456 * 1000   # 00:00 game time
+check(nms.vana_clock(day0) == (0, 0) and nms.vana_clock(day0 + 144 * 7 + 108) == (7, 45), "game clock: 00:00, 07:45")
+check(nms.vana_clock(1797188973) == (7, 58), "game clock: 07:58 at Earth 1797188973 (25 times as fast from the epoch)")
+check(nms.in_hours(5, [18, 6]) and nms.in_hours(18, [18, 6]) and not nms.in_hours(6, [18, 6]) and not nms.in_hours(7, [18, 6]),
+      "game hours past midnight: [18, 6) holds 05 and 18, not 06 or 07")
+check(nms.in_hours(12, [10, 16]) and not nms.in_hours(16, [10, 16]), "game hours in one day: [10, 16)")
+check(nms.until_hour(day0 + 144 * 7, 18) == 144 * 11 and nms.until_hour(day0 + 144 * 18, 18) == 0
+      and nms.until_hour(day0 + 144 * 20, 6) == 144 * 10, "time until a game hour, past midnight too")
+bts = dict(lotto, name="Black Triple Stars", hours=[18, 6])
+st7 = nms.nm_state(bts, [{"s": "down", "src": "live"}], day0 + 144 * 7)
+check(st7["s"] == "hours" and st7["left"] == 144 * 11 and st7["hours"] == [18, 6] and st7["src"] == "live",
+      "07:00, a lottery NM out 18:00-06:00: out of its hours, 11 game hours to go: %s" % st7)
+check(nms.nm_state(bts, [{"s": "cooldown", "left": 5000, "src": "live"}], day0 + 144 * 7)["s"] == "cooldown",
+      "a cooldown ending after its hours start stays a cooldown")
+check(nms.nm_state(bts, [{"s": "cooldown", "left": 60, "src": "live"}], day0 + 144 * 7)["s"] == "hours",
+      "a cooldown ending before its hours start: out of its hours")
+st20 = nms.nm_state(bts, [{"s": "down", "src": "live"}], day0 + 144 * 20)
+check(st20["s"] == "ready" and st20["closes"] == 144 * 10, "20:00: can pop, its hours end in 10 game hours: %s" % st20)
+check(nms.nm_state(bts, [{"s": "up", "hpp": 50, "src": "live"}], day0 + 144 * 7)["s"] == "up", "up stays up out of its hours")
+check("closes" not in nms.nm_state(lotto, [{"s": "down", "src": "live"}], day0), "an NM without hours: no clock")
+d = nms.describe(dict(bts, ph_hours=[[18, 4], [20, 6]]), st)
+check(any(n.startswith("its placeholders are out only Vana'diel 18:00-04:00 or 20:00-06:00") for n in d["notes"]),
+      "placeholders out only part of the NM's hours: a note: %s" % d["notes"])
+check(not any(n.startswith("its placeholders") for n in nms.describe(dict(bts, ph_hours=[[18, 6]]), st)["notes"]),
+      "placeholders out in the NM's own hours: no note")
 
 server = os.path.join(tmp, "server")
 os.makedirs(os.path.join(server, "log"))
@@ -1150,6 +1176,9 @@ const out = {
   soon: page.stateText({ s: 'respawn', left: 120 }, 'timed'),
   paused: page.stateText({ s: 'cooldown', left: 7200, paused: true }, 'lottery'),
   none: page.stateText(null, 'lottery'),
+  hours: page.stateText({ s: 'hours', left: 1584, hours: [18, 6] }, 'lottery'),
+  readyUntil: page.stateText({ s: 'ready', closes: 1440, hours: [18, 6] }, 'lottery'),
+  vclock: [page.vanaClock(1797188973).text, page.vanaClock(1009810800 + 3456 * 1000 + 144 * 23).text],
   keep: [
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', species: 'bat', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: 'arg' }, {}),
     page.keepNm({ exp: 'wotg', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }, {}),
@@ -1283,6 +1312,10 @@ console.log(JSON.stringify(out));
         check(o["soon"]["cls"] == "s-soon" and o["soon"]["text"] == "In 2 min", "state: respawn within an hour")
         check(o["paused"]["text"] == "Cooldown 2 h (paused)", "state: a paused saved cooldown")
         check(o["none"]["text"] == "no data", "state: nothing known of a timed kind")
+        check(o["hours"] == {"text": "Out of its hours: from 18:00 Vana'diel, in 26 min", "cls": "s-wait"},
+              "state: out of its game hours (2.67.0): %s" % o["hours"])
+        check(o["readyUntil"]["text"] == "Can pop now, until 06:00 (24 min)", "state: can pop until its hours end: %s" % o["readyUntil"])
+        check(o["vclock"] == ["07:58", "23:00"], "the Vana'diel clock: %s" % o["vclock"])
         check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
         check(o["rates"] == ["24%", "1.5%", "0.1%", "0.25%"], "drop rates: %s" % o["rates"])
         check(o["rolls"][0].endswith('&times;2</span>') and o["rolls"][1] == "" and o["rolls"][2] == 19 and abs(o["rolls"][3] - 26.875) < 1e-9,

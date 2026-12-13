@@ -90,6 +90,7 @@ export const STRINGS = {
   nmDue: { en: "Its timer is up: due any moment", ja: "タイマー終了：まもなく出現" },
   nmCooldown: { en: "Placeholder cooldown: {t}", ja: "抽選待ち：あと{t}" },
   nmReady: { en: "Ready: its placeholder can roll it", ja: "抽選可能：プレースホルダーから出現しうる" },
+  nmHours: { en: "Out of its game hours: they start in {t}", ja: "出現時間外：あと{t}で開始" },
   nmWaiting: { en: "Waiting for its partner", ja: "相方の後に出現" },
   nmDown: { en: "Not up", ja: "未出現" },
   nmHow: { en: "Comes up: {x}", ja: "出現：{x}" },
