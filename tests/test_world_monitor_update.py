@@ -190,6 +190,21 @@ try:
     check(code == 400, "an unknown action: 400")
     code, r = post({"action": "apply"}, {"X-World-Monitor": "update"})
     check(code == 200 and r["ok"] and mon.restart_wanted.is_set(), "the page's update: done, and the monitor restarts")
+
+    def post_to(path, body, headers):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
+                                     headers=dict({"Content-Type": "application/json"}, **headers))
+        try:
+            with urllib.request.urlopen(req, timeout=10) as res:
+                return res.status, json.loads(res.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    # (2.66.0) the add-on banner's Restart add-on
+    code, _ = post_to("/api/addon/restart", {}, {})
+    check(code == 403, "Restart add-on without the page's header: refused (%d)" % code)
+    code, r = post_to("/api/addon/restart", {}, {"X-World-Monitor": "server"})
+    check(code == 409 and "server_dir" in r.get("error", ""), "Restart add-on with no game server folder: said, nothing restarted (%s)" % r)
     httpd.shutdown()
 
     print("== the server add-on for the page")
@@ -199,6 +214,18 @@ try:
     mon.addon_result = r
     a = mon.addon_state()
     check(a["install"] == r and a["pending"] is None and a["server_dir"].endswith("no-server"), "addon_state carries it")
+    calls = []
+    real_install = wm.install_addon
+    wm.install_addon = lambda server: {"ok": True, "message": "updated", "changed": ["nm_events.lua"]}
+    mon.control.restart_one = lambda name, server, confirmed=False: calls.append((name, confirmed)) or (
+        {"ok": True} if confirmed else {"ok": False, "confirm": True, "error": "A player is logged in to the game"})
+    try:
+        r = mon.restart_addon()
+        check(r.get("confirm") and calls == [("xi_map", False)] and mon.addon_result["changed"] == ["nm_events.lua"],
+              "restart_addon: the add-on installed again, then the map server restarted, asked first with players in (%s)" % r)
+        check(mon.restart_addon(confirmed=True)["ok"] and calls[-1] == ("xi_map", True), "restart_addon: Restart anyway")
+    finally:
+        wm.install_addon = real_install
 
     print("== the page's notices (monitor-state.js, Node)")
     page = "file:///" + os.path.join(ROOT, "world_monitor", "monitor-state.js").replace(os.sep, "/").lstrip("/")
@@ -217,8 +244,32 @@ try:
         check(n and n[1]["button"] is None and "git pull" in n[1]["why"], "a git checkout: no button, says why")
         check(n and n[2] is None and n[3] is None, "Later for that version, or nothing newer: no notice")
         check(n and n[4] == {"kind": "failed", "text": "not found"}, "the add-on not installed: the program's words")
-        check(n and "Restart the map server" in n[5]["text"] and n[6] is None and n[7] is None, "the add-on waiting for a map server restart")
+        check(n and "Restart the map server" in n[5]["text"] and n[5]["button"] == "Restart add-on" and n[6] is None and n[7] is None,
+              "the add-on waiting for a map server restart, with a Restart add-on button")
         check(n and "map server running since" in n[8]["text"] and "add-on changed" in n[8]["text"], "  with when the map server started and when the add-on changed")
+        # (2.66.0) the banner with its button: asking, restarting, what came of it, and when it goes
+        bcases = ("const n = m.addonNotice({ pending: true }); const f = m.addonNotice({ install: { ok: false, message: 'x' } }); "
+                  "console.log(JSON.stringify([m.addonBanner(n, null), m.addonBanner(null, null), "
+                  "m.addonBanner(n, { stage: 'ask', text: 'A player is logged in' }), m.addonBanner(null, { stage: 'ask', text: 'q' }), "
+                  "m.addonBanner(n, { stage: 'busy', text: 'Restarting xi_map...' }), m.addonBanner(null, { stage: 'busy', text: 'b' }), "
+                  "m.addonBanner(null, { stage: 'note', text: 'xi_map restarted', until: 100 }, 50), "
+                  "m.addonBanner(null, { stage: 'note', text: 'xi_map restarted', until: 100 }, 150), "
+                  "m.addonBanner(n, { stage: 'note', text: 'did not start', until: 100 }, 150), "
+                  "m.addonBanner(f, { stage: 'note', text: 'Not restarted: x', until: 100 }, 150)]));")
+        res = subprocess.run(["node", "-e", "import(%s).then((m) => { %s })" % (json.dumps(page), bcases)],
+                             capture_output=True, text=True, timeout=30)
+        b = json.loads(res.stdout.strip() or "null")
+        check(b and b[0]["button"] == "Restart add-on" and not b[0]["hidden"] and not b[0]["cancel"] and b[1]["hidden"],
+              "addonBanner: the notice with its button; nothing pending, no banner (%s)" % (b and b[0]))
+        check(b and b[2]["button"] == "Restart anyway" and b[2]["cancel"] and b[2]["text"] == "A player is logged in"
+              and b[3]["hidden"] and b[3]["done"], "  players in: Restart anyway or Cancel; dropped once nothing waits")
+        check(b and b[4]["disabled"] and b[4]["button"] == "Restarting..." and not b[5]["hidden"] and not b[5]["done"],
+              "  restarting: a disabled button, kept while the old map server is gone")
+        check(b and not b[6]["hidden"] and b[6]["button"] == "" and b[7]["hidden"] and b[7]["done"],
+              "  what came of it: shown its time, then gone")
+        check(b and not b[8]["hidden"] and b[8]["text"] == "did not start" and b[8]["button"] == "Restart add-on",
+              "  still waiting after it: the note stays with the button to try again")
+        check(b and b[9]["done"] and b[9]["kind"] == "failed" and b[9]["text"] == "x", "  the add-on not installed: its own notice")
     except FileNotFoundError:
         print("  (no Node: skipped)")
 

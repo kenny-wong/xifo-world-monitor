@@ -75,9 +75,27 @@ export function addonNotice(a) {
   if (a.pending) {
     const at = (t) => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const when = a.map_started && a.changed ? ` (map server running since ${at(a.map_started)}; add-on changed ${at(a.changed)})` : '';
-    return { kind: '', text: `The server add-on changed after the map server started, so the map server still runs the old one${when}. Restart the map server to load it (from the launcher: PLAY, or close the launcher and start again).` };
+    // (2.66.0, user 2026-12-13: "Add restart add-on on monitor") with a button that does it
+    return { kind: '', text: `The server add-on changed after the map server started, so the map server still runs the old one${when}. Restart the map server to load it: Restart add-on installs the add-on again and restarts the map server (anyone in the game is logged out).`, button: 'Restart add-on' };
   }
   return null;
+}
+
+// (2.66.0) The add-on banner as drawn. n: addonNotice(); act: the banner's Restart add-on under way or just tried:
+// null, { stage: 'ask', text } (players are in the game: "Restart anyway" or Cancel), { stage: 'busy', text } or
+// { stage: 'note', text, until } (what came of it, shown until that time at least). done: act is over (the add-on
+// no longer waits for a restart, or a note's time is up): the caller forgets it.
+export function addonBanner(n, act, now = Date.now()) {
+  const pending = Boolean(n && n.button);
+  const done = Boolean(act) && !pending && (act.stage === 'ask' || (act.stage === 'note' && now >= (act.until || 0)));
+  const a = done ? null : act;
+  if (!a) {
+    if (!n) return { hidden: true, done };
+    return { hidden: false, kind: n.kind, text: n.text, button: n.button || '', disabled: false, cancel: false, done };
+  }
+  if (a.stage === 'ask') return { hidden: false, kind: '', text: a.text, button: 'Restart anyway', disabled: false, cancel: true, done };
+  if (a.stage === 'busy') return { hidden: false, kind: '', text: a.text, button: 'Restarting...', disabled: true, cancel: false, done };
+  return { hidden: false, kind: '', text: a.text, button: pending ? n.button : '', disabled: false, cancel: false, done };
 }
 
 // (2.39.1) Asks /api/world one request at a time and gives up after ms. Before, the page asked every 5 s with no

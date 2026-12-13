@@ -5,7 +5,7 @@
 // calls startHeader(), which asks /api/world every 5 s for the header alone. Plain DOM, no libraries.
 import { drawServer } from './ai.js';
 import { loadAreas, setupLangButton } from './lang.js';
-import { addonNotice, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
+import { addonBanner, addonNotice, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -14,6 +14,7 @@ let fallbackVersion = null; // the page's own version, for a program too old to 
 let restarting = null;    // the restart under way: { pid, text }
 let world = null;         // the last /api/world answer
 let update = null;        // the last /api/update answer
+let addonAct = null;      // (2.66.0) the add-on banner's Restart add-on: { stage: 'ask' | 'busy' | 'note', text, until }
 const LATER_KEY = 'xifo:wm:updateLater:v1';
 
 // ------------------------------------------------------------------ the server pill and the Server tab's dot
@@ -60,12 +61,7 @@ function drawMonitor(w) {
   el.textContent = badge.text;
   el.title = `${badge.title}\nClick to open the World monitor on GitHub`; // (2.46.1) the version links to the repo
   el.classList.toggle('stale', badge.stale);
-  const addon = addonNotice(w && w.addon);
-  $('#addon-banner').hidden = !addon;
-  if (addon) {
-    $('#addon-banner').className = `mon-banner ${addon.kind}`;
-    $('#addon-text').textContent = addon.text;
-  }
+  drawAddon(w);
   const banner = $('#mon-banner');
   const btn = $('#mon-act');
   if (restarting) {
@@ -85,6 +81,59 @@ function drawMonitor(w) {
   btn.textContent = n.button || '';
   btn.disabled = false;
   btn.dataset.action = n.action;
+}
+
+// ------------------------------------------------------------------ the server add-on
+function drawAddon(w) {
+  const b = addonBanner(addonNotice(w && w.addon), addonAct);
+  if (b.done) addonAct = null;
+  const banner = $('#addon-banner');
+  banner.hidden = b.hidden;
+  if (b.hidden) return;
+  banner.className = `mon-banner ${b.kind || ''}`;
+  $('#addon-text').textContent = b.text;
+  const act = $('#addon-act');
+  act.hidden = !b.button;
+  act.textContent = b.button;
+  act.disabled = b.disabled;
+  $('#addon-no').hidden = !b.cancel;
+}
+
+// (2.66.0, user 2026-12-13: "Add restart add-on on monitor") installs the add-on again and restarts the map server
+// (/api/addon/restart, which asks first when players are in the game), then follows the restart on /api/server/control
+async function restartAddon(confirm) {
+  addonAct = { stage: 'busy', text: 'Installing the server add-on again and restarting the map server...' };
+  drawAddon(world);
+  let r;
+  try {
+    const res = await fetch('/api/addon/restart', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-World-Monitor': 'server' }, body: JSON.stringify({ confirm }) });
+    r = await res.json();
+  } catch {
+    r = { ok: false, error: 'the World monitor did not answer' };
+  }
+  if (r.ok) {
+    followAddonRestart(Date.now() + 120000);
+    return;
+  }
+  addonAct = r.confirm ? { stage: 'ask', text: r.error } : { stage: 'note', text: `Not restarted: ${r.error}`, until: Date.now() + 15000 };
+  drawAddon(world);
+}
+
+async function followAddonRestart(deadline) {
+  let d = null;
+  try {
+    const res = await fetch('/api/server/control', { cache: 'no-store' });
+    if (res.ok) d = await res.json();
+  } catch { /* asked again below, or the note says what is known */ }
+  if ((!d || d.busy) && Date.now() < deadline) {
+    if (d && d.busy) addonAct = { stage: 'busy', text: d.busy };
+    drawAddon(world);
+    setTimeout(() => followAddonRestart(deadline), 2000);
+    return;
+  }
+  addonAct = { stage: 'note', text: (d && d.message) || 'The map server was asked to restart: see the Server tab.', until: Date.now() + 15000 };
+  drawAddon(world);
 }
 
 // (2.6.0) request: what asks for the restart (Restart monitor, or Update now, which restarts once the files are in)
@@ -178,6 +227,11 @@ export function setupHeader(version = null) {
   $('#mon-act').addEventListener('click', (e) => {
     if (e.currentTarget.dataset.action === 'reload') location.reload();
     else restartMonitor();
+  });
+  $('#addon-act').addEventListener('click', () => restartAddon(Boolean(addonAct && addonAct.stage === 'ask')));
+  $('#addon-no').addEventListener('click', () => {
+    addonAct = null;
+    drawAddon(world);
   });
   $('#upd-later').addEventListener('click', () => {
     try { localStorage.setItem(LATER_KEY, update && update.latest ? update.latest.version : ''); } catch { /* storage blocked */ }

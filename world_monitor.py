@@ -615,7 +615,11 @@ import world_monitor_update as update_info
 #          why it is not showing killed": the last blow was Chungy's, a bot in your party): the server add-on's
 #          nm_events.lua says mine for a bot, or its squad member or pet, in a party or alliance with you, and for
 #          its drops; your own deaths still count only you
-VERSION = "2.65.2"
+#   2.66.0 Restart add-on (user, 2026-12-13: "Add restart add-on on monitor"): the banner that says the map server
+#          still runs the old server add-on has a button that installs the add-on again and restarts the map
+#          server (through the launcher when it holds it); with players in the game it asks first (Restart anyway /
+#          Cancel), then follows the restart and says what came of it (POST /api/addon/restart)
+VERSION = "2.66.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1259,7 +1263,9 @@ class Monitor:
         """(2.6.0) the server add-on for the page: {"install": what installing it said at this start (or None),
         "pending": True when its files changed after the running map server started (that copy has the old ones),
         "server_dir"}. The map server reads its Lua modules only when it starts. Read again at most every 30 s."""
-        if self.addon_cache is not None and time.time() - self.addon_at < 30:
+        # (2.66.0) read afresh while the Server tab or the banner's Restart add-on restarts something, so the banner
+        # goes as soon as the new map server runs
+        if self.addon_cache is not None and time.time() - self.addon_at < 30 and not self.control.busy:
             return self.addon_cache
         server = self.paths.get("server") or ""
         pending, started, changed = None, None, None
@@ -1278,6 +1284,18 @@ class Monitor:
                             "map_started": int(started) if started else None, "changed": int(changed) if changed else None}
         self.addon_at = time.time()
         return self.addon_cache
+
+    def restart_addon(self, confirmed=False):
+        """(2.66.0, user 2026-12-13: "Add restart add-on on monitor") the add-on banner's Restart add-on: installs the
+        server add-on again from this program's server-addon/ (as at every start), then restarts the map server, which
+        reads its Lua modules only when it starts (the launcher's map server through the launcher). With players
+        logged in it asks first, as the Server tab does: {"ok": False, "confirm": True, "error": question}."""
+        result = install_addon(self.paths.get("server") or "")
+        self.addon_result = result
+        self.addon_cache = None
+        if not result["ok"]:
+            return {"ok": False, "error": result["message"]}
+        return self.control.restart_one("xi_map", self.status.server(), confirmed=confirmed)
 
     def features(self):
         """Which live feeds this server's modules write (world_monitor_features.py): a plain XIFO server has no live
@@ -1640,6 +1658,19 @@ def make_handler(monitor):
                 except OSError as e:
                     print("[world monitor] checklist: %s" % e, file=sys.stderr)
                     return self.send(500, {"error": "the checklist could not be saved: %s" % e})
+            if url.path == "/api/addon/restart":    # (2.66.0) the add-on banner's Restart add-on: {"confirm"}
+                if not page_allowed(self.headers, self.server.server_address[1], "server"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can restart the map server"})
+                try:
+                    body = json.loads(raw.decode("utf-8") or "{}") or {}
+                except ValueError:
+                    return self.send(400, {"error": "bad request"})
+                try:
+                    result = monitor.restart_addon(confirmed=bool(body.get("confirm")))
+                except Exception as e:
+                    print("[world monitor] %s: %s" % (url.path, e), file=sys.stderr)
+                    return self.send(500, {"error": str(e)})
+                return self.send(200 if result.get("ok") else 409, result)
             if url.path in ("/api/server/start", "/api/server/stop", "/api/server/restart", "/api/server/program"):
                 # (2026-12-03) the Server tab's Start / Stop buttons (world_monitor_control.py)
                 if not page_allowed(self.headers, self.server.server_address[1], "server"):
