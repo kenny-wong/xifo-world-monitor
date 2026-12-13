@@ -593,7 +593,10 @@ import world_monitor_update as update_info
 #          (HNM / NM, name, level, kills) and its hover box each NM's kills with their drops. No badge is hidden any more
 #          ("why one trophy missing the name badge?"): each goes beside its trophy on the right, else the left, else a
 #          row or a few up or down, never over another trophy
-VERSION = "2.63.3"
+#   2.63.4 World map, NMs you beat (user, 2026-12-13: "the hover too long for multiple NM badge"): in a marker area's
+#          list badge each NM's name has its own hover box (its kills and drops) and click (the way to its last kill);
+#          the trophy itself shows one short line per NM (kills, last kill)
+VERSION = "2.63.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

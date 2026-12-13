@@ -39,8 +39,9 @@ export function setupHistory(ctx, live, opts, save) {
     if (b) ctx.select(Number(b.dataset.zone));
   });
   marks.addEventListener("click", (ev) => {
+    const one = ev.target.closest("[data-beat-row-key]");
     const b = ev.target.closest("[data-beat-key], [data-beat-zone]");
-    const gs = b ? groupsAt(b) : [];
+    const gs = one ? hist.groups.filter((g) => g.key === one.dataset.beatRowKey) : b ? groupsAt(b) : [];
     if (gs.length) pickJourney(gs.reduce((a, g) => (g.last.t > a.last.t ? g : a)).last.t);
   });
   const place = (root) => {
@@ -217,7 +218,7 @@ export function setupHistory(ctx, live, opts, save) {
       }
       const row = (g) => {
         const f = nmFacts(g.zone, g.name);
-        return `<span class="beat-row-tag"><b class="beat-kind${f.hnm ? " hnm" : ""}">${esc(tr(f.hnm ? "kpTag_hnm" : "beatNm"))}</b><span class="beat-name">${esc(g.name)}</span>`
+        return `<span class="beat-row-tag" data-beat-row-key="${esc(g.key)}"><b class="beat-kind${f.hnm ? " hnm" : ""}">${esc(tr(f.hnm ? "kpTag_hnm" : "beatNm"))}</b><span class="beat-name">${esc(g.name)}</span>`
           + `${f.lv ? `<em>${esc(f.lv)}</em>` : ""}${g.kills.length > 1 ? `<span class="beat-n">×${g.kills.length}</span>` : ""}</span>`;
       };
       for (const sp of spots.values()) {
@@ -427,17 +428,10 @@ export function setupHistory(ctx, live, opts, save) {
       + `${esc(d.itemName || `#${d.item}`)}${d.n > 1 ? ` <b class="beat-dn">×${d.n}</b>` : ""}</span>`).join("");
   }
   // the hover box of a trophy: every kill of that NM in the period chosen, newest first, with what it dropped
-  function groupTip(g, most = 12, alone = true) {
+  function groupTip(g, most = 12) {
     const f = nmFacts(g.zone, g.name);
     const rows = [...g.kills].reverse();
     const shown = rows.slice(0, most);
-    if (!alone) {
-      return `<span class="tip-h beat-sub"><b>${esc(g.name)}</b> ${esc([tr(f.hnm ? "kpTag_hnm" : "beatNm"), f.lv, tr("beatKills", { n: g.kills.length })].filter(Boolean).join(" · "))}</span>`
-        + shown.map((j) => `<span class="tip-line beat-kill"><span class="beat-when">${esc(clock(j.t))}</span>`
-          + `<small>${esc([shortTime(j.dur, L()), yalms(j.dist), j.kos ? tr("sessKo", { n: j.kos }) : ""].filter(Boolean).join(" · "))}</small>`
-          + `<span class="beat-drops">${dropsHtml(j)}</span></span>`).join("")
-        + (rows.length > shown.length ? `<span class="tip-line">${esc(tr("beatMoreKills", { n: rows.length - shown.length }))}</span>` : "");
-    }
     return `<b>${esc(g.name)}</b><span class="tip-kind">${esc([tr(f.hnm ? "kpTag_hnm" : "beatNm"), f.lv, areaOf(g.zone)].filter(Boolean).join(" · "))}</span>`
       + `<span class="tip-h">${esc(tr("beatKills", { n: g.kills.length }))}</span>`
       + shown.map((j) => `<span class="tip-line beat-kill"><span class="beat-when">${esc(clock(j.t))}</span>`
@@ -459,14 +453,18 @@ export function setupHistory(ctx, live, opts, save) {
     return el ? groupsAt(el)[0] || null : null;
   };
   // several NMs: the area, then each NM with its kills (fewer rows each, so the box stays on screen)
+  // (2.63.4) the trophy of several NMs: a short line for each (each name in its badge has its own box with the kills)
   function stackTip(gs) {
     const kills = gs.reduce((n, g) => n + g.kills.length, 0);
     return `<b>${esc(areaOf(gs[0].zone))}</b><span class="tip-kind">${esc(tr("beatStack", { n: gs.length, k: kills }))}</span>`
-      + gs.map((g) => groupTip(g, 3, false)).join("")
-      + `<span class="tip-kind">${esc(tr("beatClick"))}</span>`;
+      + gs.map((g) => `<span class="tip-line beat-sum"><b>${esc(g.name)}</b> <small>×${g.kills.length} · ${esc(clock(g.last.t))}</small></span>`).join("")
+      + `<span class="tip-kind">${esc(tr("beatStackHint"))}</span>`;
   }
   // (world map) app.js shows this in its own hover box at once, as it does for the NMs' cards
   api.tipAt = (target) => {
+    const one = target?.closest?.(".live-beat [data-beat-row-key]");
+    const g1 = one && hist.groups.find((g) => g.key === one.dataset.beatRowKey);
+    if (g1) return groupTip(g1);
     const el = target?.closest?.(".live-beat[data-beat-key], .live-beat[data-beat-zone]");
     const gs = el ? groupsAt(el) : [];
     return gs.length > 1 ? stackTip(gs) : gs.length ? groupTip(gs[0]) : null;

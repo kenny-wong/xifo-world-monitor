@@ -1319,7 +1319,11 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 /* (2.63.3) a marker area's trophy: one badge listing every NM beaten there */
 .live-beat .beat-row-tag { display: inline-flex; align-items: center; gap: 4px; }
 .live-beat .beat-tag.list { flex-direction: column; align-items: flex-start; gap: 2px; top: -11px; padding: 3px 7px 3px 3px; border-radius: 9px; }
-.tip .beat-sub { margin-top: 6px; }
+.live-beat .beat-tag.list .beat-row-tag { padding: 0 3px 0 1px; border-radius: 999px; cursor: pointer; }
+.live-beat .beat-tag.list .beat-row-tag:hover { background: rgba(251, 191, 36, .28); }
+.tip .beat-sum { white-space: nowrap; }
+.tip .beat-sum small { opacity: .8; }
+.tip:has(.beat-sum) { max-width: 360px; }
 #map[data-zoom="far"] .live-beat .beat-tag { display: none; }
 .beat-kind { display: inline-block; padding: 0 4px; border-radius: 999px; background: #475569; color: #fff; font: 700 9.5px/14px system-ui, sans-serif; letter-spacing: .02em; }
 .beat-kind.hnm { background: #b91c1c; }
