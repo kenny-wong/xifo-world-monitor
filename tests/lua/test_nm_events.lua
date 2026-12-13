@@ -44,6 +44,7 @@ local function newEntity(id, opts)
     function e:getName() return self.name end
     function e:getObjType() return self.objType end
     function e:getMaster() return self.master end
+    function e:getAlliance() return self.alliance or { self } end
     function e:getZoneID() return self.zone end
     function e:getZoneName() return 'Gustaberg' end
     function e:getMainLvl() return 12 end
@@ -227,6 +228,17 @@ ok(mineOf(newEntity(12, { name = 'Carbuncle', objType = 0x08, master = you })) =
 ok(mineOf(newEntity(14, { name = 'Ajido', objType = 0x20, master = botty })) == '0', 'mine: not a squad member of a bot')
 ok(mineOf(newEntity(15, { name = 'Lost', objType = 0x08 })) == '0', 'mine: a pet with no master')
 ok(mineOf(newEntity(13, { name = 'Goblin', objType = 0x04 })) == '0', 'mine: not a monster kill')
+-- (2.65.2, Demonic Tiphia: the last blow was Chungy's, a bot in the player's party) a bot in your party or alliance
+local partyBot = newEntity(78, { name = 'Chungy', objType = 1 })
+bots[78] = true
+partyBot.alliance = { you, partyBot }
+ok(mineOf(partyBot) == '1', 'mine: a bot in your party')
+ok(last():find('"by":"Chungy","who":"bot","mine":1', 1, true) ~= nil, string.format('a party bot kill still says bot (%s)', last()))
+ok(mineOf(newEntity(16, { name = 'Ayame', objType = 0x20, master = partyBot })) == '1', 'mine: a party bot\'s squad member')
+local otherBot = newEntity(79, { name = 'Gubie', objType = 1 })
+bots[79] = true
+otherBot.alliance = { otherBot, botty }
+ok(mineOf(otherBot) == '0', 'mine: a bot in a party of bots only')
 
 -- (2026-12-05) drops: each item put in a treasure pool, to whose pool, and whether it is yours
 ok(lizzy.listeners.TREASUREPOOL and lizzy.listeners.TREASUREPOOL.NM_EVENTS_DROP, 'every NM gets a drop listener')
@@ -235,6 +247,8 @@ ok(last() == string.format('{"t":%d,"e":"drop","id":1,"zone":100,"name":"Leaping
     string.format('a drop to your pool (%s)', last()))
 lizzy.listeners.TREASUREPOOL.NM_EVENTS_DROP(lizzy, botty, 926)
 ok(last():find('"item":926,"to":"Botty","mine":0}', 1, true) ~= nil, string.format('a drop to a bot (%s)', last()))
+lizzy.listeners.TREASUREPOOL.NM_EVENTS_DROP(lizzy, partyBot, 4508)
+ok(last():find('"item":4508,"to":"Chungy","mine":1}', 1, true) ~= nil, string.format('a drop to your party bot (%s)', last()))
 
 -- placeholders
 local rollResult = false
@@ -288,6 +302,8 @@ local count1 = #lines()
 ok(xi.nmEvents.slain(me) == false and #lines() == count1, 'no NM about: nothing logged')
 botPc.noto = { lizzy }
 ok(xi.nmEvents.slain(botPc) == false and #lines() == count1, 'a bot dying is not logged')
+botPc.alliance = { me, botPc }
+ok(xi.nmEvents.slain(botPc) == false and #lines() == count1, 'a bot of your party dying is not logged as yours')
 ok(count1 == count0 + 3, 'three deaths logged')
 local deathSuper = false
 local deathOverride = overrides['xi.player.onPlayerDeath']

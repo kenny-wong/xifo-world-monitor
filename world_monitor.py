@@ -611,7 +611,11 @@ import world_monitor_update as update_info
 #   2.65.1 NMs tab and World map list only monsters the server marks notorious (user, 2026-12-13: "Puroboros in
 #          Nest is not a NM"): Puroboros, Anemone, Foul Meat, Goblin Gruel and the two Ghelsba Orcs, plain monsters
 #          with a long respawn, are gone
-VERSION = "2.65.1"
+#   2.65.2 An NM killed by a bot in your party counts as yours (user, 2026-12-13: "I just killed Demonic Tiphia
+#          why it is not showing killed": the last blow was Chungy's, a bot in your party): the server add-on's
+#          nm_events.lua says mine for a bot, or its squad member or pet, in a party or alliance with you, and for
+#          its drops; your own deaths still count only you
+VERSION = "2.65.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

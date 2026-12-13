@@ -8,7 +8,8 @@
 --   {"t":time,"e":"death","id":...,"zone":...,"name":...,"by":"Kenny","who":"you","mine":1,"x":-300,"z":150}
 --      x, z (2026-12-08): where the NM fell, for the World map's kill marks
 --      who: you, bot, squad, pet, mob; mine (2026-12-05): 1 when the killer is you, or your squad member or pet (its
---      master is a player who is not a bot), else 0. The World monitor marks your checklist from it.
+--      master is a player who is not a bot), or (2.65.2) a bot in your party or alliance, or its squad member or pet;
+--      else 0. The World monitor marks your checklist from it.
 --   {"t":time,"e":"drop","id":...,"zone":...,"name":...,"item":item id,"to":"Kenny","mine":1}
 --      (2026-12-05, kenny-wong: "on each NM can show history of kill and history of drop") one item the NM's kill put
 --      in a treasure pool (the TREASUREPOOL listener), to the player whose pool it is; mine as above
@@ -118,28 +119,65 @@ function xi.nmEvents.write(fields)
     return true
 end
 
--- 1 when the entity is a player who is not a bot, or a squad member (trust) or pet whose master is one; else 0
-function xi.nmEvents.mine(entity)
+-- The player behind an entity: itself, or the master of a squad member (trust) or pet. Nil for anything else.
+function xi.nmEvents.owner(entity)
     if entity == nil then
-        return 0
+        return nil
     end
 
     local objType = entity:getObjType()
     if objType == xi.objType.TRUST or objType == xi.objType.PET then
         entity = entity:getMaster()
         if entity == nil then
-            return 0
+            return nil
         end
 
         objType = entity:getObjType()
     end
 
     if objType ~= xi.objType.PC then
+        return nil
+    end
+
+    return entity
+end
+
+-- True when the player is a bot (a simulated player of the living world; never on a server without bots)
+function xi.nmEvents.isBot(player)
+    local okBot, isBot = pcall(BotIsBot, player:getID())
+    return okBot and isBot == true
+end
+
+-- 1 when the entity is you: a player who is not a bot, or a squad member (trust) or pet whose master is one; else 0
+function xi.nmEvents.you(entity)
+    local player = xi.nmEvents.owner(entity)
+    if player == nil or xi.nmEvents.isBot(player) then
         return 0
     end
 
-    local okBot, isBot = pcall(BotIsBot, entity:getID())
-    return (okBot and isBot) and 0 or 1
+    return 1
+end
+
+-- 1 when a kill or drop is yours: you, or (2.65.2, user 2026-12-13: "I just killed Demonic Tiphia why it is not
+-- showing killed", the last blow was a party bot's) a bot, or its squad member or pet, in a party or alliance with
+-- a player who is not a bot; else 0
+function xi.nmEvents.mine(entity)
+    local player = xi.nmEvents.owner(entity)
+    if player == nil then
+        return 0
+    end
+
+    if not xi.nmEvents.isBot(player) then
+        return 1
+    end
+
+    for _, member in ipairs(player:getAlliance() or {}) do
+        if member:getObjType() == xi.objType.PC and not xi.nmEvents.isBot(member) then
+            return 1
+        end
+    end
+
+    return 0
 end
 
 -- Puts the spawn, death, drop and despawn listeners on every NM, once
@@ -259,7 +297,7 @@ end
 -- (2026-12-06) Your character's death to an NM: logs a "slain" event for the NM that held hate toward it (or, when
 -- none is on its list, the NM of its area that had it as its target). Bots are not logged. True when logged.
 function xi.nmEvents.slain(player)
-    if xi.nmEvents.mine(player) == 0 then
+    if xi.nmEvents.you(player) == 0 then
         return false
     end
 
