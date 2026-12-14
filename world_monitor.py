@@ -687,7 +687,14 @@ import world_monitor_update as update_info
 #          item is made of, monster drops, shops, recipes, the auction house now), where to go, the reward, and the
 #          BG Wiki and FF11用語辞典 walkthroughs side by side (fetched when opened, kept in logs/stats/wiki, pictures
 #          served through the monitor). world_monitor_guide.py; GET /api/guide, /api/guide/wiki, /api/guide/img
-VERSION = "2.73.0"
+#   2.74.0 NMs (user, 2026-12-14: "check other Scripted NMs that are spawned by another NM"): 21 more NMs are Linked to
+#          the monster that spawns them, each with words on how: after a kill (Olla Media / Grande, Macroplasm /
+#          Microplasm, Chariotbuster Byakzak, Cemetery Cherry after its eight saplings), grown from a monster left
+#          alone (Defoliate Leshy), or called in a fight (Slave Globes, Bomb Queen's children, Vrtra's wyrms, the
+#          Jailers' helpers, Mariselle's Pupils, Shen's Filtrates, Gurfurlur's guards); the parents' cards name what
+#          their death brings. The NM data maker follows pets and runs of ids named by number (ID.mob.KEY + N,
+#          for i = A, B, a local set to mob:getID()), and nm_how.json can name the spawner by hand ("by")
+VERSION = "2.74.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

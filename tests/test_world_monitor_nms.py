@@ -1457,6 +1457,18 @@ check(lj and lj[0]["kind"] == "linked" and lj[0]["time"].get("by") == ["Weeping 
       "Lumber Jack: linked, spawned by Weeping Willow: %s" % [(n["kind"], n.get("time")) for n in lj])
 ww = [n for n in all_nms if n["zone"] == 105 and n["name"] == "Weeping Willow"]
 check(ww and "Lumber Jack" in ww[0].get("note", ""), "Weeping Willow's note names Lumber Jack")
+# (2.74.0) NMs another monster spawns by number (pets as ID.mob.KEY + N, runs of ids, mob:getID() through a local)
+# are Linked to it, with words; nm_how.json's "by" sets the ones the tracing gets wrong or can't follow
+spawned_by = {(178, "Olla Media"): ["Olla Pequena"], (178, "Olla Grande"): ["Olla Media"],
+              (178, "Slave Globe"): ["Mother Globe"], (205, "Bomb Prince"): ["Bomb Queen"],
+              (190, "Cemetery Cherry"): ["Cherry Sapling"], (190, "Pey"): ["Vrtra"],
+              (212, "Macroplasm"): ["Gigaplasm"], (212, "Microplasm"): ["Macroplasm"],
+              (24, "Defoliate Leshy"): ["Colorful Leshy"], (141, "Chariotbuster Byakzak"): ["Orcish Panzer"],
+              (33, "Qnhpemde"): ["Jailer of Love"], (4, "Shens Filtrate"): ["Shen"]}
+for (zone, name), by in spawned_by.items():
+    got = [n for n in all_nms if n["zone"] == zone and n["name"] == name]
+    check(got and got[0]["kind"] == "linked" and got[0]["time"].get("by") == by and got[0].get("how"),
+          "%s: linked, spawned by %s, with words: %s" % (name, by, [(n["kind"], n.get("time")) for n in got]))
 
 print("== NM dates checked one by one")
 real = {nms.nm_key(n) for n in all_nms}

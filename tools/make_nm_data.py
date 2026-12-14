@@ -48,6 +48,35 @@ def read(path):
     except OSError:
         return ""
 
+def looseTargets(src, own_ids, key_first):
+    """(2.74.0) the mob ids a monster's script names by number: mob:getID() +/- N (also through a local set to
+    mob:getID(), or to mob:getID() + N), ID.mob.KEY +/- N, and every id of a run 'for i = A, B do' between two of
+    those. own_ids: the ids that run this script; key_first: IDs.lua key -> its first mob id."""
+    found = set()
+    base_vars = {"mob:getID()": 0}
+    for var, sign, n in re.findall(r"local\s+(\w+)\s*=\s*mob:getID\(\)(?:\s*([+-])\s*(\d+))?", src):
+        base_vars[var] = int(sign + n) if n else 0
+    own = "|".join(re.escape(v) for v in base_vars)
+    ref = r"(?:(%s)|ID\.mob\.(\w+))(?:\s*([+-])\s*(\d+))?" % own
+
+    def ids_of(m):
+        off = int(m.group(3) + m.group(4)) if m.group(4) else 0
+        if m.group(1):
+            if m.group(1) == "mob:getID()" and not m.group(4):
+                return []
+            return [mid + base_vars[m.group(1)] + off for mid in own_ids]
+        first = key_first.get(m.group(2))
+        return [first + off] if first is not None else []
+    for m in re.finditer(ref, src):
+        found.update(ids_of(m))
+    for a, b in re.findall(r"for\s+\w+\s*=\s*([^,\n]+?)\s*,\s*([^,\n]+?)\s+do\b", src):
+        ma, mb = re.fullmatch(ref, a), re.fullmatch(ref, b)
+        lo, hi = (ids_of(ma) if ma else []), (ids_of(mb) if mb else [])
+        if len(lo) == len(hi) == 1 and 0 < hi[0] - lo[0] <= 40:
+            found.update(range(lo[0], hi[0] + 1))
+    return found
+
+
 
 def era_timers():
     """(2026-12-05) the era module's NM timers from before the November 2013 update (Roc 21 to 24 h, Rampaging Ram's
@@ -414,7 +443,7 @@ for folder, zid in enum.items():
         return hours_of(types, window)
 
     # placeholder (phOnDespawn) calls and other references in this zone
-    phCalls, popRefs, mobSpawnRefs = {}, {}, {}
+    phCalls, popRefs, mobSpawnRefs, looseSpawnRefs = {}, {}, {}, {}
     # (2026-12-06) the mob ids of each NM's placeholders, for their live positions on the NMs tab's maps: the slot
     # mates of a slot lottery, every spawn that runs the placeholder script of a script lottery
     phIds = {}
@@ -423,6 +452,7 @@ for folder, zid in enum.items():
         if isinstance(s, dict) and (s.get("script") or s.get("template")):
             idsOfScript.setdefault(s.get("script") or s.get("template"), []).append(int(sid))
     scriptOfId = {mid: script for script, mids in idsOfScript.items() for mid in mids}
+    keyFirst = {k: min(idsOfScript[v]) for k, v in keyName.items() if idsOfScript.get(v)}
     for f in glob.glob(os.path.join(zdir, "mobs", "*.lua")):
         src = read(f); caller = os.path.basename(f)[:-4]
         consts = local_consts(src)
@@ -444,17 +474,16 @@ for folder, zid in enum.items():
             nm = keyName.get(m.group(1))
             if nm and nm != caller:
                 mobSpawnRefs.setdefault(nm, set()).add(caller)
-        # (2026-12-14) a monster that spawns the mob a few ids after (or before) its own: SpawnMob(mob:getID() + 6),
-        # or through a local (Weeping Willow: local lumberJackID = mob:getID() + 6 ... SpawnMob(lumberJackID))
-        offsets = [int(sign + n) for sign, n in re.findall(r"SpawnMob\s*\(\s*mob:getID\(\)\s*([+-])\s*(\d+)", src)]
-        for var, sign, n in re.findall(r"local\s+(\w+)\s*=\s*mob:getID\(\)\s*([+-])\s*(\d+)", src):
-            if re.search(r"SpawnMob\s*\(\s*%s\b" % re.escape(var), src):
-                offsets.append(int(sign + n))
-        for off in set(offsets):
-            for mid in idsOfScript.get(caller, []):
-                nm = scriptOfId.get(mid + off)
+        # (2.72.1, 2.74.0) a monster that spawns other mobs by number rather than by name: the mob a few ids from its
+        # own (Weeping Willow: local lumberJackID = mob:getID() + 6 ... SpawnMob(lumberJackID); Gigaplasm: local
+        # mobId = mob:getID() ... SpawnMob(mobId + 1)), or its pets as ID.mob.KEY + N (Bomb Queen, Mother Globe,
+        # Vrtra), or a run of them (for i = ID.mob.JAILER_OF_LOVE + 1, ID.mob.JAILER_OF_LOVE + 27 do). Counted
+        # only in a script that spawns something, and used only for an NM nothing else explains (looseSpawnRefs)
+        if re.search(r"SpawnMob\s*\(|callPets\s*\(|spawnPet\s*\(", src):
+            for mid in looseTargets(src, idsOfScript.get(caller, []), keyFirst):
+                nm = scriptOfId.get(mid)
                 if nm and nm != caller:
-                    mobSpawnRefs.setdefault(nm, set()).add(caller)
+                    looseSpawnRefs.setdefault(nm, set()).add(caller)
     for f in glob.glob(os.path.join(zdir, "npcs", "*.lua")):
         src = read(f); npc = os.path.basename(f)[:-4]
         # (2.65.0) and the Abyssea ??? (xi.abyssea.qmOnTrade / qmOnTrigger), which call their NM themselves
@@ -742,6 +771,9 @@ for folder, zid in enum.items():
         elif re.search(r"\b%s\b" % re.escape(name), quest_text):
             kind = "quest"
             rec["time"] = {}
+        elif name in looseSpawnRefs:
+            kind = "linked"
+            rec["time"] = {"by": sorted(x.replace("_", " ") for x in looseSpawnRefs[name])[:4], "zoneScript": False}
         elif not src and "scripted" in types:
             kind = "unused"
             rec["time"] = {}
@@ -755,6 +787,11 @@ for folder, zid in enum.items():
         for key, value in HOW.get("%d:%s" % (zid, rec["name"]), {}).items():
             if key in ("how", "note"):
                 rec[key] = value
+            # (2.74.0) who spawns it, read by hand when the script finds it by a sum the tracing can't follow
+            # (Macroplasm: SpawnMob(mobId + offset + 1)) or names one that only checks on it (Leshy, Defoliate Leshy)
+            if key == "by":
+                kind = rec["kind"] = "linked"
+                rec["time"] = {"by": value, "zoneScript": False}
         era = ERA.get((zscript.lower(), name.lower()))
         if era:
             rec["era"] = era
