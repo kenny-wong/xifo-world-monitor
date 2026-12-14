@@ -11,10 +11,45 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const fmt = (n) => Number(n || 0).toLocaleString();
 const area = (zone, en) => (en ? dual(en, areaJa(zone)) : '');
 
+// (2.75.0, user 2026-12-14: "show 2/3 of page and let me adjust the width of page. Allow me to adjust the font size")
+// the panel's width (a share of the window) and text size, kept per browser
+const WIDTH_KEY = 'xifo:wm:guide-width:v1';
+const ZOOM_KEY = 'xifo:wm:guide-zoom:v1';
+const WIDTH_DEFAULT = 2 / 3;
+const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
+const load = (key, fallback) => { try { const v = Number(localStorage.getItem(key)); return v || fallback; } catch { return fallback; } };
+const keep = (key, value) => { try { localStorage.setItem(key, String(value)); } catch { /* storage blocked */ } };
+let width = load(WIDTH_KEY, WIDTH_DEFAULT);
+let zoom = load(ZOOM_KEY, 1);
+
 let open = null;     // {kind, log, id, char}
 let asked = 0;       // the newest request, so an older answer never draws over a newer one
 
 // ------------------------------------------------------------------ the parts (DOM-free)
+// The width share a drag to x (from the window's left) gives: between a fifth of the window (360 px at least) and
+// all of it
+export function widthAt(x, windowWidth) {
+  const px = Math.min(windowWidth, Math.max(Math.min(360, windowWidth), windowWidth - x));
+  return Math.round((px / windowWidth) * 1000) / 1000;
+}
+
+// The next text size up (step 1), down (-1) or back to 100% (0)
+export function nextZoom(current, step) {
+  if (!step) return 1;
+  const i = ZOOMS.findIndex((z) => z >= current - 0.001);
+  const at = i < 0 ? ZOOMS.length - 1 : i;
+  return ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, at + step))];
+}
+
+// Google searches for a quest or mission: its English name with "FFXI", its Japanese one with "FF11"
+export function googleLinks(name, ja, kind) {
+  const q = (text) => `https://www.google.com/search?q=${encodeURIComponent(text)}`;
+  const out = [];
+  if (name) out.push({ label: name, url: q(`"${name}" FFXI ${kind === 'm' ? 'mission' : 'quest'}`) });
+  if (ja) out.push({ label: ja, url: q(`${ja} FF11`) });
+  return out;
+}
+
 export function posText(pos) {
   return Array.isArray(pos) && pos.length === 3 ? `(${pos.map((v) => Math.round(v)).join(', ')})` : '';
 }
@@ -92,8 +127,10 @@ function drawLocal(g) {
   ].join('');
   const reward = rewards ? `<section class="g-sec"><h3>Reward</h3><ul class="g-reward">${rewards}</ul></section>` : '';
   const doneAt = st.done && st.at ? ` <span class="muted">${new Date(st.at * 1000).toLocaleString()}</span>` : '';
-  $('#g-head').innerHTML = `<div class="g-title"><span class="muted">${kindName}</span>${chip}${doneAt}<h2>${dual(g.name, g.ja)}</h2></div>`
-    + '<button type="button" class="btn small" id="g-close" title="Close (Esc)">Close</button>';
+  const google = googleLinks(g.name, g.ja, g.kind)
+    .map((l) => `<a class="g-google" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="Search Google for it">Google: ${esc(l.label)}</a>`).join('');
+  $('#g-head').innerHTML = `<div class="g-title"><span class="muted">${kindName}</span>${chip}${doneAt}<h2>${dual(g.name, g.ja)}</h2>`
+    + `<div class="g-google-row">${google}</div></div>${controls()}`;
   $('#g-local').innerHTML = logText + needs + where + reward
     + (g.scripted ? '' : '<p class="muted g-note">This one has no script of its own on the server (a chapter, or a quest written into its NPCs): the walkthroughs below say what to do.</p>');
 }
@@ -123,6 +160,54 @@ async function askWiki(lang, refresh = false) {
   }
 }
 
+// ------------------------------------------------------------------ width and text size
+function controls() {
+  return '<div class="g-controls"><div class="seg g-zoom" role="group" aria-label="Text size">'
+    + '<button type="button" data-g-zoom="-1" title="Smaller text">A&minus;</button>'
+    + `<button type="button" data-g-zoom="0" title="Text size back to 100%">${Math.round(zoom * 100)}%</button>`
+    + '<button type="button" data-g-zoom="1" title="Bigger text">A+</button></div>'
+    + '<button type="button" class="btn small" id="g-close" title="Close (Esc)">Close</button></div>';
+}
+
+function applySize() {
+  const panel = $('#me-guide');
+  panel.style.setProperty('--g-width', `${(width * 100).toFixed(1)}vw`);
+  panel.style.setProperty('--g-zoom', String(zoom));
+  const label = panel.querySelector('[data-g-zoom="0"]');
+  if (label) label.textContent = `${Math.round(zoom * 100)}%`;
+}
+
+function setupSize() {
+  const panel = $('#me-guide');
+  const grip = $('#g-resize');
+  applySize();
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    panel.classList.add('g-dragging');
+    const move = (ev) => { width = widthAt(ev.clientX, window.innerWidth); applySize(); };
+    const up = () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up);
+      panel.classList.remove('g-dragging');
+      keep(WIDTH_KEY, width);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  });
+  grip.addEventListener('dblclick', () => { width = WIDTH_DEFAULT; applySize(); keep(WIDTH_KEY, width); });
+  grip.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowLeft' ? 0.05 : e.key === 'ArrowRight' ? -0.05 : 0;
+    if (!step) return;
+    e.preventDefault();
+    width = Math.min(1, Math.max(0.2, Math.round((width + step) * 100) / 100));
+    applySize();
+    keep(WIDTH_KEY, width);
+  });
+}
+
 // ------------------------------------------------------------------ open and close
 export async function openGuide(kind, log, id, char) {
   open = { kind, log: Number(log), id: Number(id), char };
@@ -130,7 +215,7 @@ export async function openGuide(kind, log, id, char) {
   const panel = $('#me-guide');
   panel.hidden = false;
   document.body.classList.add('g-open');
-  $('#g-head').innerHTML = '<div class="g-title"><h2 class="muted">Reading...</h2></div><button type="button" class="btn small" id="g-close">Close</button>';
+  $('#g-head').innerHTML = `<div class="g-title"><h2 class="muted">Reading...</h2></div>${controls()}`;
   $('#g-local').innerHTML = '';
   panel.scrollTop = 0;
   askWiki('en');
@@ -157,8 +242,16 @@ export function closeGuide() {
 
 export function setupGuide(currentChar) {
   const panel = $('#me-guide');
+  setupSize();
   panel.addEventListener('click', (e) => {
     if (e.target.closest('#g-close')) return closeGuide();
+    const z = e.target.closest('[data-g-zoom]');
+    if (z) {
+      zoom = nextZoom(zoom, Number(z.dataset.gZoom));
+      applySize();
+      keep(ZOOM_KEY, zoom);
+      return undefined;
+    }
     const link = e.target.closest('.g-link');
     if (link) {
       e.preventDefault();

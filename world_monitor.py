@@ -694,7 +694,11 @@ import world_monitor_update as update_info
 #          Jailers' helpers, Mariselle's Pupils, Shen's Filtrates, Gurfurlur's guards); the parents' cards name what
 #          their death brings. The NM data maker follows pets and runs of ids named by number (ID.mob.KEY + N,
 #          for i = A, B, a local set to mob:getID()), and nm_how.json can name the spawner by hand ("by")
-VERSION = "2.74.0"
+#   2.75.0 Quest guide panel (user, 2026-12-14: "show 2/3 of page and let me adjust the width of page. Allow me to
+#          adjust the font size of the page. Give a google link to search with the quest, missions"): two thirds of the
+#          window, its left edge dragged for its width (arrow keys too, double-click back to two thirds); A- / 100% / A+
+#          for its text size (70-170%); both kept per browser; Google searches by the English and the Japanese name
+VERSION = "2.75.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

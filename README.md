@@ -133,7 +133,9 @@ Your character's own record, one of your characters at a time, on three pages: *
   made of; the monsters that drop it; the shops that sell it; the recipes that make it; the auction house now),
   where to go, the reward, and the walkthroughs of BG Wiki and FF11用語辞典 side by side with their pictures. The
   checklist comes from the game server's own scripts and database; the wiki pages are fetched the first time you
-  open a guide and kept in the kit folder (`logs/stats/wiki/`).
+  open a guide and kept in the kit folder (`logs/stats/wiki/`). The panel takes two thirds of the window: drag its left edge for
+  another width, use **A− / A+** for its text size (both are remembered), and its **Google** links search the
+  quest or mission by its English and its Japanese name.
 
 Totals, quests, missions and areas come from the game's database, so they reach back to the character's start. The
 database keeps no dates: the monitor looks once a minute and keeps the time each quest, mission or area first shows

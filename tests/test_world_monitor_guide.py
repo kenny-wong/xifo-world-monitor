@@ -409,6 +409,29 @@ xi.mission.id =
     answers["page=In+Defiant"] = ("u", json.dumps({"parse": {"title": "In Defiant Challenge", "text": "<p>Go</p>"}}).encode(), "")
     w = mon.guide_wiki("q", 3, 128, "en")
     check(w.get("html") == "<p>Go</p>", "the English walkthrough by the quest's name (%s)" % w)
+
+    print("== guide.js: width, text size, Google (Node)")
+    import subprocess
+    page = "file:///" + os.path.join(ROOT, "world_monitor", "guide.js").replace(os.sep, "/").lstrip("/")
+    script = ("import(%s).then((m) => console.log(JSON.stringify([m.widthAt(640, 1920), m.widthAt(1900, 1920), "
+              "m.widthAt(-50, 1920), m.nextZoom(1, 1), m.nextZoom(1, -1), m.nextZoom(1.7, 1), m.nextZoom(0.7, -1), "
+              "m.nextZoom(1.35, 0), m.googleLinks(\"A Sentry's Peril\", '警備兵は傷だらけ', 'q'), m.googleLinks('Bat Hunt', '', 'm'), "
+              "m.posText([1.4, -2, 3]), m.posText(null)])))" % json.dumps(page))
+    try:
+        res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, encoding="utf-8")
+        o = json.loads(res.stdout.strip() or "null")
+        if o is None:
+            print(res.stderr[-800:])
+        check(o and o[0] == 0.667 and o[1] == 0.188 and o[2] == 1, "a drag: two thirds; 360 px at least; all the window at most (%s)" % (o and o[:3]))
+        check(o and o[3:8] == [1.1, 0.9, 1.7, 0.7, 1], "text size steps, kept within 70-170%%, back to 100%% (%s)" % (o and o[3:8]))
+        check(o and o[8] == [{"label": "A Sentry's Peril", "url": "https://www.google.com/search?q=%22A%20Sentry's%20Peril%22%20FFXI%20quest"},
+                             {"label": "警備兵は傷だらけ", "url": "https://www.google.com/search?q=" + "%E8%AD%A6%E5%82%99%E5%85%B5%E3%81%AF%E5%82%B7%E3%81%A0%E3%82%89%E3%81%91%20FF11"}],
+              "Google by the English name (quoted, FFXI quest) and the Japanese one (FF11) (%s)" % (o and o[8]))
+        check(o and o[9] == [{"label": "Bat Hunt", "url": "https://www.google.com/search?q=%22Bat%20Hunt%22%20FFXI%20mission"}],
+              "a mission; no Japanese name: one link")
+        check(o and o[10] == "(1, -2, 3)" and o[11] == "", "positions")
+    except FileNotFoundError:
+        print("  (no Node: skipped)")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
