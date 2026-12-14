@@ -12,3 +12,4 @@ atlas/.wrangler/
 atlas/.cache/
 atlas/public/game/maps/
 atlas/public/game/items/
+*.stackdump
