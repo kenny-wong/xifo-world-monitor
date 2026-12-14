@@ -285,18 +285,28 @@
     <div class="rp-top">
       <b id="rpTitle"></b>
       <span id="rpTime" class="rp-time"></span>
+      <select id="rpDay" class="rp-day" data-i18n-aria="rpDay" aria-label="Jump to day" hidden></select>
       <button type="button" id="rpClose" class="btn" data-i18n="rpBack">Back to live</button>
     </div>
     <div class="rp-controls">
       <button type="button" id="rpPlay" class="icon-btn rp-play" aria-label="Pause">❚❚</button>
-      <input type="range" id="rpSlider" min="0" max="1" step="1" data-i18n-aria="rpWhen" aria-label="When in the session">
-      <div class="seg seg-sm" role="group" data-i18n-aria="rpSpeed" aria-label="Speed">
-        <button type="button" data-speed="1" aria-pressed="false">1×</button>
-        <button type="button" data-speed="10" aria-pressed="false">10×</button>
-        <button type="button" data-speed="60" aria-pressed="true">60×</button>
-        <button type="button" data-speed="300" aria-pressed="false">300×</button>
+      <div class="rp-track">
+        <div id="rpBands" class="rp-bands" aria-hidden="true"></div>
+        <div id="rpTicks" class="rp-ticks" aria-hidden="true"></div>
+        <input type="range" id="rpSlider" min="0" max="1" step="1" data-i18n-aria="rpWhen" aria-label="When in the session">
+      </div>
+      <div class="rp-speed" role="group" data-i18n-aria="rpSpeed" aria-label="Speed">
+        <button type="button" id="rpSlower" data-i18n-aria="rpSlower" data-i18n-title="rpSlower" aria-label="Slower" title="Slower">−</button>
+        <output id="rpSpeedVal">60×</output>
+        <button type="button" id="rpFaster" data-i18n-aria="rpFaster" data-i18n-title="rpFaster" aria-label="Faster" title="Faster">+</button>
       </div>
       <label class="check" data-i18n-title="tip_rpFollow" title="Keep the map on the replayed position as it moves"><input type="checkbox" id="rpFollow" checked> <span data-i18n="rpFollow">Follow</span></label>
+    </div>
+    <div class="rp-legend">
+      <span><i class="sw sw-move"></i><span data-i18n="rpMoving">Moving</span></span>
+      <span><i class="sw sw-still"></i><span data-i18n="rpStill">Standing still</span></span>
+      <span id="rpDayLegend"><i class="sw sw-day"></i><span data-i18n="rpDayMark">Day starts</span></span>
+      <span id="rpKeys" class="rp-keys"></span>
     </div>
     <ul id="rpEvents" class="rp-events"></ul>
   </div>
@@ -308,10 +318,6 @@
     </button>
     <div class="heat-more">
       <p id="liveHeatLegend" class="heat-legend"></p>
-      <div class="seg seg-sm" role="group" data-i18n-aria="heatBy" aria-label="Heatmap by">
-        <button type="button" data-heat="time" aria-pressed="true" data-i18n="heatTime" data-i18n-title="heatTimeTip" title="Brightest where you spend the most time">Time</button>
-        <button type="button" data-heat="visits" aria-pressed="false" data-i18n="heatVisitsBtn" data-i18n-title="heatVisitsTip" title="Brightest where you pass or come back most often">Visits</button>
-      </div>
     </div>
   </div>
   <div class="zoombar" role="group" aria-label="Zoom">

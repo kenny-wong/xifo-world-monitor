@@ -1358,6 +1358,13 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .pts .case.tm.faint { stroke-opacity: .2; }
 .pts .case.tmj { stroke: #3b2203; stroke-width: calc(var(--u) * 5.8); stroke-opacity: .8; }
 .pts .km path { stroke: #dc2626; stroke-width: .5; fill: none; transform: scale(calc(var(--u) * 5)); }
+/* (monitor 2.68.0) a date badge where each day starts on the travel line: world map (.live-day) and area maps (.dm) */
+.live-day { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 6; pointer-events: none; }
+.live-day::before { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fff; border: 2px solid #0e7490; box-sizing: border-box; }
+.live-day b { position: absolute; left: 5px; bottom: 5px; padding: 1px 6px; border-radius: 6px; background: #0b3440; color: #e0f7fb; border: 1px solid #22d3ee; font-size: 11px; font-weight: 700; line-height: 15px; white-space: nowrap; pointer-events: auto; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+#map.replaying .live-day b { opacity: .85; }
+.pts .dm circle { fill: #fff; stroke: #0e7490; stroke-width: .45; transform: scale(calc(var(--u) * 5)); }
+.pts .dm text { font-size: 2.2px; font-weight: 700; fill: #e0f7fb; stroke: #0b3440; stroke-width: .7px; paint-order: stroke; transform: scale(calc(var(--u) * 5)); }
 /* the heatmap switch: while on, a red glow on the darkened map and nothing else (world map and area maps) */
 .heat-bar {
   position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 10; max-width: calc(100vw - 24px);
@@ -1399,6 +1406,8 @@ body.heat-mode .live-heat-marks { display: block; }
 .live-sessions li > div { display: grid; min-width: 0; }
 .live-sessions small { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-sessions .empty { display: block; color: var(--ink-3); }
+.live-sessions .sess-btns { display: flex; align-items: center; gap: 8px; }
+.live-sessions .sess-forget { font-size: 12px; }
 .replay-all .pt-f { opacity: 1; font-weight: 600; }
 .replay-all .pt-f:disabled { opacity: .45; cursor: default; }
 .replay-all .note { margin: 0; font-size: 12px; color: var(--ink-3); }
@@ -1412,16 +1421,48 @@ body.heat-mode .live-heat-marks { display: block; }
 .rp-flash[data-ev="ko"] i { border-color: #e11d48; }
 @keyframes rp-flash { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
 .replay-bar {
-  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30; width: min(720px, calc(100vw - 24px));
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 30; width: min(860px, calc(100vw - 24px));
   display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--panel-line);
   box-shadow: var(--shadow); color: var(--ink);
 }
-.rp-top { display: flex; align-items: center; gap: 10px; }
-.rp-top b { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rp-time { flex: 1; color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 13px; }
+.rp-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title back" "time day"; align-items: center; gap: 4px 10px; }
+.rp-top b { grid-area: title; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-top #rpClose { grid-area: back; }
+.rp-top .rp-day { grid-area: day; justify-self: end; }
+.rp-time { grid-area: time; min-width: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-top .btn { white-space: nowrap; flex: none; }
 .rp-controls { display: flex; align-items: center; gap: 10px; }
-.rp-controls input[type="range"] { flex: 1; min-width: 80px; accent-color: #4ade80; }
-.rp-play { width: 36px; height: 36px; font-size: 15px; }
+.rp-play { width: 36px; height: 36px; font-size: 15px; flex: none; }
+/* (monitor 2.68.0) the timeline: own track under a see-through range input; time standing still in blue, played part
+   solid (green moving, blue standing), day starts as ticks. The bands are inset by half the thumb so they line up. */
+.replay-bar { --rp-move: #57534e; --rp-move-done: #4ade80; --rp-still: rgba(96, 165, 250, .5); --rp-still-done: #3b82f6; }
+.rp-track { position: relative; flex: 1; min-width: 80px; height: 26px; }
+.rp-bands { position: absolute; left: 8px; right: 8px; top: 9px; height: 8px; border-radius: 4px; background: var(--rp-move); overflow: hidden; pointer-events: none; }
+.rp-bands .st { position: absolute; top: 0; bottom: 0; background: var(--rp-still); min-width: 1px; }
+.rp-bands .rp-done { position: absolute; inset: 0; background: var(--rp-move-done); clip-path: inset(0 calc(100% - var(--done, 0%)) 0 0); }
+.rp-bands .rp-done .st { background: var(--rp-still-done); }
+.rp-ticks { position: absolute; left: 8px; right: 8px; top: 5px; height: 16px; pointer-events: none; }
+.rp-ticks i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: rgba(255, 250, 240, .85); }
+#rpSlider { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 26px; margin: 0; background: transparent; cursor: pointer; }
+#rpSlider::-webkit-slider-runnable-track { height: 26px; background: transparent; }
+#rpSlider::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 16px; height: 16px; margin-top: 5px; border-radius: 50%; background: #fff; border: 3px solid #16a34a; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+#rpSlider::-moz-range-track { height: 26px; background: transparent; }
+#rpSlider::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #16a34a; }
+#rpSlider:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 6px; }
+.rp-speed { display: flex; align-items: center; flex: none; border: 1px solid var(--panel-line); border-radius: 9px; overflow: hidden; }
+.rp-speed button { width: 28px; height: 28px; border: 0; background: transparent; color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; }
+.rp-speed button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
+.rp-speed button:disabled { opacity: .35; cursor: default; }
+.rp-speed output { min-width: 50px; padding: 0 4px; text-align: center; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; border-left: 1px solid var(--panel-line); border-right: 1px solid var(--panel-line); line-height: 28px; }
+.rp-day { height: 30px; max-width: 190px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--panel-line); background: #23201b; color: var(--ink); font: inherit; font-size: 12.5px; flex: none; }
+.rp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px; font-size: 12px; color: var(--ink-2); margin-top: -2px; }
+.rp-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.rp-legend .sw { display: inline-block; width: 22px; height: 8px; border-radius: 3px; }
+.rp-legend .sw-move { background: linear-gradient(90deg, var(--rp-move-done) 50%, var(--rp-move) 50%); }
+.rp-legend .sw-still { background: linear-gradient(90deg, var(--rp-still-done) 50%, var(--rp-still) 50%); }
+.rp-legend .sw-day { width: 2px; height: 14px; border-radius: 1px; background: rgba(255, 250, 240, .85); }
+.rp-legend .rp-keys { margin-left: auto; color: var(--ink-3); }
+.rp-legend [hidden] { display: none; }
 .rp-events { list-style: none; margin: 0; padding: 0; font-size: 12.5px; display: grid; gap: 1px; min-height: 1em; }
 .rp-events .t { color: var(--ink-3); margin-right: 4px; }
 .rp-events li[data-ev="death"] { color: #fca5a5; }

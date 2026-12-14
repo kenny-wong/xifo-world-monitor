@@ -366,6 +366,72 @@ export function toTime(axis, p) {
   return sp[sp.length - 1][1];
 }
 
+// (monitor 2.68.0) Where the replay stood still, on its own clock: [[p0, p1, t0, t1]] for every run of at least `least`
+// seconds in which each next point is in the same area and floor and less than `near` game units away (the add-on
+// writes a line every 5 s while you move 4 yalms, one a minute while you stand). Runs closer than 5 s of play are
+// joined. Points of different segments are never paired (the time away between them is not standing).
+export function stillSpans(segs, axis, { near = 4, least = 60 } = {}) {
+  const runs = [];
+  for (const s of segs || []) {
+    let start = null;
+    for (let i = 1; i <= (s?.length || 0); i++) {
+      const a = s[i - 1], b = s[i];
+      const still = b && b[1] === a[1] && b[4] === a[4] && Math.hypot(b[2] - a[2], b[3] - a[3]) < near;
+      if (still && start == null) start = a[0];
+      if (!still && start != null) {
+        if (a[0] - start >= least) runs.push([start, a[0]]);
+        start = null;
+      }
+    }
+  }
+  const out = [];
+  for (const [t0, t1] of runs.sort((x, y) => x[0] - y[0])) {
+    const p0 = toPlay(axis, t0), p1 = toPlay(axis, t1);
+    const last = out[out.length - 1];
+    if (last && p0 - last[1] < 5) {
+      last[1] = p1;
+      last[3] = t1;
+    } else out.push([p0, p1, t0, t1]);
+  }
+  return out;
+}
+
+// (monitor 2.68.0) The days a replay holds, for its "Jump to day": [{key, t, p, play}], t the day's first point, p where
+// that is on the replay's clock, play the replay seconds until the next day. dayOf(t) -> "YYYY-MM-DD" (local).
+export function replayDays(pts, axis, dayOf = localDay) {
+  const days = dayStarts(pts, dayOf).map(({ key, pt }) => ({ key, t: pt[0], p: toPlay(axis, pt[0]) }));
+  days.forEach((d, i) => { d.play = (i + 1 < days.length ? days[i + 1].p : axis?.total || 0) - d.p; });
+  return days;
+}
+// (monitor 2.68.0) The first point of each day in a list of points (oldest first): [{key, pt}]; the travel line gets
+// a date badge there.
+export function dayStarts(pts, dayOf = localDay) {
+  const out = [];
+  for (const pt of pts || []) {
+    const key = dayOf(pt[0]);
+    if (!out.length || out[out.length - 1].key !== key) out.push({ key, pt });
+  }
+  return out;
+}
+export function localDay(t) {
+  const d = new Date(t * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// (monitor 2.68.0) The replay's speeds, slowest first; the [ / ] keys and the - / + buttons step through them.
+export const RP_SPEEDS = [1, 2, 5, 10, 20, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3600];
+export function stepSpeed(speed, dir) {
+  const i = RP_SPEEDS.findIndex((s) => s >= speed);
+  const at = i < 0 ? RP_SPEEDS.length - 1 : i;
+  // (a speed between two steps goes to the next one either way)
+  const from = RP_SPEEDS[at] === speed ? at : dir > 0 ? at - 1 : at;
+  return RP_SPEEDS[Math.max(0, Math.min(RP_SPEEDS.length - 1, from + dir))];
+}
+
+// (monitor 2.68.0) How far the arrow keys move the replay: 10 s of watching at the speed it plays (Shift: a minute),
+// in replay seconds.
+export const skipStep = (speed, big = false) => (big ? 60 : 10) * Math.max(1, speed || 1);
+
 // The time range of a trail choice: "session" (the open or last session), "today", "week", "all".
 export function rangeOf(choice, sessions, now) {
   const day = new Date(now * 1000);

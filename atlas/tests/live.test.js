@@ -4,6 +4,7 @@ import {
   campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
   lastEvents, nextUp, nmChip, nmKey, pickMe, playAxis, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft, toPlay, toTime,
   trailOnMap, trailOnWorld, worldSpot, dropZoningPoints, nmJourneys, beatGroups, levelText,
+  dayStarts, replayDays, RP_SPEEDS, skipStep, stepSpeed, stillSpans,
 } from "../public/js/live.js";
 
 const fitted = { id: 100, fit: [0.3, 1000, -0.3, 500], at: [1000, 500], shape: [[[900, 400], [1100, 400], [1100, 600], [900, 600]]] };
@@ -275,4 +276,46 @@ test("the NM log: newest event per NM, and each as a line", () => {
   assert.equal(eventLine({ e: "drop", name: "A", itemName: "Ring", mine: true }).key, "evDropMine");
   assert.equal(eventLine({ e: "ko", by: "Lizzy" }).vars.by, "Lizzy");
   assert.equal(eventLine({ e: "ph" }), null);
+});
+
+test("the replay's time standing still, on its own clock (2.68.0)", () => {
+  // moving every 5 s for a minute, then standing (a line a minute) for 3 minutes, then moving again
+  const seg = [];
+  for (let t = 0; t <= 60; t += 5) seg.push([1000 + t, 100, t, 0, 0, null, null]);
+  for (let t = 120; t <= 240; t += 60) seg.push([1000 + t, 100, 61, 1, 0, null, null]);
+  seg.push([1245, 100, 80, 1, 0, null, null]);
+  const axis = playAxis([seg]);
+  const still = stillSpans([seg], axis);
+  assert.equal(still.length, 1);
+  assert.deepEqual(still[0].slice(2), [1060, 1240], "from the last move to the last standing line");
+  assert.deepEqual(still[0].slice(0, 2), [60, 240]);
+  assert.equal(stillSpans([seg], axis, { least: 200 }).length, 0, "short stops are left out");
+  // another area is never standing, nor the time between two segments
+  const hop = [[0, 100, 5, 5, 0], [70, 101, 5, 5, 0]];
+  assert.equal(stillSpans([hop], playAxis([hop])).length, 0);
+  const a = [[0, 100, 5, 5, 0]], b = [[5000, 100, 5, 5, 0]];
+  assert.equal(stillSpans([a, b], playAxis([a, b])).length, 0);
+});
+
+test("the replay's days and the travel line's date badges (2.68.0)", () => {
+  const dayOf = (t) => `d${Math.floor(t / 86400)}`;
+  const s1 = [[86400 - 100, 1], [86400 - 50, 1], [86400 + 10, 1]];
+  const s2 = [[3 * 86400 + 5, 1], [3 * 86400 + 105, 1]];
+  const pts = flatPoints([s1, s2]);
+  assert.deepEqual(dayStarts(pts, dayOf).map((d) => [d.key, d.pt[0]]), [["d0", 86300], ["d1", 86410], ["d3", 259205]]);
+  const days = replayDays(pts, playAxis([s1, s2]), dayOf);
+  assert.deepEqual(days.map((d) => [d.key, d.p, d.play]), [["d0", 0, 110], ["d1", 110, 5], ["d3", 115, 100]], "time away cut to 5 s");
+});
+
+test("the replay's speeds and arrow-key steps (2.68.0)", () => {
+  assert.equal(stepSpeed(60, 1), 120);
+  assert.equal(stepSpeed(60, -1), 30);
+  assert.equal(stepSpeed(1, -1), 1, "never below the slowest");
+  assert.equal(stepSpeed(RP_SPEEDS.at(-1), 1), RP_SPEEDS.at(-1), "nor above the fastest");
+  assert.equal(stepSpeed(45, 1), 60, "between two steps: the next one up");
+  assert.equal(stepSpeed(45, -1), 30, "or down");
+  for (const old of [1, 10, 60, 300]) assert.ok(RP_SPEEDS.includes(old), "the old buttons' speeds are still steps");
+  assert.equal(skipStep(60), 600);
+  assert.equal(skipStep(60, true), 3600);
+  assert.equal(skipStep(1), 10);
 });

@@ -293,6 +293,29 @@ def cells_between(a, b, size):
     return out
 
 
+def _take_heat(h, d):
+    """(2.68.0) Takes one player's heatmap d (what some points added) off h: seconds and visits, spots left with
+    nothing dropped (sums made in another order leave crumbs of a second, so under 0.05 s counts as nothing)."""
+    def minus(have, take):
+        for k, (s, v) in take.items():
+            cur = have.get(k)
+            if cur is None:
+                continue
+            cur[0], cur[1] = max(0, cur[0] - s), max(0, cur[1] - v)
+            if cur[0] < 0.05 and cur[1] <= 0:
+                del have[k]
+    h["play"] = max(0, h.get("play", 0) - d.get("play", 0))
+    minus(h.setdefault("zones", {}), d.get("zones") or {})
+    for kind in ("g", "m"):
+        for z, cells in (d.get(kind) or {}).items():
+            have = h.setdefault(kind, {}).get(z)
+            if have is None:
+                continue
+            minus(have, cells)
+            if not have:
+                del h[kind][z]
+
+
 class Store:
     """The travel history and the heatmap in the kit folder's logs/atlas/ (see the module's notes)."""
 
@@ -465,7 +488,10 @@ class Store:
         return out
 
     def _day(self, t):
-        key = self.day_of(t)
+        return self._day_key(self.day_of(t))
+
+    def _day_key(self, key):
+        """A day's document by its key, held in memory to be written at the next flush."""
         doc = self.days.get(key)
         if doc is None:
             doc = _load_json(self._p("days", "%s.json.gz" % key), None) or {"v": 1, "p": {}, "ko": [], "out": [], "nm": []}
@@ -534,11 +560,14 @@ class Store:
         if s:
             self.index["sessions"].append([s["start"], s["end"], name, s["play"], s["zones"], s.get("ko", 0)])
 
-    def _stay(self, name, t, prev, now_pt=None, count_day=True):
+    def _stay(self, name, t, prev, now_pt=None, count_day=True, heat=None, days=None):
         """Counts the time from the point before (prev) to now: on prev's area, and on the spots of the line from prev
         to the new point (now_pt) when both are in one area close in time (else on prev's spot alone); a visit to the
-        area when now_pt enters it, and to each spot the line enters."""
-        h = self.heat["names"].setdefault(name, {"play": 0, "zones": {}, "g": {}, "m": {}})
+        area when now_pt enters it, and to each spot the line enters. (2.68.0) heat / days: count into these in place
+        of the store's own heatmap and days (forget works out what a session added that way)."""
+        heat = self.heat if heat is None else heat
+        days = self.index["days"] if days is None else days
+        h = heat["names"].setdefault(name, {"play": 0, "zones": {}, "g": {}, "m": {}})
         away = prev is None or t - prev[0] > STAY_CAP_S
         moved = now_pt is not None and not away and prev[1] == now_pt[1]
         zone = str(prev[1] if prev is not None else now_pt[1])
@@ -565,7 +594,7 @@ class Store:
                 for c in spots:
                     cells.setdefault("%d,%d,%d" % ((prev[5],) + c), [0, 0])[0] += stay / len(spots)
             if count_day:
-                day = self.index["days"].setdefault(self.day_of(prev[0]), {"play": 0, "names": []})
+                day = days.setdefault(self.day_of(prev[0]), {"play": 0, "names": []})
                 day["play"] += stay
                 if name not in day["names"]:
                     day["names"].append(name)
@@ -705,6 +734,76 @@ class Store:
             self._flush()
             self.heat_rev += 1
             return True
+
+    def forget(self, name, t0, t1):
+        """(2.68.0) Forgets what one player did from t0 to t1 (a session the user does not want kept, such as hours
+        standing still): their points, knockouts, levels and outs there, the sessions inside the range, and the time
+        and visits those points added to the heatmap and to each day's play. NM events stay (they are the world's).
+        Returns how many points went; False when another process writes the store; ValueError while the range
+        touches the session being played."""
+        with self.lock:
+            if not self._own():
+                return False
+            s = (self.state.get("open") or {}).get(name)
+            last = (self.state.get("last") or {}).get(name)
+            if (s and s["end"] >= t0 and s["start"] <= t1) or (last and t0 <= last[0] <= t1):
+                raise ValueError("that time is still being played")
+            keys = [d for d in sorted(self.index["days"]) if self.day_of(t0) <= d <= self.day_of(t1)]
+            later = [d for d in sorted(self.index["days"]) if keys and d > keys[-1] and self.index["days"][d].get("last")]
+            gone, outs, after = [], [], None
+            for key in keys:
+                doc = self._day_key(key)[1]
+                pts = (doc.get("p") or {}).get(name, [])
+                gone += [p for p in pts if t0 <= p[0] <= t1]
+                if name in (doc.get("p") or {}):
+                    doc["p"][name] = [p for p in pts if not t0 <= p[0] <= t1]
+                    if not doc["p"][name]:
+                        del doc["p"][name]
+                doc["ko"] = [k for k in doc.get("ko") or [] if not (k[1] == name and t0 <= k[0] <= t1)]
+                if name in (doc.get("lv") or {}):
+                    doc["lv"][name] = [r for r in doc["lv"][name] if not t0 <= r[0] <= t1]
+            for key in keys + later[:1]:
+                pts = (self._day_key(key)[1].get("p") or {}).get(name, [])
+                nxt = [p[0] for p in pts if p[0] > t1]
+                if nxt:
+                    after = min(nxt) if after is None else min(after, min(nxt))
+            for key in keys:            # (an "out" comes OUT_LAG_S after the session's last point)
+                doc = self._day_key(key)[1]
+                mine = [o for o in doc.get("out") or [] if o[1] == name and t0 <= o[0] <= t1 + SESSION_GAP_S
+                        and (after is None or o[0] < after)]
+                outs += [o[0] for o in mine]
+                doc["out"] = [o for o in doc.get("out") or [] if o not in mine]
+            # what those points added: counted again on their own, then taken off
+            delta, days = {"v": HEAT_V, "names": {}}, {}
+            evs = sorted([(p[0], 1, p) for p in gone] + [(t, 0, None) for t in outs], key=lambda e: (e[0], e[1]))
+            prev = None
+            for t, kind, p in evs:
+                if kind == 0:
+                    self._stay(name, t - OUT_LAG_S, prev, heat=delta, days=days)
+                    prev = None
+                    continue
+                self._stay(name, t, prev, p, heat=delta, days=days)
+                prev = p
+            if prev is not None and after is not None:      # (the few seconds the next point gives the last one)
+                self._stay(name, after, prev, heat=delta, days=days)
+            h = self.heat["names"].get(name)
+            d = delta["names"].get(name)
+            if h and d:
+                _take_heat(h, d)
+            for key, row in days.items():
+                day = self.index["days"].get(key)
+                if day:
+                    day["play"] = max(0, day["play"] - row["play"])
+            for key in keys:
+                day = self.index["days"].get(key)
+                if day and name in day.get("names", []) and not (self._day_key(key)[1].get("p") or {}).get(name):
+                    day["names"].remove(name)
+            for key in later[:1]:
+                self._day_key(key)          # (its thinned copy starts from the day before's last point: written again)
+            self.index["sessions"] = [r for r in self.index["sessions"] if not (r[2] == name and t0 <= r[0] and r[1] <= t1)]
+            self._flush()
+            self.heat_rev += 1
+            return len(gone)
 
     # ---- questions
     def names(self):

@@ -5,7 +5,7 @@
 import { setupHistory } from "./live-history.js";
 import { WORDS } from "./i18n.js";
 import { popLineHtml, popTipHtml } from "./items.js";
-import { API, campsFrom, eventLine, heading, lastEvents, nmChip, nmKey, pickMe, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
+import { API, campsFrom, eventLine, heading, lastEvents, nmChip, nmKey, pickMe, RP_SPEEDS, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
 
 const SETTINGS_KEY = "vanadiel-map:live:v1";
 const POLL_MS = 5000;
@@ -36,8 +36,8 @@ export async function setupLive(ctx) {
     follow: saved.follow === true,
     show: { me: true, players: true, nms: true, kills: true, camps: true, trail: true, deaths: true, beat: true, heat: false, ...(saved.show || {}) },
     range: ["session", "today", "week", "all"].includes(saved.range) ? saved.range : "session",
-    heatMode: saved.heatMode === "visits" ? "visits" : "time",
-    rpSpeed: [1, 10, 60, 300].includes(saved.rpSpeed) ? saved.rpSpeed : 60,
+    heatMode: "time", // (2.68.0, user: "Remove visits on heatmap": by time only)
+    rpSpeed: RP_SPEEDS.includes(saved.rpSpeed) ? saved.rpSpeed : 60,
     hist: ["today", "week", "all"].includes(saved.hist) ? saved.hist : "week",
     myLevel: saved.myLevel !== false,
     hideDown: saved.hideDown === true, // (1.27.0) only the NMs that are up keep their cards on the world map

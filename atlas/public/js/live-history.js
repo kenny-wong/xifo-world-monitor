@@ -8,6 +8,7 @@ import { WORDS } from "./i18n.js";
 import {
   API, beatGroups, dropZoningPoints, eventLine, levelText, nmJourneys, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
   playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
+  dayStarts, replayDays, skipStep, stepSpeed, stillSpans, RP_SPEEDS,
 } from "./live.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -20,6 +21,7 @@ export function setupHistory(ctx, live, opts, save) {
   const hist = { sessions: [], kept: null, trail: null, heat: null, name: null, loadedAt: 0, heatAt: 0, areas: new Map(),
     journeys: [], groups: [], pick: null, beatAll: false, nmRows: new Map() };
   const api = {};
+  const forgetArmed = { key: "", at: 0 }; // (2.68.0) the session whose Forget was clicked once
 
   // ---- layers on the world map: the heatmap under the lines between areas, the trail above the areas ----
   const heatG = document.createElementNS(SVGNS, "g");
@@ -55,6 +57,7 @@ export function setupHistory(ctx, live, opts, save) {
     const hm = d.toLocaleTimeString(L(), { hour: "2-digit", minute: "2-digit" });
     return withDay && d.toDateString() !== new Date().toDateString() ? `${d.toLocaleDateString(L(), { month: "short", day: "numeric" })} ${hm}` : hm;
   };
+  const dayText = (t) => new Date(t * 1000).toLocaleDateString(L(), { month: "short", day: "numeric" });
 
   // ---- the heatmap: each area's spots drawn as soft discs on a canvas, the grey turned into the glow, kept as a
   // picture in the world map's own pixels (drawn again only when the heatmap or its mode changes) ----
@@ -197,6 +200,13 @@ export function setupHistory(ctx, live, opts, save) {
       for (const [a, b] of t.jumps) draw("tj now", polyPath([a, b]));
     }
     trailG.innerHTML = under + lines;
+    // (2.68.0) a date badge where each day starts on the line
+    if (segs) {
+      for (const { pt } of dayStarts(rp ? rp.pts : flatPoints(segs))) {
+        const s = worldSpot(byId.get(pt[1]), pt[2], pt[3], ctx.extOf(pt[1]));
+        if (s) dots += `<span class="live-day" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(clock(pt[0]))}"><b>${esc(dayText(pt[0]))}</b></span>`;
+      }
+    }
     // knockouts
     const kos = rp ? rp.ko.filter((k) => k.t <= rp.t) : opts.show.deaths && !heatOn ? hist.trail?.ko || [] : [];
     for (const k of kos) {
@@ -323,6 +333,15 @@ export function setupHistory(ctx, live, opts, save) {
     if (segs) for (const l of trailOnMap(segs, zone, map)) if (l.length > 1) draw(`tm${pick ? " faint" : ""}`, polyPath(l));
     if (pick) for (const l of trailOnMap([pick.pts], zone, map)) if (l.length > 1) draw("tmj", polyPath(l));
     html += under + over;
+    // (2.68.0) the date badges where days start in this area and floor
+    const daySegs = rp ? rp.segs : segs;
+    if (daySegs) {
+      for (const { pt } of dayStarts(rp ? rp.pts : flatPoints(daySegs))) {
+        if (pt[1] !== zone || pt[4] !== map || pt[5] == null) continue;
+        const txt = esc(dayText(pt[0]));
+        html += `<g class="dm" transform="translate(${pt[5]} ${pt[6]})"><circle r="1.3"/><text x="2.4" y="-2.4">${txt}</text><title>${esc(clock(pt[0]))}</title></g>`;
+      }
+    }
     if (!rp && opts.show.beat) {
       for (const g of hist.groups) {
         const sp = g.last.spot;
@@ -354,7 +373,7 @@ export function setupHistory(ctx, live, opts, save) {
       box.textContent = tr("heatEmpty");
       return;
     }
-    const most = opts.heatMode === "visits" ? tr("heatVisits", { n: w.max }) : hoursText(w.max, L());
+    const most = hoursText(w.max, L());
     box.innerHTML = `<span>${esc(tr("heatLess"))}</span><b class="heat-ramp"></b><span>${esc(tr("heatMore", { m: most }))}</span>`;
     box.querySelector(".heat-ramp").style.background = `linear-gradient(90deg, ${HEAT_RAMP.join(", ")})`;
   }
@@ -386,7 +405,8 @@ export function setupHistory(ctx, live, opts, save) {
       const meta = [shortTime(s.play, L()), tr("sessAreas", { n: areas }), s.ko ? tr("sessKo", { n: s.ko }) : "", s.open ? tr("sessNow") : ""].filter(Boolean).join(" · ");
       const where = s.zones.slice(0, 3).map((z) => (byId.get(z) ? nameOf(byId.get(z)) : z)).join(", ");
       return `<li><div><b>${esc(clock(s.start))}</b><small>${esc(meta)}</small><small class="sess-where">${esc(where)}</small></div>
-        <button type="button" class="pt-f" data-replay="${i}"${s.play < 10 ? " disabled" : ""}>${esc(tr("replay"))}</button></li>`;
+        <span class="sess-btns"><button type="button" class="pt-f" data-replay="${i}"${s.play < 10 ? " disabled" : ""}>${esc(tr("replay"))}</button>${s.open ? ""
+          : `<button type="button" class="link-btn danger sess-forget" data-forget="${i}" title="${esc(tr("sessForgetTip"))}">${esc(tr(forgetArmed.key === `${s.start}` ? "sessForgetAgain" : "sessForget"))}</button>`}</span></li>`;
     }).join("") || `<li class="empty">${esc(tr("sessNone"))}</li>`;
     const all = hist.sessions.reduce((n, s) => n + (s.play || 0), 0);
     const first = hist.sessions.length ? hist.sessions[hist.sessions.length - 1].start : null;
@@ -563,9 +583,33 @@ export function setupHistory(ctx, live, opts, save) {
     hist.beatAll = !hist.beatAll;
     renderBeat();
   });
-  $("liveSessions").addEventListener("click", (ev) => {
+  // (2.68.0) Forget: a session taken out of the history, the replays and the heatmap (a second click within 4 s)
+  $("liveSessions").addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-replay]");
     if (b) startReplay(hist.sessions[Number(b.dataset.replay)]);
+    const f = ev.target.closest("[data-forget]");
+    const s = f && hist.sessions[Number(f.dataset.forget)];
+    if (!s) return;
+    if (forgetArmed.key !== `${s.start}` || Date.now() - forgetArmed.at > 4000) {
+      Object.assign(forgetArmed, { key: `${s.start}`, at: Date.now() });
+      renderSessions();
+      setTimeout(() => {
+        if (Date.now() - forgetArmed.at >= 4000) {
+          forgetArmed.key = "";
+          renderSessions();
+        }
+      }, 4100);
+      return;
+    }
+    forgetArmed.key = "";
+    const res = await fetch(`${API}/forget`, { method: "POST", headers: { "X-World-Monitor": "atlas", "Content-Type": "application/json" },
+      body: JSON.stringify({ name: s.name, from: s.start, to: s.end }) }).catch(() => null);
+    const got = res ? await res.json().catch(() => null) : null;
+    $("liveClearMsg").textContent = res?.ok ? "" : tr("sessForgetFailed", { e: got?.error || "no answer" });
+    if (live.replay) stopReplay();
+    hist.trail = hist.heat = null;
+    hist.areas.clear();
+    load(true);
   });
   let replayAllBusy = false;
   $("liveReplayAll").addEventListener("click", async () => {
@@ -603,15 +647,6 @@ export function setupHistory(ctx, live, opts, save) {
     hist.trail = null;
     load(true);
   });
-  for (const b of document.querySelectorAll("[data-heat]")) {
-    b.setAttribute("aria-pressed", String(b.dataset.heat === opts.heatMode));
-    b.addEventListener("click", () => {
-      opts.heatMode = b.dataset.heat;
-      save();
-      for (const o of document.querySelectorAll("[data-heat]")) o.setAttribute("aria-pressed", String(o.dataset.heat === opts.heatMode));
-      redraw();
-    });
-  }
   let clearArmed = 0;
   $("liveClear").addEventListener("click", async () => {
     if (Date.now() - clearArmed > 4000) {
@@ -682,7 +717,11 @@ export function setupHistory(ctx, live, opts, save) {
     renderSessions();
     renderBeat();
     redraw();
-    if (live.replay) renderReplay();
+    if (live.replay) {
+      drawTrack();
+      showSpeed();
+      renderReplay();
+    }
   };
 
   // ======== replay ========
@@ -700,6 +739,7 @@ export function setupHistory(ctx, live, opts, save) {
       s: { ...s, name: s.name || hist.name }, segs: tr0.segs, pts, ko: tr0.ko || [], nm: (tr0.nm || []).filter((e) => e.e !== "despawn"),
       axis, p: 0, t: pts[0][0], speed: opts.rpSpeed || 60, playing: true,
       at: null, flashes: [], shown: 0, zone: null, follow: true, last: performance.now(),
+      still: stillSpans(tr0.segs, axis), days: replayDays(pts, axis),
     };
     mapEl.classList.add("replaying");
     if (opts.show.heat) {
@@ -716,7 +756,8 @@ export function setupHistory(ctx, live, opts, save) {
       : s.all
       ? tr("rpTitleAll", { since: new Date(pts[0][0] * 1000).toLocaleString(L(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }), d: shortTime(axis.total, L()) })
       : tr("rpTitle", { when: clock(s.start), d: shortTime(s.play, L()) });
-    for (const b of bar.querySelectorAll("[data-speed]")) b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === live.replay.speed));
+    drawTrack();
+    showSpeed();
     $("rpEvents").innerHTML = "";
     $("rpFollow").checked = true;
     frame(true);
@@ -769,10 +810,56 @@ export function setupHistory(ctx, live, opts, save) {
     lastDraw = now;
     renderReplay();
   }
+  // (2.68.0) the timeline under the slider: standing still in blue, day starts as ticks; the day list to jump to
+  function drawTrack() {
+    const rp = live.replay;
+    const total = Math.max(1, rp.axis.total);
+    const pc = (p) => `${(100 * p / total).toFixed(3)}%`;
+    const bands = rp.still.map(([p0, p1, t0, t1]) =>
+      `<i class="st" data-l="${pc(p0)}" data-w="${pc(Math.max(0, p1 - p0))}" title="${esc(tr("rpStillTip", { from: clock(t0), to: clock(t1, false), d: shortTime(t1 - t0, L()) }))}"></i>`).join("");
+    $("rpBands").innerHTML = `${bands}<div class="rp-done">${bands}</div>`;
+    const many = rp.days.length > 1;
+    $("rpTicks").innerHTML = many ? rp.days.slice(1).map((d) => `<i data-l="${pc(d.p)}"></i>`).join("") : "";
+    // (the CSP forbids inline styles in markup: positions are set from data attributes)
+    for (const el of [...$("rpBands").querySelectorAll(".st"), ...$("rpTicks").children]) {
+      el.style.left = el.dataset.l;
+      if (el.dataset.w) el.style.width = el.dataset.w;
+    }
+    $("rpDayLegend").hidden = !many;
+    const sel = $("rpDay");
+    sel.hidden = !many;
+    sel.title = tr("rpDay");
+    sel.innerHTML = rp.days.map((d, i) =>
+      `<option value="${i}">${esc(tr("rpDayOpt", { day: new Date(d.t * 1000).toLocaleDateString(L(), { weekday: "short", month: "short", day: "numeric" }), d: shortTime(d.play, L()) }))}</option>`).join("");
+  }
+  function showSpeed() {
+    const rp = live.replay;
+    if (!rp) return;
+    $("rpSpeedVal").textContent = `${rp.speed}×`;
+    $("rpSlower").disabled = rp.speed <= RP_SPEEDS[0];
+    $("rpFaster").disabled = rp.speed >= RP_SPEEDS[RP_SPEEDS.length - 1];
+    $("rpKeys").textContent = tr("rpKeys", { s: shortTime(skipStep(rp.speed), L()) });
+  }
+  function setSpeed(speed) {
+    if (!live.replay) return;
+    live.replay.speed = opts.rpSpeed = speed;
+    save();
+    showSpeed();
+  }
+  function seek(p) {
+    const rp = live.replay;
+    if (!rp) return;
+    rp.p = Math.max(0, Math.min(rp.axis.total, p));
+    rp.t = toTime(rp.axis, rp.p);
+    frame(true);
+  }
   function renderReplay() {
     const rp = live.replay;
     if (!rp) return;
     $("rpSlider").value = String(Math.round(rp.p));
+    $("rpBands").style.setProperty("--done", `${(100 * rp.p / Math.max(1, rp.axis.total)).toFixed(3)}%`);
+    const today = rp.days.findLastIndex((d) => d.p <= rp.p);
+    if (!$("rpDay").hidden && $("rpDay") !== document.activeElement) $("rpDay").value = today >= 0 ? String(today) : "";
     $("rpTime").textContent = `${clock(rp.t)} · ${shortTime(rp.p, L())} / ${shortTime(rp.axis.total, L())}`;
     $("rpPlay").textContent = rp.playing ? "❚❚" : "▶";
     $("rpPlay").setAttribute("aria-label", tr(rp.playing ? "rpPause" : "rpPlay"));
@@ -805,21 +892,40 @@ export function setupHistory(ctx, live, opts, save) {
     rp.last = performance.now();
     renderReplay();
   });
-  $("rpSlider").addEventListener("input", (ev) => {
-    const rp = live.replay;
-    if (!rp) return;
-    rp.p = Number(ev.target.value);
-    rp.t = toTime(rp.axis, rp.p);
-    frame(true);
+  $("rpSlider").addEventListener("input", (ev) => seek(Number(ev.target.value)));
+  $("rpSlower").addEventListener("click", () => live.replay && setSpeed(stepSpeed(live.replay.speed, -1)));
+  $("rpFaster").addEventListener("click", () => live.replay && setSpeed(stepSpeed(live.replay.speed, 1)));
+  $("rpDay").addEventListener("change", (ev) => {
+    const d = live.replay?.days[Number(ev.target.value)];
+    if (ev.target.value !== "" && d) {
+      live.replay.zone = null; // (select the day's area again even when it is the same)
+      seek(d.p);
+    }
+    ev.target.blur();
   });
-  for (const b of bar.querySelectorAll("[data-speed]")) {
-    b.addEventListener("click", () => {
-      if (!live.replay) return;
-      live.replay.speed = opts.rpSpeed = Number(b.dataset.speed);
-      save();
-      for (const o of bar.querySelectorAll("[data-speed]")) o.setAttribute("aria-pressed", String(o === b));
-    });
-  }
+  // (2.68.0) keys while a replay runs: left / right skip by 10 s of watching at the speed (Shift: a minute), [ and ]
+  // step the speed, Space plays or pauses. Taken before the map's own arrow keys (which pan it).
+  window.addEventListener("keydown", (ev) => {
+    const rp = live.replay;
+    if (!rp || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const el = ev.target;
+    if (/^(TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable) return;
+    if (el.tagName === "INPUT" && !["range", "checkbox"].includes(el.type)) return;
+    if (el.tagName === "INPUT" && el.type === "range" && el.id !== "rpSlider") return;
+    let act = null;
+    if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+      const step = skipStep(rp.speed, ev.shiftKey) * (ev.key === "ArrowLeft" ? -1 : 1);
+      act = () => seek(rp.p + step);
+    } else if (ev.key === "[" || ev.key === "]") {
+      act = () => setSpeed(stepSpeed(rp.speed, ev.key === "[" ? -1 : 1));
+    } else if (ev.key === " " && el.tagName !== "BUTTON" && el.tagName !== "INPUT") {
+      act = () => $("rpPlay").click();
+    }
+    if (!act) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    act();
+  }, true);
   $("rpFollow").addEventListener("change", (ev) => {
     if (live.replay) live.replay.follow = ev.target.checked;
   });

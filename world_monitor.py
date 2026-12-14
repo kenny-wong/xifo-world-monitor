@@ -638,7 +638,14 @@ import world_monitor_update as update_info
 #          Remapster's palettes are not in colour order, so its maps were grainy with walls in the parchment's colour;
 #          the game's own maps only moved 4 px. Item icons (flag 0x91) have no kind and stay as they were. Pictures
 #          made by the old reading are made again (new cache names, new picture addresses with a pack)
-VERSION = "2.67.2"
+#   2.68.0 Replay and travel lines (user, 2026-12-14): the replay bar's timeline shows the time standing still in blue
+#          (a minute or more within 4 units; played part solid) with a legend and a tick where each day starts; "Jump
+#          to day" picks a day of the replay; left / right skip 10 s of watching at the speed (Shift: a minute), [ ]
+#          and the - / + buttons step through 15 speeds from 1x to 3600x, Space plays. A date badge where each day
+#          starts on the travel line (world map and area maps). Each finished session has Forget (POST
+#          /api/atlas/forget, Store.forget: its points, knockouts, sessions and the heatmap time and visits they
+#          added go; NM events stay). The heatmap is by time only (the Visits choice is gone)
+VERSION = "2.68.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1667,6 +1674,23 @@ def make_handler(monitor):
                 if not monitor.atlas_store().clear():
                     return self.send(409, {"error": "another World monitor on this PC keeps the history: clear it there"})
                 return self.send(200, {"ok": True})
+            if url.path == "/api/atlas/forget":    # (2.68.0) a session's Forget: {"name", "from", "to"}
+                if not page_allowed(self.headers, self.server.server_address[1], "atlas"):
+                    return self.send(403, {"error": "only the World map on this PC can change the history"})
+                try:
+                    body = json.loads(raw.decode("utf-8") or "{}") or {}
+                    name, t0, t1 = str(body["name"]), int(body["from"]), int(body["to"])
+                except (ValueError, KeyError, TypeError):
+                    return self.send(400, {"error": "name, from and to are needed"})
+                if not name or t1 < t0:
+                    return self.send(400, {"error": "name, from and to are needed"})
+                try:
+                    gone = monitor.atlas_store().forget(name, t0, t1)
+                except ValueError as e:
+                    return self.send(409, {"error": str(e)})
+                if gone is False:
+                    return self.send(409, {"error": "another World monitor on this PC keeps the history: forget it there"})
+                return self.send(200, {"ok": True, "points": gone})
             if url.path == "/api/nms/checklist":
                 if not page_allowed(self.headers, self.server.server_address[1], "checklist"):
                     return self.send(403, {"error": "only the World monitor page on this PC can change the checklist"})

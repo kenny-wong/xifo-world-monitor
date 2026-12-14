@@ -483,9 +483,58 @@ check(code == 200 and isinstance(json.loads(body), dict), "the newest kill of ea
 check(get("/api/atlas/clear", data=b"{}", headers={"Content-Type": "application/json"})[0] == 403,
       "clearing needs the World map's own request")
 port = httpd.server_address[1]
+own = {"X-World-Monitor": "atlas", "Origin": "http://127.0.0.1:%d" % port}
+check(get("/api/atlas/forget", data=b'{"name": "Kenny", "from": 0, "to": 1}', headers={"Content-Type": "application/json"})[0] == 403,
+      "forgetting needs the World map's own request (2.68.0)")
+check(get("/api/atlas/forget", data=b'{"name": "Kenny"}', headers=own)[0] == 400, "and a name, from and to")
+code = get("/api/atlas/forget", data=b'{"name": "Nobody", "from": 0, "to": 1}', headers=own)[0]
+check(code == 200, "a time with nothing in it: nothing forgotten (%s)" % code)
 code = get("/api/atlas/clear", data=b"{}", headers={"X-World-Monitor": "atlas", "Origin": "http://127.0.0.1:%d" % port})[0]
 check(code == 200 and mon.atlas.heat_of("Kenny")["play"] == 0, "the World map clears the history")
 httpd.shutdown()
+
+print("== forgetting a session (2.68.0)")
+fs = os.path.join(tmp, "forget-server")
+os.makedirs(os.path.join(fs, "log"))
+ff = os.path.join(tmp, "forget-atlas")
+ftrail = os.path.join(fs, "log", "player_trail.jsonl")
+F = T + 10 * 86400
+# day 1: an hour standing in area 100 (a line a minute), then out; day 2: a few minutes running in area 101 and 100
+append(ftrail, *[mv(F + i * 60, 500, 500) for i in range(61)], {"t": F + 3600 + 30, "e": "out", "n": "Kenny"})
+append(ftrail, *[mv(F + 86400 + i * 5, i * 5, 0, zone=101) for i in range(40)])
+append(ftrail, *[mv(F + 86400 + 200 + i * 5, i * 5, 0, zone=100) for i in range(40)])
+fstore = at.Store(fs, folder=ff, maps=fm, day_of=utc_day, flush_every=0)
+fstore.ingest()
+before = fstore.heat_of("Kenny")
+day1, day2 = utc_day(F), utc_day(F + 86400)
+s1 = [s for s in fstore.sessions("Kenny") if s["start"] == F][0]
+check(fstore.index["days"][day1]["play"] >= 3600 and before["zones"]["100"][0] > 3600, "an hour standing is kept")
+try:
+    fstore.forget("Kenny", F + 86400, F + 86400 + 1000)
+    check(False, "the session being played cannot be forgotten")
+except ValueError:
+    check(True, "the session being played cannot be forgotten")
+gone = fstore.forget("Kenny", s1["start"], s1["end"])
+after = fstore.heat_of("Kenny")
+check(gone == 61, "its points go (%s)" % gone)
+check(fstore.index["days"][day1]["play"] < 1 and "Kenny" not in fstore.index["days"][day1]["names"],
+      "the day's play goes (%s)" % fstore.index["days"][day1])
+check(not [s for s in fstore.sessions("Kenny") if s["start"] == F], "the session goes")
+check(fstore.trail("Kenny", F, F + 3700)["segs"] == [], "and its trail")
+check(abs(after["play"] - (before["play"] - before["zones"]["100"][0] + after["zones"].get("100", [0])[0])) < 1,
+      "the heatmap loses its time (%s -> %s)" % (before["play"], after["play"]))
+check(after["zones"]["101"] == before["zones"]["101"], "other areas' heat stays")
+check(after["zones"]["100"][0] < 300 and after["zones"]["100"][0] > 0, "the other day's time in that area stays")
+spot = "%d,%d" % at._cell((500, 500), at.CELL_G)
+check(spot not in {"%d,%d" % (c[0], c[1]) for c in after["g"]["100"]}, "the spot it stood on is gone")
+check(fstore.index["days"][day2]["play"] > 0 and len(fstore.trail("Kenny", F + 86400, F + 86400 + 1000)["segs"]) == 1,
+      "the next day stays")
+again = at.Store(fs, folder=ff, maps=fm, day_of=utc_day, flush_every=0)
+fstore.release()
+again.ingest()
+check(again.heat_of("Kenny")["play"] == after["play"] and not [s for s in again.sessions("Kenny") if s["start"] == F],
+      "written to the files, and the log is not read again")
+again.release()
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
