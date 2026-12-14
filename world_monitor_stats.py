@@ -26,6 +26,7 @@ import threading
 import time
 
 import world_monitor_atlas as atlas_info
+import world_monitor_maps as maps_info
 
 NONE_MISSION = 0xFFFF
 QUEST_AREA_BYTES = 64           # questlog_t: uint8 current[32], complete[32]
@@ -144,6 +145,111 @@ def mission_names(server, chapters=None):
     see _sections."""
     text = _read(os.path.join(server or "", "scripts", "globals", "missions.lua"))
     return _sections(text, r"\[xi\.mission\.area\[xi\.mission\.log_id\.(\w+)\]\]\s*=\s*\{", MISSION_LOG_KEYS, chapters)
+
+
+# ---------------------------------------------------------------- names from the game client (2.72.0)
+# (user, 2026-12-14: "add Jap version") The client's own quest and mission logs, in Japanese and English: "d_msg"
+# tables (ROM/176/46-59 Japanese, 60-73 English), found by file id. Each entry starts with the quest or mission id
+# (the files skip ids, and not the same ones in both languages, so the place in the file is not the id); ids the game
+# has no quest for hold a placeholder ("SDクエスト32"). Promathia's log also holds its chapter titles.
+CLIENT_QUESTS = {0: (55586, 55706), 1: (55587, 55707), 2: (55588, 55708), 3: (55589, 55709), 4: (55590, 55710),
+                 5: (55591, 55711), 6: (55592, 55712)}                 # quest log: (Japanese file id, English file id)
+CLIENT_MISSIONS = {0: (55595, 55715), 1: (55596, 55716), 2: (55597, 55717), 3: (55598, 55718), 6: (55599, 55719),
+                   7: (55600, 55720), 4: (55601, 55721)}               # mission log: the same
+PLACEHOLDER = re.compile(r"シナリオ\d|ミッション\d|クエスト\d|Quest #?\d|を始めるには|^To (Begin|Commence) ")
+CHAPTER_JA = re.compile(r"^第(\d+)章＜(.*)＞$")
+
+
+def read_dmsg(path):
+    """{id: first text} of a d_msg table (the client's message lists); {} when the file is not one. Header: "d_msg",
+    u16 flags (the second: bytes inverted), u32 x 2, u32 file size, header size, table of contents size, entry size,
+    data size, entry count. An entry: u32 field count, then (u32 offset, u32 kind) per field; kind 0 is a text at
+    offset + 28, any other kind a number at offset (the first one: the entry's id; without one, its place)."""
+    try:
+        with open(path, "rb") as f:
+            d = f.read()
+    except (OSError, TypeError):
+        return {}
+    if d[:5] != b"d_msg" or len(d) < 0x40:
+        return {}
+    _, inverted, _, _, _, head, _, size, _, count = struct.unpack_from("<HHIIIIIIII", d, 8)
+    if not size:
+        return {}
+    body = d[head:head + size * count]
+    if inverted:
+        body = bytes(b ^ 0xFF for b in body)
+    out = {}
+    for i in range(count):
+        e = body[i * size:(i + 1) * size]
+        text, eid = None, None
+        fields = struct.unpack_from("<I", e, 0)[0] if len(e) >= 4 else 0
+        for k in range(min(fields, 20)):
+            off, kind = struct.unpack_from("<II", e, 4 + 8 * k)
+            if kind == 0 and text is None and off + 28 < len(e):
+                text = e[off + 28:].split(b"\0", 1)[0].decode("shift_jis", "replace")
+            elif kind != 0 and eid is None and off + 4 <= len(e):
+                eid = struct.unpack_from("<I", e, off)[0]
+        if text is not None:
+            out.setdefault(i if eid is None else eid, text)
+    return out
+
+
+def _key(text):
+    return re.sub(r"[^a-z0-9]", "", str(text or "").lower())
+
+
+def _clean(text):
+    """A log line without its indent marks (Promathia's "__") and the "+" some lines start with; "" for a
+    placeholder."""
+    text = re.sub(r"^[+_]+", "", str(text or "")).strip()
+    return "" if PLACEHOLDER.search(text) else text
+
+
+def client_lists(game, dat_path=maps_info.dat_path):
+    """{"q": {quest log: ({id: Japanese}, {id: English})}, "m": {mission log: ...}} from the client ({} for the parts
+    it lacks)."""
+    out = {"q": {}, "m": {}}
+    if not game:
+        return out
+    for kind, files in (("q", CLIENT_QUESTS), ("m", CLIENT_MISSIONS)):
+        for log, (ja_id, en_id) in files.items():
+            ja, en = read_dmsg(dat_path(game, ja_id)), read_dmsg(dat_path(game, en_id))
+            if ja or en:
+                out[kind][log] = (ja, en)
+    return out
+
+
+def localize(names, lists):
+    """{log: {id: (English, Japanese)}} for the server's quests or missions ({log: {id: title}}): the client's own
+    names of each id (the server's title where the client's English is missing; "" for a missing Japanese). A
+    Promathia chapter's first mission shares the chapter's entry: its Japanese is the title inside 第N章＜...＞."""
+    out = {}
+    for log, ids in names.items():
+        ja, en = lists.get(log) or ({}, {})
+        got = {}
+        for mid, title in ids.items():
+            e, j = _clean(en.get(mid)), _clean(ja.get(mid))
+            c = CHAPTER_JA.match(j)
+            j = c.group(2) if c else j
+            if e or j:
+                got[mid] = (e or title, j)
+        if got:
+            out[log] = got
+    return out
+
+
+def chapter_ja(chapters, lists):
+    """{log: {first id: Japanese chapter title "第2章 忘らるる聖者の島"}} for the chapters of mission_names(), found by
+    their English title in the client's log."""
+    out = {}
+    for log, marks in (chapters or {}).items():
+        ja, en = lists.get(log) or ({}, {})
+        by_title = {_key(_clean(t)): i for i, t in en.items() if _clean(t)}
+        for mid, title in marks.items():
+            c = CHAPTER_JA.match(_clean(ja.get(by_title.get(_key(title)))))
+            if c:
+                out.setdefault(log, {})[mid] = "第%s章 %s" % (c.group(1), c.group(2))
+    return out
 
 
 # ---------------------------------------------------------------- the database's bit fields
@@ -411,7 +517,7 @@ def level_above(lv, cap):
 
 
 # ---------------------------------------------------------------- the page's figures
-def limit_breaks(quests, progress, lv, genkai):
+def limit_breaks(quests, progress, lv, genkai, local=None):
     """The limit break quests: [{"n", "id", "name", "from", "to", "done", "current", "at", "by"}]. at: when the
     monitor saw it done (None when before it looked); by: the first level above its old cap in the travel log."""
     jeuno = quests.get(3) or {"done": [], "current": []}
@@ -422,12 +528,13 @@ def limit_breaks(quests, progress, lv, genkai):
         if n > LIMIT_SHOWN and not (done or cur):
             continue
         at = seen.get("3:%d" % qid) or None
-        out.append({"n": n, "id": qid, "name": name, "from": lo, "to": hi, "done": done, "current": cur,
+        en, ja = ((local or {}).get(3) or {}).get(qid) or (name, "")
+        out.append({"n": n, "id": qid, "name": en, "ja": ja, "from": lo, "to": hi, "done": done, "current": cur,
                     "at": at, "by": level_above(lv, lo) if done else None})
     return out
 
 
-def quest_lists(quests, names, progress, enabled=lambda key: True):
+def quest_lists(quests, names, progress, enabled=lambda key: True, local=None):
     """(2.71.0, user 2026-12-14: "Show all ... with tick when it is done") Every quest of each quest log whose
     expansion is on (and of any log with a quest done or begun), in the file's order:
     [{"log", "name", "exp", "done_n", "of", "items": [{"id", "name", "done", "current", "at"}]}]."""
@@ -442,8 +549,9 @@ def quest_lists(quests, names, progress, enabled=lambda key: True):
         if not ln or not (enabled(exp) or rec["done"] or rec["current"]):
             continue
         done, cur = set(rec["done"]), set(rec["current"])
-        items = [{"id": q, "name": n, "done": q in done, "current": q in cur,
-                  "at": seen.get("%d:%d" % (log, q)) or None} for q, n in ln.items()]
+        loc = (local or {}).get(log) or {}
+        items = [{"id": q, "name": (loc.get(q) or (n, ""))[0], "ja": (loc.get(q) or (n, ""))[1], "done": q in done,
+                  "current": q in cur, "at": seen.get("%d:%d" % (log, q)) or None} for q, n in ln.items()]
         out.append({"log": log, "name": log_name, "exp": exp, "done_n": len(done), "of": len(items), "items": items})
     return out
 
@@ -473,7 +581,8 @@ def nation_groups(ids):
     return out
 
 
-def mission_lists(missions, names, progress, nation=None, enabled=lambda key: True, chapters=None):
+def mission_lists(missions, names, progress, nation=None, enabled=lambda key: True, chapters=None, local=None,
+                  chapters_ja=None):
     """(2.71.0, user 2026-12-14: "Show all missions within my expansion and with tick when it is done") Every mission
     of your nation's story and of each expansion that is on, by rank (nations), chapter (Promathia) or in order:
     [{"log", "name", "exp", "done_n", "of", "groups": [{"name", "items": [{"id", "no", "name", "done", "current",
@@ -495,22 +604,26 @@ def mission_lists(missions, names, progress, nation=None, enabled=lambda key: Tr
         current = rec.get("current", NONE_MISSION)
         started = bool(done) or (log in NATION_LOGS and current != NONE_MISSION)
 
+        loc = (local or {}).get(log) or {}
+
         def item(mid, no=None, leg=False):
-            return {"id": mid, "no": no, "name": ln[mid], "done": mid in done, "leg": leg,
+            en, ja = loc.get(mid) or (ln[mid], "")
+            return {"id": mid, "no": no, "name": en, "ja": ja, "done": mid in done, "leg": leg,
                     "current": started and mid == current and mid not in done,
                     "at": seen.get("%d:%d" % (log, mid)) or None}
 
         if log in NATION_LOGS:
-            groups = [{"name": "Rank %d" % rank if rank else "Other",
+            groups = [{"name": "Rank %d" % rank if rank else "Other", "ja": "",
                        "items": [item(mid, no, no is None and rank == 2) for no, mid in rows]}
                       for rank, rows in nation_groups(list(ln))]
         else:
             marks = (chapters or {}).get(log) or {}
+            marks_ja = (chapters_ja or {}).get(log) or {}
             groups, n = [], 0
             for mid in ln:
                 if mid in marks or not groups:
                     groups.append({"name": "Chapter %d: %s" % (len(groups) + 1, marks[mid]) if mid in marks else "",
-                                   "items": []})
+                                   "ja": marks_ja.get(mid, ""), "items": []})
                 n += 1
                 groups[-1]["items"].append(item(mid, None if marks else str(n)))
         out.append({"log": log, "name": log_name, "exp": exp, "done_n": len(done), "of": len(ln), "groups": groups})

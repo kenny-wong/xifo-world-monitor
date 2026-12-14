@@ -133,6 +133,61 @@ xi.mission.id =
     else:
         print("  (no game server folder: the real quests.lua skipped)")
 
+    print("== names from the game client")
+
+    def dmsg(entries, invert=True, size=640):
+        """A d_msg table as the client keeps its quest and mission logs: entries [(id, text)] (text None: no text)."""
+        body = b""
+        for eid, t in entries:
+            raw = (t or "").encode("shift_jis")
+            e = struct.pack("<I", 2) + struct.pack("<II", 0x14, 1) + struct.pack("<II", 0x18, 0) + struct.pack("<I", eid)
+            e = e + b"\0" * 28 + raw + b"\0" if t is not None else struct.pack("<I", 1) + struct.pack("<II", 0x0C, 1) + struct.pack("<I", eid)
+            body += e.ljust(size, b"\0")
+        if invert:
+            body = bytes(b ^ 0xFF for b in body)
+        head = b"d_msg\0\0\0" + struct.pack("<HHIIIIIIII", 1, 1 if invert else 0, 3, 3, 64 + len(body), 64, 0, size,
+                                                len(body), len(entries))
+        return head.ljust(64, b"\0") + body
+
+    game = os.path.join(tmp, "game")
+    files = {}
+
+    def put(fid, entries, **kw):
+        path = os.path.join(game, "%d.DAT" % fid)
+        os.makedirs(game, exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(dmsg(entries, **kw))
+        files[fid] = path
+
+    # the two languages skip different ids, so an entry's place is not its id (as in the real San d'Oria log)
+    put(55586, [(0, "警備兵は傷だらけ"), (1, "シュヴァル川の水"), (13, "SDクエスト13"), (15, "トカゲの皮"), (16, None)])
+    put(55706, [(0, "A Sentry's Peril"), (1, "Waters of the Cheval"), (15, "Lizard Skins")], invert=False)
+    put(55589, [(128, "+限界への挑戦"), (129, "SDクエスト129")])
+    put(55709, [(128, "In Defiant Challenge"), (129, "JNクエスト129")])
+    put(55599, [(101, "第1章＜誘うは古のほむら＞"), (110, "__命の洗礼"), (117, "第2章＜忘らるる聖者の島＞"),
+                (118, "__楼閣の下に"), (1000, "「プロマシアの呪縛」を始めるには……")])
+    put(55719, [(101, "Ancient Flames Beckon"), (110, "__The Rites of Life"), (117, "The Isle of Forgotten Saints"),
+                (118, "__Below the Arks"), (1000, "To Begin CoP...")])
+    check(st.read_dmsg(files[55706]) == {0: "A Sentry's Peril", 1: "Waters of the Cheval", 15: "Lizard Skins"},
+          "a plain table read by each entry's own id (%s)" % st.read_dmsg(files[55706]))
+    check(st.read_dmsg(files[55586])[15] == "トカゲの皮" and 16 not in st.read_dmsg(files[55586]),
+          "an inverted one in Shift JIS; an entry without a text left out")
+    check(st.read_dmsg(os.path.join(tmp, "nothing.DAT")) == {} and st.read_dmsg(None) == {}, "no file: nothing")
+    lists = st.client_lists(game, dat_path=lambda g, fid: files.get(fid))
+    check(set(lists["q"]) == {0, 3} and set(lists["m"]) == {6}, "the logs the client has (%s)" % lists.keys())
+    check(st.client_lists("", dat_path=lambda g, fid: files.get(fid)) == {"q": {}, "m": {}}, "no client: nothing")
+    lq = st.localize(qn, lists["q"])
+    lists_m = lists["m"]
+    check(lq[0] == {0: ("A Sentry's Peril", "警備兵は傷だらけ"), 15: ("Lizard Skins", "トカゲの皮")},
+          "quests by id in both languages, the client's own English (%s)" % lq.get(0))
+    check(lq[3] == {128: ("In Defiant Challenge", "限界への挑戦")}, "a placeholder is no name; a '+' mark goes (%s)" % lq.get(3))
+    lm = st.localize(mn, lists["m"])
+    check(lm[6] == {101: ("Ancient Flames Beckon", "誘うは古のほむら"), 110: ("The Rites of Life", "命の洗礼"),
+                    118: ("Below the Arks", "楼閣の下に")}, "Promathia by id, a chapter's own mission named without "
+          "its chapter mark (%s)" % lm.get(6))
+    check(st.chapter_ja(chapters, lists["m"]) == {6: {101: "第1章 誘うは古のほむら", 118: "第2章 忘らるる聖者の島"}},
+          "chapter titles in Japanese, found by their English title")
+
     print("== the database's bit fields")
     quests = bytearray(64 * 11)
     quests[3 * 64:3 * 64 + 32] = bits(129, 128)              # current: 128 also done (done wins), 129
@@ -170,7 +225,9 @@ xi.mission.id =
     again = st.Progress(os.path.join(tmp, "stats", "progress.json"))
     check(again.of(1)["q"]["3:129"] == 2000 and again.of(2) is None, "kept in its file")
 
-    lists = st.quest_lists(dq, qn, rec, enabled=lambda k: k != "toau")
+    lists = st.quest_lists(dq, qn, rec, enabled=lambda k: k != "toau", local=lq)
+    check(lists[0]["items"][0]["name"] == "A Sentry's Peril" and lists[0]["items"][0]["ja"] == "警備兵は傷だらけ",
+          "quest rows carry both names")
     check([l["name"] for l in lists] == ["San d'Oria", "Jeuno"], "quest logs, an expansion that is off left out (%s)" % lists)
     jeuno = lists[1]
     check([(i["name"], i["done"], i["current"]) for i in jeuno["items"]]
@@ -180,7 +237,8 @@ xi.mission.id =
     check(6 in [l["log"] for l in st.quest_lists({6: {"done": [5], "current": []}}, qn, None, lambda k: k != "toau")],
           "a log of an expansion that is off still shows when you did any of it")
 
-    ml = st.mission_lists(dm, mn, rec, nation=0, enabled=lambda k: k == "cop", chapters=chapters)
+    ml = st.mission_lists(dm, mn, rec, nation=0, enabled=lambda k: k == "cop", chapters=chapters, local=lm,
+                          chapters_ja=st.chapter_ja(chapters, lists_m))
     check([l["log"] for l in ml] == [0, 6, 12], "your nation, the expansions on, and one that is off but begun (%s)"
           % [l["log"] for l in ml])
     sandy = ml[0]
@@ -189,6 +247,10 @@ xi.mission.id =
     cop = ml[1]
     check([g["name"] for g in cop["groups"]] == ["Chapter 1: Ancient Flames Beckon", "Chapter 2: The Isle of Forgotten Saints"],
           "Promathia by chapter (%s)" % [g["name"] for g in cop["groups"]])
+    check([g["ja"] for g in cop["groups"]] == ["第1章 誘うは古のほむら", "第2章 忘らるる聖者の島"]
+          and cop["groups"][0]["items"][1]["ja"] == "命の洗礼", "chapters and missions in Japanese too")
+    lb = st.limit_breaks({3: {"done": [128], "current": []}}, None, [], 55, lq)
+    check(lb[0]["ja"] == "限界への挑戦" and lb[1]["ja"] == "", "limit breaks in Japanese where the client has them")
     check([(i["id"], i["done"], i["current"]) for g in cop["groups"] for i in g["items"]] == [(101, True, False), (110, True, False), (118, False, True)]
           and cop["done_n"] == 2 and cop["of"] == 3, "every mission ticked or not, the current one marked")
     soa = ml[2]

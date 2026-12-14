@@ -114,7 +114,8 @@ The atlas's area maps and item icons come from your game client through the moni
 
 ### My stats
 
-Your character's own record, one of your characters at a time:
+Your character's own record, one of your characters at a time, on three pages: **Overview**, **Missions** and
+**Quests** (each of the last two with a find box that takes English or Japanese):
 
 - **Totals**: monsters defeated, NMs beaten, knockouts, time online, time on the move, areas visited, quests and
   missions done.
@@ -124,7 +125,8 @@ Your character's own record, one of your characters at a time:
   visit), and **levels reached** for each job.
 - **Missions**: every mission of your nation's story (by rank, 1-1 to 9-2) and of each expansion your server has on
   (Promathia by chapter), with a tick on each one done and the current one marked. **Quests**: every quest of each
-  quest log, ticked when done; a log opens by itself when any of it is done.
+  quest log, ticked when done. Quest, mission and chapter names come from your game client's own quest and mission
+  logs, in English and Japanese: with **JP** on, the Japanese name comes first.
 
 Totals, quests, missions and areas come from the game's database, so they reach back to the character's start. The
 database keeps no dates: the monitor looks once a minute and keeps the time each quest, mission or area first shows

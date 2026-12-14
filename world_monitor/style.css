@@ -1203,7 +1203,17 @@ td.added { white-space: nowrap; }
 /* quests: a card per quest log, its list scrolling inside it */
 .me-book.me-cards { columns: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 22px; align-items: start; }
 .me-cards .me-story { margin: 0; }
-.me-cards .me-ticks { max-height: 360px; overflow: auto; padding-right: 6px; }
+.me-cards .me-ticks { max-height: max(360px, calc(100vh - 330px)); overflow: auto; padding-right: 6px; }
+/* (2.72.0) the My stats pages: Overview | Missions | Quests */
+.me-pages { display: flex; gap: 4px; margin: 12px 18px 0; border-bottom: 1px solid var(--line); }
+.me-pages button { font: inherit; font-weight: 600; padding: 7px 16px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: none; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
+.me-pages button:hover { color: var(--text); background: var(--panel); }
+.me-pages button.on { color: var(--accent); background: var(--panel); border-color: var(--line); border-bottom: 1px solid var(--panel); }
+.me-pg-n { font-weight: 400; font-size: 11px; color: var(--muted); margin-left: 4px; }
+.view-me [hidden] { display: none !important; }   /* (rows and blocks the find box hides: their flex / grid display would win) */
+.me-full.me-page { margin-top: 12px; }
+.me-find { width: 260px; font: inherit; font-size: 12px; padding: 4px 8px; }
+.me-ticks .alt, .me-story h4 .alt, .me-lb-name .alt { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 4px; }
 .me-story h3 { margin: 8px 0 2px; font-size: 13px; }
 .me-sum { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .me-story summary { cursor: pointer; list-style: none; }

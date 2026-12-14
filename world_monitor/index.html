@@ -229,6 +229,13 @@
 <div class="view view-me" data-view="me" hidden>
   <div id="me-head" class="me-head"></div>
   <p id="me-empty" class="notice" hidden></p>
+  <!-- (2.72.0, user 2026-12-14: "May be seperate tab for quests and missions on my stats page") -->
+  <div id="me-pages" class="me-pages" role="tablist" aria-label="My stats pages">
+    <button type="button" role="tab" data-me-page="overview">Overview</button>
+    <button type="button" role="tab" data-me-page="missions">Missions <span class="me-pg-n" id="me-pg-missions"></span></button>
+    <button type="button" role="tab" data-me-page="quests">Quests <span class="me-pg-n" id="me-pg-quests"></span></button>
+  </div>
+  <div class="me-page" data-page="overview">
   <section id="me-tiles" class="tiles me-tiles" aria-label="Your totals"></section>
   <div class="me-grid">
     <section class="panel" aria-label="Limit breaks">
@@ -261,13 +268,14 @@
       <div id="me-levels" class="me-levels"></div>
     </section>
   </div>
+  </div>
   <!-- (2.71.0, user 2026-12-14: "Show all missions within my expansion and with tick when it is done") -->
-  <section class="panel me-full" aria-label="Missions">
-    <div class="panel-head"><h2>Missions</h2><span class="hint" id="me-missions-hint"></span></div>
+  <section class="panel me-full me-page" data-page="missions" aria-label="Missions" hidden>
+    <div class="panel-head"><h2>Missions</h2><input type="search" class="me-find" data-find="#me-missions" placeholder="Find a mission (English or 日本語)" aria-label="Find a mission"><span class="hint" id="me-missions-hint"></span></div>
     <div id="me-missions" class="me-book"></div>
   </section>
-  <section class="panel me-full" aria-label="Quests">
-    <div class="panel-head"><h2>Quests</h2><span class="hint">every quest of each quest log; click a log to open or close it</span></div>
+  <section class="panel me-full me-page" data-page="quests" aria-label="Quests" hidden>
+    <div class="panel-head"><h2>Quests</h2><input type="search" class="me-find" data-find="#me-quests" placeholder="Find a quest (English or 日本語)" aria-label="Find a quest"><span class="hint">every quest of each quest log; click a log to open or close it</span></div>
     <div id="me-quests" class="me-book me-cards"></div>
   </section>
 </div>

@@ -671,7 +671,10 @@ import world_monitor_update as update_info
 #          numbered 1-1...) and of each expansion on your server (Promathia by chapter, the rest numbered), and every
 #          quest of each quest log (a log opens when any of it is done), each with a tick when done and the current
 #          one marked; the expansions that are off are named
-VERSION = "2.71.0"
+#   2.72.0 My stats (user, 2026-12-14: "May be seperate tab for quests and missions on my stats page. also add Jap
+#          version"): Overview | Missions | Quests pages, each with a find box; quest, mission and chapter names in
+#          English and Japanese from the game client's own logs (ROM/176 d_msg tables), the chosen language first
+VERSION = "2.72.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1205,6 +1208,7 @@ class Monitor:
         self.stats_lock = threading.Lock()
         self.quest_ids = self.mission_ids = None
         self.mission_chapters = {}
+        self.quest_local, self.mission_local, self.chapters_ja = {}, {}, {}
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -1477,6 +1481,14 @@ class Monitor:
                 self.quest_ids = stats_info.quest_names(self.paths["server"])
                 self.mission_chapters = {}
                 self.mission_ids = stats_info.mission_names(self.paths["server"], self.mission_chapters)
+                # (2.72.0) the game client's own names of the quests and missions, in English and Japanese
+                try:
+                    lists = stats_info.client_lists(self.cfg.get("ffxi_client_dir") or "")
+                    self.quest_local = stats_info.localize(self.quest_ids, lists["q"])
+                    self.mission_local = stats_info.localize(self.mission_ids, lists["m"])
+                    self.chapters_ja = stats_info.chapter_ja(self.mission_chapters, lists["m"])
+                except Exception as e:      # (the server's English names still do)
+                    print("[world monitor] reading the quest names from the game client failed: %s" % e, file=sys.stderr)
             return self.stats_parts
 
     def track_stats(self, now=None):
@@ -1550,10 +1562,10 @@ class Monitor:
             "deaths": deaths,
             "places": stats_info.places(zones, prog, trail, heat, zone_names),
             "levels": trail["lv"],
-            "limit": stats_info.limit_breaks(quests, prog, trail["lv"], c["genkai"]),
-            "quests": stats_info.quest_lists(quests, self.quest_ids, prog, enabled),
+            "limit": stats_info.limit_breaks(quests, prog, trail["lv"], c["genkai"], self.quest_local),
+            "quests": stats_info.quest_lists(quests, self.quest_ids, prog, enabled, self.quest_local),
             "missions": stats_info.mission_lists(missions, self.mission_ids, prog, c.get("nation_id"), enabled,
-                                                 self.mission_chapters),
+                                                 self.mission_chapters, self.mission_local, self.chapters_ja),
             "expansions_off": stats_info.expansions_off(enabled),
         }
 

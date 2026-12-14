@@ -7,6 +7,8 @@ import { areaJa, dual, regionJa } from './lang.js';
 
 const ASK_EVERY_MS = 30000;
 const KEY = 'xifo:wm:me-char:v1';
+const PAGE_KEY = 'xifo:wm:me-page:v1';
+const PAGES = ['overview', 'missions', 'quests'];
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +29,8 @@ let askedAt = 0;
 let asking = false;
 let charId = null;
 try { charId = Number(localStorage.getItem(KEY)) || null; } catch { /* storage blocked */ }
+let page = 'overview';
+try { page = PAGES.includes(localStorage.getItem(PAGE_KEY)) ? localStorage.getItem(PAGE_KEY) : 'overview'; } catch { /* storage blocked */ }
 
 // ------------------------------------------------------------------ small formats (DOM-free)
 export function hours(s) {
@@ -109,7 +113,7 @@ function drawLimit(d) {
       date = q.at ? when(q.at) : (q.by ? `<span title="First seen above level ${q.from} in the travel log">by ${when(q.by)}</span>` : `<span class="muted">${before}</span>`);
     }
     return `<li class="${q.done ? 'is-done' : q.current ? 'is-now' : ''}"><span class="me-lb">LB${q.n}</span>`
-      + `<span class="me-lb-name">${esc(q.name)}<span class="muted"> &middot; cap ${q.from} &rarr; ${q.to}</span></span>${state}<span class="me-date">${date}</span></li>`;
+      + `<span class="me-lb-name">${dual(q.name, q.ja)}<span class="muted"> &middot; cap ${q.from} &rarr; ${q.to}</span></span>${state}<span class="me-date">${date}</span></li>`;
   }).join('');
 }
 
@@ -185,8 +189,9 @@ function tickRow(it, before) {
   const box = `<span class="me-tick ${cls}" aria-label="${it.done ? 'Done' : it.current ? 'Current' : 'Not done'}">${it.done ? '&#10003;' : it.current ? '&#9654;' : ''}</span>`;
   const date = it.done ? (it.at ? when(it.at, false) : '') : (it.current ? 'now' : '');
   const title = it.done ? (it.at ? `Done ${when(it.at)}` : `Done ${before}`) : (it.current ? 'Your current one' : 'Not done yet');
-  return `<li class="${cls}${it.leg ? ' leg' : ''}" title="${esc(title)}">${box}<span class="me-no">${esc(it.no || '')}</span>`
-    + `<span class="me-name">${esc(it.name)}</span><span class="me-at">${date}</span></li>`;
+  const find = `${it.name} ${it.ja || ''}`.toLowerCase();
+  return `<li class="${cls}${it.leg ? ' leg' : ''}" title="${esc(title)}" data-find="${esc(find)}">${box}<span class="me-no">${esc(it.no || '')}</span>`
+    + `<span class="me-name">${dual(it.name, it.ja)}</span><span class="me-at">${date}</span></li>`;
 }
 
 function bar(done, of) {
@@ -202,14 +207,53 @@ function drawLists(d) {
     ? `your nation and the expansions on your server; off: ${d.expansions_off.join(', ')}` : 'your nation and every expansion';
   $('#me-missions').innerHTML = d.missions.map((l) => `<div class="me-story">`
     + `<h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}`
-    + l.groups.map((g) => `${g.name ? `<h4>${esc(g.name)}</h4>` : ''}<ol class="me-ticks">${g.items.map((it) => tickRow(it, before)).join('')}</ol>`).join('')
+    + l.groups.map((g) => `${g.name ? `<h4>${dual(g.name, g.ja)}</h4>` : ''}<ol class="me-ticks">${g.items.map((it) => tickRow(it, before)).join('')}</ol>`).join('')
     + '</div>').join('') || '<p class="muted">No missions on this server</p>';
   $('#me-quests').innerHTML = d.quests.map((l) => {
-    const open = questOpen.has(l.log) ? questOpen.get(l.log) : l.items.some((it) => it.done || it.current);
+    const open = questOpen.has(l.log) ? questOpen.get(l.log) : true;
     return `<details class="me-story" data-log="${l.log}"${open ? ' open' : ''}><summary><h3>${logName(l.name)}</h3>`
       + `${bar(l.done_n, l.of)}</summary>`
       + `<ol class="me-ticks">${l.items.map((it) => tickRow(it, before)).join('')}</ol></details>`;
   }).join('') || '<p class="muted">No quests on this server</p>';
+  const sum = (lists) => lists.reduce((a, l) => [a[0] + l.done_n, a[1] + l.of], [0, 0]);
+  const [md, mo] = sum(d.missions);
+  const [qd, qo] = sum(d.quests);
+  $('#me-pg-missions').textContent = `${md} / ${mo}`;
+  $('#me-pg-quests').textContent = `${qd} / ${qo}`;
+  document.querySelectorAll('.view-me .me-find').forEach(applyFind);
+}
+
+// (2.72.0) the find box of the Missions and Quests pages: only the rows whose English or Japanese name holds the
+// text, the headings without any hidden, and every quest log open while it looks
+export function matches(findText, rowText) {
+  const words = String(findText || '').toLowerCase().split(/\s+/).filter(Boolean);
+  return words.every((w) => String(rowText || '').includes(w));
+}
+
+function applyFind(input) {
+  const root = $(input.dataset.find);
+  if (!root) return;
+  const text = input.value.trim();
+  root.querySelectorAll('li[data-find]').forEach((li) => { li.hidden = !matches(text, li.dataset.find); });
+  root.querySelectorAll('ol.me-ticks').forEach((ol) => {
+    const none = !!text && !ol.querySelector('li[data-find]:not([hidden])');
+    ol.hidden = none;
+    const head = ol.previousElementSibling;
+    if (head && head.tagName === 'H4') head.hidden = none;
+  });
+  root.querySelectorAll('.me-story').forEach((box) => {
+    box.hidden = !!text && !box.querySelector('li[data-find]:not([hidden])');
+    if (text && box.tagName === 'DETAILS') box.open = true;
+  });
+}
+
+function showPage(p) {
+  page = PAGES.includes(p) ? p : 'overview';
+  document.querySelectorAll('.view-me .me-page').forEach((el) => { el.hidden = el.dataset.page !== page; });
+  document.querySelectorAll('#me-pages [data-me-page]').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.mePage === page));
+    b.classList.toggle('on', b.dataset.mePage === page);
+  });
 }
 
 export function drawMe() {
@@ -253,6 +297,14 @@ export async function refreshMe(force = false) {
 }
 
 export function setupMe() {
+  showPage(page);
+  $('#me-pages').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-me-page]');
+    if (!b) return;
+    showPage(b.dataset.mePage);
+    try { localStorage.setItem(PAGE_KEY, page); } catch { /* storage blocked */ }
+  });
+  document.querySelectorAll('.view-me .me-find').forEach((input) => input.addEventListener('input', () => applyFind(input)));
   $('#me-head').addEventListener('change', (e) => {
     if (e.target.id !== 'me-char') return;
     charId = Number(e.target.value) || null;
