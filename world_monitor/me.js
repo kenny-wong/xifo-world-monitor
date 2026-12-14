@@ -1,0 +1,247 @@
+// (2.70.0, user 2026-12-14: "a page to show my personal stats") The My stats tab: one of your characters' monsters
+// defeated (name, level, area), NMs beaten, knockouts, time online and on the move, areas visited, the limit break
+// quests and when they were done, and the missions and quests finished. All of it comes from /api/me
+// (world_monitor_stats.py); this file only draws. Area and quest-log names follow the EN | JP switch.
+import { regionOf } from './areas.js';
+import { areaJa, dual, regionJa } from './lang.js';
+
+const ASK_EVERY_MS = 30000;
+const KEY = 'xifo:wm:me-char:v1';
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n || 0).toLocaleString();
+
+// Quest and mission logs as the Japanese client names them (only the ones known for sure; the rest stay English)
+const LOG_JA = {
+  "San d'Oria": 'サンドリア', Bastok: 'バストゥーク', Windurst: 'ウィンダス', Jeuno: 'ジュノ', 'Other Areas': 'その他のエリア',
+  Outlands: '辺境', 'Aht Urhgan': 'アトルガン', Abyssea: 'アビセア', Adoulin: 'アドゥリン',
+  'Rise of the Zilart': 'ジラートの幻影', 'Chains of Promathia': 'プロマシアの呪縛', 'Treasures of Aht Urhgan': 'アトルガンの秘宝',
+  'Wings of the Goddess': 'アルタナの神兵', 'A Crystalline Prophecy': '石の見る夢', "A Moogle Kupo d'Etat": 'モグ祭りの夜',
+  'A Shantotto Ascension': 'シャントット帝国の陰謀', 'Seekers of Adoulin': 'アドゥリンの魔境',
+  "Rhapsodies of Vana'diel": 'ヴァナ・ディールの星唄', 'The Voracious Resurgence': '蝕世のエンブリオ',
+};
+
+let data = null;
+let askedAt = 0;
+let asking = false;
+let charId = null;
+try { charId = Number(localStorage.getItem(KEY)) || null; } catch { /* storage blocked */ }
+
+// ------------------------------------------------------------------ small formats (DOM-free)
+export function hours(s) {
+  const h = Number(s || 0) / 3600;
+  if (h < 1) return `${Math.round(Number(s || 0) / 60)} min`;
+  return `${h < 10 ? h.toFixed(1) : Math.round(h).toLocaleString()} h`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function when(t, withTime = true) {
+  if (!t) return '';
+  const d = new Date(t * 1000);
+  const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const year = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : '';
+  if (!withTime) return day + year;
+  return `${day}${year} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function share(part, whole) {
+  return whole > 0 ? `${Math.round((100 * part) / whole)}%` : '';
+}
+
+const area = (zone, en) => dual(en, areaJa(zone));
+const region = (zone) => { const r = regionOf(zone); return dual(r, regionJa(r)); };
+const logName = (en) => dual(en, LOG_JA[en] || '');
+
+// ------------------------------------------------------------------ the parts
+function tile(label, value, note = '', title = '') {
+  return `<div class="tile"${title ? ` title="${esc(title)}"` : ''}><span class="t-label">${esc(label)}</span>`
+    + `<span class="t-value">${value}</span><span class="t-note">${note}</span></div>`;
+}
+
+function drawHead(d) {
+  const c = d.char;
+  const pick = d.chars.length > 1
+    ? `<select id="me-char" aria-label="Character">${d.chars.map((p) => `<option value="${p.id}"${p.id === c.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`
+    : '';
+  const cap = c.genkai ? `<span class="me-chip" title="The level cap your limit breaks allow">Cap ${c.genkai}</span>` : '';
+  const rank = c.rank ? `<span class="me-chip" title="Your nation's mission rank">${esc(c.nation)} rank ${c.rank}</span>` : `<span class="me-chip">${esc(c.nation)}</span>`;
+  $('#me-head').innerHTML = `<h2>${esc(c.name)}</h2>${pick}`
+    + `<span class="me-job">${esc(c.job)}${c.lvl}${c.sub ? ` / ${esc(c.sub)}${c.slvl}` : ''}</span>${cap}${rank}`
+    + `<span class="hint">in ${area(c.zone, c.area)}${c.created ? ` &middot; started ${when(c.created, false)}` : ''}</span>`;
+}
+
+function drawTiles(d) {
+  const h = d.char.history || {};
+  const k = d.kills;
+  const t = d.time;
+  const questsDone = d.quests.reduce((n, l) => n + l.done.length, 0);
+  const missionsDone = d.missions.reduce((n, l) => n + l.done.length, 0);
+  const since = d.trail_since ? `since ${when(d.trail_since, false)}` : 'no travel log yet';
+  $('#me-tiles').innerHTML = [
+    tile('Monsters defeated', fmt(h.enemies_defeated ?? (k ? k.total : 0)),
+      k ? `${fmt(k.total)} in the kill log, ${fmt(k.kinds)} kinds` : 'the game\'s own count',
+      "The game's own count of the monsters you defeated with your claim; the kill log also counts your party's"),
+    tile('NMs beaten', fmt(d.nms.length), `${fmt(d.nms.reduce((n, r) => n + r.count, 0))} kills`),
+    tile('Knockouts', fmt(h.times_knocked_out ?? d.deaths.length), `${fmt(d.deaths.length)} in the travel log`),
+    tile('Online', hours(t.online), `${fmt(h.battles_fought || 0)} battles`, 'Total time logged in (the game keeps it)'),
+    tile('On the move', hours(t.move), `${share(t.move, t.logged)} of ${hours(t.logged)} ${since}`,
+      'Time walking or running, from the travel log (a step of 3 yalms or more between two looks 5 s apart)'),
+    tile('Areas visited', fmt(d.places.length), d.char.history.distance_travelled ? `${fmt(d.char.history.distance_travelled)} yalms walked` : ''),
+    tile('Quests done', fmt(questsDone), `${fmt(d.quests.reduce((n, l) => n + l.current.length, 0))} in progress`),
+    tile('Missions done', fmt(missionsDone), d.missions.length ? `${d.missions.length} story lines` : 'none started'),
+  ].join('');
+}
+
+function dateCell(at, before) {
+  if (at) return `<span title="When the monitor saw it done">${when(at)}</span>`;
+  return `<span class="muted" title="Done before the monitor started keeping dates">${before}</span>`;
+}
+
+function drawLimit(d) {
+  const before = d.tracking_since ? `before ${when(d.tracking_since, false)}` : 'earlier';
+  $('#me-limit').innerHTML = d.limit.map((q) => {
+    const state = q.done ? '<span class="me-state done">Done</span>' : q.current ? '<span class="me-state now">In progress</span>' : '<span class="me-state">Not yet</span>';
+    let date = '';
+    if (q.done) {
+      date = q.at ? when(q.at) : (q.by ? `<span title="First seen above level ${q.from} in the travel log">by ${when(q.by)}</span>` : `<span class="muted">${before}</span>`);
+    }
+    return `<li class="${q.done ? 'is-done' : q.current ? 'is-now' : ''}"><span class="me-lb">LB${q.n}</span>`
+      + `<span class="me-lb-name">${esc(q.name)}<span class="muted"> &middot; cap ${q.from} &rarr; ${q.to}</span></span>${state}<span class="me-date">${date}</span></li>`;
+  }).join('');
+}
+
+function drawKills(d) {
+  const k = d.kills;
+  const note = $('#me-kills-note');
+  if (!k) {
+    const how = d.kill_log.on
+      ? 'The kill log is installed; restart the game server once so the map server loads it. Each monster your party defeats is listed from then on.'
+      : 'The kill log comes with the World monitor\'s server add-on (kill_log.lua): it is installed when the monitor starts; restart the game server once to load it.';
+    note.textContent = how;
+    note.hidden = false;
+    $('#me-mobs tbody').innerHTML = '';
+    $('#me-recent tbody').innerHTML = '<tr><td colspan="5" class="muted">None yet</td></tr>';
+    $('#me-kills-count').textContent = '';
+    return;
+  }
+  note.hidden = true;
+  $('#me-kills-count').textContent = `${fmt(k.total)} since ${when(k.since, false)}`;
+  $('#me-mobs tbody').innerHTML = k.mobs.map((m) => `<tr class="${m.nm ? 'nm' : ''}"><td class="num">${m.lo === m.hi ? m.lo : `${m.lo}-${m.hi}`}</td>`
+    + `<td>${esc(m.name)}${m.nm ? ' <span class="me-nm">NM</span>' : ''}</td><td>${area(m.zone, m.area)}</td>`
+    + `<td class="num">${fmt(m.count)}</td><td class="me-when" title="First ${esc(when(m.first))}">${when(m.last)}</td></tr>`).join('');
+  $('#me-recent tbody').innerHTML = k.recent.map((r) => `<tr class="${r.nm ? 'nm' : ''}"><td class="me-when">${when(r.t)}</td><td class="num">${r.lvl}</td>`
+    + `<td>${esc(r.name)}${r.nm ? ' <span class="me-nm">NM</span>' : ''}</td><td>${area(r.zone, r.area)}</td>`
+    + `<td class="muted">${esc(r.job)}${r.pl || ''}${r.me ? '' : ' &middot; party'}</td></tr>`).join('');
+}
+
+function drawNms(d) {
+  $('#me-nms-count').textContent = d.nms.length ? `${d.nms.length}` : '';
+  $('#me-nms tbody').innerHTML = d.nms.length
+    ? d.nms.map((n) => `<tr><td>${esc(n.name)}</td><td>${area(n.zone, n.area)}</td><td class="num">${fmt(n.count)}</td>`
+      + `<td class="me-when" title="${n.count > 1 ? `First ${esc(when(n.first))}` : ''}">${when(n.last)}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="muted">No NM beaten yet</td></tr>';
+}
+
+function drawDeaths(d) {
+  const h = d.char.history || {};
+  $('#me-deaths-count').textContent = h.times_knocked_out != null ? `${fmt(h.times_knocked_out)} in all` : '';
+  $('#me-deaths tbody').innerHTML = d.deaths.length
+    ? d.deaths.map((k) => `<tr><td class="me-when">${when(k.t)}</td><td>${area(k.zone, k.area)}</td><td>${esc(k.by) || '<span class="muted">?</span>'}</td>`
+      + `<td class="muted">${esc(k.job || '')}${k.lvl ?? ''}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="muted">None in the travel log</td></tr>';
+}
+
+function drawPlaces(d) {
+  const most = Math.max(1, ...d.places.map((p) => p.seconds));
+  $('#me-places-count').textContent = `${d.places.length}`;
+  $('#me-places tbody').innerHTML = d.places.map((p) => `<tr><td>${area(p.zone, p.area)}<div class="me-sub">${region(p.zone)}</div></td>`
+    + `<td class="num">${p.seconds ? hours(p.seconds) : ''}</td><td><span class="me-bar"><i style="width:${(100 * p.seconds) / most}%"></i></span></td>`
+    + `<td class="me-when">${p.first ? when(p.first, false) : '<span class="muted">earlier</span>'}</td></tr>`).join('');
+}
+
+function drawLevels(d) {
+  // the first time each level of each job showed, newest first, one row per job with its levels
+  const byJob = new Map();
+  for (const [t, lvl, job] of d.levels) {
+    if (!byJob.has(job)) byJob.set(job, []);
+    byJob.get(job).push([t, lvl]);
+  }
+  const rows = [...byJob.entries()].map(([job, list]) => {
+    list.sort((a, b) => a[1] - b[1]);
+    const top = list[list.length - 1];
+    return { job, top, list };
+  }).sort((a, b) => b.top[0] - a.top[0]);
+  $('#me-levels').innerHTML = rows.length
+    ? rows.map((r) => `<div class="me-lv-row"><b>${esc(r.job)}</b><span class="me-lv-list">${r.list.map(([t, l]) => `<span title="${when(t)}">${l}</span>`).join('')}</span></div>`).join('')
+    : '<p class="muted">No level-ups in the travel log yet</p>';
+}
+
+function logBlock(l, items, before, kind) {
+  const done = items.done.map((q) => `<li><span>${esc(q.name)}</span>${dateCell(q.at, before)}</li>`).join('');
+  const cur = kind === 'quest'
+    ? items.current.map((q) => `<li class="is-now"><span>${esc(q.name)}</span><span class="me-state now">In progress</span></li>`).join('')
+    : (items.current ? `<li class="is-now"><span>${esc(items.current.name)}</span><span class="me-state now">Current</span></li>` : '');
+  const count = kind === 'mission' ? `${items.done.length} of ${items.of}` : `${items.done.length} done`;
+  return `<div class="me-log"><h3>${logName(l)} <span class="muted">${count}</span></h3><ol>${done}${cur}</ol></div>`;
+}
+
+function drawLists(d) {
+  const before = d.tracking_since ? `before ${when(d.tracking_since, false)}` : 'earlier';
+  $('#me-missions').innerHTML = d.missions.length
+    ? d.missions.map((l) => logBlock(l.name, l, before, 'mission')).join('')
+    : '<p class="muted">No mission started yet</p>';
+  $('#me-quests').innerHTML = d.quests.length
+    ? d.quests.map((l) => logBlock(l.name, l, before, 'quest')).join('')
+    : '<p class="muted">No quest done yet</p>';
+}
+
+export function drawMe() {
+  if (!data) return;
+  const empty = $('#me-empty');
+  if (!data.char) {
+    empty.textContent = 'No character of yours in the game database yet.';
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+  drawHead(data);
+  drawTiles(data);
+  drawLimit(data);
+  drawKills(data);
+  drawNms(data);
+  drawDeaths(data);
+  drawPlaces(data);
+  drawLevels(data);
+  drawLists(data);
+}
+
+// ------------------------------------------------------------------ asking
+export async function refreshMe(force = false) {
+  if (asking || (!force && Date.now() - askedAt < ASK_EVERY_MS)) return;
+  asking = true;
+  try {
+    const res = await fetch(`/api/me${charId ? `?char=${charId}` : ''}`, { signal: AbortSignal.timeout(20000) });
+    const body = await res.json();
+    if (!res.ok || body.error) throw new Error(body.error || `HTTP ${res.status}`);
+    data = body;
+    askedAt = Date.now();
+    drawMe();
+  } catch (e) {
+    const empty = $('#me-empty');
+    empty.textContent = `Could not read your stats: ${e.message || e}`;
+    empty.hidden = false;
+  } finally {
+    asking = false;
+  }
+}
+
+export function setupMe() {
+  $('#me-head').addEventListener('change', (e) => {
+    if (e.target.id !== 'me-char') return;
+    charId = Number(e.target.value) || null;
+    try { localStorage.setItem(KEY, String(charId)); } catch { /* storage blocked */ }
+    refreshMe(true);
+  });
+  window.addEventListener('wm-lang', drawMe);
+}

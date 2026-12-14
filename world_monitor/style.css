@@ -1153,3 +1153,50 @@ td.added { white-space: nowrap; }
   .w-you { animation: none; }
   .nm-mapbox svg .you-pulse, .am-box svg .you-pulse { animation: none; opacity: .6; }
 }
+
+/* (2.70.0) My stats tab (me.js) */
+.view-me { overflow: auto; padding-bottom: 18px; }
+.me-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 14px 18px 0; }
+.me-head h2 { margin: 0; font-size: 22px; }
+.me-head select { font: inherit; }
+.me-head .hint { font-size: 12px; }
+.me-job { font-size: 15px; font-weight: 650; color: var(--accent); }
+.me-chip { border: 1px solid var(--line); background: var(--panel-2); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+.me-tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+/* panels flow down columns (no holes under a short one), as many columns of at least 440 px as fit */
+.me-grid { columns: 440px; column-gap: 12px; padding: 12px 18px 0; }
+.me-grid .panel { break-inside: avoid; margin-bottom: 12px; }
+.me-grid .panel h2 { margin: 0; font-size: 14px; }
+.me-scroll { max-height: max(440px, calc(100vh - 470px)); }
+.me-table td, .me-table th { font-size: 12px; }
+.me-table td { white-space: normal; }
+.me-table td.me-when, .me-table td.num { white-space: nowrap; }
+.me-sub { font-size: 11px; color: var(--muted); }
+.me-table tbody tr { cursor: default; }
+.me-table tr.nm td:nth-child(2), .me-table tr.nm td:nth-child(3) { color: var(--accent); }
+.me-nm { font-size: 10px; font-weight: 700; color: #1b1608; background: var(--accent); border-radius: 4px; padding: 0 4px; }
+.me-note { margin: 10px 12px; }
+.me-limit { list-style: none; margin: 0; padding: 6px 12px 10px; }
+.me-limit li { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(42, 49, 66, .6); color: var(--muted); }
+.me-limit li:last-child { border-bottom: 0; }
+.me-limit li.is-done, .me-limit li.is-now { color: var(--text); }
+.me-lb { font-weight: 700; font-size: 12px; text-align: center; border-radius: 6px; padding: 2px 0; background: var(--panel-2); border: 1px solid var(--line); }
+.me-limit li.is-done .me-lb { background: rgba(79, 195, 138, .16); border-color: rgba(79, 195, 138, .55); color: var(--on); }
+.me-limit li.is-now .me-lb { border-color: var(--accent); color: var(--accent); }
+.me-date { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 110px; text-align: right; }
+.me-state { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 7px; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
+.me-state.done { background: rgba(79, 195, 138, .16); color: var(--on); }
+.me-state.now { background: rgba(217, 180, 90, .14); color: var(--accent); }
+.me-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: #2b3242; overflow: hidden; vertical-align: middle; }
+.me-bar i { display: block; height: 100%; background: var(--town); }
+.me-levels { padding: 8px 12px; }
+.me-lv-row { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
+.me-lv-row b { width: 34px; flex: none; color: var(--accent); }
+.me-lv-list { display: flex; flex-wrap: wrap; gap: 3px; }
+.me-lv-list span { font-size: 11px; font-variant-numeric: tabular-nums; padding: 0 4px; border-radius: 3px; background: var(--panel-2); color: var(--muted); cursor: default; }
+.me-lv-list span:last-child { color: var(--text); background: rgba(217, 180, 90, .18); }
+.me-logs { padding: 4px 12px 10px; }
+.me-log h3 { margin: 10px 0 4px; font-size: 13px; }
+.me-log ol { list-style: none; margin: 0; padding: 0; }
+.me-log li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid rgba(42, 49, 66, .5); font-size: 12px; }
+.me-log li span:last-child { flex: none; font-size: 11px; }

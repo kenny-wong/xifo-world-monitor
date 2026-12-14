@@ -69,6 +69,7 @@ import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
 import world_monitor_ollama as ollama_log
 import world_monitor_perf as perf
+import world_monitor_stats as stats_info
 import world_monitor_update as update_info
 
 # The World monitor's own version, shown on the page (1.x.0 = a new feature, 1.0.x = a small fix):
@@ -656,7 +657,13 @@ import world_monitor_update as update_info
 #   2.69.0 Replay timeline dates (user, 2026-12-14): under each day's tick (and at the start) the day and the time its
 #          play starts ("12 Dec 06:12"), a label that would touch the one before hidden; "Jump to day" shows the year.
 #          The legend's swatches are the played colours, and "Not played yet" names the grey (and pale blue) ahead
-VERSION = "2.69.0"
+#   2.70.0 My stats tab (user, 2026-12-14: "a page to show my personal stats"): monsters defeated (by monster with level
+#          and area, and the latest ones), NMs beaten, knockouts (when, where, by what), time online and on the move,
+#          areas visited with time and first visit, levels reached, the limit break quests with when they were done, and
+#          the missions and quests finished. GET /api/me?char=; world_monitor_stats.py. The add-on's new kill_log.lua
+#          logs each monster your party defeats (log/kill_log.jsonl, counted into the kit's logs/stats/kills.json); the
+#          monitor keeps the time each quest, mission and area first shows done (logs/stats/progress.json, once a minute)
+VERSION = "2.70.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1109,10 +1116,53 @@ class Database:
             return {}
         return {j.upper(): int(v) for j, v in zip(JOB_COLUMNS, rows[0]) if v}
 
+    def progress_bits(self, char_id):
+        """(2.70.0) (quests, missions, zones) bit fields of one character, or None."""
+        rows = self.query("SELECT quests, missions, zones FROM chars WHERE charid = ?", (char_id,))
+        return rows[0] if rows else None
+
+    def char_stats(self, char_id):
+        """(2.70.0) One of your characters for the My stats tab: who it is, its bit fields and the game's counters."""
+        rows = self.query(
+            "SELECT c.charname, c.nation, c.pos_zone, c.playtime, c.timecreated, c.quests, c.missions, c.zones, "
+            "s.mjob, s.mlvl, s.sjob, s.slvl FROM chars c LEFT JOIN char_stats s ON s.charid = c.charid "
+            "WHERE c.charid = ?", (char_id,))
+        if not rows:
+            return None
+        name, nation, zone, playtime, created, quests, missions, zones, mjob, mlvl, sjob, slvl = rows[0]
+        out = {"id": int(char_id), "name": name, "nation": NATIONS.get(nation, "?"), "nation_id": nation,
+               "zone": int(zone or 0), "playtime": int(playtime or 0),
+               "created": int(created.timestamp()) if created else None,
+               "job": JOBS[mjob] if mjob and mjob < len(JOBS) else "?", "lvl": int(mlvl or 0),
+               "sub": JOBS[sjob] if sjob and sjob < len(JOBS) else "", "slvl": int(slvl or 0),
+               "quests": quests, "missions": missions, "zones": zones, "history": {}, "genkai": None, "rank": None}
+        try:
+            cols = ["enemies_defeated", "times_knocked_out", "mh_entrances", "joined_parties", "joined_alliances",
+                    "spells_cast", "abilities_used", "ws_used", "items_used", "chats_sent", "npc_interactions",
+                    "battles_fought", "distance_travelled"]
+            h = self.query("SELECT %s FROM char_history WHERE charid = ?" % ", ".join(cols), (char_id,))
+            if h:
+                out["history"] = {c: int(v or 0) for c, v in zip(cols, h[0])}
+        except Exception:
+            pass
+        try:
+            g = self.query("SELECT genkai FROM char_jobs WHERE charid = ?", (char_id,))
+            out["genkai"] = int(g[0][0]) if g and g[0][0] is not None else None
+        except Exception:
+            pass
+        try:
+            r = self.query("SELECT rank_sandoria, rank_bastok, rank_windurst, rank_points FROM char_profile "
+                           "WHERE charid = ?", (char_id,))
+            if r and nation in (0, 1, 2):
+                out["rank"] = int(r[0][nation] or 0)
+        except Exception:
+            pass
+        return out
+
 
 # ---------------------------------------------------------------- the web server
 class Monitor:
-    def __init__(self, cfg, perf_csv=None, atlas_dir=None):
+    def __init__(self, cfg, perf_csv=None, atlas_dir=None, stats_dir=None):
         self.cfg = cfg
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
@@ -1141,6 +1191,11 @@ class Monitor:
         # (2.39.2) its folder: the kit's logs/atlas/, or a test's own (a test monitor once wrote its stand-in logs there)
         self.atlas_dir = atlas_dir or paths.kit_file("logs", "atlas")
         self.atlas_lock = threading.Lock()
+        # (2.70.0) the My stats tab's own files: the kit's logs/stats/ (kills, dates of quests done, day summaries)
+        self.stats_dir = stats_dir or paths.kit_file("logs", "stats")
+        self.stats_parts = None
+        self.stats_lock = threading.Lock()
+        self.quest_ids = self.mission_ids = None
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -1402,6 +1457,88 @@ class Monitor:
         except Exception as e:
             print("[world monitor] reading the travel log failed: %s" % e, file=sys.stderr)
 
+    def stats(self):
+        """(2.70.0) (Kills, Progress, TrailStats) of the My stats tab, made once."""
+        with self.stats_lock:
+            if self.stats_parts is None:
+                d = self.stats_dir
+                self.stats_parts = (stats_info.Kills(self.paths["server"], os.path.join(d, "kills.json")),
+                                    stats_info.Progress(os.path.join(d, "progress.json")),
+                                    stats_info.TrailStats(os.path.join(d, "trail_days.json")))
+                self.quest_ids = stats_info.quest_names(self.paths["server"])
+                self.mission_ids = stats_info.mission_names(self.paths["server"])
+            return self.stats_parts
+
+    def track_stats(self, now=None):
+        """(2.70.0) Counts new kills and keeps the time each quest, mission and area of your characters first shows
+        done (the database keeps no dates). Run once a minute (stats_loop) and when the tab asks."""
+        kills, progress, _ = self.stats()
+        kills.ingest()
+        for p in self.db.players():
+            bits = self.db.progress_bits(p["id"])
+            if bits is None:
+                continue
+            q, m = stats_info.done_keys(stats_info.decode_quests(bits[0]), stats_info.decode_missions(bits[1]),
+                                        self.mission_ids)
+            progress.update(p["id"], q, m, stats_info.decode_zones(bits[2]), now)
+
+    def stats_loop(self, every=60):
+        while True:
+            try:
+                self.track_stats()
+            except Exception as e:
+                print("[world monitor] keeping your stats failed: %s" % e, file=sys.stderr)
+            time.sleep(every)
+
+    def me(self, char_id=None):
+        """(2.70.0) The My stats tab: one of your characters (the first when none is asked for)."""
+        players = self.db.players()
+        if not players:
+            return {"chars": [], "char": None}
+        ids = [p["id"] for p in players]
+        char_id = char_id if char_id in ids else ids[0]
+        try:
+            self.track_stats()
+        except Exception as e:
+            print("[world monitor] keeping your stats failed: %s" % e, file=sys.stderr)
+        kills, progress, trail_stats = self.stats()
+        c = self.db.char_stats(char_id)
+        zone_names = self.db.zones()
+        name = c["name"]
+        prog = progress.of(char_id) or {}
+        quests = stats_info.decode_quests(c.pop("quests"))
+        missions = stats_info.decode_missions(c.pop("missions"))
+        zones = stats_info.decode_zones(c.pop("zones"))
+        store = self.atlas_store()
+        store.ingest()
+        trail = trail_stats.summary(store, name)
+        with store.lock:
+            heat = json.loads(json.dumps((store.heat.get("names") or {}).get(name) or {}))
+        try:
+            self.nms.sync_history()
+            hist = self.nms.history or nms_info.load_history(self.nms.history_path)
+        except Exception:
+            hist = None
+        kill_rec = kills.of(name)
+        c["area"] = zone_names.get(c["zone"], "")
+        deaths = [{"t": t, "zone": z, "area": zone_names.get(z, ""), "lvl": lvl, "job": job,
+                   "by": stats_info.mob_name(by)} for t, z, lvl, job, by in sorted(trail["ko"], reverse=True)]
+        feats = self.features()
+        return {
+            "chars": players, "char": c, "now": int(time.time()),
+            "tracking_since": prog.get("since"), "trail_since": trail["since"],
+            "time": {"online": c["playtime"], "logged": trail["play"], "move": trail["move"], "days": trail["days"]},
+            "kills": stats_info.kill_summary(kill_rec, zone_names),
+            "kill_log": {"on": bool((feats.get("kill_log") or {}).get("on")), "file": kills.log_exists()},
+            "nms": stats_info.nm_kills(hist, kill_rec, zone_names),
+            "deaths": deaths,
+            "places": stats_info.places(zones, prog, trail, heat, zone_names),
+            "levels": trail["lv"],
+            "limit": stats_info.limit_breaks(quests, prog, trail["lv"], c["genkai"]),
+            "quests": stats_info.quest_lists(quests, self.quest_ids, prog),
+            "missions": stats_info.mission_lists(missions, self.mission_ids, prog),
+        }
+
     def atlas_live(self, since=0):
         """What the World map shows live, asked every few seconds: the real players at their spots, every NM's state
         (the up ones placed on their area's map), the NM log since `since`, and which feeds the server writes."""
@@ -1496,6 +1633,12 @@ def make_handler(monitor):
             try:
                 if url.path == "/api/world":
                     return self.send(200, monitor.world())
+                if url.path == "/api/me":                     # (2.70.0) the My stats tab
+                    try:
+                        cid = int((parse_qs(url.query).get("char") or ["0"])[0])
+                    except ValueError:
+                        cid = 0
+                    return self.send(200, monitor.me(cid or None))
                 if url.path.startswith("/api/atlas/"):        # (2.31.0) the World map's live data and history
                     return self.atlas_get(url)
                 if url.path == "/api/update":
@@ -1851,6 +1994,7 @@ def main(argv=None):
     threading.Thread(target=monitor.warm_commands, daemon=True).start()    # (2.10.7) the Commands tab ready to open
     threading.Thread(target=monitor.warm_nms, daemon=True).start()         # (2.10.8) and the NMs tab
     threading.Thread(target=monitor.warm_atlas, daemon=True).start()       # (2.31.0) the travel log's backlog
+    threading.Thread(target=monitor.stats_loop, daemon=True).start()       # (2.70.0) kills and dates for My stats
     url = "http://127.0.0.1:%d/" % args.port
     print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
     if not args.no_browser:

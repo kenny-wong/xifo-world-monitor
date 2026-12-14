@@ -10,6 +10,7 @@ and write files the monitor reads. Nothing in the game or the database is change
 | `nm_status.lua` | `log/nm_status.json` every 10 s, only while the NMs tab is open | **NMs** tab: each NM up or not, its HP and place, respawn timer, lottery cooldown; where the lottery NMs' placeholders stand |
 | `nm_events.lua` | `log/nm_events.jsonl`, always | **NMs** tab: the NM log: spawns, kills (and who killed them, and whether you did), drops (each item put in a treasure pool), despawns, placeholder rolls, your deaths to an NM |
 | `player_trail.lua` | `log/player_trail.jsonl`, always | **World map** tab: where each real player goes (a line every few seconds while moving, one a minute while standing still), when you log out and when you are knocked out, for your travel lines, the heatmap and replays |
+| `kill_log.lua` | `log/kill_log.jsonl`, always | **My stats** tab: each monster your party defeats (its name, level and area, NM or not, whether you held the claim), with your level and job |
 
 ## Installed by itself
 
@@ -39,6 +40,7 @@ python world_monitor.py --no-addon                              # start the moni
 |---|---|
 | NM state and the NM log (`nm_status.lua`, `nm_events.lua`) | full |
 | Travel log (`player_trail.lua`) | full |
+| Kill log (`kill_log.lua`) | full |
 | Live bots (`world_status.lua`) | positions, HP/MP, level, jobs, gil, party, linkshell, and what each bot is doing as the game shows it (fighting, resting, knocked out, in your party, in town, in the field) |
 | Party chat feed (`party_feed.lua`) | empty: the server reports no squad lines |
 

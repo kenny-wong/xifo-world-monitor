@@ -1,4 +1,4 @@
-// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Four tabs (Bots, NMs, Local AI with
+// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Tabs (Bots, NMs, World map, My stats, Local AI with
 // the Party chat feed at its bottom, Server); only the open tab's data is asked for, besides /api/world, which the header needs.
 import { refreshPerf, setupPerf } from './perf.js';
 import { refreshAi } from './ai.js';
@@ -11,9 +11,10 @@ import { drawHeader, setupHeader } from './header.js';
 import { refreshControl, setupControl } from './server-control.js';
 import { setupCommands, showCommands } from './commands.js';
 import { areaJa, dual, dualText, lang } from './lang.js';
+import { refreshMe, setupMe } from './me.js';
 
 const REFRESH_MS = 5000;
-const TABS = ['world', 'nms', 'map', 'ai', 'server', 'commands'];
+const TABS = ['world', 'nms', 'map', 'me', 'ai', 'server', 'commands'];
 const tabOf = (t) => (t === 'chat' ? 'ai' : t); // (2026-12-03) Party chat is now at the bottom of Local AI
 
 const KINDS = {
@@ -302,7 +303,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.69.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.70.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -328,6 +329,8 @@ function refreshTab() {
     if (view.selected) drawDetail();
   } else if (view.tab === 'nms') {
     refreshNms();
+  } else if (view.tab === 'me') {
+    refreshMe();
   } else if (view.tab === 'ai') {
     refreshAi();
     refreshActivity();
@@ -367,7 +370,7 @@ function showTab(tab) {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const names = { world: 'Bots', nms: 'NMs', map: 'World map', ai: 'Local AI', server: 'Server', commands: 'Commands' };
+  const names = { world: 'Bots', nms: 'NMs', map: 'World map', me: 'My stats', ai: 'Local AI', server: 'Server', commands: 'Commands' };
   document.title = `${names[tab]} - World monitor - XI: Forever Offline`;
   drawDetail();
 }
@@ -379,6 +382,7 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
   if (a.dataset.tab === view.tab) return;
   showTab(a.dataset.tab);
   saveView();
+  if (view.tab === 'me') refreshMe(true);
   refreshTab();
 });
 
@@ -435,6 +439,7 @@ window.addEventListener('hashchange', () => {
 
 showTab(view.tab);
 setupPerf();
+setupMe();
 setupControl();
 setupActivity();
 setupParty();

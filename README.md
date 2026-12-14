@@ -112,6 +112,24 @@ On the **Live** and **Travels** pages:
 
 The atlas's area maps and item icons come from your game client through the monitor, as on the NMs tab.
 
+### My stats
+
+Your character's own record, one of your characters at a time:
+
+- **Totals**: monsters defeated, NMs beaten, knockouts, time online, time on the move, areas visited, quests and
+  missions done.
+- **Limit breaks**: the Jeuno quests that raise the level cap, done, in progress or not yet, and when each was done.
+- **Monsters defeated**: each monster with its level, area, how many and when last, and the latest kills one by one.
+- **NMs beaten**, **knockouts** (when, where, by what and at which level), **areas visited** (time spent and first
+  visit), **levels reached** for each job, and the **missions and quests** finished by story line and quest log.
+
+Totals, quests, missions and areas come from the game's database, so they reach back to the character's start. The
+database keeps no dates: the monitor looks once a minute and keeps the time each quest, mission or area first shows
+done. Anything done before that shows "before" the day it started looking; a limit break's date then comes from
+the travel history, as the first time a level above its old cap showed. The list of monsters comes from the server
+add-on's kill log (`kill_log.lua`), so it starts once the game server has loaded it. The monitor keeps these in the
+kit folder (`logs/stats/`).
+
 ### Commands
 
 Every `!` command of the server by GM level, where it comes from (LSB, Phoenix, XIFO) and how to use it. Pick one of
@@ -131,6 +149,8 @@ The monitor works with a plain XI: Forever Offline server. Its live data comes f
 | Live bots: positions on the map, HP/MP, level, party, what each is doing | no | yes |
 | World map: the atlas with its NMs, areas, routes and monster library | yes | yes |
 | World map: you on the map, live NMs, your travel history and heatmap | no | yes |
+| My stats: totals, limit breaks, quests, missions, areas visited | yes | yes |
+| My stats: each monster you defeat, time on the move, knockouts, first visits and dates | no | yes |
 
 When a feed is missing, the tab that needs it says why. `python tools/install_server_addon.py <server> --status`
 lists what a server writes.
@@ -196,7 +216,7 @@ only when it starts). The page says so until you do.
 | Path | What |
 |---|---|
 | `world_monitor.py` | the web server and the World tab's data |
-| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history) |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |
 | `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `player_trail.lua` |

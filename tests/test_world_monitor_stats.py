@@ -1,0 +1,318 @@
+"""World monitor 2.70.0: the My stats tab's figures (world_monitor_stats.py) and its route (Monitor.me, GET /api/me).
+Checks: quest and mission names from the server's Lua tables, the database's quest / mission / area bit fields, which
+missions count as done, the dates Progress keeps, the kill log counted once (also when read again from its start or
+after its rename), time on the move and first visits from the travel history, the limit breaks with "by" dates, the
+NMs merged from the NM history and the kill log, and the whole route on a stand-in database.
+
+    python tests/test_world_monitor_stats.py [<game server folder>]
+
+Needs nothing else. With a game server folder (argv[1] or XIFO_SERVER) it also reads that server's real quests.lua
+and missions.lua.
+"""
+import json
+import os
+import shutil
+import struct
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, ".."))   # this project
+sys.path.insert(0, ROOT)
+import world_monitor_stats as st  # noqa: E402
+from world_monitor_paths import server_dir  # noqa: E402
+
+passed = failed = 0
+
+
+def check(cond, label):
+    global passed, failed
+    if cond:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL:", label)
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def bits(*ids, size=32):
+    out = bytearray(size)
+    for i in ids:
+        out[i >> 3] |= 1 << (i & 7)
+    return bytes(out)
+
+
+tmp = tempfile.mkdtemp(prefix="xifo-wm-stats-")
+try:
+    print("== names")
+    check(st.pretty("A_SQUIRES_TEST_II") == "A Squires Test II", st.pretty("A_SQUIRES_TEST_II"))
+    check(st.pretty("JOURNEY_TO_BASTOK2") == "Journey to Bastok 2", st.pretty("JOURNEY_TO_BASTOK2"))
+    check(st.pretty("THE_RUINS_OF_FEI_YIN") == "The Ruins of Fei Yin", st.pretty("THE_RUINS_OF_FEI_YIN"))
+    check(st.pretty("IN_DEFIANT_CHALLENGE") == "In Defiant Challenge", st.pretty("IN_DEFIANT_CHALLENGE"))
+    check(st.mob_name("Leaping_Lizzy") == "Leaping Lizzy", "monster names lose their underscores")
+
+    server = os.path.join(tmp, "server")
+    write(os.path.join(server, "scripts", "globals", "quests.lua"), """
+xi.quest.id =
+{
+    [xi.quest.area[xi.questLog.SANDORIA]] =
+    {
+        A_SENTRYS_PERIL   = 0,  -- + Converted
+        -- OLD_ONE        = 1,
+        LIZARD_SKINS      = 15,
+    },
+
+    [xi.quest.area[xi.questLog.JEUNO]] =
+    {
+        IN_DEFIANT_CHALLENGE       = 128,
+        ATOP_THE_HIGHEST_MOUNTAINS = 129,
+        SAME_ID_AGAIN              = 129,
+    },
+}
+""")
+    write(os.path.join(server, "scripts", "globals", "missions.lua"), """
+xi.mission.id =
+{
+    ['nation'] =
+    {
+        RANK2 = 6,
+    },
+    [xi.mission.area[xi.mission.log_id.SANDORIA]] =
+    {
+        SMASH_THE_ORCISH_SCOUTS = 0,
+        BAT_HUNT                = 1,
+        SAVE_THE_CHILDREN       = 2,
+        NONE                    = 65535,
+    },
+    [xi.mission.area[xi.mission.log_id.COP]] =
+    {
+        ANCIENT_FLAMES_BECKON = 101,
+        THE_RITES_OF_LIFE     = 110,
+        BELOW_THE_ARKS        = 118,
+    },
+    [xi.mission.area[xi.mission.log_id.SOA]] =
+    {
+        RUMORS_FROM_THE_WEST = 0,
+        THE_GEOMAGNETRON     = 70,
+    },
+}
+""")
+    qn, mn = st.quest_names(server), st.mission_names(server)
+    check(qn == {0: {0: "A Sentrys Peril", 15: "Lizard Skins"}, 3: {128: "In Defiant Challenge",
+                                                                    129: "Atop the Highest Mountains"}},
+          "quests by log, commented lines left out, the first name of an id kept (%s)" % qn)
+    check(mn.get(0) == {0: "Smash the Orcish Scouts", 1: "Bat Hunt", 2: "Save the Children"} and 65535 not in mn[0],
+          "missions by log, NONE left out (%s)" % mn.get(0))
+    check(set(mn) == {0, 6, 12}, "the 'nation' table is not a log (%s)" % sorted(mn))
+    check(st.quest_names(os.path.join(tmp, "none")) == {}, "no server: no names")
+
+    real = (sys.argv[1] if len(sys.argv) > 1 else server_dir()) or ""
+    if os.path.isfile(os.path.join(real, "scripts", "globals", "quests.lua")):
+        rq, rm = st.quest_names(real), st.mission_names(real)
+        check(rq.get(3, {}).get(128) == "In Defiant Challenge" and rq[3].get(132) == "Shattering Stars",
+              "the real server: the limit break quests are where LIMIT_BREAKS says")
+        check(all(rq.get(3, {}).get(qid) for qid, _, _, _ in st.LIMIT_BREAKS), "the real server: every limit break id is a quest")
+        check(rm.get(6, {}).get(101) == "Ancient Flames Beckon" and len(rm.get(0, {})) >= 20, "the real server: missions read")
+    else:
+        print("  (no game server folder: the real quests.lua skipped)")
+
+    print("== the database's bit fields")
+    quests = bytearray(64 * 11)
+    quests[3 * 64:3 * 64 + 32] = bits(129, 128)              # current: 128 also done (done wins), 129
+    quests[3 * 64 + 32:4 * 64] = bits(128)
+    quests[0 * 64 + 32:1 * 64] = bits(0, 15)
+    dq = st.decode_quests(bytes(quests))
+    check(dq == {0: {"done": [0, 15], "current": []}, 3: {"done": [128], "current": [129]}}, "quests decoded (%s)" % dq)
+    check(st.decode_quests(None) == {}, "no quests (NULL)")
+
+    def mission_blob(logs):
+        out = b""
+        for log in range(15):
+            cur, flags = logs.get(log, (0xFFFF, []))
+            out += struct.pack("<HHH", cur, 0, 0) + bytes(1 if i in flags else 0 for i in range(64))
+        return out
+
+    dm = st.decode_missions(mission_blob({0: (2, [0, 1]), 6: (118, []), 12: (0xFFFF, [0])}))
+    check(dm[0] == {"current": 2, "flags": [0, 1]} and dm[6]["current"] == 118, "missions decoded (%s)" % dm.get(0))
+    check(st.decode_missions(None) == {}, "no missions (NULL until the first save)")
+    check(st.missions_done(0, dm[0], mn[0]) == [0, 1], "a nation log: by the complete flags")
+    check(st.missions_done(6, dm[6], mn[6]) == [101, 110], "Promathia: every mission before the current one")
+    check(st.missions_done(6, {"current": 101, "flags": []}, mn[6]) == [], "Promathia at its start: none")
+    check(st.missions_done(12, dm[12], mn[12]) == [0], "past id 64 a log not started (0xFFFF) has none done")
+    check(st.missions_done(12, {"current": 80, "flags": [0]}, mn[12]) == [0, 70], "past id 64: before the current one")
+    check(st.decode_zones(bits(100, 230, 9, size=38)) == [9, 100, 230], "areas visited")
+
+    print("== the lists")
+    progress = st.Progress(os.path.join(tmp, "stats", "progress.json"))
+    q, m = st.done_keys(dq, dm, mn)
+    check(sorted(q) == ["0:0", "0:15", "3:128"] and "6:101" in m and "0:2" not in m, "done keys (%s / %s)" % (q, m))
+    rec = progress.update(1, q, m, [100, 230], now=1000)
+    check(rec["since"] == 1000 and rec["q"]["3:128"] == 0 and rec["z"]["100"] == 0, "the first look: all done before it (0)")
+    rec = progress.update(1, q + ["3:129"], m, [100, 230, 101], now=2000)
+    check(rec["q"]["3:129"] == 2000 and rec["z"]["101"] == 2000 and rec["q"]["3:128"] == 0, "later: the time it showed")
+    again = st.Progress(os.path.join(tmp, "stats", "progress.json"))
+    check(again.of(1)["q"]["3:129"] == 2000 and again.of(2) is None, "kept in its file")
+
+    lists = st.quest_lists(dq, qn, rec)
+    check([l["name"] for l in lists] == ["San d'Oria", "Jeuno"] and lists[1]["current"][0]["name"] == "Atop the Highest Mountains",
+          "quest lists by log (%s)" % lists)
+    ml = st.mission_lists(dm, mn, rec)
+    check([l["log"] for l in ml] == [0, 6, 12] and ml[0]["current"]["name"] == "Save the Children" and ml[0]["of"] == 3,
+          "mission lists: the logs started, the current one (%s)" % [(l["log"], l["current"]) for l in ml])
+    check(st.mission_lists({0: {"current": 0xFFFF, "flags": []}, 6: {"current": 101, "flags": []}}, mn, None) == [],
+          "a log not started is left out")
+
+    lv = [[500, 50, "WAR"], [900, 51, "WAR"], [950, 52, "WAR"]]
+    lb = st.limit_breaks({3: {"done": [128], "current": [129]}}, {"q": {"3:128": 0}}, lv, 55)
+    check(len(lb) == 5 and lb[0]["done"] and lb[0]["at"] is None and lb[0]["by"] == 900, "LB1 done before: by the first level above 50")
+    check(lb[1]["current"] and not lb[1]["done"] and lb[2]["by"] is None, "LB2 in progress, LB3 not yet")
+    lb = st.limit_breaks({3: {"done": [128, 133], "current": []}}, {"q": {"3:128": 777}}, lv, 80)
+    check(lb[0]["at"] == 777 and len(lb) == 6 and lb[5]["name"] == "New Worlds Await", "a time seen; a later one shown once done")
+
+    print("== the kill log")
+    log = os.path.join(server, "log", "kill_log.jsonl")
+    lines = [{"t": 100, "e": "kill", "n": "Kenny", "mob": "Forest_Hare", "id": 1, "zone": 100, "l": 3, "nm": 0, "me": 1, "pl": 5, "j": "WAR"},
+             {"t": 100, "e": "kill", "n": "Kenny", "mob": "Forest_Hare", "id": 2, "zone": 100, "l": 5, "nm": 0, "me": 0, "pl": 5, "j": "WAR"},
+             {"t": 160, "e": "kill", "n": "Kenny", "mob": "Bloodtear_Baldurf", "id": 3, "zone": 101, "l": 33, "nm": 1, "me": 1, "pl": 30, "j": "WAR"},
+             {"t": 170, "e": "kill", "n": "Other", "mob": "Forest_Hare", "id": 4, "zone": 100, "l": 4, "nm": 0, "me": 1}]
+    write(log, "".join(json.dumps(x) + "\n" for x in lines[:2]) + '{"broken\n')
+    kills = st.Kills(server, os.path.join(tmp, "stats", "kills.json"), day_of=lambda t: "d%d" % (t // 1000))
+    check(kills.ingest() and kills.of("Kenny")["total"] == 2, "two kills counted, a bad line skipped")
+    with open(log, "a", encoding="utf-8") as f:
+        f.write("".join(json.dumps(x) + "\n" for x in lines[2:]))
+    kills.ingest()
+    k = kills.of("Kenny")
+    check(k["total"] == 3 and k["me"] == 2 and k["first"] == 100 and k["last"] == 160, "counted per player (%s)" % k)
+    check(k["mobs"]["100|Forest_Hare"] == [2, 3, 5, 100, 100, 0, 1], "per monster: count, levels, times, nm, yours")
+    check(k["mobs"]["101|Bloodtear_Baldurf"][5] == 1 and k["days"] == {"d0": 3}, "NM flag; per day")
+    check(kills.of("Other")["total"] == 1, "another player has their own")
+    check(not kills.ingest(), "nothing new: nothing counted")
+
+    fresh = st.Kills(server, os.path.join(tmp, "stats", "kills2.json"))
+    fresh.data = json.loads(json.dumps(kills.data))
+    fresh.data["st"] = {}                                     # the read position lost: the log is read from its start
+    fresh.ingest()
+    check(fresh.of("Kenny")["total"] == 3, "read again from its start: nothing counted twice")
+    same_second = {"t": 170, "e": "kill", "n": "Kenny", "mob": "Forest_Hare", "id": 5, "zone": 100, "l": 4, "nm": 0, "me": 1}
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(json.dumps(same_second) + "\n")
+    kills.ingest()
+    check(kills.of("Kenny")["total"] == 4, "a second kill in the newest second still counts")
+    os.replace(log, log + ".1")
+    write(log, json.dumps(dict(same_second, t=200)) + "\n")
+    kills.ingest()
+    check(kills.of("Kenny")["total"] == 5, "after the rename: the new file read from its start, the old one not again")
+    kept = st.Kills(server, os.path.join(tmp, "stats", "kills.json"))
+    check(kept.of("Kenny")["total"] == 5 and kept.log_exists(), "kept in its file")
+
+    names = {100: "West Ronfaure", 101: "East Ronfaure"}
+    ks = st.kill_summary(kills.of("Kenny"), names)
+    check(ks["mobs"][0]["name"] == "Forest Hare" and ks["mobs"][0]["count"] == 4 and ks["mobs"][0]["area"] == "West Ronfaure",
+          "the most killed first, with its area (%s)" % ks["mobs"][0])
+    check(ks["recent"][0]["t"] == 200 and ks["kinds"] == 2 and st.kill_summary(None, names) is None, "newest first; none without a log")
+
+    hist = {"nms": {"101:Bloodtear_Baldurf": {"kills": [[50, "Kenny", "you", 1], [60, "Bot", "bot", 0]]},
+                    "102:Jaggedy-Eared_Jack": {"kills": [[70, "Kenny", "you", 1], [80, "Kenny", "you", 1]]},
+                    "103:Not_Mine": {"kills": [[90, "Bot", "bot", 0]]}}}
+    nmk = st.nm_kills(hist, kills.of("Kenny"), names)
+    by = {r["name"]: r for r in nmk}
+    check(set(by) == {"Bloodtear Baldurf", "Jaggedy-Eared Jack"}, "only your NMs (%s)" % sorted(by))
+    check(by["Bloodtear Baldurf"]["count"] == 1 and by["Bloodtear Baldurf"]["first"] == 50 and by["Bloodtear Baldurf"]["last"] == 160,
+          "in both: the larger count, the earliest and latest times (%s)" % by["Bloodtear Baldurf"])
+    check(nmk[0]["name"] == "Bloodtear Baldurf", "the latest first")
+
+    print("== the travel history")
+    pts = [[0, 100, 0, 0, 0], [5, 100, 10, 0, 0], [10, 100, 20, 0, 0], [70, 100, 20, 0, 0], [75, 100, 21, 0, 0],
+           [80, 101, 50, 0, 50], [85, 101, 60, 0, 50], [400, 101, 70, 0, 50]]
+    doc = {"p": {"Kenny": pts, "Other": [[0, 9, 0, 0, 0]]}, "lv": {"Kenny": [[0, 30, "WAR"], [80, 30, "WAR"], [85, 31, "WAR"]]},
+           "ko": [[75, "Kenny", 100, 21, 0, 0, None, None, None, 30, "WAR", "Forest_Hare"], [76, "Other", 9]]}
+    ds = st.day_summary(doc, "Kenny")
+    check(ds["move"] == 15, "on the move: close steps of 3 yalms or more in one area (%s)" % ds["move"])
+    check(ds["play"] == 85, "play: gaps up to 90 s (%s)" % ds["play"])
+    check(ds["first"] == {"100": 0, "101": 80} and ds["lv"] == [[0, 30, "WAR"], [85, 31, "WAR"]], "first visits; each level once")
+    check(ds["ko"] == [[75, 100, 30, "WAR", "Forest_Hare"]], "your knockouts only (%s)" % ds["ko"])
+
+    class FakeStore:
+        def __init__(self, days):
+            import threading
+            self.lock = threading.Lock()
+            self.docs = days
+            self.read = []
+            self.index = {"days": {k: {"n": {n: [len(v["p"][n]), 0] for n in v["p"]}} for k, v in days.items()}}
+
+        def _doc_of(self, key):
+            self.read.append(key)
+            return self.docs[key]
+
+    doc2 = {"p": {"Kenny": [[1000, 102, 0, 0, 0], [1005, 102, 9, 0, 0]]}, "lv": {"Kenny": [[1000, 31, "WAR"], [1005, 32, "WAR"]]}}
+    store = FakeStore({"2026-12-01": doc, "2026-12-02": doc2})
+    ts = st.TrailStats(os.path.join(tmp, "stats", "trail_days.json"))
+    s1 = ts.summary(store, "Kenny")
+    check(s1["move"] == 20 and s1["play"] == 90 and s1["days"] == 2 and s1["since"] == 0, "summed over the days (%s)" % s1)
+    check(s1["lv"] == [[0, 30, "WAR"], [85, 31, "WAR"], [1005, 32, "WAR"]], "each level once over the days (%s)" % s1["lv"])
+    store.read.clear()
+    ts.summary(store, "Kenny")
+    check(store.read == [], "unchanged days are not read again")
+    doc2["p"]["Kenny"].append([1010, 102, 30, 0, 0])
+    store.index["days"]["2026-12-02"]["n"]["Kenny"] = [3, 0]
+    s2 = st.TrailStats(os.path.join(tmp, "stats", "trail_days.json")).summary(store, "Kenny")
+    check(store.read == ["2026-12-02"] and s2["move"] == 25, "a changed day is read again, from the kept file (%s)" % store.read)
+
+    pl = st.places([100, 230], {"z": {"230": 0}}, s1, {"zones": {"100": [3600, 2], "101": [60, 1]}},
+                   {100: "West Ronfaure", 101: "East Ronfaure", 230: "Southern San d'Oria"})
+    check([p["zone"] for p in pl] == [100, 101, 102, 230], "every area visited, the most played first (%s)" % pl)
+    check(pl[0]["seconds"] == 3600 and pl[0]["first"] == 0 and pl[1]["first"] == 80 and pl[3]["first"] is None
+          and pl[2]["area"] == "Area 102",
+          "time, first visit, unknown dates and names")
+
+    print("== the route on a stand-in database")
+    import world_monitor as wm
+
+    class FakeDb:
+        def players(self):
+            return [{"id": 1, "name": "Kenny", "gm": 0}, {"id": 2, "name": "Alt", "gm": 0}]
+
+        def progress_bits(self, cid):
+            return (bytes(quests), mission_blob({0: (2, [0, 1])}), bits(100, 101, size=38)) if cid == 1 else (None, None, None)
+
+        def zones(self):
+            return names
+
+        def char_stats(self, cid):
+            if cid != 1:
+                return {"id": 2, "name": "Alt", "nation": "Bastok", "nation_id": 1, "zone": 0, "playtime": 0, "created": None,
+                        "job": "WAR", "lvl": 1, "sub": "", "slvl": 0, "quests": None, "missions": None, "zones": None,
+                        "history": {}, "genkai": 50, "rank": 1}
+            return {"id": 1, "name": "Kenny", "nation": "San d'Oria", "nation_id": 0, "zone": 100, "playtime": 7200,
+                    "created": 10, "job": "WAR", "lvl": 52, "sub": "MNK", "slvl": 26, "quests": bytes(quests),
+                    "missions": mission_blob({0: (2, [0, 1])}), "zones": bits(100, 101, size=38),
+                    "history": {"enemies_defeated": 9, "times_knocked_out": 2}, "genkai": 55, "rank": 2}
+
+    mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"),
+                     stats_dir=os.path.join(tmp, "mon-stats"))
+    mon.db = FakeDb()
+    mon.nms.sync_history = lambda: None
+    mon.nms.history = hist
+    out = mon.me()
+    check(out["char"]["name"] == "Kenny" and [c["id"] for c in out["chars"]] == [1, 2], "the first character by default")
+    check(out["kills"]["total"] == 5 and out["kill_log"]["file"], "its kills: a new store reads the renamed log too (%s)"
+          % (out["kills"] or {}).get("total"))
+    check(out["limit"][0]["done"] and out["limit"][1]["current"], "its limit breaks")
+    check(out["quests"][1]["done"][0]["name"] == "In Defiant Challenge" and out["missions"][0]["name"] == "San d'Oria",
+          "its quests and missions with names")
+    check(len(out["nms"]) == 2 and out["time"]["online"] == 7200 and out["tracking_since"], "NMs, time online, tracking started")
+    check(sorted(p["zone"] for p in out["places"]) == [100, 101], "its areas")
+    check(mon.me(2)["char"]["name"] == "Alt" and mon.me(99)["char"]["name"] == "Kenny", "another character; an unknown id: the first")
+    check(os.path.isfile(os.path.join(tmp, "mon-stats", "progress.json")), "its files in its own stats folder")
+    mon.db.players = lambda: []
+    check(mon.me() == {"chars": [], "char": None}, "no character of yours: empty")
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+
+print("\n%d passed, %d failed" % (passed, failed))
+sys.exit(1 if failed else 0)

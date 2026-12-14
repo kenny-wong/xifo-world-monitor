@@ -1,0 +1,509 @@
+"""The My stats tab (2.70.0, user 2026-12-14: "a page to show my personal stats"): monsters defeated (name, level,
+area), NMs, knockouts, time online and on the move, areas visited, the limit break quests and when they were done,
+and the missions and quests finished. DOM-free; tested by tests/test_world_monitor_stats.py.
+
+Where each figure comes from:
+  * the game database (every XIFO server): chars (play time, the quest / mission / visited-area bit fields),
+    char_history (the game's own counters: enemies defeated, knockouts, distance), char_jobs (level cap),
+    char_profile (nation rank). Quest and mission names come from the server's scripts/globals/quests.lua and
+    missions.lua (the enum names, written as titles).
+  * the server add-on's kill log (kill_log.lua -> log/kill_log.jsonl): each monster your party defeats, read into
+    the kit's logs/stats/kills.json (Kills). Only kills since the add-on was installed; the database's counter has
+    the total.
+  * the travel history (world_monitor_atlas.Store): time on the move, first visit to each area, knockouts with where
+    and by what, level history (TrailStats keeps a summary per day in logs/stats/trail_days.json).
+  * the NM history (nm_history.json, the NMs tab's): the NMs you beat since the monitor started keeping it.
+  * Progress (logs/stats/progress.json): the database keeps no dates, so the monitor looks at the quest, mission and
+    area bits every minute and keeps the time each one first showed. What was done before it started looking has no
+    time ("before <since>"); a limit break's time is then worked out from the travel log as "by" the first time a
+    level above its old cap was seen.
+"""
+import json
+import os
+import re
+import struct
+import threading
+import time
+
+import world_monitor_atlas as atlas_info
+
+NONE_MISSION = 0xFFFF
+QUEST_AREA_BYTES = 64           # questlog_t: uint8 current[32], complete[32]
+MISSION_FLAGS = 64              # missionlog_t: uint16 current, statusUpper, statusLower; bool complete[64]
+MISSION_LOGS_N = 15
+MOVE_GAP_S = 12                 # the add-on looks every 5 s: two lines this close apart, 3 yalms or more apart, is walking
+MOVE_FAR = 3
+KILLS_RECENT = 200              # the newest kills kept one by one
+KILL_LOG = "kill_log.jsonl"
+
+QUEST_LOGS = [(0, "San d'Oria"), (1, "Bastok"), (2, "Windurst"), (3, "Jeuno"), (4, "Other Areas"), (5, "Outlands"),
+              (6, "Aht Urhgan"), (7, "Crystal War"), (8, "Abyssea"), (9, "Adoulin"), (10, "Coalition")]
+QUEST_LOG_KEYS = {"SANDORIA": 0, "BASTOK": 1, "WINDURST": 2, "JEUNO": 3, "OTHER_AREAS": 4, "OUTLANDS": 5,
+                  "AHT_URHGAN": 6, "CRYSTAL_WAR": 7, "ABYSSEA": 8, "ADOULIN": 9, "COALITION": 10}
+MISSION_LOGS = [(0, "San d'Oria"), (1, "Bastok"), (2, "Windurst"), (3, "Rise of the Zilart"),
+                (6, "Chains of Promathia"), (4, "Treasures of Aht Urhgan"), (5, "Wings of the Goddess"),
+                (9, "A Crystalline Prophecy"), (10, "A Moogle Kupo d'Etat"), (11, "A Shantotto Ascension"),
+                (12, "Seekers of Adoulin"), (13, "Rhapsodies of Vana'diel"), (14, "The Voracious Resurgence")]
+MISSION_LOG_KEYS = {"SANDORIA": 0, "BASTOK": 1, "WINDURST": 2, "ZILART": 3, "TOAU": 4, "WOTG": 5, "COP": 6,
+                    "ASSAULT": 7, "CAMPAIGN": 8, "ACP": 9, "AMK": 10, "ASA": 11, "SOA": 12, "ROV": 13, "TVR": 14}
+NATION_LOGS = (0, 1, 2)
+COP_LOG = 6
+
+# The limit break quests (Jeuno log 3): quest id, name, the level cap before and after
+LIMIT_BREAKS = [(128, "In Defiant Challenge", 50, 55), (129, "Atop the Highest Mountains", 55, 60),
+                (130, "Whence Blows the Wind", 60, 65), (131, "Riding on the Clouds", 65, 70),
+                (132, "Shattering Stars", 70, 75), (133, "New Worlds Await", 75, 80),
+                (134, "Expanding Horizons", 80, 85), (135, "Beyond the Stars", 85, 90),
+                (136, "Dormant Powers Dislodged", 90, 95), (137, "Beyond Infinity", 95, 99)]
+LIMIT_SHOWN = 5                 # the era's five; later ones only once started
+
+SMALL_WORDS = {"A", "AN", "AND", "AT", "BY", "FOR", "FROM", "IN", "OF", "ON", "OR", "THE", "TO", "WITH"}
+ROMAN = re.compile(r"^[IVX]+$")
+
+
+# ---------------------------------------------------------------- names
+def pretty(enum_name):
+    """A quest or mission enum name as a title: A_SQUIRES_TEST_II -> "A Squires Test II", JOURNEY_TO_BASTOK2 ->
+    "Journey to Bastok 2"."""
+    words = [w for w in str(enum_name).split("_") if w]
+    out = []
+    for i, w in enumerate(words):
+        m = re.match(r"^([A-Z]+)(\d+)$", w)
+        tail = ""
+        if m and not ROMAN.match(m.group(1)):
+            w, tail = m.group(1), " " + m.group(2)
+        if ROMAN.match(w) and i > 0:
+            out.append(w + tail)
+        elif w in SMALL_WORDS and 0 < i < len(words) - 1:
+            out.append(w.lower() + tail)
+        else:
+            out.append(w.capitalize() + tail)
+    return " ".join(out)
+
+
+def mob_name(name):
+    return str(name or "").replace("_", " ")
+
+
+def _sections(text, pattern, keys):
+    """{log id: {id: name}} from a Lua table of sections `[<pattern>] = { NAME = id, ... }`; commented lines and NONE
+    left out, the first name of an id kept."""
+    out = {}
+    heads = list(re.finditer(pattern, text))
+    for i, m in enumerate(heads):
+        log = keys.get(m.group(1))
+        if log is None:
+            continue
+        body = text[m.end():heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+        end = re.search(r"^\s*\},?\s*$", body, re.M)
+        body = body[:end.start()] if end else body
+        names = out.setdefault(log, {})
+        for line in body.splitlines():
+            e = re.match(r"^\s*([A-Z][A-Z0-9_]*)\s*=\s*(\d+)", line)
+            if e and e.group(1) != "NONE":
+                names.setdefault(int(e.group(2)), pretty(e.group(1)))
+    return out
+
+
+def _read(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def quest_names(server):
+    """{quest log: {quest id: title}} from the server's scripts/globals/quests.lua ({} without one)."""
+    text = _read(os.path.join(server or "", "scripts", "globals", "quests.lua"))
+    return _sections(text, r"\[xi\.quest\.area\[xi\.questLog\.(\w+)\]\]\s*=\s*\{", QUEST_LOG_KEYS)
+
+
+def mission_names(server):
+    """{mission log: {mission id: title}} from the server's scripts/globals/missions.lua ({} without one)."""
+    text = _read(os.path.join(server or "", "scripts", "globals", "missions.lua"))
+    return _sections(text, r"\[xi\.mission\.area\[xi\.mission\.log_id\.(\w+)\]\]\s*=\s*\{", MISSION_LOG_KEYS)
+
+
+# ---------------------------------------------------------------- the database's bit fields
+def _bytes(blob):
+    if blob is None:
+        return b""
+    return bytes(blob)
+
+
+def set_bits(data):
+    """The numbers of the bits set in a byte string (bit n is byte n // 8, bit n % 8)."""
+    return [i * 8 + b for i, byte in enumerate(data) for b in range(8) if byte >> b & 1]
+
+
+def decode_quests(blob):
+    """{quest log: {"done": [ids], "current": [ids]}} from chars.quests (logs with neither left out)."""
+    data = _bytes(blob)
+    out = {}
+    for log in range(len(data) // QUEST_AREA_BYTES):
+        part = data[log * QUEST_AREA_BYTES:(log + 1) * QUEST_AREA_BYTES]
+        done, cur = set_bits(part[32:]), set_bits(part[:32])
+        if done or cur:
+            out[log] = {"done": done, "current": [q for q in cur if q not in done]}
+    return out
+
+
+def decode_missions(blob):
+    """{mission log: {"current": id, "flags": [ids flagged complete]}} from chars.missions (NULL until a mission
+    log is first saved)."""
+    data = _bytes(blob)
+    if len(data) < MISSION_LOGS_N * 6:
+        return {}
+    size = len(data) // MISSION_LOGS_N
+    out = {}
+    for log in range(MISSION_LOGS_N):
+        off = log * size
+        current = struct.unpack_from("<H", data, off)[0]
+        flags = data[off + 6:off + 6 + MISSION_FLAGS]
+        out[log] = {"current": current, "flags": [i for i, f in enumerate(flags) if f]}
+    return out
+
+
+def missions_done(log, rec, ids):
+    """The missions of a log that are done, as the game's hasCompletedMission tells: Chains of Promathia and ids from
+    64 on by the current mission (every one before it), the rest by its complete flag. A log not started (current
+    0xFFFF) has none past 64."""
+    current = rec.get("current", NONE_MISSION)
+    flags = set(rec.get("flags") or [])
+    out = []
+    for mid in sorted(ids):
+        if log == COP_LOG or mid >= MISSION_FLAGS:
+            if current != NONE_MISSION and mid < current:
+                out.append(mid)
+        elif mid in flags:
+            out.append(mid)
+    return out
+
+
+def decode_zones(blob):
+    """The areas visited, from chars.zones."""
+    return set_bits(_bytes(blob))
+
+
+# ---------------------------------------------------------------- dates the database does not keep
+class Progress:
+    """The time each quest, mission and area first showed as done / visited, per character
+    (logs/stats/progress.json): {"v": 1, "chars": {id: {"since": t, "q": {"log:id": t}, "m": {...}, "z": {zone: t}}}}.
+    0 means it was done before the monitor started looking (since)."""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.data = atlas_info._load_json(path, None) or {"v": 1, "chars": {}}
+
+    def update(self, char_id, quests, missions, zones, now=None):
+        """quests, missions: iterables of "log:id"; zones: of zone ids. Returns the character's record."""
+        now = int(now if now is not None else time.time())
+        with self.lock:
+            chars = self.data.setdefault("chars", {})
+            rec = chars.get(str(char_id))
+            first = rec is None
+            if first:
+                rec = chars[str(char_id)] = {"since": now, "q": {}, "m": {}, "z": {}}
+            changed = first
+            for kind, keys in (("q", quests), ("m", missions), ("z", zones)):
+                have = rec.setdefault(kind, {})
+                for k in keys:
+                    k = str(k)
+                    if k not in have:
+                        have[k] = 0 if first else now
+                        changed = True
+            if changed:
+                atlas_info._save_json(self.path, self.data)
+            return json.loads(json.dumps(rec))
+
+    def of(self, char_id):
+        with self.lock:
+            rec = (self.data.get("chars") or {}).get(str(char_id))
+            return json.loads(json.dumps(rec)) if rec else None
+
+
+# ---------------------------------------------------------------- kills
+def _blank_name():
+    return {"total": 0, "me": 0, "first": 0, "last": 0, "mobs": {}, "days": {}, "recent": []}
+
+
+def add_kill(rec, ev, day_of=atlas_info.local_day):
+    """Counts one kill line into a player's record. mobs: {"zone|name": [count, lowest level, highest level, first,
+    last, nm, yours (claim held)]}."""
+    t = int(ev["t"])
+    zone, mob, lvl = int(ev.get("zone") or 0), str(ev.get("mob") or "?"), int(ev.get("l") or 0)
+    nm, me = 1 if ev.get("nm") else 0, 1 if ev.get("me") else 0
+    rec["total"] += 1
+    rec["me"] += me
+    rec["first"] = min(rec["first"], t) if rec["first"] else t
+    rec["last"] = max(rec["last"], t)
+    key = "%d|%s" % (zone, mob)
+    row = rec["mobs"].get(key)
+    if row is None:
+        rec["mobs"][key] = [1, lvl, lvl, t, t, nm, me]
+    else:
+        row[0] += 1
+        row[1], row[2] = min(row[1], lvl), max(row[2], lvl)
+        row[3], row[4] = min(row[3], t), max(row[4], t)
+        row[5] = max(row[5], nm)
+        row[6] += me
+    day = day_of(t)
+    rec["days"][day] = rec["days"].get(day, 0) + 1
+    rec["recent"].append([t, zone, mob, lvl, nm, me, int(ev.get("pl") or 0), str(ev.get("j") or "")])
+    del rec["recent"][:-KILLS_RECENT]
+
+
+class Kills:
+    """The kill log (log/kill_log.jsonl) counted per player into logs/stats/kills.json. A log read again from its
+    start (state lost, a new file) adds nothing it added before: lines older than the newest second taken are
+    skipped, and of that second as many as were taken."""
+
+    def __init__(self, server, path, day_of=atlas_info.local_day):
+        self.log = os.path.join(server or "", "log", KILL_LOG)
+        self.path = path
+        self.day_of = day_of
+        self.lock = threading.Lock()
+        self.data = atlas_info._load_json(path, None) or {"v": 1, "st": {}, "hw": [0, 0], "names": {}}
+
+    def ingest(self):
+        """Reads the new lines; True when any was counted."""
+        with self.lock:
+            st = self.data.setdefault("st", {})
+            again = atlas_info.starts_over(self.log, st)
+            events = []
+            if not st.get("head") and os.path.isfile(self.log + ".1"):
+                events = atlas_info.read_new(self.log + ".1", {})   # never read: the older file first
+            events += atlas_info.read_new(self.log, st)
+            hw_t, hw_n = self.data.get("hw") or [0, 0]
+            skip_t, skip_n = (hw_t, hw_n) if again else (0, 0)
+            taken = 0
+            for ev in events:
+                if ev.get("e") != "kill" or not isinstance(ev.get("n"), str):
+                    continue
+                t = int(ev["t"])
+                if t < skip_t:
+                    continue
+                if t == skip_t and skip_n > 0:
+                    skip_n -= 1
+                    continue
+                add_kill(self.data["names"].setdefault(ev["n"], _blank_name()), ev, self.day_of)
+                if t > hw_t:
+                    hw_t, hw_n = t, 1
+                elif t == hw_t:
+                    hw_n += 1
+                taken += 1
+            self.data["hw"] = [hw_t, hw_n]
+            if taken or events:
+                atlas_info._save_json(self.path, self.data)
+            return taken > 0
+
+    def of(self, name):
+        with self.lock:
+            rec = (self.data.get("names") or {}).get(name)
+            return json.loads(json.dumps(rec)) if rec else None
+
+    def log_exists(self):
+        return os.path.isfile(self.log) or os.path.isfile(self.log + ".1")
+
+
+# ---------------------------------------------------------------- the travel history
+def day_summary(doc, name):
+    """One day of the travel history for one player: {"play", "move" (seconds), "first": {zone: t}, "lv": [[t, lvl,
+    job] the first time each level of each job showed], "ko": [[t, zone, lvl, job, by]]}."""
+    pts = sorted((p for p in (doc.get("p") or {}).get(name, []) if isinstance(p, list) and len(p) >= 5),
+                 key=lambda p: p[0])
+    play = move = 0
+    first = {}
+    prev = None
+    for p in pts:
+        z = str(p[1])
+        if z not in first:
+            first[z] = p[0]
+        if prev is not None:
+            gap = p[0] - prev[0]
+            if 0 < gap <= atlas_info.STAY_CAP_S:
+                play += gap
+            if 0 < gap <= MOVE_GAP_S and p[1] == prev[1] and (p[2] - prev[2]) ** 2 + (p[4] - prev[4]) ** 2 >= MOVE_FAR ** 2:
+                move += gap
+        prev = p
+    lv, seen = [], set()
+    for t, lvl, job in sorted((r for r in (doc.get("lv") or {}).get(name, []) if isinstance(r, list) and len(r) >= 3),
+                              key=lambda r: r[0]):
+        if (job, lvl) not in seen:
+            seen.add((job, lvl))
+            lv.append([t, lvl, job])
+    ko = [[k[0], k[2], k[9] if len(k) > 9 else None, k[10] if len(k) > 10 else "", k[11] if len(k) > 11 else ""]
+          for k in doc.get("ko") or [] if isinstance(k, list) and len(k) > 2 and k[1] == name]
+    return {"play": play, "move": move, "first": first, "lv": lv, "ko": sorted(ko)}
+
+
+class TrailStats:
+    """Day summaries of the travel history (day_summary), kept in logs/stats/trail_days.json and made again for a day
+    whose point counts changed."""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.data = atlas_info._load_json(path, None) or {"v": 1, "days": {}}
+
+    def summary(self, store, name):
+        """{"play", "move", "days", "first": {zone: t}, "lv": [...], "ko": [...], "since"} over every day kept."""
+        with store.lock:
+            index_days = {k: v for k, v in store.index.get("days", {}).items() if name in (v.get("n") or {})}
+            sigs = {k: json.dumps(v.get("n", {}).get(name)) for k, v in index_days.items()}
+            want = [k for k in sorted(index_days) if (self.data["days"].get(k) or {}).get("sig", {}).get(name) != sigs[k]]
+            docs = {k: store._doc_of(k) for k in want}
+        with self.lock:
+            changed = False
+            for k, doc in docs.items():
+                day = self.data["days"].setdefault(k, {"sig": {}, "names": {}})
+                day["names"][name] = day_summary(doc, name)
+                day["sig"][name] = sigs[k]
+                changed = True
+            if changed:
+                atlas_info._save_json(self.path, self.data)
+            out = {"play": 0, "move": 0, "days": 0, "first": {}, "lv": [], "ko": [], "since": None}
+            for k in sorted(index_days):
+                s = (self.data["days"].get(k) or {}).get("names", {}).get(name)
+                if not s:
+                    continue
+                out["days"] += 1 if s["play"] else 0
+                out["play"] += s["play"]
+                out["move"] += s["move"]
+                for z, t in s["first"].items():
+                    if z not in out["first"] or t < out["first"][z]:
+                        out["first"][z] = t
+                have = {(r[2], r[1]) for r in out["lv"]}
+                out["lv"] += [r for r in s["lv"] if (r[2], r[1]) not in have]
+                out["ko"] += s["ko"]
+                if out["since"] is None and s["first"]:
+                    out["since"] = min(s["first"].values())
+            return out
+
+
+def level_above(lv, cap):
+    """The first time a level above cap showed in the level history, else None."""
+    times = [t for t, lvl, _ in lv if lvl > cap]
+    return min(times) if times else None
+
+
+# ---------------------------------------------------------------- the page's figures
+def limit_breaks(quests, progress, lv, genkai):
+    """The limit break quests: [{"n", "id", "name", "from", "to", "done", "current", "at", "by"}]. at: when the
+    monitor saw it done (None when before it looked); by: the first level above its old cap in the travel log."""
+    jeuno = quests.get(3) or {"done": [], "current": []}
+    seen = (progress or {}).get("q") or {}
+    out = []
+    for n, (qid, name, lo, hi) in enumerate(LIMIT_BREAKS, 1):
+        done, cur = qid in jeuno["done"], qid in jeuno["current"]
+        if n > LIMIT_SHOWN and not (done or cur):
+            continue
+        at = seen.get("3:%d" % qid) or None
+        out.append({"n": n, "id": qid, "name": name, "from": lo, "to": hi, "done": done, "current": cur,
+                    "at": at, "by": level_above(lv, lo) if done else None})
+    return out
+
+
+def quest_lists(quests, names, progress):
+    """[{"log", "name", "done": [{"id", "name", "at"}], "current": [...]}] for the logs with any."""
+    seen = (progress or {}).get("q") or {}
+    out = []
+    for log, log_name in QUEST_LOGS:
+        rec = quests.get(log)
+        if not rec:
+            continue
+        ln = names.get(log) or {}
+        row = lambda q: {"id": q, "name": ln.get(q) or "Quest %d" % q, "at": seen.get("%d:%d" % (log, q)) or None}
+        out.append({"log": log, "name": log_name, "done": [row(q) for q in rec["done"]],
+                    "current": [row(q) for q in rec["current"]]})
+    return out
+
+
+def mission_lists(missions, names, progress):
+    """[{"log", "name", "done": [...], "current": {"id", "name"} or None}] for the logs started."""
+    seen = (progress or {}).get("m") or {}
+    out = []
+    for log, log_name in MISSION_LOGS:
+        rec = missions.get(log)
+        ln = names.get(log) or {}
+        if not rec or not ln:
+            continue
+        done = missions_done(log, rec, ln)
+        current = rec.get("current", NONE_MISSION)
+        started = bool(done) or (log in NATION_LOGS and current != NONE_MISSION)
+        if not started:
+            continue
+        cur = {"id": current, "name": ln[current]} if current in ln and current not in done else None
+        out.append({"log": log, "name": log_name, "of": len(ln),
+                    "done": [{"id": m, "name": ln[m], "at": seen.get("%d:%d" % (log, m)) or None} for m in done],
+                    "current": cur})
+    return out
+
+
+def done_keys(quests, missions, mission_ids):
+    """("log:id" of every quest done, of every mission done) for Progress."""
+    q = ["%d:%d" % (log, i) for log, rec in quests.items() for i in rec["done"]]
+    m = ["%d:%d" % (log, i) for log, rec in missions.items() for i in missions_done(log, rec, mission_ids.get(log) or {})]
+    return q, m
+
+
+def kill_summary(rec, zone_names):
+    """The page's kills: totals, each monster (most first), the newest kills, kills per day."""
+    if not rec:
+        return None
+    mobs = []
+    for key, (count, lo, hi, first, last, nm, me) in rec["mobs"].items():
+        zone, name = key.split("|", 1)
+        mobs.append({"zone": int(zone), "area": zone_names.get(int(zone), ""), "name": mob_name(name), "count": count,
+                     "lo": lo, "hi": hi, "first": first, "last": last, "nm": bool(nm), "me": me})
+    mobs.sort(key=lambda r: (-r["count"], r["name"]))
+    recent = [{"t": t, "zone": z, "area": zone_names.get(z, ""), "name": mob_name(n), "lvl": l, "nm": bool(nm),
+               "me": bool(me), "pl": pl, "job": j} for t, z, n, l, nm, me, pl, j in reversed(rec["recent"])]
+    return {"total": rec["total"], "me": rec["me"], "since": rec["first"], "last": rec["last"], "mobs": mobs,
+            "kinds": len(mobs), "recent": recent, "days": rec["days"]}
+
+
+def nm_kills(history, kill_rec, zone_names):
+    """The NMs you beat: from the NM history (kills marked yours) and the kill log's NMs; the larger count of the two
+    for an NM in both (they overlap since the kill log started)."""
+    out = {}
+    for key, rec in ((history or {}).get("nms") or {}).items():
+        rows = [r for r in rec.get("kills") or [] if r and r[-1]]
+        if not rows:
+            continue
+        zone, name = key.split(":", 1)
+        out[(int(zone), name)] = {"count": len(rows), "first": min(r[0] for r in rows), "last": max(r[0] for r in rows)}
+    for key, row in ((kill_rec or {}).get("mobs") or {}).items():
+        if not row[5]:
+            continue
+        zone, name = key.split("|", 1)
+        k = (int(zone), name)
+        have = out.get(k)
+        if have is None:
+            out[k] = {"count": row[0], "first": row[3], "last": row[4]}
+        else:
+            have.update({"count": max(have["count"], row[0]), "first": min(have["first"], row[3]),
+                         "last": max(have["last"], row[4])})
+    rows = [{"zone": z, "area": zone_names.get(z, ""), "name": mob_name(n), **v} for (z, n), v in out.items()]
+    rows.sort(key=lambda r: -r["last"])
+    return rows
+
+
+def places(zones, progress, trail, heat, zone_names):
+    """Every area visited: [{"zone", "area", "first", "seconds"}], the most played first. first: the first point in
+    the travel log, else when the monitor first saw it visited (None when before both)."""
+    seen = (progress or {}).get("z") or {}
+    first = (trail or {}).get("first") or {}
+    secs = {str(z): v[0] for z, v in ((heat or {}).get("zones") or {}).items()}
+    out = []
+    for z in sorted(set(zones) | {int(k) for k in first} | {int(k) for k in secs}):
+        if z == 0:
+            continue
+        t = first.get(str(z))
+        t = t if t is not None else (seen.get(str(z)) or None)
+        out.append({"zone": z, "area": zone_names.get(z, "Area %d" % z), "first": t,
+                    "seconds": int(secs.get(str(z), 0))})
+    out.sort(key=lambda r: (-r["seconds"], r["area"]))
+    return out
