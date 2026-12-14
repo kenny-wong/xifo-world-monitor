@@ -663,7 +663,10 @@ import world_monitor_update as update_info
 #          the missions and quests finished. GET /api/me?char=; world_monitor_stats.py. The add-on's new kill_log.lua
 #          logs each monster your party defeats (log/kill_log.jsonl, counted into the kit's logs/stats/kills.json); the
 #          monitor keeps the time each quest, mission and area first shows done (logs/stats/progress.json, once a minute)
-VERSION = "2.70.0"
+#   2.70.1 NM cards (user, 2026-12-14): notes give retail's values only (the era note's server-setting remark gone,
+#          first spawn after a fresh start not scaled by Timed NM wait, an era window one note); a lottery spot's
+#          respawn waits are their own Respawn line and the notes no longer repeat them
+VERSION = "2.70.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
