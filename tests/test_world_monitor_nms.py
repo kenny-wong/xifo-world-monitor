@@ -426,8 +426,17 @@ check(d["retail"] == "15% a kill, cooldown 1 h" and d["yours"] == "100% a kill, 
       "lottery with a module's cooldown: %s / %s" % (d["retail"], d["yours"]))
 check("after you kill a placeholder, the spot respawns 5 min later and rolls for the NM" in d["notes"],
       "lottery: the roll comes when the spot respawns: %s" % d["notes"])
-check("after you kill the NM, it pops again 5 min later, every time (100% chance, and its 36 s cooldown is over"
-      " by then)" in d["notes"], "lottery: 100%% and a cooldown shorter than the respawn: back every respawn: %s" % d["notes"])
+check("after you kill the NM, a placeholder spawns 5 min later; the NM can pop again only after its 1 h cooldown"
+      in d["notes"] and not any("36 s" in n or "100%" in n for n in d["notes"]),
+      "lottery notes give retail's chance and cooldown, not your RULES: %s" % d["notes"])
+sure = {"kind": "lottery", "name": "Sure Thing", "ids": [1], "cond": [],
+        "time": {"slots": [{"chance": 100, "cooldown": 60, "ph": ["Bat"], "wait": [300, 300], "respawn": 300}],
+                 "calls": []}}
+check("after you kill the NM, it pops again 5 min later, every time (100% chance, and its 1 min cooldown is over"
+      " by then)" in nms.describe(sure, st)["notes"], "lottery at 100%% on retail: back every respawn")
+check("after you kill the NM, it pops again 5 min later, every time (100% chance, and it has no cooldown)"
+      in nms.describe(dict(sure, time={"slots": [dict(sure["time"]["slots"][0], cooldown=0)], "calls": []}), st)["notes"],
+      "lottery at 100%% without a cooldown")
 # (2.66.1) two spawn points in one shared slot: the slot is listed once per id, its notes only once
 twin = dict(emperor, ids=[1, 2], time=dict(emperor["time"], slots=emperor["time"]["slots"] * 2))
 d = nms.describe(twin, fast)
@@ -436,12 +445,9 @@ check(len(d["notes"]) == len(set(d["notes"])) and "2 spawn points" in d["notes"]
 d = nms.describe(emperor, dict(st, NM_LOTTERY_CHANCE=1.0, NM_LOTTERY_COOLDOWN=1.0))
 check("after you kill the NM, a placeholder spawns 5 min later; the NM can pop again only after its 1 h cooldown"
       in d["notes"], "lottery on retail rules: a placeholder first while the cooldown runs: %s" % d["notes"])
-d = nms.describe(emperor, dict(st, NM_LOTTERY_CHANCE=1.0, NM_LOTTERY_COOLDOWN=0.0))
+d = nms.describe(dict(emperor, time={"slots": [dict(emperor["time"]["slots"][0], cooldown=0)], "calls": []}), st)
 check("after you kill the NM, the spot respawns 5 min later and rolls for it again" in d["notes"],
       "lottery without a cooldown: rolls again: %s" % d["notes"])
-d = nms.describe(emperor, dict(st, NM_LOTTERY_CHANCE=50.0, NM_LOTTERY_COOLDOWN=0.0))
-check("after you kill the NM, it pops again 5 min later, every time (100% chance, and it has no cooldown)"
-      in d["notes"], "lottery at 100%% without a cooldown: %s" % d["notes"])
 # (2026-12-05) drop chances as the map server rolls them: Treasure Hunter bracket, times Monster item drops
 check(nms.drop_chance(150) == 15.0 and nms.drop_chance(150, 2.0) == 30.0, "drop chance: common 15%, x2 = 30%")
 check(nms.drop_chance(150, 2.0, 1) == 60.0 and nms.drop_chance(150, 2.0, 2) == 80.0 and nms.drop_chance(150, 1.0, 4) == 45.0,

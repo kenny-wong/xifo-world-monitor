@@ -435,14 +435,15 @@ def describe(nm, settings):
                              % span(sl["wait"]))
             again = sl.get("respawn")
             if again:
-                # (2026-12-14, user: "explain this in clearer way") what you do first, then what happens
-                if chance >= 100 and cd_left <= again:
-                    why = "its %s cooldown is over by then" % dur(cd_left) if cd_left else "it has no cooldown"
+                # (2026-12-14, user: "explain this in clearer way") what you do first, then what happens; retail
+                # chance and cooldown only ("dont include something modified by own config": that is the yours line)
+                if sl["chance"] >= 100 and cd <= again:
+                    why = "its %s cooldown is over by then" % dur(cd) if cd else "it has no cooldown"
                     notes.append("after you kill the NM, it pops again %s later, every time (100%% chance, and %s)"
                                  % (dur(again), why))
-                elif cd_left > again:
+                elif cd > again:
                     notes.append("after you kill the NM, a placeholder spawns %s later; the NM can pop again only"
-                                 " after its %s cooldown" % (dur(again), dur(cd_left)))
+                                 " after its %s cooldown" % (dur(again), dur(cd)))
                 else:
                     notes.append("after you kill the NM, the spot respawns %s later and rolls for it again"
                                  % dur(again))
