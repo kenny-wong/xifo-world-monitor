@@ -75,8 +75,10 @@ function drawTiles(d) {
   const h = d.char.history || {};
   const k = d.kills;
   const t = d.time;
-  const questsDone = d.quests.reduce((n, l) => n + l.done.length, 0);
-  const missionsDone = d.missions.reduce((n, l) => n + l.done.length, 0);
+  const questsDone = d.quests.reduce((n, l) => n + l.done_n, 0);
+  const questsNow = d.quests.reduce((n, l) => n + l.items.filter((it) => it.current).length, 0);
+  const missionsDone = d.missions.reduce((n, l) => n + l.done_n, 0);
+  const storiesBegun = d.missions.filter((l) => l.done_n || l.groups.some((g) => g.items.some((it) => it.current))).length;
   const since = d.trail_since ? `since ${when(d.trail_since, false)}` : 'no travel log yet';
   $('#me-tiles').innerHTML = [
     tile('Monsters defeated', fmt(h.enemies_defeated ?? (k ? k.total : 0)),
@@ -88,8 +90,8 @@ function drawTiles(d) {
     tile('On the move', hours(t.move), `${share(t.move, t.logged)} of ${hours(t.logged)} ${since}`,
       'Time walking or running, from the travel log (a step of 3 yalms or more between two looks 5 s apart)'),
     tile('Areas visited', fmt(d.places.length), d.char.history.distance_travelled ? `${fmt(d.char.history.distance_travelled)} yalms walked` : ''),
-    tile('Quests done', fmt(questsDone), `${fmt(d.quests.reduce((n, l) => n + l.current.length, 0))} in progress`),
-    tile('Missions done', fmt(missionsDone), d.missions.length ? `${d.missions.length} story lines` : 'none started'),
+    tile('Quests done', fmt(questsDone), `${fmt(questsNow)} in progress`),
+    tile('Missions done', fmt(missionsDone), storiesBegun ? `${storiesBegun} of ${d.missions.length} story lines begun` : 'none started'),
   ].join('');
 }
 
@@ -177,23 +179,37 @@ function drawLevels(d) {
     : '<p class="muted">No level-ups in the travel log yet</p>';
 }
 
-function logBlock(l, items, before, kind) {
-  const done = items.done.map((q) => `<li><span>${esc(q.name)}</span>${dateCell(q.at, before)}</li>`).join('');
-  const cur = kind === 'quest'
-    ? items.current.map((q) => `<li class="is-now"><span>${esc(q.name)}</span><span class="me-state now">In progress</span></li>`).join('')
-    : (items.current ? `<li class="is-now"><span>${esc(items.current.name)}</span><span class="me-state now">Current</span></li>` : '');
-  const count = kind === 'mission' ? `${items.done.length} of ${items.of}` : `${items.done.length} done`;
-  return `<div class="me-log"><h3>${logName(l)} <span class="muted">${count}</span></h3><ol>${done}${cur}</ol></div>`;
+// (2.71.0) a row of a mission or quest list: a tick box, its number, its name, and when it was done
+function tickRow(it, before) {
+  const cls = it.done ? 'done' : it.current ? 'now' : '';
+  const box = `<span class="me-tick ${cls}" aria-label="${it.done ? 'Done' : it.current ? 'Current' : 'Not done'}">${it.done ? '&#10003;' : it.current ? '&#9654;' : ''}</span>`;
+  const date = it.done ? (it.at ? when(it.at, false) : '') : (it.current ? 'now' : '');
+  const title = it.done ? (it.at ? `Done ${when(it.at)}` : `Done ${before}`) : (it.current ? 'Your current one' : 'Not done yet');
+  return `<li class="${cls}${it.leg ? ' leg' : ''}" title="${esc(title)}">${box}<span class="me-no">${esc(it.no || '')}</span>`
+    + `<span class="me-name">${esc(it.name)}</span><span class="me-at">${date}</span></li>`;
 }
+
+function bar(done, of) {
+  return `<div class="me-sum"><span class="me-prog" title="${done} of ${of}"><i style="width:${of ? (100 * done) / of : 0}%"></i></span>`
+    + `<span class="me-count">${done} / ${of}</span></div>`;
+}
+
+const questOpen = new Map(); // quest log -> open or not, once you clicked it (else: open when any of it is done)
 
 function drawLists(d) {
   const before = d.tracking_since ? `before ${when(d.tracking_since, false)}` : 'earlier';
-  $('#me-missions').innerHTML = d.missions.length
-    ? d.missions.map((l) => logBlock(l.name, l, before, 'mission')).join('')
-    : '<p class="muted">No mission started yet</p>';
-  $('#me-quests').innerHTML = d.quests.length
-    ? d.quests.map((l) => logBlock(l.name, l, before, 'quest')).join('')
-    : '<p class="muted">No quest done yet</p>';
+  $('#me-missions-hint').textContent = d.expansions_off?.length
+    ? `your nation and the expansions on your server; off: ${d.expansions_off.join(', ')}` : 'your nation and every expansion';
+  $('#me-missions').innerHTML = d.missions.map((l) => `<div class="me-story">`
+    + `<h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}`
+    + l.groups.map((g) => `${g.name ? `<h4>${esc(g.name)}</h4>` : ''}<ol class="me-ticks">${g.items.map((it) => tickRow(it, before)).join('')}</ol>`).join('')
+    + '</div>').join('') || '<p class="muted">No missions on this server</p>';
+  $('#me-quests').innerHTML = d.quests.map((l) => {
+    const open = questOpen.has(l.log) ? questOpen.get(l.log) : l.items.some((it) => it.done || it.current);
+    return `<details class="me-story" data-log="${l.log}"${open ? ' open' : ''}><summary><h3>${logName(l.name)}</h3>`
+      + `${bar(l.done_n, l.of)}</summary>`
+      + `<ol class="me-ticks">${l.items.map((it) => tickRow(it, before)).join('')}</ol></details>`;
+  }).join('') || '<p class="muted">No quests on this server</p>';
 }
 
 export function drawMe() {
@@ -244,4 +260,9 @@ export function setupMe() {
     refreshMe(true);
   });
   window.addEventListener('wm-lang', drawMe);
+  // a quest log opened or closed by hand stays so when the tab draws again
+  $('#me-quests').addEventListener('toggle', (e) => {
+    const box = e.target.closest('details[data-log]');
+    if (box) questOpen.set(Number(box.dataset.log), box.open);
+  }, true);
 }

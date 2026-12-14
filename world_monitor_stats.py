@@ -47,6 +47,15 @@ MISSION_LOGS = [(0, "San d'Oria"), (1, "Bastok"), (2, "Windurst"), (3, "Rise of 
 MISSION_LOG_KEYS = {"SANDORIA": 0, "BASTOK": 1, "WINDURST": 2, "ZILART": 3, "TOAU": 4, "WOTG": 5, "COP": 6,
                     "ASSAULT": 7, "CAMPAIGN": 8, "ACP": 9, "AMK": 10, "ASA": 11, "SOA": 12, "ROV": 13, "TVR": 14}
 NATION_LOGS = (0, 1, 2)
+# (2.71.0) the expansion each mission and quest log belongs to (None: the original game, always on); the server's
+# ENABLE_<KEY> switch says whether it is on
+MISSION_LOG_EXP = {3: "rotz", 6: "cop", 4: "toau", 5: "wotg", 9: "acp", 10: "amk", 11: "asa", 12: "soa", 13: "rov",
+                   14: "tvr"}
+QUEST_LOG_EXP = {6: "toau", 7: "wotg", 8: "abyssea", 9: "soa", 10: "soa"}
+EXPANSION_NAMES = [("rotz", "Rise of the Zilart"), ("cop", "Chains of Promathia"), ("toau", "Treasures of Aht Urhgan"),
+                   ("wotg", "Wings of the Goddess"), ("acp", "A Crystalline Prophecy"), ("amk", "A Moogle Kupo d'Etat"),
+                   ("asa", "A Shantotto Ascension"), ("abyssea", "Abyssea"), ("soa", "Seekers of Adoulin"),
+                   ("rov", "Rhapsodies of Vana'diel"), ("tvr", "The Voracious Resurgence")]
 COP_LOG = 6
 
 # The limit break quests (Jeuno log 3): quest id, name, the level cap before and after
@@ -85,9 +94,11 @@ def mob_name(name):
     return str(name or "").replace("_", " ")
 
 
-def _sections(text, pattern, keys):
-    """{log id: {id: name}} from a Lua table of sections `[<pattern>] = { NAME = id, ... }`; commented lines and NONE
-    left out, the first name of an id kept."""
+def _sections(text, pattern, keys, chapters=None):
+    """{log id: {id: name}} (in the file's order) from a Lua table of sections `[<pattern>] = { NAME = id, ... }`;
+    commented lines and NONE left out, the first name of an id kept. chapters: a dict filled with {log id: {first id
+    of a chapter: chapter title}} from the lines marked "-- Category" (Promathia's chapters; a commented one names the
+    chapter that starts at the next id). "Sub-category" lines are not chapters."""
     out = {}
     heads = list(re.finditer(pattern, text))
     for i, m in enumerate(heads):
@@ -98,10 +109,19 @@ def _sections(text, pattern, keys):
         end = re.search(r"^\s*\},?\s*$", body, re.M)
         body = body[:end.start()] if end else body
         names = out.setdefault(log, {})
+        pending = None
         for line in body.splitlines():
+            if chapters is not None and re.search(r"--.*\bCategory\b", line) and "Sub-category" not in line:
+                c = re.match(r"^\s*(?:--\s*)?([A-Z][A-Z0-9_]*)\s*=", line)
+                if c:
+                    pending = pretty(c.group(1))
             e = re.match(r"^\s*([A-Z][A-Z0-9_]*)\s*=\s*(\d+)", line)
             if e and e.group(1) != "NONE":
-                names.setdefault(int(e.group(2)), pretty(e.group(1)))
+                mid = int(e.group(2))
+                names.setdefault(mid, pretty(e.group(1)))
+                if pending:
+                    chapters.setdefault(log, {})[mid] = pending
+                    pending = None
     return out
 
 
@@ -119,10 +139,11 @@ def quest_names(server):
     return _sections(text, r"\[xi\.quest\.area\[xi\.questLog\.(\w+)\]\]\s*=\s*\{", QUEST_LOG_KEYS)
 
 
-def mission_names(server):
-    """{mission log: {mission id: title}} from the server's scripts/globals/missions.lua ({} without one)."""
+def mission_names(server, chapters=None):
+    """{mission log: {mission id: title}} from the server's scripts/globals/missions.lua ({} without one); chapters:
+    see _sections."""
     text = _read(os.path.join(server or "", "scripts", "globals", "missions.lua"))
-    return _sections(text, r"\[xi\.mission\.area\[xi\.mission\.log_id\.(\w+)\]\]\s*=\s*\{", MISSION_LOG_KEYS)
+    return _sections(text, r"\[xi\.mission\.area\[xi\.mission\.log_id\.(\w+)\]\]\s*=\s*\{", MISSION_LOG_KEYS, chapters)
 
 
 # ---------------------------------------------------------------- the database's bit fields
@@ -406,40 +427,99 @@ def limit_breaks(quests, progress, lv, genkai):
     return out
 
 
-def quest_lists(quests, names, progress):
-    """[{"log", "name", "done": [{"id", "name", "at"}], "current": [...]}] for the logs with any."""
+def quest_lists(quests, names, progress, enabled=lambda key: True):
+    """(2.71.0, user 2026-12-14: "Show all ... with tick when it is done") Every quest of each quest log whose
+    expansion is on (and of any log with a quest done or begun), in the file's order:
+    [{"log", "name", "exp", "done_n", "of", "items": [{"id", "name", "done", "current", "at"}]}]."""
     seen = (progress or {}).get("q") or {}
     out = []
     for log, log_name in QUEST_LOGS:
-        rec = quests.get(log)
-        if not rec:
+        rec = quests.get(log) or {"done": [], "current": []}
+        exp = QUEST_LOG_EXP.get(log)
+        ln = dict(names.get(log) or {})
+        for q in rec["done"] + rec["current"]:
+            ln.setdefault(q, "Quest %d" % q)
+        if not ln or not (enabled(exp) or rec["done"] or rec["current"]):
             continue
-        ln = names.get(log) or {}
-        row = lambda q: {"id": q, "name": ln.get(q) or "Quest %d" % q, "at": seen.get("%d:%d" % (log, q)) or None}
-        out.append({"log": log, "name": log_name, "done": [row(q) for q in rec["done"]],
-                    "current": [row(q) for q in rec["current"]]})
+        done, cur = set(rec["done"]), set(rec["current"])
+        items = [{"id": q, "name": n, "done": q in done, "current": q in cur,
+                  "at": seen.get("%d:%d" % (log, q)) or None} for q, n in ln.items()]
+        out.append({"log": log, "name": log_name, "exp": exp, "done_n": len(done), "of": len(items), "items": items})
     return out
 
 
-def mission_lists(missions, names, progress):
-    """[{"log", "name", "done": [...], "current": {"id", "name"} or None}] for the logs started."""
+def nation_groups(ids):
+    """A nation's missions by rank, as the game numbers them (the same layout in all three): [(rank, [(number,
+    id)])]; the journey to the other nations (ids 6-9) are legs of 2-3 (number None)."""
+    layout = [(1, [0, 1, 2]), (2, [3, 4, 5, 6, 7, 8, 9]), (3, [10, 11, 12]), (4, [13]), (5, [14, 15]), (6, [16, 17]),
+              (7, [18, 19]), (8, [20, 21]), (9, [22, 23])]
+    out, placed = [], set()
+    for rank, members in layout:
+        rows, n = [], 0
+        for mid in members:
+            if mid not in ids:
+                continue
+            placed.add(mid)
+            if rank == 2 and mid > 5:
+                rows.append((None, mid))
+            else:
+                n += 1
+                rows.append(("%d-%d" % (rank, n), mid))
+        if rows:
+            out.append((rank, rows))
+    rest = [m for m in ids if m not in placed]
+    if rest:
+        out.append((None, [(None, m) for m in rest]))
+    return out
+
+
+def mission_lists(missions, names, progress, nation=None, enabled=lambda key: True, chapters=None):
+    """(2.71.0, user 2026-12-14: "Show all missions within my expansion and with tick when it is done") Every mission
+    of your nation's story and of each expansion that is on, by rank (nations), chapter (Promathia) or in order:
+    [{"log", "name", "exp", "done_n", "of", "groups": [{"name", "items": [{"id", "no", "name", "done", "current",
+    "leg", "at"}]}]}]. Another nation's story is shown only when you did any of it."""
     seen = (progress or {}).get("m") or {}
     out = []
     for log, log_name in MISSION_LOGS:
-        rec = missions.get(log)
+        rec = missions.get(log) or {"current": NONE_MISSION, "flags": []}
         ln = names.get(log) or {}
-        if not rec or not ln:
+        exp = MISSION_LOG_EXP.get(log)
+        if not ln:
             continue
-        done = missions_done(log, rec, ln)
+        done = set(missions_done(log, rec, ln))
+        if log in NATION_LOGS:
+            if log != nation and not done:
+                continue
+        elif not (enabled(exp) or done):
+            continue
         current = rec.get("current", NONE_MISSION)
         started = bool(done) or (log in NATION_LOGS and current != NONE_MISSION)
-        if not started:
-            continue
-        cur = {"id": current, "name": ln[current]} if current in ln and current not in done else None
-        out.append({"log": log, "name": log_name, "of": len(ln),
-                    "done": [{"id": m, "name": ln[m], "at": seen.get("%d:%d" % (log, m)) or None} for m in done],
-                    "current": cur})
+
+        def item(mid, no=None, leg=False):
+            return {"id": mid, "no": no, "name": ln[mid], "done": mid in done, "leg": leg,
+                    "current": started and mid == current and mid not in done,
+                    "at": seen.get("%d:%d" % (log, mid)) or None}
+
+        if log in NATION_LOGS:
+            groups = [{"name": "Rank %d" % rank if rank else "Other",
+                       "items": [item(mid, no, no is None and rank == 2) for no, mid in rows]}
+                      for rank, rows in nation_groups(list(ln))]
+        else:
+            marks = (chapters or {}).get(log) or {}
+            groups, n = [], 0
+            for mid in ln:
+                if mid in marks or not groups:
+                    groups.append({"name": "Chapter %d: %s" % (len(groups) + 1, marks[mid]) if mid in marks else "",
+                                   "items": []})
+                n += 1
+                groups[-1]["items"].append(item(mid, None if marks else str(n)))
+        out.append({"log": log, "name": log_name, "exp": exp, "done_n": len(done), "of": len(ln), "groups": groups})
     return out
+
+
+def expansions_off(enabled):
+    """The expansions with missions or quests that are switched off on this server (names)."""
+    return [name for key, name in EXPANSION_NAMES if not enabled(key)]
 
 
 def done_keys(quests, missions, mission_ids):

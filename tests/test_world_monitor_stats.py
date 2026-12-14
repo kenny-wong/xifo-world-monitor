@@ -73,6 +73,11 @@ xi.quest.id =
         ATOP_THE_HIGHEST_MOUNTAINS = 129,
         SAME_ID_AGAIN              = 129,
     },
+
+    [xi.quest.area[xi.questLog.AHT_URHGAN]] =
+    {
+        AN_EMPTY_VESSEL = 5,
+    },
 }
 """)
     write(os.path.join(server, "scripts", "globals", "missions.lua"), """
@@ -91,8 +96,10 @@ xi.mission.id =
     },
     [xi.mission.area[xi.mission.log_id.COP]] =
     {
-        ANCIENT_FLAMES_BECKON = 101,
-        THE_RITES_OF_LIFE     = 110,
+        ANCIENT_FLAMES_BECKON = 101, -- Category
+        THE_RITES_OF_LIFE     = 110, -- +
+        -- THE_ISLE_OF_FORGOTTEN_SAINTS =     -- Category
+        -- EMERALD_WATERS               =     -- Sub-category
         BELOW_THE_ARKS        = 118,
     },
     [xi.mission.area[xi.mission.log_id.SOA]] =
@@ -102,13 +109,18 @@ xi.mission.id =
     },
 }
 """)
-    qn, mn = st.quest_names(server), st.mission_names(server)
+    chapters = {}
+    qn, mn = st.quest_names(server), st.mission_names(server, chapters)
     check(qn == {0: {0: "A Sentrys Peril", 15: "Lizard Skins"}, 3: {128: "In Defiant Challenge",
-                                                                    129: "Atop the Highest Mountains"}},
+                                                                    129: "Atop the Highest Mountains"},
+                 6: {5: "An Empty Vessel"}},
           "quests by log, commented lines left out, the first name of an id kept (%s)" % qn)
     check(mn.get(0) == {0: "Smash the Orcish Scouts", 1: "Bat Hunt", 2: "Save the Children"} and 65535 not in mn[0],
           "missions by log, NONE left out (%s)" % mn.get(0))
     check(set(mn) == {0, 6, 12}, "the 'nation' table is not a log (%s)" % sorted(mn))
+    check(chapters == {6: {101: "Ancient Flames Beckon", 118: "The Isle of Forgotten Saints"}},
+          "chapters: a marked line starts one, a commented one starts at the next id, sub-categories are not (%s)" % chapters)
+    check(list(mn[6]) == [101, 110, 118], "missions in the file's order")
     check(st.quest_names(os.path.join(tmp, "none")) == {}, "no server: no names")
 
     real = (sys.argv[1] if len(sys.argv) > 1 else server_dir()) or ""
@@ -158,14 +170,40 @@ xi.mission.id =
     again = st.Progress(os.path.join(tmp, "stats", "progress.json"))
     check(again.of(1)["q"]["3:129"] == 2000 and again.of(2) is None, "kept in its file")
 
-    lists = st.quest_lists(dq, qn, rec)
-    check([l["name"] for l in lists] == ["San d'Oria", "Jeuno"] and lists[1]["current"][0]["name"] == "Atop the Highest Mountains",
-          "quest lists by log (%s)" % lists)
-    ml = st.mission_lists(dm, mn, rec)
-    check([l["log"] for l in ml] == [0, 6, 12] and ml[0]["current"]["name"] == "Save the Children" and ml[0]["of"] == 3,
-          "mission lists: the logs started, the current one (%s)" % [(l["log"], l["current"]) for l in ml])
-    check(st.mission_lists({0: {"current": 0xFFFF, "flags": []}, 6: {"current": 101, "flags": []}}, mn, None) == [],
-          "a log not started is left out")
+    lists = st.quest_lists(dq, qn, rec, enabled=lambda k: k != "toau")
+    check([l["name"] for l in lists] == ["San d'Oria", "Jeuno"], "quest logs, an expansion that is off left out (%s)" % lists)
+    jeuno = lists[1]
+    check([(i["name"], i["done"], i["current"]) for i in jeuno["items"]]
+          == [("In Defiant Challenge", True, False), ("Atop the Highest Mountains", False, True)]
+          and jeuno["done_n"] == 1 and jeuno["of"] == 2, "every quest of a log with done and current (%s)" % jeuno)
+    check([l["log"] for l in st.quest_lists(dq, qn, rec)] == [0, 3, 6], "all on: the Aht Urhgan log too, nothing done")
+    check(6 in [l["log"] for l in st.quest_lists({6: {"done": [5], "current": []}}, qn, None, lambda k: k != "toau")],
+          "a log of an expansion that is off still shows when you did any of it")
+
+    ml = st.mission_lists(dm, mn, rec, nation=0, enabled=lambda k: k == "cop", chapters=chapters)
+    check([l["log"] for l in ml] == [0, 6, 12], "your nation, the expansions on, and one that is off but begun (%s)"
+          % [l["log"] for l in ml])
+    sandy = ml[0]
+    check(sandy["groups"][0]["name"] == "Rank 1" and [(i["no"], i["done"], i["current"]) for i in sandy["groups"][0]["items"]]
+          == [("1-1", True, False), ("1-2", True, False), ("1-3", False, True)], "a nation by rank, numbered (%s)" % sandy["groups"])
+    cop = ml[1]
+    check([g["name"] for g in cop["groups"]] == ["Chapter 1: Ancient Flames Beckon", "Chapter 2: The Isle of Forgotten Saints"],
+          "Promathia by chapter (%s)" % [g["name"] for g in cop["groups"]])
+    check([(i["id"], i["done"], i["current"]) for g in cop["groups"] for i in g["items"]] == [(101, True, False), (110, True, False), (118, False, True)]
+          and cop["done_n"] == 2 and cop["of"] == 3, "every mission ticked or not, the current one marked")
+    soa = ml[2]
+    check([(i["no"], i["done"]) for i in soa["groups"][0]["items"]] == [("1", True), ("2", False)] and soa["groups"][0]["name"] == "",
+          "no chapters: numbered in order")
+    none = st.mission_lists({}, mn, None, nation=0, enabled=lambda k: True, chapters=chapters)
+    check([l["log"] for l in none] == [0, 6, 12] and not any(i["current"] for l in none for g in l["groups"] for i in g["items"]),
+          "nothing begun: every mission listed, none ticked or current")
+    check([l["log"] for l in st.mission_lists({}, mn, None, nation=1, enabled=lambda k: False)] == [],
+          "another nation's story and the expansions that are off are left out")
+    check(st.expansions_off(lambda k: k in ("rotz", "cop", "toau"))[:2] == ["Wings of the Goddess", "A Crystalline Prophecy"],
+          "the expansions that are off, by name")
+    g = st.nation_groups(list(range(24)))
+    check(len(g) == 9 and [n for n, _ in g[1][1]] == ["2-1", "2-2", "2-3", None, None, None, None] and g[3][1] == [("4-1", 13)],
+          "the nation layout: rank 2's journey legs, rank 4 one mission (%s)" % (g[1],))
 
     lv = [[500, 50, "WAR"], [900, 51, "WAR"], [950, 52, "WAR"]]
     lb = st.limit_breaks({3: {"done": [128], "current": [129]}}, {"q": {"3:128": 0}}, lv, 55)
@@ -303,7 +341,8 @@ xi.mission.id =
     check(out["kills"]["total"] == 5 and out["kill_log"]["file"], "its kills: a new store reads the renamed log too (%s)"
           % (out["kills"] or {}).get("total"))
     check(out["limit"][0]["done"] and out["limit"][1]["current"], "its limit breaks")
-    check(out["quests"][1]["done"][0]["name"] == "In Defiant Challenge" and out["missions"][0]["name"] == "San d'Oria",
+    check(out["quests"][1]["items"][0]["name"] == "In Defiant Challenge" and out["quests"][1]["items"][0]["done"]
+          and out["missions"][0]["name"] == "San d'Oria" and "expansions_off" in out,
           "its quests and missions with names")
     check(len(out["nms"]) == 2 and out["time"]["online"] == 7200 and out["tracking_since"], "NMs, time online, tracking started")
     check(sorted(p["zone"] for p in out["places"]) == [100, 101], "its areas")

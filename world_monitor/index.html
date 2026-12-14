@@ -260,15 +260,16 @@
       <div class="panel-head"><h2>Levels reached</h2><span class="hint">hover a level for when</span></div>
       <div id="me-levels" class="me-levels"></div>
     </section>
-    <section class="panel" aria-label="Missions">
-      <div class="panel-head"><h2>Missions</h2></div>
-      <div id="me-missions" class="scroll me-scroll me-logs"></div>
-    </section>
-    <section class="panel" aria-label="Quests">
-      <div class="panel-head"><h2>Quests</h2></div>
-      <div id="me-quests" class="scroll me-scroll me-logs"></div>
-    </section>
   </div>
+  <!-- (2.71.0, user 2026-12-14: "Show all missions within my expansion and with tick when it is done") -->
+  <section class="panel me-full" aria-label="Missions">
+    <div class="panel-head"><h2>Missions</h2><span class="hint" id="me-missions-hint"></span></div>
+    <div id="me-missions" class="me-book"></div>
+  </section>
+  <section class="panel me-full" aria-label="Quests">
+    <div class="panel-head"><h2>Quests</h2><span class="hint">every quest of each quest log; click a log to open or close it</span></div>
+    <div id="me-quests" class="me-book me-cards"></div>
+  </section>
 </div>
 
 <div class="view view-ai" data-view="ai" hidden>

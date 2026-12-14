@@ -666,7 +666,12 @@ import world_monitor_update as update_info
 #   2.70.1 NM cards (user, 2026-12-14): notes give retail's values only (the era note's server-setting remark gone,
 #          first spawn after a fresh start not scaled by Timed NM wait, an era window one note); a lottery spot's
 #          respawn waits are their own Respawn line and the notes no longer repeat them
-VERSION = "2.70.1"
+#   2.71.0 My stats: missions and quests grouped (user, 2026-12-14: "Can the quests and mission have grouping? Show all
+#          missions within my expansion and with tick when it is done"): every mission of your nation's story (by rank,
+#          numbered 1-1...) and of each expansion on your server (Promathia by chapter, the rest numbered), and every
+#          quest of each quest log (a log opens when any of it is done), each with a tick when done and the current
+#          one marked; the expansions that are off are named
+VERSION = "2.71.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1199,6 +1204,7 @@ class Monitor:
         self.stats_parts = None
         self.stats_lock = threading.Lock()
         self.quest_ids = self.mission_ids = None
+        self.mission_chapters = {}
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -1469,7 +1475,8 @@ class Monitor:
                                     stats_info.Progress(os.path.join(d, "progress.json")),
                                     stats_info.TrailStats(os.path.join(d, "trail_days.json")))
                 self.quest_ids = stats_info.quest_names(self.paths["server"])
-                self.mission_ids = stats_info.mission_names(self.paths["server"])
+                self.mission_chapters = {}
+                self.mission_ids = stats_info.mission_names(self.paths["server"], self.mission_chapters)
             return self.stats_parts
 
     def track_stats(self, now=None):
@@ -1527,6 +1534,12 @@ class Monitor:
         deaths = [{"t": t, "zone": z, "area": zone_names.get(z, ""), "lvl": lvl, "job": job,
                    "by": stats_info.mob_name(by)} for t, z, lvl, job, by in sorted(trail["ko"], reverse=True)]
         feats = self.features()
+        settings = nms_info.read_settings(self.paths["server"])
+
+        def enabled(key):
+            """(2.71.0) An expansion's content is on unless RESTRICT_CONTENT is on and its ENABLE_ switch is off."""
+            return nms_info.content_on(key, settings)
+
         return {
             "chars": players, "char": c, "now": int(time.time()),
             "tracking_since": prog.get("since"), "trail_since": trail["since"],
@@ -1538,8 +1551,10 @@ class Monitor:
             "places": stats_info.places(zones, prog, trail, heat, zone_names),
             "levels": trail["lv"],
             "limit": stats_info.limit_breaks(quests, prog, trail["lv"], c["genkai"]),
-            "quests": stats_info.quest_lists(quests, self.quest_ids, prog),
-            "missions": stats_info.mission_lists(missions, self.mission_ids, prog),
+            "quests": stats_info.quest_lists(quests, self.quest_ids, prog, enabled),
+            "missions": stats_info.mission_lists(missions, self.mission_ids, prog, c.get("nation_id"), enabled,
+                                                 self.mission_chapters),
+            "expansions_off": stats_info.expansions_off(enabled),
         }
 
     def atlas_live(self, since=0):

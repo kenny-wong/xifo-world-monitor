@@ -121,7 +121,10 @@ Your character's own record, one of your characters at a time:
 - **Limit breaks**: the Jeuno quests that raise the level cap, done, in progress or not yet, and when each was done.
 - **Monsters defeated**: each monster with its level, area, how many and when last, and the latest kills one by one.
 - **NMs beaten**, **knockouts** (when, where, by what and at which level), **areas visited** (time spent and first
-  visit), **levels reached** for each job, and the **missions and quests** finished by story line and quest log.
+  visit), and **levels reached** for each job.
+- **Missions**: every mission of your nation's story (by rank, 1-1 to 9-2) and of each expansion your server has on
+  (Promathia by chapter), with a tick on each one done and the current one marked. **Quests**: every quest of each
+  quest log, ticked when done; a log opens by itself when any of it is done.
 
 Totals, quests, missions and areas come from the game's database, so they reach back to the character's start. The
 database keeps no dates: the monitor looks once a minute and keeps the time each quest, mission or area first shows
