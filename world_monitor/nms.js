@@ -34,7 +34,7 @@ const KIND_HELP = {
   voidwalker: "Sensed with an Abyssite from Assai Nybaem (Ru'Lude Gardens): /heal in its area, then follow it",
   battlefield: 'Inside a battlefield (BCNM / KSNM / ENM)',
   instance: 'Inside instanced content (Dynamis, Limbus, Assault, Nyzul...)',
-  unused: 'Placed in the zone data but nothing spawns it',
+  unused: 'In the zone data, but the server never makes it: it has no spot there, or nothing spawns it',
 };
 const STATE_LABEL = { up: 'Up', respawn: 'Respawn', cooldown: 'Cooldown', ready: 'Can pop', waiting: 'Waiting', down: 'Not up', unknown: '' };
 
@@ -1504,7 +1504,7 @@ function drawDetail(spawnsOf = {}) {
       ${row('Behaviour', esc(behave.join(', ')))}
       ${row('Added', added)}
       ${row('Placeholder', esc(phText(n)))}
-      ${row('Where', esc(where.join(', ')) || (n.placed ? '' : '<span class="muted">placed by a script</span>'))}
+      ${row('Where', esc(where.join(', ')) || (n.placed ? '' : `<span class="muted">${n.kind === 'unused' ? 'nowhere: it never spawns' : 'placed by a script'}</span>`))}
       ${row('How (yours)', esc(n.yours))}
       ${row('Pop item', popHtml(d?.pops))}
       ${row('Retail', n.retail !== n.yours ? esc(n.retail) : '')}

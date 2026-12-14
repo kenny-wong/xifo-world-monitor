@@ -529,6 +529,9 @@ def describe(nm, settings):
         retail = yours = {"battlefield": "inside a battlefield", "instance": "inside instanced content",
                           "quest": "during a quest or mission", "other": "scripted: what calls it was not traced",
                           "unused": "never spawns"}.get(k, "")
+        if k == "unused" and t.get("nowhere"):
+            # (2.67.1) its zone data gives it no spot, area or route, so the map server never makes it
+            retail = yours = "never spawns: the zone data gives it no spot and no script spawns it"
     # (2026-12-05) the era module's window from before the November 2013 update: set when the area starts and after
     # each death with setRespawnTime, which Timed NM wait scales
     if era.get("timer"):

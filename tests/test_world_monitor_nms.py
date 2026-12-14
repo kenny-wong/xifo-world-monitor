@@ -1410,8 +1410,23 @@ console.log(JSON.stringify(out));
               and aw[1] == {"date": "16 May 2002", "update": None, "source": None} and aw[2] is None,
               "addedWhen: the NM's own update over its expansion's date: %s" % aw)
 
+print("== NMs the map server never makes (2.67.1)")
+# (user 2026-12-14: Lanky Lenglen said Timed and "placed by a script" at once) a spawn with no at, region or route
+# only keeps its id free, so the server never makes it: never Timed, never a timed condition
+nowhere = nms.describe({"kind": "unused", "name": "Lanky Lenglen", "ids": [17207709], "time": {"nowhere": True}}, st)
+check(nowhere["retail"] == nowhere["yours"] == "never spawns: the zone data gives it no spot and no script spawns it",
+      "no spot in the zone data: never spawns, and says why: %s" % nowhere["yours"])
+check(nms.describe({"kind": "unused", "name": "x", "ids": [1], "time": {}}, st)["yours"] == "never spawns",
+      "other never-spawning NMs keep their words")
+all_nms = nms.load_data()["nms"]
+lanky = [n for n in all_nms if n["name"] == "Lanky Lenglen"]
+check(len(lanky) == 1 and lanky[0]["kind"] == "unused" and lanky[0]["time"].get("nowhere"),
+      "Lanky Lenglen (no spot in Batallia Downs' zone data) never spawns: %s" % [(n["kind"], n.get("time")) for n in lanky])
+spotless = [(n["zone"], n["name"]) for n in all_nms if n["kind"] in ("timed", "condition") and not n.get("spawn")]
+check(not spotless, "every Timed NM has a spawn spot: %s" % spotless)
+
 print("== NM dates checked one by one")
-real = {nms.nm_key(n) for n in nms.load_data()["nms"]}
+real = {nms.nm_key(n) for n in all_nms}
 missing = [k for k in nms.NM_ADDED if k != "2:Orctrap" and k not in real]
 check(not missing, "every NM_ADDED key is an NM in world_monitor/nm_data.json: %s" % missing)
 zones = nms.load_data()["zones"]

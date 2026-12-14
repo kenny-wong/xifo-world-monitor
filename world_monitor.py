@@ -626,7 +626,13 @@ import world_monitor_update as update_info
 #          from 18:00 Vana'diel, in 26 min" instead of "Can pop now", and "Can pop now, until 06:00 (24 min)" inside
 #          them, on the World map too; its card says when its placeholders leave before its own hours end (one sent
 #          away is not killed, so it opens no roll). make_nm_data writes each NM's hours and its placeholders'
-VERSION = "2.67.0"
+#   2.67.1 NMs the map server never makes (user, 2026-12-14: Lanky Lenglen said "Timed" and "placed by a script"):
+#          a spawn with no spot, area or route in the zone data only keeps its id free, so make_nm_data lists an NM
+#          whose every spawn is like that as Never spawns, saying why, and drops such spawns from the others
+#          (52: Lanky Lenglen, Goblin Picaroon in North Gustaberg [S] / West Sarutabaruta [S], Hadal Satiator, 39
+#          battlefield copies...); not in instanced areas, which take their monsters from the database; a pop item's
+#          NMs are listed in a fixed order
+VERSION = "2.67.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -370,6 +370,12 @@ for folder, zid in enum.items():
             spawnOf.setdefault(s["template"], []).append((int(sid), s))
     templateOfId = {sid: s.get("template") for sid, s in spawns.items() if isinstance(s, dict)}
 
+    def made(s):
+        """(2.67.1) whether the map server makes this spawn: it needs a spot (at), an area (region) or a route (path,
+        circuit). One with none only keeps its id free for scripts (zoneutils InsertMobs skips it), so it never exists.
+        Not in an instanced area: an instance takes its monsters from the database (instance_loader.cpp), not this file."""
+        return "instanced" in ztype or any(s.get(k) is not None for k in ("at", "region", "path", "circuit"))
+
     def respawn_of(mid):
         """A spawn's respawn wait in seconds: its own spawn attributes, else its template's (None when neither sets it)."""
         s = spawns.get(mid) or spawns.get(str(mid)) or {}
@@ -459,7 +465,8 @@ for folder, zid in enum.items():
         paired = {}
         for pm in re.finditer(r"xi\.item\.(\w+)\s*\)\s*and\s*npcUtil\.popFromQM\s*\([^)]*?ID\.mob\.(\w+)", bodies):
             paired.setdefault(pm.group(2), []).append(pm.group(1))
-        for key in set(re.findall(r"ID\.mob\.(\w+)", src)):
+        # (2.67.1) in a fixed order: a set's order changes between runs, and with it a pop item's list of NMs
+        for key in sorted(set(re.findall(r"ID\.mob\.(\w+)", src))):
             nm = keyName.get(key)
             if nm:
                 own = sorted(set(paired[key])) if key in paired else items
@@ -532,8 +539,13 @@ for folder, zid in enum.items():
     for name, tm in templates.items():
         if not isinstance(tm, dict):
             continue
-        entries = spawnOf.get(name, [])
-        if entries:
+        # (2.67.1, user 2026-12-14: Lanky Lenglen said Timed and "placed by a script" at once) only the spawns the
+        # server makes; a template whose every spawn has no spot never exists and is listed as never spawning
+        entries = [e for e in spawnOf.get(name, []) if made(e[1])]
+        nowhere = not entries and bool(spawnOf.get(name))
+        if nowhere:
+            entries = spawnOf[name]
+        if entries and not nowhere:
             for dr in (tm.get("loot") or {}).get("drops") or []:
                 dr = dr or {}
                 rate = DROP_RATE.get(dr.get("chance"), dr.get("chance") if isinstance(dr.get("chance"), (int, float)) else 0)
@@ -646,7 +658,10 @@ for folder, zid in enum.items():
                            "ranks": "".join("?abcdefg"[r] for r in ranks)}
         if tm.get("content") and tm.get("content") != "none":
             rec["content"] = tm["content"]  # the content it came with (rotz, wotg, abyssea, rov...), over its area's
-        if name in KINGS and folder in ("dragons_aery", "valley_of_sorrows", "behemoths_dominion"):
+        if nowhere:
+            kind = "unused"
+            rec["time"] = {"nowhere": True}
+        elif name in KINGS and folder in ("dragons_aery", "valley_of_sorrows", "behemoths_dominion"):
             kind = "king"
             # (2026-12-08) and the ??? and item that call it when Land Kings on a timer is off
             rec["time"] = {"window": [75600, 86400], "pops": popRefs.get(name, [])}
