@@ -258,6 +258,10 @@ const out = {
   failed: m.monitorNotice(prog({ restart_error: 'it stopped' }), '1.13.0'),
   badge: m.versionBadge(prog({}), '1.13.0'),
   badgeOld: m.versionBadge(prog({ version: '1.8.0', files: { version: '1.13.0' } }), '1.13.0'),
+  auto: [m.autoReload(m.monitorNotice(prog({}), '1.12.1'), '1.13.0', ''),
+         m.autoReload(m.monitorNotice(prog({}), '1.12.1'), '1.13.0', '1.13.0'),
+         m.autoReload(m.monitorNotice(prog({ files: { version: '1.14.0' } }), '1.13.0'), '1.13.0', ''),
+         m.autoReload(null, '1.13.0', '')],
 };
 // (2.39.1) worldAsker: a stuck program (never answers, only the abort ends it), then one that answers
 let asked = 0;
@@ -291,6 +295,9 @@ console.log(JSON.stringify(out));
         check(r["changed"] is None, "a file saved again, same version (an older program's list): no offer (%s)" % r["changed"])
         check(r["reload"]["action"] == "reload" and "1.12.1" in r["reload"]["text"], "older page: Reload page (%s)" % r["reload"])
         check(r["failed"]["kind"] == "failed" and "it stopped" in r["failed"]["text"], "a failed restart says why (%s)" % r["failed"])
+        check(r["auto"] == [True, False, False, False],
+              "(2.75.1) a page older than the running monitor reloads by itself, once per version; not for a restart "
+              "still to do, nor when in step (%s)" % r["auto"])
         check(r["badge"]["text"] == "v1.13.0" and not r["badge"]["stale"], "badge: one version when in step")
         check(r["badgeOld"]["text"] == "v1.8.0 running, v1.13.0 on disk" and r["badgeOld"]["stale"], "badge: both when not (%s)" % r["badgeOld"])
         a = r["asker"]

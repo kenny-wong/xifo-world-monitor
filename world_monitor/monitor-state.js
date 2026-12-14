@@ -28,6 +28,13 @@ export function monitorNotice(w, pageVersion) {
   return null;
 }
 
+// (2.75.1, user 2026-12-14: "if u can, refresh the existing page in browser") the monitor now runs a newer version
+// than this page (it was restarted from another page, the launcher or a tool): the page reloads by itself, once per
+// version (tried: the version a reload was last tried for, so a page that still comes back old never loops)
+export function autoReload(notice, running, tried) {
+  return Boolean(notice && notice.action === 'reload' && running && running !== tried);
+}
+
 // the version badge in the header: one version when all agree, else both
 export function versionBadge(w, pageVersion) {
   const p = w && w.program;

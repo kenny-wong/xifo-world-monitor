@@ -5,13 +5,14 @@
 // calls startHeader(), which asks /api/world every 5 s for the header alone. Plain DOM, no libraries.
 import { drawServer } from './ai.js';
 import { loadAreas, setupLangButton } from './lang.js';
-import { addonBanner, addonNotice, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
+import { addonBanner, addonNotice, autoReload, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 let pageVersion = null;   // the files' version when this page was loaded: the page's own code is that version
 let fallbackVersion = null; // the page's own version, for a program too old to say (app.js PAGE_VERSION)
 let restarting = null;    // the restart under way: { pid, text }
+const RELOAD_KEY = 'xifo:wm:auto-reload:v1';   // (2.75.1) the version this tab last reloaded itself for
 let world = null;         // the last /api/world answer
 let update = null;        // the last /api/update answer
 let addonAct = null;      // (2.66.0) the add-on banner's Restart add-on: { stage: 'ask' | 'busy' | 'note', text, until }
@@ -73,6 +74,15 @@ function drawMonitor(w) {
     return;
   }
   const n = monitorNotice(w, pageVersion);
+  const running = w && w.program && w.program.version;
+  let tried = '';
+  let canKeep = true;
+  try { tried = sessionStorage.getItem(RELOAD_KEY) || ''; } catch { canKeep = false; /* storage blocked: the button only */ }
+  if (canKeep && autoReload(n, running, tried)) {
+    try { sessionStorage.setItem(RELOAD_KEY, running); } catch { /* storage blocked */ }
+    location.reload();
+    return;
+  }
   banner.hidden = !n;
   if (!n) return;
   banner.className = `mon-banner ${n.kind}`;
