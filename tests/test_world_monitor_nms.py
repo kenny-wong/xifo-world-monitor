@@ -96,11 +96,14 @@ def bmp_header(w, h):
     return struct.pack("<IiiHHIIiiII", 40, w, h, 1, 8, 0, 0, 0, 0, 0, 0)
 
 
+B1_KIND = bytes([10, 0, 0, 0])   # (2.67.2) a palette picture's 4-byte kind, before its palette
+
+
 def map_b1(w, h, colour_at):
     """A palette map: palette entry 0 = parchment, 1 = ink; colour_at(x, y) -> 0/1 (rows stored bottom-up)."""
     pal = bytes([180, 220, 240, 128]) + bytes([20, 60, 90, 128]) + bytes(4 * 254)
     pix = b"".join(bytes(colour_at(x, y) for x in range(w)) for y in reversed(range(h)))
-    return bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(w, h) + pal + pix
+    return bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(w, h) + B1_KIND + pal + pix
 
 
 ink_left = map_b1(16, 16, lambda x, y: 1 if x < 8 else 0)
@@ -108,6 +111,12 @@ w, h, rgba = maps.decode_map(ink_left)
 check((w, h) == (16, 16), "palette map: size")
 check(rgba[0:4] == bytes([90, 60, 20, 255]), "palette map: BGRA palette to RGBA, alpha doubled")
 check(rgba[(0 * 16 + 12) * 4: (0 * 16 + 12) * 4 + 3] == bytes([240, 220, 180]), "palette map: right half is parchment")
+check(maps.decode_map(ink_left[:-1] + b"\x00", 2)[2][:3] == bytes([90, 60, 20]) and len(ink_left) == 0x41 + 40 + 4 + 1024 + 256,
+      "(2.67.2) the palette starts after the picture's 4-byte kind and the pixels after the palette (Remapster's maps "
+      "came out grainy when read 4 bytes early)")
+no_kind = bytes(0x30) + b"\x91" + ink_left[0x31:0x41 + 40] + ink_left[0x41 + 44:]
+check(maps.decode_map(no_kind) == maps.decode_map(ink_left) and maps.MapPixels(no_kind).rgb(0, 0) == (90, 60, 20),
+      "(2.67.2) an item icon's flag 0x91 has no kind: its palette follows the header at once")
 
 
 def map_a1():
@@ -222,7 +231,7 @@ check(maps.dat_path(game, 0x14C0 + 10) is None, "a file the client does not have
 mp = maps.Maps(game, cache_dir=os.path.join(tmp, "cache"), table=table)
 check(mp.available(), "maps available with a table and a game folder")
 png0 = mp.png(0x14C0 + 377)
-check(png0 and png0.startswith(b"\x89PNG") and os.path.isfile(os.path.join(tmp, "cache", "%d.png" % (0x14C0 + 377))),
+check(png0 and png0.startswith(b"\x89PNG") and os.path.isfile(os.path.join(tmp, "cache", "%d-%s.png" % (0x14C0 + 377, maps.DECODE_MARK))),
       "a picture is made once and kept on disk")
 # zone 2: offX -272 -> px = x / 5 + 272. x = -1000 -> px 72 (left half), x = 600 -> px 392 (right half)
 check(mp.place(2, [(-1000, -100), (-990, -110)]) == 0, "a spawn area on the inked part of floor 0 is on floor 0")
@@ -250,7 +259,7 @@ check(packs == [os.path.join(dats, "Maps HD"), os.path.join(dats, "Other")],
       "pivot.ini: packs in order under polplugins/DATs without a root_path, a missing folder skipped, none after a gap: %s" % packs)
 # the pack has a 1024 x 1024 copy of floor 0 (ink on the left half) and a file that is not a map for floor 1
 with open(os.path.join(dats, "Maps HD", "ROM", "3", "1.DAT"), "wb") as f:
-    f.write(bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(1024, 1024) + bytes([180, 220, 240, 128, 20, 60, 90, 128])
+    f.write(bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(1024, 1024) + B1_KIND + bytes([180, 220, 240, 128, 20, 60, 90, 128])
             + bytes(4 * 254) + (bytes([1]) * 512 + bytes(512)) * 1024)
 with open(os.path.join(dats, "Other", "ROM", "3", "2.DAT"), "wb") as f:
     f.write(b"not a map")
@@ -324,7 +333,7 @@ def map_pal(w, h, colours, colour_at):
     """A palette map with its own colours [(r, g, b), ...]; colour_at(x, y) -> palette index."""
     pal = b"".join(bytes([b, g, r, 128]) for r, g, b in colours) + bytes(4 * (256 - len(colours)))
     pix = b"".join(bytes(colour_at(x, y) for x in range(w)) for y in reversed(range(h)))
-    return bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(w, h) + pal + pix
+    return bytes(0x30) + b"\xB1" + b"menumap m_100_00" + bmp_header(w, h) + B1_KIND + pal + pix
 
 
 PARCH, STAIN, FILL, LINE, GRIDC = (232, 200, 136), (218, 185, 109), (236, 210, 150), (200, 160, 80), (190, 150, 90)

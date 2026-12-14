@@ -10,8 +10,12 @@ the horizontal coordinates the server uses) lands on the 512 x 512 picture at
 
 DAT files: VTABLE.DAT[file id] = the ROM number, FTABLE.DAT holds a uint16 at file id * 2: ROM/<v >> 7>/<v & 0x7F>.DAT
 (ROM2 and later have their own ROMn/VTABLEn.DAT and FTABLEn.DAT). A map DAT has a flag byte at 0x30, a 40-byte
-BITMAPINFOHEADER at 0x41 and then either (0xB1) a 256-colour BGRA palette and 8-bit pixels stored bottom-up, or
-(0xA1) "3TXD", 8 bytes and DXT3 blocks stored top-down.
+BITMAPINFOHEADER at 0x41 and then a 4-byte kind: either (0xB1) the number 10, a 256-colour BGRA palette and 8-bit
+pixels stored bottom-up, or (0xA1) "3TXD", 8 bytes and DXT3 blocks stored top-down. (2.67.2: before, the palette was
+read from the kind on, so every colour came from the entry before its own and the pixels started 4 bytes early. The
+game's own palettes run smoothly from entry to entry, so their maps only moved 4 px; Remapster's do not, and its maps
+came out grainy with their walls in the parchment's colour; user, 2026-12-14: "why the big map is so clear but mini
+map is so blur".)
 
 (2.16.0) HD map packs: XIPivot (Ashita's config/pivot/pivot.ini) hands the game a pack's file in place of its own,
 so with the Remapster maps the game shows 2048 x 2048 pictures drawn over the same 512 x 512 map pixels. The page
@@ -63,6 +67,16 @@ REGION_ALIASES = {"Qufim Island": "Qufim", "Tavnazia": "Tavnazian Marquisate", "
                   "Arrapago": "Arrapago Islands", "Alzadaal": "Ruins of Alzadaal"}
 OTHER_BASE = 0x1592
 HEADER_AT = 0x41
+PALETTE_FLAGS = (0xB1, 0x91)    # palette pictures: maps (0xB1) and item icons (0x91, world_monitor_items)
+KIND_BIT = 0x20     # (2.67.2) set in 0xB1 and 0xA1: a 4-byte kind follows the header (10, or "3TXD"); not in 0x91
+
+
+def palette_at(flag):
+    """(2.67.2) Where a palette picture's colours start, after its BITMAPINFOHEADER: past the 4-byte kind when its
+    flag has one (maps), right away when not (item icons, 2105 bytes: header, palette, 32 x 32 pixels)."""
+    return 4 if flag & KIND_BIT else 0
+
+DECODE_MARK = "k4"   # (2.67.2) in cached PNG names and Maps.version(): pictures made by the old reading are not used
 
 
 # ---------------------------------------------------------------- the table (tested)
@@ -247,7 +261,9 @@ def decode_map(data, step=1):
     if not (16 <= width <= 4096 and 16 <= height <= 4096):
         raise ValueError("odd picture size %dx%d" % (width, height))
     at = HEADER_AT + 40
-    if flag == 0xB1 and step > 1:
+    if flag in PALETTE_FLAGS:
+        at += palette_at(flag)
+    if flag in PALETTE_FLAGS and step > 1:
         # (2.18.1) the whole picture, then averaged down (shrink), so no grain turns into specks
         palette = data[at:at + 1024]
         at += 1024
@@ -256,7 +272,7 @@ def decode_map(data, step=1):
         rows = [b"".join(colour[p] for p in data[at + (height - 1 - y) * width: at + (height - y) * width])
                 for y in range(height)]
         return shrink(width, height, b"".join(rows), step)
-    if flag == 0xB1:
+    if flag in PALETTE_FLAGS:
         palette = data[at:at + 1024]
         at += 1024
         out = bytearray(width * height * 4)
@@ -457,7 +473,8 @@ class MapPixels:
             raise ValueError("odd picture size %dx%d" % (width, height))
         at = HEADER_AT + 40
         self.data, self.width, self.height = data, width, height
-        if flag == 0xB1:
+        if flag in PALETTE_FLAGS:
+            at += palette_at(flag)
             self.palette, self.at, self.dxt = data[at:at + 1024], at + 1024, False
             if len(data) < self.at + width * height:
                 raise ValueError("picture cut short")
@@ -683,7 +700,7 @@ class Maps:
         """PNG bytes of a map picture (from the disk cache when it was made before), or None."""
         if file_id in self.pngs:
             return self.pngs[file_id]
-        cached = os.path.join(self.cache_dir, "%d.png" % file_id)
+        cached = os.path.join(self.cache_dir, "%d-%s.png" % (file_id, DECODE_MARK))
         try:
             with open(cached, "rb") as f:
                 data = f.read()
@@ -704,8 +721,11 @@ class Maps:
 
     def version(self):
         """(2.16.0) A short mark of the packs in use: the page puts it in its picture addresses, so a picture the
-        browser kept from before a pack was added or taken off is not shown."""
-        return hashlib.sha1("|".join(self.overlays).encode("utf-8")).hexdigest()[:8] if self.overlays else "game"
+        browser kept from before a pack was added or taken off is not shown. (2.67.2) DECODE_MARK is in it too, so a
+        pack's pictures made by the old reading go; without packs it stays "game" (the game's own maps only moved)."""
+        if not self.overlays:
+            return "game"
+        return hashlib.sha1("|".join(self.overlays + [DECODE_MARK]).encode("utf-8")).hexdigest()[:8]
 
     def source(self, file_id):
         """(2.16.0) (path, pack folder or None): the file the game shows for a file id, from the first pack that has
@@ -737,7 +757,7 @@ class Maps:
             return self.png(file_id)
         tag = hashlib.sha1(("%s|%d|%d" % (path, st.st_size, int(st.st_mtime))).encode("utf-8")).hexdigest()[:10]
         # (2.18.1 "a": the small copies are averaged now; the old point-sampled ones in the cache are not used)
-        name = "%d-%s%s.png" % (file_id, tag, "-%da" % size if size else "")
+        name = "%d-%s%s-%s.png" % (file_id, tag, "-%da" % size if size else "", DECODE_MARK)
         if name in self.pngs:
             return self.pngs[name]
         with self.lock:

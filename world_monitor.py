@@ -632,7 +632,13 @@ import world_monitor_update as update_info
 #          (52: Lanky Lenglen, Goblin Picaroon in North Gustaberg [S] / West Sarutabaruta [S], Hadal Satiator, 39
 #          battlefield copies...); not in instanced areas, which take their monsters from the database; a pop item's
 #          NMs are listed in a fixed order
-VERSION = "2.67.1"
+#   2.67.2 HD maps as clear as the game's (user, 2026-12-14: "why the big map is so clear but mini map is so blur";
+#          Garlaige Citadel map 2): a map picture has a 4-byte kind after its header (10 for a palette picture, as
+#          "3TXD" for DXT), and the palette was read from it on, so every colour came from the entry before its own.
+#          Remapster's palettes are not in colour order, so its maps were grainy with walls in the parchment's colour;
+#          the game's own maps only moved 4 px. Item icons (flag 0x91) have no kind and stay as they were. Pictures
+#          made by the old reading are made again (new cache names, new picture addresses with a pack)
+VERSION = "2.67.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

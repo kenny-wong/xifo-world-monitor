@@ -79,9 +79,10 @@ def icon(record):
     flag = pic[0]
     if flag not in (0x91, 0xB1, 0xA1):
         return None
-    # (the same layout as a map picture with its flag at 0x30: a palette picture, or DXT for a few)
+    # (the same layout as a map picture with its flag at 0x30: a palette picture, or DXT for a few. (2.67.2) The flag
+    # is kept: a 0x91 icon has no 4-byte kind before its palette, a 0xB1 map does)
     try:
-        return maps.decode_map(bytes(0x30) + bytes([0xA1 if flag == 0xA1 else 0xB1]) + pic[1:])
+        return maps.decode_map(bytes(0x30) + pic)
     except (ValueError, struct.error):
         return None
 
