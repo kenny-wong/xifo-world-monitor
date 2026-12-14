@@ -431,18 +431,21 @@ def describe(nm, settings):
             # (2026-12-05) when the roll comes (spawn_slot.cpp): only a kill in the slot opens it, and the slot
             # rolls when it respawns, after the killed monster's own respawn wait
             if sl.get("wait"):
-                notes.append("each kill of its placeholder makes the spot roll %s later, when it respawns"
+                notes.append("after you kill a placeholder, the spot respawns %s later and rolls for the NM"
                              % span(sl["wait"]))
             again = sl.get("respawn")
             if again:
+                # (2026-12-14, user: "explain this in clearer way") what you do first, then what happens
                 if chance >= 100 and cd_left <= again:
-                    notes.append("after its own kill it is back %s later: it wins every roll and its cooldown is over"
-                                 " by then" % dur(again))
+                    why = "its %s cooldown is over by then" % dur(cd_left) if cd_left else "it has no cooldown"
+                    notes.append("after you kill the NM, it pops again %s later, every time (100%% chance, and %s)"
+                                 % (dur(again), why))
                 elif cd_left > again:
-                    notes.append("after its own kill a placeholder comes back %s later; it can win again once its"
-                                 " cooldown is over" % dur(again))
+                    notes.append("after you kill the NM, a placeholder spawns %s later; the NM can pop again only"
+                                 " after its %s cooldown" % (dur(again), dur(cd_left)))
                 else:
-                    notes.append("after its own kill the spot rolls again %s later" % dur(again))
+                    notes.append("after you kill the NM, the spot respawns %s later and rolls for it again"
+                                 % dur(again))
         for c in t.get("calls", []):
             ch, cd = c.get("chance"), c.get("cooldown")
             parts_r.append("%s a kill, cooldown %s" % ("%g%%" % ch[0] if ch else "?%", span(cd) if cd else "?"))
