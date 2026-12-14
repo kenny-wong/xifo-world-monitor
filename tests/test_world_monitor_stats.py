@@ -173,6 +173,7 @@ xi.mission.id =
     check(st.read_dmsg(files[55586])[15] == "トカゲの皮" and 16 not in st.read_dmsg(files[55586]),
           "an inverted one in Shift JIS; an entry without a text left out")
     check(st.read_dmsg(os.path.join(tmp, "nothing.DAT")) == {} and st.read_dmsg(None) == {}, "no file: nothing")
+    check(st.read_dmsg(files[55706], every=True)[0] == ["A Sentry's Peril"], "every text of each entry when asked")
     lists = st.client_lists(game, dat_path=lambda g, fid: files.get(fid))
     check(set(lists["q"]) == {0, 3} and set(lists["m"]) == {6}, "the logs the client has (%s)" % lists.keys())
     check(st.client_lists("", dat_path=lambda g, fid: files.get(fid)) == {"q": {}, "m": {}}, "no client: nothing")

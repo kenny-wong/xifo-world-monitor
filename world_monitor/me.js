@@ -4,6 +4,7 @@
 // (world_monitor_stats.py); this file only draws. Area and quest-log names follow the EN | JP switch.
 import { regionOf } from './areas.js';
 import { areaJa, dual, regionJa } from './lang.js';
+import { openGuide, setupGuide } from './guide.js';
 
 const ASK_EVERY_MS = 30000;
 const KEY = 'xifo:wm:me-char:v1';
@@ -112,7 +113,7 @@ function drawLimit(d) {
     if (q.done) {
       date = q.at ? when(q.at) : (q.by ? `<span title="First seen above level ${q.from} in the travel log">by ${when(q.by)}</span>` : `<span class="muted">${before}</span>`);
     }
-    return `<li class="${q.done ? 'is-done' : q.current ? 'is-now' : ''}"><span class="me-lb">LB${q.n}</span>`
+    return `<li class="${q.done ? 'is-done' : q.current ? 'is-now' : ''} g-row" data-guide="q|3|${q.id}" tabindex="0" role="button" title="Click for the guide"><span class="me-lb">LB${q.n}</span>`
       + `<span class="me-lb-name">${dual(q.name, q.ja)}<span class="muted"> &middot; cap ${q.from} &rarr; ${q.to}</span></span>${state}<span class="me-date">${date}</span></li>`;
   }).join('');
 }
@@ -184,13 +185,14 @@ function drawLevels(d) {
 }
 
 // (2.71.0) a row of a mission or quest list: a tick box, its number, its name, and when it was done
-function tickRow(it, before) {
+function tickRow(it, before, guide = '') {
   const cls = it.done ? 'done' : it.current ? 'now' : '';
   const box = `<span class="me-tick ${cls}" aria-label="${it.done ? 'Done' : it.current ? 'Current' : 'Not done'}">${it.done ? '&#10003;' : it.current ? '&#9654;' : ''}</span>`;
   const date = it.done ? (it.at ? when(it.at, false) : '') : (it.current ? 'now' : '');
   const title = it.done ? (it.at ? `Done ${when(it.at)}` : `Done ${before}`) : (it.current ? 'Your current one' : 'Not done yet');
   const find = `${it.name} ${it.ja || ''}`.toLowerCase();
-  return `<li class="${cls}${it.leg ? ' leg' : ''}" title="${esc(title)}" data-find="${esc(find)}">${box}<span class="me-no">${esc(it.no || '')}</span>`
+  const open = guide ? ` data-guide="${guide}|${it.id}" tabindex="0" role="button"` : '';
+  return `<li class="${cls}${it.leg ? ' leg' : ''}${guide ? ' g-row' : ''}" title="${esc(title)}. Click for the guide" data-find="${esc(find)}"${open}>${box}<span class="me-no">${esc(it.no || '')}</span>`
     + `<span class="me-name">${dual(it.name, it.ja)}</span><span class="me-at">${date}</span></li>`;
 }
 
@@ -207,13 +209,13 @@ function drawLists(d) {
     ? `your nation and the expansions on your server; off: ${d.expansions_off.join(', ')}` : 'your nation and every expansion';
   $('#me-missions').innerHTML = d.missions.map((l) => `<div class="me-story">`
     + `<h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}`
-    + l.groups.map((g) => `${g.name ? `<h4>${dual(g.name, g.ja)}</h4>` : ''}<ol class="me-ticks">${g.items.map((it) => tickRow(it, before)).join('')}</ol>`).join('')
+    + l.groups.map((g) => `${g.name ? `<h4>${dual(g.name, g.ja)}</h4>` : ''}<ol class="me-ticks">${g.items.map((it) => tickRow(it, before, `m|${l.log}`)).join('')}</ol>`).join('')
     + '</div>').join('') || '<p class="muted">No missions on this server</p>';
   $('#me-quests').innerHTML = d.quests.map((l) => {
     const open = questOpen.has(l.log) ? questOpen.get(l.log) : true;
     return `<details class="me-story" data-log="${l.log}"${open ? ' open' : ''}><summary><h3>${logName(l.name)}</h3>`
       + `${bar(l.done_n, l.of)}</summary>`
-      + `<ol class="me-ticks">${l.items.map((it) => tickRow(it, before)).join('')}</ol></details>`;
+      + `<ol class="me-ticks">${l.items.map((it) => tickRow(it, before, `q|${l.log}`)).join('')}</ol></details>`;
   }).join('') || '<p class="muted">No quests on this server</p>';
   const sum = (lists) => lists.reduce((a, l) => [a[0] + l.done_n, a[1] + l.of], [0, 0]);
   const [md, mo] = sum(d.missions);
@@ -305,6 +307,19 @@ export function setupMe() {
     try { localStorage.setItem(PAGE_KEY, page); } catch { /* storage blocked */ }
   });
   document.querySelectorAll('.view-me .me-find').forEach((input) => input.addEventListener('input', () => applyFind(input)));
+  // (2.73.0) a mission, quest or limit break clicked (or Enter on it): its guide
+  const pick = (e) => {
+    const row = e.target.closest('[data-guide]');
+    if (!row || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    const [kind, log, id] = row.dataset.guide.split('|');
+    openGuide(kind, log, id, data?.char?.id);
+  };
+  for (const sel of ['#me-missions', '#me-quests', '#me-limit']) {
+    $(sel).addEventListener('click', pick);
+    $(sel).addEventListener('keydown', pick);
+  }
+  setupGuide(() => data?.char?.id);
   $('#me-head').addEventListener('change', (e) => {
     if (e.target.id !== 'me-char') return;
     charId = Number(e.target.value) || null;

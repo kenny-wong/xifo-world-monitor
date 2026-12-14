@@ -64,6 +64,7 @@ import world_monitor_atlas as atlas_info
 import world_monitor_commands as commands_info
 import world_monitor_control as control_info
 import world_monitor_features as features_info
+import world_monitor_guide as guide_info
 import world_monitor_items as items_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
@@ -678,7 +679,15 @@ import world_monitor_update as update_info
 #          Jack (Batallia Downs) is Linked, spawned by Weeping Willow, no longer Scripted; its How says it appears where
 #          Weeping Willow fell and when Weeping Willow comes back, and Weeping Willow's card names it. The NM data
 #          maker now follows a monster that spawns the mob a few ids from its own (SpawnMob(mob:getID() + 6))
-VERSION = "2.72.1"
+#   2.73.0 Quest guide (user, 2026-12-14: "When I click on the mission/quests, it directly show me how to do the
+#          quest/mission with detail text (jp and english) and images. And if the key item and item I need. Show it as
+#          checklist that I own or not, and show how to get it."): a mission, quest or limit break clicked on My stats
+#          opens a panel: the game's own log text (EN / JP), a checklist of the items and key items it needs (yours or
+#          not, in which bag, and how to get each: where the script hands it out with its position, the key items an
+#          item is made of, monster drops, shops, recipes, the auction house now), where to go, the reward, and the
+#          BG Wiki and FF11用語辞典 walkthroughs side by side (fetched when opened, kept in logs/stats/wiki, pictures
+#          served through the monitor). world_monitor_guide.py; GET /api/guide, /api/guide/wiki, /api/guide/img
+VERSION = "2.73.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1136,6 +1145,55 @@ class Database:
         rows = self.query("SELECT quests, missions, zones FROM chars WHERE charid = ?", (char_id,))
         return rows[0] if rows else None
 
+    def owned_items(self, char_id, item_ids):
+        """(2.73.0) {item id: {bag: count}} of the given items in all of a character's bags."""
+        ids = sorted({int(i) for i in item_ids})
+        if not ids:
+            return {}
+        rows = self.query("SELECT itemId, location, SUM(quantity) FROM char_inventory WHERE charid = ? AND itemId IN (%s) "
+                          "GROUP BY itemId, location" % ", ".join("?" * len(ids)), (char_id, *ids))
+        out = {}
+        for iid, loc, qty in rows:
+            out.setdefault(int(iid), {})[int(loc)] = int(qty or 0)
+        return out
+
+    def gil_and_keys(self, char_id):
+        """(2.73.0) (gil, chars.keyitems blob) of a character."""
+        g = self.query("SELECT quantity FROM char_inventory WHERE charid = ? AND location = 0 AND slot = 0 AND itemId = 65535",
+                       (char_id,))
+        k = self.query("SELECT keyitems FROM chars WHERE charid = ?", (char_id,))
+        return (int(g[0][0] or 0) if g else 0), (bytes(k[0][0] or b"") if k else b"")
+
+    def item_sources(self, item_id, zone_ok=None):
+        """(2.73.0) How to get an item: {"drops": [{"mob", "zone", "rate" (%), "kind"}], "crafts": [{"craft", "level"}],
+        "ah": {"count", "min"}} (the monsters that drop or let you steal it, the recipes that make it, the auction house
+        now)."""
+        out = {"drops": [], "crafts": [], "ah": {}}
+        best = {}
+        for name, zone, rate, kind, group_rate in self.query(
+                "SELECT g.name, g.zoneid, d.itemRate, d.dropType, d.groupRate FROM mob_droplist d "
+                "JOIN mob_groups g ON g.dropid = d.dropId WHERE d.itemId = ? AND d.dropType IN (0, 1, 2, 4)", (item_id,)):
+            if zone_ok is not None and not zone_ok(int(zone)):
+                continue
+            pct = (int(rate or 0) * (int(group_rate or 1000) if int(kind) == 1 else 1000)) / 10000.0
+            key = (str(name), int(zone), guide_info.DROP_KINDS.get(int(kind), "drop"))
+            best[key] = max(best.get(key, 0), pct)
+        drops = sorted(best.items(), key=lambda kv: (kv[0][1] in guide_info.INSTANCED, -kv[1], kv[0][0]))
+        out["drops"] = [{"mob": n.replace("_", " "), "zone": z, "kind": k, "rate": round(r, 1)} for (n, z, k), r in drops[:10]]
+        cols = ["Wood", "Smith", "Gold", "Cloth", "Leather", "Bone", "Alchemy", "Cook"]
+        for row in self.query("SELECT %s FROM synth_recipes WHERE Desynth = 0 AND (Result = ? OR ResultHQ1 = ?) LIMIT 3" % ", ".join(cols),
+                              (item_id, item_id)):
+            levels = [int(v or 0) for v in row]
+            main = max(range(len(levels)), key=lambda i: levels[i])
+            out["crafts"].append({"craft": guide_info.CRAFTS[main], "level": levels[main]})
+        try:
+            ah = self.query("SELECT COUNT(*), MIN(price) FROM auction_house WHERE itemid = ? AND sale = 0", (item_id,))
+            if ah and int(ah[0][0] or 0):
+                out["ah"] = {"count": int(ah[0][0]), "min": int(ah[0][1] or 0)}
+        except Exception:
+            pass
+        return out
+
     def char_stats(self, char_id):
         """(2.70.0) One of your characters for the My stats tab: who it is, its bit fields and the game's counters."""
         rows = self.query(
@@ -1213,6 +1271,8 @@ class Monitor:
         self.quest_ids = self.mission_ids = None
         self.mission_chapters = {}
         self.quest_local, self.mission_local, self.chapters_ja = {}, {}, {}
+        self.guide_parts = None                     # (2.73.0) the quest guide: scripts, enums, client texts, wiki
+        self.guide_lock = threading.Lock()
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -1573,6 +1633,88 @@ class Monitor:
             "expansions_off": stats_info.expansions_off(enabled),
         }
 
+    def guide_data(self):
+        """(2.73.0) What the quest guide reads once: the server's scripts (ScriptIndex), its enums, the client's quest /
+        mission log texts and key item names, the Japanese item names, and the wiki store."""
+        with self.guide_lock:
+            if self.guide_parts is None:
+                server, game = self.paths["server"], self.cfg.get("ffxi_client_dir") or ""
+                enum = os.path.join(server, "scripts", "enum")
+                self.guide_parts = {
+                    "index": guide_info.ScriptIndex(server).build(),
+                    "enums": {"item": guide_info.enum_ids(os.path.join(enum, "item.lua")),
+                              "ki": guide_info.enum_ids(os.path.join(enum, "key_item.codegen.lua")),
+                              "zone": guide_info.enum_ids(os.path.join(enum, "zone.codegen.lua"))},
+                    "q_texts": guide_info.client_texts(game, stats_info.CLIENT_QUESTS),
+                    "m_texts": guide_info.client_texts(game, stats_info.CLIENT_MISSIONS),
+                    "ki_names": guide_info.key_item_names(game),
+                    "items_ja": items_info.Items(game, files=items_info.JA_FILES),
+                    "wiki": guide_info.Wiki(os.path.join(self.stats_dir, "wiki")),
+                }
+            return self.guide_parts
+
+    def story_name(self, kind, log, qid):
+        """(English, Japanese) of a quest or mission."""
+        self.stats()
+        local, ids = (self.quest_local, self.quest_ids) if kind == "q" else (self.mission_local, self.mission_ids)
+        en, ja = ((local or {}).get(log) or {}).get(qid) or ((ids or {}).get(log, {}).get(qid) or "", "")
+        return en, ja
+
+    def guide(self, char_id, kind, log, qid):
+        """(2.73.0) One quest's or mission's guide for one of your characters (world_monitor_guide.build_guide)."""
+        g = self.guide_data()
+        self.stats()
+        c = self.db.char_stats(char_id) if char_id else None
+        state = {"done": False, "current": False, "at": None}
+        prog = (self.stats()[1].of(char_id) or {}) if char_id else {}
+        if c and kind == "q":
+            rec = stats_info.decode_quests(c["quests"]).get(log) or {"done": [], "current": []}
+            state["done"], state["current"] = qid in rec["done"], qid in rec["current"]
+            state["at"] = ((prog.get("q") or {}).get("%d:%d" % (log, qid))) or None
+        elif c and kind == "m":
+            rec = stats_info.decode_missions(c["missions"]).get(log) or {"current": stats_info.NONE_MISSION, "flags": []}
+            state["done"] = qid in stats_info.missions_done(log, rec, (self.mission_ids or {}).get(log) or {})
+            state["current"] = rec.get("current") == qid and not state["done"]
+            state["at"] = ((prog.get("m") or {}).get("%d:%d" % (log, qid))) or None
+        script = g["index"].scripts.get((kind, log, qid))
+        texts = (g["q_texts"] if kind == "q" else g["m_texts"]).get(log) or ({}, {})
+        ja_text, en_text = guide_info.log_text(texts[0].get(qid)), guide_info.log_text(texts[1].get(qid))
+        enums = g["enums"]
+        item_ids = [enums["item"][n] for n in list((script or {}).get("trade") or {}) + list((script or {}).get("items_checked") or [])
+                    if n in enums["item"]]
+        owned = self.db.owned_items(char_id, item_ids) if char_id else {}
+        gil, keys = self.db.gil_and_keys(char_id) if char_id else (0, b"")
+        en_items = self.nms.items
+        # (drops only where you can go: an area that is open and whose expansion is on)
+        settings = nms_info.read_settings(self.paths["server"])
+        zones = self.nms._data().get("zones") or {}
+
+        def zone_ok(zid):
+            z = zones.get(str(zid))
+            return True if z is None else nms_info.zone_on(z, settings)
+
+        def item_name(iid):
+            en = (en_items.text(iid) or {}).get("name") if en_items else None
+            ja = (g["items_ja"].text(iid) or {}).get("name") or ""
+            return en or self.nms.item_name(iid), ja
+
+        return guide_info.build_guide(
+            kind, log, qid, rec=script, title=self.story_name(kind, log, qid), state=state, texts=(ja_text, en_text),
+            enums=enums, names={"item": item_name, "ki": lambda kid: g["ki_names"].get(kid),
+                                "story": self.story_name},
+            owned=owned, gil=gil, ki_owned=lambda kid: guide_info.has_key_item(keys, kid),
+            item_sources=lambda iid: self.db.item_sources(iid, zone_ok), ki_sources=g["index"].ki_sources,
+            shops=g["index"].shops,
+            zone_names=self.db.zones(), npc_at=g["index"].npc_at)
+
+    def guide_wiki(self, kind, log, qid, lang, refresh=False):
+        """(2.73.0) The walkthrough of a quest or mission from a wiki: BG Wiki (en) or FF11用語辞典 (ja)."""
+        en, ja = self.story_name(kind, log, qid)
+        wiki = self.guide_data()["wiki"]
+        if lang == "ja":
+            return wiki.page("ja", ja or en, None, refresh)
+        return wiki.page("en", en, ("%s (Mission)" % en) if kind == "m" else None, refresh)
+
     def atlas_live(self, since=0):
         """What the World map shows live, asked every few seconds: the real players at their spots, every NM's state
         (the up ones placed on their area's map), the NM log since `since`, and which feeds the server writes."""
@@ -1667,6 +1809,8 @@ def make_handler(monitor):
             try:
                 if url.path == "/api/world":
                     return self.send(200, monitor.world())
+                if url.path.startswith("/api/guide"):         # (2.73.0) the My stats tab's quest guide
+                    return self.guide_get(url)
                 if url.path == "/api/me":                     # (2.70.0) the My stats tab
                     try:
                         cid = int((parse_qs(url.query).get("char") or ["0"])[0])
@@ -1815,6 +1959,31 @@ def make_handler(monitor):
             cache = "max-age=86400" if rel.startswith(("tiles/", "game/pics/")) else "no-cache"
             with open(path, "rb") as f:
                 return self.send(200, f.read(), atlas_info.STATIC_TYPES.get(ext, "application/octet-stream"), cache, framed=True)
+
+        def guide_get(self, url):
+            """(2.73.0) /api/guide?char&kind&log&id, /api/guide/wiki?kind&log&id&lang[&refresh=1], /api/guide/img?u="""
+            q = parse_qs(url.query)
+
+            def num(key):
+                try:
+                    return int((q.get(key) or [""])[0])
+                except ValueError:
+                    return None
+
+            if url.path == "/api/guide/img":
+                got = monitor.guide_data()["wiki"].image((q.get("u") or [""])[0])
+                if not got:
+                    return self.send(404, b"no picture", "text/plain; charset=utf-8")
+                return self.send(200, got[0], got[1], "max-age=604800")
+            kind, log, qid = (q.get("kind") or [""])[0], num("log"), num("id")
+            if kind not in ("q", "m") or log is None or qid is None:
+                return self.send(400, {"error": "kind (q or m), log and id are needed"})
+            if url.path == "/api/guide/wiki":
+                lang = "ja" if (q.get("lang") or [""])[0] == "ja" else "en"
+                return self.send(200, monitor.guide_wiki(kind, log, qid, lang, (q.get("refresh") or [""])[0] == "1"))
+            if url.path == "/api/guide":
+                return self.send(200, monitor.guide(num("char"), kind, log, qid))
+            return self.send(404, {"error": "no such route"})
 
         def atlas_get(self, url):
             q = parse_qs(url.query)

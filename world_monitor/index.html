@@ -278,6 +278,17 @@
     <div class="panel-head"><h2>Quests</h2><input type="search" class="me-find" data-find="#me-quests" placeholder="Find a quest (English or 日本語)" aria-label="Find a quest"><span class="hint">every quest of each quest log; click a log to open or close it</span></div>
     <div id="me-quests" class="me-book me-cards"></div>
   </section>
+  <!-- (2.73.0, user 2026-12-14: "When I click on the mission/quests, it directly show me how to do the quest/mission")
+       guide.js fills it -->
+  <aside id="me-guide" class="me-guide" hidden aria-label="Quest guide">
+    <div id="g-head" class="g-head"></div>
+    <div class="g-scroll">
+      <div id="g-local"></div>
+      <section class="g-sec"><h3>Walkthrough <span class="muted">from the wikis</span></h3>
+        <div class="g-two g-wikis"><div id="g-wiki-en"></div><div id="g-wiki-ja" lang="ja"></div></div>
+      </section>
+    </div>
+  </aside>
 </div>
 
 <div class="view view-ai" data-view="ai" hidden>

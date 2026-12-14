@@ -160,8 +160,8 @@ PLACEHOLDER = re.compile(r"シナリオ\d|ミッション\d|クエスト\d|Quest
 CHAPTER_JA = re.compile(r"^第(\d+)章＜(.*)＞$")
 
 
-def read_dmsg(path):
-    """{id: first text} of a d_msg table (the client's message lists); {} when the file is not one. Header: "d_msg",
+def read_dmsg(path, every=False):
+    """{id: first text} (every: {id: [all its texts]}) of a d_msg table (the client's message lists); {} when the file is not one. Header: "d_msg",
     u16 flags (the second: bytes inverted), u32 x 2, u32 file size, header size, table of contents size, entry size,
     data size, entry count. An entry: u32 field count, then (u32 offset, u32 kind) per field; kind 0 is a text at
     offset + 28, any other kind a number at offset (the first one: the entry's id; without one, its place)."""
@@ -181,16 +181,16 @@ def read_dmsg(path):
     out = {}
     for i in range(count):
         e = body[i * size:(i + 1) * size]
-        text, eid = None, None
+        texts, eid = [], None
         fields = struct.unpack_from("<I", e, 0)[0] if len(e) >= 4 else 0
         for k in range(min(fields, 20)):
             off, kind = struct.unpack_from("<II", e, 4 + 8 * k)
-            if kind == 0 and text is None and off + 28 < len(e):
-                text = e[off + 28:].split(b"\0", 1)[0].decode("shift_jis", "replace")
+            if kind == 0 and off + 28 < len(e):
+                texts.append(e[off + 28:].split(b"\0", 1)[0].decode("shift_jis", "replace").replace("\x07", "\n"))
             elif kind != 0 and eid is None and off + 4 <= len(e):
                 eid = struct.unpack_from("<I", e, off)[0]
-        if text is not None:
-            out.setdefault(i if eid is None else eid, text)
+        if texts:
+            out.setdefault(i if eid is None else eid, texts if every else texts[0])
     return out
 
 

@@ -22,6 +22,8 @@ OLD_RECORD = 0xC00
 ICON_AT = 0x280
 # file ids that hold items (general, usable, weapons, armour, puppet, currency and the later "2" files)
 ITEM_FILES = [73, 74, 75, 76, 77, 91] + list(range(0xD970, 0xD980))
+# (2.73.0) the Japanese item files (the same records, Japanese texts), for the quest guide's names
+JA_FILES = [4, 5, 6, 7, 8, 9] + list(range(0xD8E0, 0xD970))
 # FFXI's own element marks inside texts (0xEF followed by one of these)
 ELEMENT_MARKS = {0x1F: "[Fire]", 0x20: "[Ice]", 0x21: "[Wind]", 0x22: "[Earth]", 0x23: "[Lightning]", 0x24: "[Water]",
                  0x25: "[Light]", 0x26: "[Dark]"}
@@ -88,8 +90,9 @@ def icon(record):
 
 
 class Items:
-    def __init__(self, game_dir, cache_dir=None):
+    def __init__(self, game_dir, cache_dir=None, files=None):
         self.game = game_dir or ""
+        self.item_files = files or ITEM_FILES
         self.cache_dir = cache_dir or paths.kit_file("logs", "world_monitor_items")
         self.lock = threading.Lock()
         self.files = None          # [(first id, count, record size, path)]
@@ -100,7 +103,7 @@ class Items:
         if self.files is not None:
             return self.files
         files = []
-        for fid in ITEM_FILES:
+        for fid in self.item_files:
             path = maps.dat_path(self.game, fid)
             if not path:
                 continue

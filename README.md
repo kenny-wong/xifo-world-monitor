@@ -127,6 +127,13 @@ Your character's own record, one of your characters at a time, on three pages: *
   (Promathia by chapter), with a tick on each one done and the current one marked. **Quests**: every quest of each
   quest log, ticked when done. Quest, mission and chapter names come from your game client's own quest and mission
   logs, in English and Japanese: with **JP** on, the Japanese name comes first.
+- **A guide for each one**: click a mission, quest or limit break and a panel opens with the game's own log text in
+  English and Japanese, a checklist of the items and key items it needs (ticked when you have them, with the bag
+  they are in) and how to get each one (where the quest hands it out, with its position; the key items an item is
+  made of; the monsters that drop it; the shops that sell it; the recipes that make it; the auction house now),
+  where to go, the reward, and the walkthroughs of BG Wiki and FF11用語辞典 side by side with their pictures. The
+  checklist comes from the game server's own scripts and database; the wiki pages are fetched the first time you
+  open a guide and kept in the kit folder (`logs/stats/wiki/`).
 
 Totals, quests, missions and areas come from the game's database, so they reach back to the character's start. The
 database keeps no dates: the monitor looks once a minute and keeps the time each quest, mission or area first shows

@@ -1235,3 +1235,58 @@ td.added { white-space: nowrap; }
 .me-no { flex: none; min-width: 22px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .me-name { flex: 1; min-width: 0; }
 .me-at { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* (2.73.0) the quest guide panel (guide.js): on the right, over the lists */
+.g-row { cursor: pointer; }
+.me-ticks li.g-row:hover, .me-limit li.g-row:hover { background: rgba(255, 255, 255, .04); }
+.me-ticks li.g-row:focus-visible, .me-limit li.g-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.me-guide { position: fixed; top: 0; right: 0; bottom: 0; width: min(1100px, 58vw); z-index: 60; display: flex; flex-direction: column;
+  background: var(--panel); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, .45); }
+.me-guide[hidden] { display: none !important; }
+.g-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
+.g-title { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.g-title h2 { flex-basis: 100%; margin: 2px 0 0; font-size: 20px; }
+.g-title h2 .alt { font-size: 14px; }
+.g-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 18px 24px; }
+.g-sec { margin-top: 16px; }
+.g-sec h3 { margin: 0 0 8px; font-size: 14px; display: flex; gap: 10px; align-items: baseline; }
+.g-sec h3 .muted { font-size: 12px; }
+.g-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 12px; }
+.g-two h4 { margin: 0 0 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.g-pre { white-space: pre-wrap; margin: 0; padding: 10px 12px; background: var(--panel-2); border-radius: 8px; font-size: 12px; line-height: 1.55; }
+.g-need { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; border-top: 1px solid rgba(42, 49, 66, .6); }
+.g-need.nested { border-top: 0; padding: 4px 0; }
+.g-box { flex: none; width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font-size: 12px; font-weight: 700; margin-top: 1px; }
+.g-box.ok { background: rgba(79, 195, 138, .2); color: var(--on); border: 1px solid rgba(79, 195, 138, .6); }
+.g-box.no { background: rgba(208, 96, 94, .14); color: #f08b88; border: 1px solid rgba(208, 96, 94, .55); }
+.g-box.gone { border: 1px solid var(--line); }
+.g-icon { flex: none; width: 20px; height: 20px; image-rendering: pixelated; vertical-align: middle; margin-right: 4px; }
+.g-kind { flex: none; font-size: 9px; font-weight: 700; letter-spacing: .04em; padding: 2px 4px; border-radius: 3px; background: var(--panel-2); color: var(--accent); margin-top: 2px; margin-right: 4px; }
+.g-need-body { flex: 1; min-width: 0; }
+.g-need-name { font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.g-have { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--muted); }
+.g-need.ok .g-have { color: var(--on); }
+.g-desc { font-size: 11px; color: var(--muted); white-space: pre-line; margin-top: 2px; }
+.g-how { margin: 4px 0 0; padding-left: 16px; font-size: 12px; }
+.g-how li { margin: 2px 0; }
+.g-parts { list-style: none; margin: 6px 0 0; padding-left: 4px; border-left: 2px solid var(--line); }
+.g-where, .g-reward { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+.g-where li, .g-reward li { padding: 3px 0; }
+.g-note { margin-top: 14px; }
+.g-wikis { margin-top: 0; align-items: start; }
+.g-wiki-head { display: flex; align-items: center; gap: 10px; font-size: 12px; margin-bottom: 6px; }
+.g-wiki-head .btn { margin-left: auto; }
+.g-wiki-body { font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; background: var(--panel-2); border-radius: 8px; padding: 10px 12px; }
+.g-wiki-body img { max-width: 100%; height: auto; vertical-align: middle; }
+.g-wiki-body table { border-collapse: collapse; margin: 6px 0; max-width: 100%; }
+.g-wiki-body td, .g-wiki-body th { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
+.g-wiki-body th { background: rgba(255, 255, 255, .04); }
+.g-wiki-body h2, .g-wiki-body h3, .g-wiki-body h4, .g-wiki-body h5 { font-size: 13px; margin: 12px 0 4px; color: var(--accent); }
+.g-wiki-body blockquote { margin: 6px 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: rgba(217, 180, 90, .06); }
+.g-wiki-body a { color: #8fb6ff; text-decoration: none; }
+.g-wiki-body a:hover { background: rgba(143, 182, 255, .12); }
+@media (max-width: 1100px) { .me-guide { width: 100vw; } .g-two { grid-template-columns: 1fr; } }
+.g-link { color: #8fb6ff; text-decoration: none; border-radius: 3px; }
+.g-link:hover { background: rgba(143, 182, 255, .12); }
+.g-wiki-head a { color: #8fb6ff; text-decoration: none; border-radius: 3px; }
+.g-wiki-head a:hover { background: rgba(143, 182, 255, .12); }
