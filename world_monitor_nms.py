@@ -463,9 +463,8 @@ def describe(nm, settings):
             if c.get("day"):
                 notes.append("day only")
         if era.get("cooldown"):
-            notes.append("era timers: a %s cooldown, as before the November 2013 update%s" % (
-                dur(era["cooldown"]), "" if settings.get("ERA_COOLDOWN_SCALED") or cd_rate < 0
-                else "; this server's era module does not scale it by Lottery cooldown"))
+            # (2026-12-14, user) notes say nothing about the server's own settings: those are the yours line
+            notes.append("era timers: a %s cooldown, as before the November 2013 update" % dur(era["cooldown"]))
         retail = "; ".join(dict.fromkeys(parts_r)) or "chance set in its script"
         yours = "; ".join(dict.fromkeys(parts_y)) or retail
         # (2026-12-05) the placeholders are their own field (the card's Placeholder line, the list's column)
@@ -489,7 +488,7 @@ def describe(nm, settings):
         else:
             retail = yours = "respawns like a normal monster"
         if isinstance(t.get("first"), list):
-            notes.append("first spawn after a fresh start: %s" % span(scaled_timer(t["first"], settings)))
+            notes.append("first spawn after a fresh start: %s" % span(t["first"]))
     elif k == "forcepop":
         pops = t.get("pops") or []
         if pops:
@@ -540,9 +539,10 @@ def describe(nm, settings):
     # each death with setRespawnTime, which Timed NM wait scales
     if era.get("timer"):
         yours = "back %s after its death" % span(scaled_timer(era["timer"], settings))
+        # (2026-12-14) one note at retail's wait: the first spawn after a fresh start is the same window
         notes = [n for n in notes if not n.startswith("first spawn after a fresh start")]
-        notes.append("first spawn after a fresh start: %s" % span(scaled_timer(era["timer"], settings)))
-        notes.append("era timers: %s, as before the November 2013 update" % span(era["timer"]))
+        notes.append("era timers: %s after its death and after a fresh start, as before the November 2013 update"
+                     % span(era["timer"]))
     # (2026-12-03) how it really comes out, read from its scripts by hand (tools/nm_how.json); a
     # {wait:lo-hi} in it is a setRespawnTime wait, which Timed NM wait scales
     if nm.get("how"):

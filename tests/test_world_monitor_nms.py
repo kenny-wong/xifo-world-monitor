@@ -524,8 +524,9 @@ check(d["retail"] == "10% a kill, cooldown 20 min" and d["yours"] == "100% a kil
       "era lottery cooldown: one hour, scaled by Lottery cooldown: %s / %s" % (d["retail"], d["yours"]))
 check("era timers: a 1 h cooldown, as before the November 2013 update" in d["notes"], "era cooldown noted: %s" % d["notes"])
 d = nms.describe(ram, dict(era_st, ERA_COOLDOWN_SCALED=0))
-check(d["yours"] == "100% a kill, cooldown 1 h" and any("does not scale it" in n for n in d["notes"]),
-      "an era module that ignores Lottery cooldown keeps the hour: %s %s" % (d["yours"], d["notes"]))
+check(d["yours"] == "100% a kill, cooldown 1 h" and not any("scale" in n for n in d["notes"]),
+      "an era module that ignores Lottery cooldown keeps the hour; the notes say nothing of the setting: %s %s"
+      % (d["yours"], d["notes"]))
 d = nms.describe(ram, dict(era_st, ENABLE_SOA=1))
 check(d["yours"] == "100% a kill, cooldown 12 s" and not d["notes"], "era module off (SoA on): the script's cooldown")
 check(not nms.era_active(ram, dict(era_st, RESTRICT_CONTENT=0)), "era module off without RESTRICT_CONTENT")
@@ -534,9 +535,8 @@ roc = {"kind": "timed", "name": "Roc", "ids": [1], "cond": [], "era": {"pre": "s
 d = nms.describe(roc, era_st)
 check(d["retail"] == "1 h to 2 h" and d["yours"] == "back 2 h 6 min to 2 h 24 min after its death",
       "era window, scaled by Timed NM wait: %s / %s" % (d["retail"], d["yours"]))
-check("first spawn after a fresh start: 2 h 6 min to 2 h 24 min" in d["notes"]
-      and not any(n == "first spawn after a fresh start: 6 min to 12 min" for n in d["notes"]),
-      "era window: the first spawn too, not the script's: %s" % d["notes"])
+check(d["notes"] == ["era timers: 21 h to 1 d after its death and after a fresh start, as before the November 2013 update"],
+      "era window: one note, the first spawn too, not the script's, at retail's wait (not Timed NM wait): %s" % d["notes"])
 tmp_era = tempfile.mkdtemp()
 try:
     check(nms.read_settings(tmp_era)["ERA_COOLDOWN_SCALED"] == 0, "no era module: not scaled")
