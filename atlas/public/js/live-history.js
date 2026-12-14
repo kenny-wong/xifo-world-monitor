@@ -820,18 +820,44 @@ export function setupHistory(ctx, live, opts, save) {
     $("rpBands").innerHTML = `${bands}<div class="rp-done">${bands}</div>`;
     const many = rp.days.length > 1;
     $("rpTicks").innerHTML = many ? rp.days.slice(1).map((d) => `<i data-l="${pc(d.p)}"></i>`).join("") : "";
+    // (2.69.0) under each tick (and at the start) the day and the time its play starts: "12 Dec 06:12"
+    $("rpDays").innerHTML = many ? rp.days.map((d) => `<b data-l="${pc(d.p)}">${esc(dayStartText(d.t))}</b>`).join("") : "";
+    $("rpDays").closest(".rp-controls").classList.toggle("days", many);
     // (the CSP forbids inline styles in markup: positions are set from data attributes)
     for (const el of [...$("rpBands").querySelectorAll(".st"), ...$("rpTicks").children]) {
       el.style.left = el.dataset.l;
       if (el.dataset.w) el.style.width = el.dataset.w;
     }
+    placeDayLabels();
     $("rpDayLegend").hidden = !many;
     const sel = $("rpDay");
     sel.hidden = !many;
     sel.title = tr("rpDay");
     sel.innerHTML = rp.days.map((d, i) =>
-      `<option value="${i}">${esc(tr("rpDayOpt", { day: new Date(d.t * 1000).toLocaleDateString(L(), { weekday: "short", month: "short", day: "numeric" }), d: shortTime(d.play, L()) }))}</option>`).join("");
+      `<option value="${i}">${esc(tr("rpDayOpt", { day: new Date(d.t * 1000).toLocaleDateString(L(), { weekday: "short", year: "numeric", month: "short", day: "numeric" }), d: shortTime(d.play, L()) }))}</option>`).join("");
   }
+  function dayStartText(t) {
+    const d = new Date(t * 1000);
+    const two = (n) => String(n).padStart(2, "0");
+    return `${d.getDate()} ${d.toLocaleDateString(L(), { month: "short" })} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  }
+  // (2.69.0) each day label starts at its tick (the last ones end at the track's end); one that would touch the label
+  // before it is hidden, so close days do not run into each other (its tick stays)
+  function placeDayLabels() {
+    const box = $("rpDays");
+    const w = box.clientWidth;
+    let right = -Infinity;
+    for (const el of box.children) {
+      el.classList.remove("off");
+      const x = Math.max(0, Math.min(w - el.offsetWidth, w * parseFloat(el.dataset.l) / 100));
+      el.style.left = `${x}px`;
+      if (x < right + 8) el.classList.add("off");
+      else right = x + el.offsetWidth;
+    }
+  }
+  new ResizeObserver(() => {
+    if (live.replay) placeDayLabels();
+  }).observe($("rpDays"));
   function showSpeed() {
     const rp = live.replay;
     if (!rp) return;

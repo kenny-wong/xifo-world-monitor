@@ -190,6 +190,7 @@ export const STRINGS = {
   rpDayOpt: { en: "{day} · {d}", ja: "{day}・{d}" },
   rpMoving: { en: "Moving", ja: "移動中" },
   rpStill: { en: "Standing still", ja: "立ち止まり" },
+  rpAhead: { en: "Not played yet", ja: "未再生" },
   rpDayMark: { en: "Day starts", ja: "日の始まり" },
   rpKeys: { en: "← → skip {s} · Shift more · [ ] speed · Space play", ja: "← → {s}移動・Shiftで大きく・[ ] 速度・Space 再生" },
   rpStillTip: { en: "Standing still {from}–{to} ({d})", ja: "立ち止まり {from}–{to}（{d}）" },

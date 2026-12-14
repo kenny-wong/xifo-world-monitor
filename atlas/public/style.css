@@ -1442,6 +1442,11 @@ body.heat-mode .live-heat-marks { display: block; }
 .rp-bands .rp-done { position: absolute; inset: 0; background: var(--rp-move-done); clip-path: inset(0 calc(100% - var(--done, 0%)) 0 0); }
 .rp-bands .rp-done .st { background: var(--rp-still-done); }
 .rp-ticks { position: absolute; left: 8px; right: 8px; top: 5px; height: 16px; pointer-events: none; }
+/* (monitor 2.69.0) the date and time each day starts, under its tick (labels that would touch the one before hide) */
+.rp-controls.days { padding-bottom: 13px; }
+.rp-days { position: absolute; left: 8px; right: 8px; top: 24px; height: 14px; pointer-events: none; }
+.rp-days b { position: absolute; top: 0; font-size: 11px; font-weight: 600; line-height: 14px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-days b.off { visibility: hidden; }
 .rp-ticks i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: rgba(255, 250, 240, .85); }
 #rpSlider { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 26px; margin: 0; background: transparent; cursor: pointer; }
 #rpSlider::-webkit-slider-runnable-track { height: 26px; background: transparent; }
@@ -1458,8 +1463,10 @@ body.heat-mode .live-heat-marks { display: block; }
 .rp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 14px; font-size: 12px; color: var(--ink-2); margin-top: -2px; }
 .rp-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .rp-legend .sw { display: inline-block; width: 22px; height: 8px; border-radius: 3px; }
-.rp-legend .sw-move { background: linear-gradient(90deg, var(--rp-move-done) 50%, var(--rp-move) 50%); }
-.rp-legend .sw-still { background: linear-gradient(90deg, var(--rp-still-done) 50%, var(--rp-still) 50%); }
+/* (2.69.0) played colours solid; the part not played yet (grey moving, pale blue standing) has its own swatch */
+.rp-legend .sw-move { background: var(--rp-move-done); }
+.rp-legend .sw-still { background: var(--rp-still-done); }
+.rp-legend .sw-ahead { background: linear-gradient(90deg, var(--rp-move) 50%, var(--rp-still) 50%); }
 .rp-legend .sw-day { width: 2px; height: 14px; border-radius: 1px; background: rgba(255, 250, 240, .85); }
 .rp-legend .rp-keys { margin-left: auto; color: var(--ink-3); }
 .rp-legend [hidden] { display: none; }

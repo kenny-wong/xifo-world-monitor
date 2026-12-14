@@ -653,7 +653,10 @@ import world_monitor_update as update_info
 #          its range so a log read again cannot bring it back; a file being replaced by another process is read again
 #          instead of taken for missing. Once (index v2): copies dropped, sessions, day play and heatmap counted again
 #          from the days. "Show older sessions" lists every session kept
-VERSION = "2.68.1"
+#   2.69.0 Replay timeline dates (user, 2026-12-14): under each day's tick (and at the start) the day and the time its
+#          play starts ("12 Dec 06:12"), a label that would touch the one before hidden; "Jump to day" shows the year.
+#          The legend's swatches are the played colours, and "Not played yet" names the grey (and pale blue) ahead
+VERSION = "2.69.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
