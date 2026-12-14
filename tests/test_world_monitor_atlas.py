@@ -536,6 +536,54 @@ check(again.heat_of("Kenny")["play"] == after["play"] and not [s for s in again.
       "written to the files, and the log is not read again")
 again.release()
 
+print("== a lost read position, and a history taken in twice (2.68.1)")
+closed = sorted((s["start"], s["end"], s["play"]) for s in again.sessions("Kenny") if not s["open"])
+heat0 = again.heat_of("Kenny")["play"]
+pts0 = sum(len(at._load_json(os.path.join(ff, "days", fn), {})["p"].get("Kenny", [])) for fn in os.listdir(os.path.join(ff, "days")))
+os.remove(os.path.join(ff, "state.json"))
+lost = at.Store(fs, folder=ff, maps=fm, day_of=utc_day, flush_every=0)
+check(lost.ingest() == 0, "no read position: the logs are not taken in again from their start")
+check(sorted((s["start"], s["end"], s["play"]) for s in lost.sessions("Kenny") if not s["open"]) == closed,
+      "each session listed once")
+check(not [s for s in lost.sessions("Kenny") if s["start"] == F], "a forgotten session does not come back")
+check(lost.heat_of("Kenny")["play"] == heat0, "the heatmap is not counted twice")
+lost.state.pop("hw")
+lost.state["trail"] = {}
+lost._fresh("trail", [], True)
+lost.state["hw"]["trail"] = {"t": 0, "n": 0, "skip": 0}     # (a read position from before everything kept)
+lost.ingest()
+check(lost.index["days"][day2]["play"] == again.index["days"][day2]["play"]
+      and len(lost._doc_of(day2)["p"]["Kenny"]) == 80, "a point, out or session already kept is not taken again")
+check(not lost._doc_of(day1)["p"].get("Kenny"), "nor a forgotten one")
+lost.release()
+# a store of before 2.68.1 that took the logs in twice: every point (some on another floor), out and session twice
+dbl = os.path.join(tmp, "doubled-atlas")
+shutil.copytree(ff, dbl, ignore=shutil.ignore_patterns("owner.lock"))
+for fn in os.listdir(os.path.join(dbl, "days")):
+    path = os.path.join(dbl, "days", fn)
+    doc = at._load_json(path, {})
+    for name, pts in doc["p"].items():
+        doc["p"][name] = sorted(pts + [p[:5] + [7] + p[6:] for p in pts], key=lambda p: p[0])
+    doc["out"] = doc["out"] * 2
+    at._save_json(path, doc)
+ix = at._load_json(os.path.join(dbl, "index.json"), {})
+ix["sessions"] += ix["sessions"]
+ix.pop("v")
+ix.pop("forgot")
+for day in ix["days"].values():
+    day["play"] *= 2
+at._save_json(os.path.join(dbl, "index.json"), ix)
+fixed = at.Store(fs, folder=dbl, maps=fm, day_of=utc_day, flush_every=0)
+check(fixed.index["v"] == at.INDEX_V, "the store is checked once (index v2)")
+check(sum(len(at._load_json(os.path.join(dbl, "days", fn), {})["p"].get("Kenny", [])) for fn in os.listdir(os.path.join(dbl, "days"))) == pts0,
+      "the copies go")
+every = sorted((s["start"], s["end"], s["play"]) for s in again.sessions("Kenny"))
+check(sorted((s["start"], s["end"], s["play"]) for s in fixed.sessions("Kenny")) == every,
+      "the sessions are counted again (%s)" % [(s["start"], s["end"], s["play"]) for s in fixed.sessions("Kenny")])
+check(fixed.index["days"][day2]["play"] == again.index["days"][day2]["play"], "and each day's play")
+check(abs(fixed.heat_of("Kenny")["play"] - heat0) < 1, "and the heatmap (%s, %s)" % (fixed.heat_of("Kenny")["play"], heat0))
+fixed.release()
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

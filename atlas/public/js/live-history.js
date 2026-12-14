@@ -399,7 +399,7 @@ export function setupHistory(ctx, live, opts, save) {
     $("liveKept").textContent = k
       ? tr(k.play ? "keptText" : "keptNone", { h: hoursText(k.play, L()), since: k.first ? new Date(`${k.first}T00:00`).toLocaleDateString(L(), { year: "numeric", month: "short", day: "numeric" }) : "", max: hoursText(k.limit, L()) })
       : "";
-    const rows = hist.sessions.slice(0, opts.moreSessions ? 40 : 8);
+    const rows = opts.moreSessions ? hist.sessions : hist.sessions.slice(0, 8); // (2.68.1) every session kept: the list scrolls
     $("liveSessions").innerHTML = rows.map((s, i) => {
       const areas = s.zones.length;
       const meta = [shortTime(s.play, L()), tr("sessAreas", { n: areas }), s.ko ? tr("sessKo", { n: s.ko }) : "", s.open ? tr("sessNow") : ""].filter(Boolean).join(" · ");

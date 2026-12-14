@@ -50,6 +50,8 @@ OUT_LAG_S = 30                  # the add-on writes "out" this long after the pl
 CELL_G = 8                      # game units: the heatmap's spots of ground (for the world map)
 CELL_M = 4                      # pixels of the 512 x 512 area map: its spots there
 HEAT_V = 2                      # heat.json's layout (1: 20-unit / 16-px spots, a point's time on its own spot only)
+INDEX_V = 2                     # (2.68.1) index.json's layout: 2 = days checked for lines taken in twice (Store._repair)
+SKIP_ALL = 1 << 30              # (2.68.1) "every line of that second was taken" (a read position made again)
 OWN_RETRY_S = 30                # a monitor that does not write the store tries for its lock this often
 READ_MOST = 4 * 1024 * 1024     # bytes read from a log at one go (a long backlog is read over several calls)
 TRAIL_MOST = 20000              # points sent for one trail request at most (longer ranges are thinned)
@@ -186,15 +188,36 @@ def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _once(rows, size=None):
+    """(2.68.1) The rows with every copy of an earlier one dropped, in their order. size: only the first that many
+    items compared (a point taken twice can be put on another floor of its area's map the second time)."""
+    seen, out = set(), []
+    for r in rows:
+        k = json.dumps(r[:size] if size else r, separators=(",", ":"))
+        if k not in seen:
+            seen.add(k)
+            out.append(r)
+    return out
+
+
 def _load_json(path, default):
-    try:
-        if path.endswith(".gz"):
-            with gzip.open(path, "rt", encoding="utf-8") as f:
+    """A JSON file (gzipped when .gz), else default. (2.68.1) Windows refuses to open a file for a moment while another
+    process replaces it (os.replace in _save_json): tried again for up to half a second before giving up, since a
+    state.json taken for missing made the monitor read both logs again from their start."""
+    for tries in range(6):
+        try:
+            if path.endswith(".gz"):
+                with gzip.open(path, "rt", encoding="utf-8") as f:
+                    return json.load(f)
+            with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError, EOFError):
-        return default
+        except PermissionError:
+            if tries == 5:
+                return default
+            time.sleep(0.1)
+        except (OSError, ValueError, EOFError):
+            return default
+    return default
 
 
 def _save_json(path, data):
@@ -346,7 +369,7 @@ class Store:
 
     def _load(self):
         self.state = _load_json(self._p("state.json"), {}) or {}
-        self.index = _load_json(self._p("index.json"), None) or {"v": 1, "days": {}, "sessions": []}
+        self.index = _load_json(self._p("index.json"), None) or {"v": INDEX_V, "days": {}, "sessions": []}
         self.heat = (_load_json(self._p(HEAT_FILE), None) or _load_json(self._p("heat.json"), None)
                      or {"v": HEAT_V, "names": {}})
         self.seen = {fn: self._mtime(fn) for fn in ("state.json", "index.json", HEAT_FILE)}
@@ -390,6 +413,8 @@ class Store:
         if self.heat.get("v") != HEAT_V:
             self._rebuild_heat()
         self._thin_missing()
+        if self.index.get("v", 1) < INDEX_V:
+            self._repair()
         return True
 
     def release(self):
@@ -470,7 +495,13 @@ class Store:
         """The events of a log not taken before (2.39.2): each log is in time order, so the newest second taken and how
         many of its lines were taken are enough. A log read again from its start (again) skips that many lines of
         that second as well as every older line; reading on from where it stopped takes every line of that second."""
-        hw = self.state.setdefault("hw", {}).setdefault(kind, {"t": 0, "n": 0, "skip": 0})
+        hws = self.state.setdefault("hw", {})
+        if kind not in hws:
+            # (2.68.1) no read position (state.json lost or unreadable): go on from the newest second already kept, all
+            # of its lines taken, so the log is not taken in a second time from its start
+            newest = self._newest(kind)
+            hws[kind] = {"t": newest, "n": SKIP_ALL, "skip": SKIP_ALL} if newest else {"t": 0, "n": 0, "skip": 0}
+        hw = hws[kind]
         if again:
             hw["skip"] = hw["n"]
         out = []
@@ -486,6 +517,25 @@ class Store:
             hw["n"] += 1
             out.append(ev)
         return out
+
+    def _newest(self, kind):
+        """(2.68.1) The newest second the store holds from a log ("trail": points, knockouts and outs; "nm": NM events),
+        0 when it holds none."""
+        for key in sorted(self.index["days"], reverse=True):
+            doc = self._doc_of(key)
+            if kind == "trail":
+                times = [p[0] for ps in (doc.get("p") or {}).values() for p in ps]
+                times += [k[0] for k in doc.get("ko") or []] + [o[0] for o in doc.get("out") or []]
+            else:
+                times = [e[0] for e in doc.get("nm") or []]
+            if times:
+                return max(times)
+        return 0
+
+    def _forgotten(self, name, t, after=0):
+        """(2.68.1) True when the user forgot what `name` did at second t (Forget keeps its ranges, so a log read again
+        cannot bring a forgotten session back). after: seconds past a range's end that count too (an "out")."""
+        return any(f[0] == name and f[1] <= t <= f[2] + after for f in self.index.get("forgot") or [])
 
     def _day(self, t):
         return self._day_key(self.day_of(t))
@@ -516,7 +566,11 @@ class Store:
             t, name = int(ev["t"]), ev.get("n")
             if not isinstance(name, str) or not name:
                 continue
+            if self._forgotten(name, t, SESSION_GAP_S if ev["e"] == "out" else 0):
+                continue
             if ev["e"] == "out":
+                if [t, name] in self._day(t)[1]["out"]:     # (2.68.1) taken before
+                    continue
                 self._stay(name, t - OUT_LAG_S, lastpt.pop(name, None))
                 self._close(name)
                 self._day(t)[1]["out"].append([t, name])
@@ -532,11 +586,17 @@ class Store:
                  c[0], c[1]]
             key, doc = self._day(t)
             if ev["e"] == "ko":
-                doc["ko"].append([t, name] + p[1:] + [_num(ev.get("l")), ev.get("j") or "", ev.get("by") or ""])
+                ko = [t, name] + p[1:] + [_num(ev.get("l")), ev.get("j") or "", ev.get("by") or ""]
+                if ko in doc["ko"]:                         # (2.68.1) taken before
+                    continue
+                doc["ko"].append(ko)
                 s = open_s.get(name)
                 if s:
                     s["ko"] = s.get("ko", 0) + 1
                 continue
+            had = (doc.get("p") or {}).get(name)
+            if had and (t < had[-1][0] or (t == had[-1][0] and had[-1][1:5] == p[1:5])):
+                continue                                    # (2.68.1) taken before (the log is in time order)
             prev = lastpt.get(name)
             self._stay(name, t, prev, p)
             doc["p"].setdefault(name, []).append(p)
@@ -557,7 +617,7 @@ class Store:
 
     def _close(self, name):
         s = self.state.setdefault("open", {}).pop(name, None)
-        if s:
+        if s and not any(r[2] == name and r[0] == s["start"] for r in self.index["sessions"]):
             self.index["sessions"].append([s["start"], s["end"], name, s["play"], s["zones"], s.get("ko", 0)])
 
     def _stay(self, name, t, prev, now_pt=None, count_day=True, heat=None, days=None):
@@ -666,6 +726,7 @@ class Store:
         if days:
             first = days[0]
             self.index["sessions"] = [s for s in self.index["sessions"] if self.day_of(s[1]) >= first]
+            self.index["forgot"] = [f for f in self.index.get("forgot") or [] if self.day_of(f[2]) >= first]
 
     def _flush(self):
         for key in sorted(self.days):           # (in order: a day's thinned copy reads the day before's last point)
@@ -715,6 +776,86 @@ class Store:
         if changed:
             _save_json(self._p("index.json"), self.index)
 
+    def _repair(self):
+        """(2.68.1) Once (index v2): days holding lines taken in twice lose the copies, and then the sessions, each day's
+        play and the heatmap are counted again from the days. A monitor that lost state.json read both logs again from
+        their start, so every point, knockout, out, NM event and session from then on was kept twice (the sessions list
+        twice as long, a forgotten session back, the heatmap and play doubled)."""
+        twice = False
+        for key in sorted(self.index["days"]):
+            doc = self.days.get(key) or _load_json(self._p("days", "%s.json.gz" % key), None)
+            if not doc:
+                continue
+            changed = False
+            for name, pts in list((doc.get("p") or {}).items()):
+                once = _once(sorted(pts, key=lambda p: p[0]), 5)
+                changed |= len(once) != len(pts)
+                doc["p"][name] = once
+            for name, rows in list((doc.get("lv") or {}).items()):
+                once = _once(rows)
+                changed |= len(once) != len(rows)
+                doc["lv"][name] = once
+            for part in ("ko", "out", "nm"):
+                once = _once(doc.get(part) or [])
+                changed |= len(once) != len(doc.get(part) or [])
+                doc[part] = once
+            if changed:
+                self.days[key] = doc
+                twice = True
+        if twice:
+            self._recount()
+        self.index["v"] = INDEX_V
+        self._flush()
+        self.heat_rev += 1
+
+    def _recount(self):
+        """(2.68.1) The sessions, each day's play and the heatmap counted again from the days kept, as the logs were
+        taken in (_take_trail): a session ends at an "out" or a gap over SESSION_GAP_S. The session being played stays
+        in state.json."""
+        self.heat = {"v": HEAT_V, "names": {}}
+        for day in self.index["days"].values():
+            day["play"] = 0
+        events = {}
+        for key in sorted(self.index["days"]):
+            doc = self._doc_of(key)
+            for name, pts in (doc.get("p") or {}).items():
+                events.setdefault(name, []).extend((p[0], 1, p) for p in pts)
+            for t, name in doc.get("out") or []:
+                events.setdefault(name, []).append((t, 0, None))
+            for k in doc.get("ko") or []:
+                events.setdefault(k[1], []).append((k[0], 2, None))
+        sessions = []
+        for name, evs in events.items():
+            prev, s = None, None
+            playing = (self.state.get("open") or {}).get(name)
+            for t, kind, p in sorted(evs, key=lambda e: (e[0], e[1])):
+                if kind == 2:
+                    if s:
+                        s["ko"] += 1
+                    continue
+                if kind == 0:
+                    self._stay(name, t - OUT_LAG_S, prev)
+                    prev = None
+                    if s:
+                        sessions.append([s["start"], s["end"], name, s["play"], s["zones"], s["ko"]])
+                    s = None
+                    continue
+                self._stay(name, t, prev, p)
+                if s and t - s["end"] > SESSION_GAP_S:
+                    sessions.append([s["start"], s["end"], name, s["play"], s["zones"], s["ko"]])
+                    s = None
+                if s is None:
+                    s = {"start": t, "end": t, "play": 0, "zones": [], "ko": 0}
+                if prev is not None and t - prev[0] <= STAY_CAP_S:
+                    s["play"] += t - prev[0]
+                s["end"] = t
+                if p[1] not in s["zones"]:
+                    s["zones"].append(p[1])
+                prev = p
+            if s and not (playing and playing["start"] <= s["end"]):
+                sessions.append([s["start"], s["end"], name, s["play"], s["zones"], s["ko"]])
+        self.index["sessions"] = sorted(sessions, key=lambda r: r[0])
+
     def clear(self):
         """Forgets the history and the heatmap (what the logs hold now is not read again). False when another process
         writes the store."""
@@ -727,7 +868,7 @@ class Store:
                         os.remove(self._p(sub, name))
                     except OSError:
                         pass
-            self.index = {"v": 1, "days": {}, "sessions": []}
+            self.index = {"v": INDEX_V, "days": {}, "sessions": []}
             self.heat = {"v": HEAT_V, "names": {}}
             self.state["open"], self.state["last"] = {}, {}
             self.days = {}
@@ -801,6 +942,7 @@ class Store:
             for key in later[:1]:
                 self._day_key(key)          # (its thinned copy starts from the day before's last point: written again)
             self.index["sessions"] = [r for r in self.index["sessions"] if not (r[2] == name and t0 <= r[0] and r[1] <= t1)]
+            self.index.setdefault("forgot", []).append([name, t0, t1])     # (2.68.1) never taken in again
             self._flush()
             self.heat_rev += 1
             return len(gone)

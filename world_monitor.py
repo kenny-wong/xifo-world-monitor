@@ -645,7 +645,15 @@ import world_monitor_update as update_info
 #          starts on the travel line (world map and area maps). Each finished session has Forget (POST
 #          /api/atlas/forget, Store.forget: its points, knockouts, sessions and the heatmap time and visits they
 #          added go; NM events stay). The heatmap is by time only (the Visits choice is gone)
-VERSION = "2.68.0"
+#   2.68.1 Travel history taken in twice (user, 2026-12-14: 9 Dec missing from the sessions, a forgotten 8 Dec still in
+#          the replay): the store lost its read position and read both logs again from their start, so every point,
+#          knockout, out, NM event and session from 8 Dec on was kept twice (the list's 40 rows ended before 9 Dec,
+#          play and heatmap doubled, the forgotten session back). A store with no read position now goes on from the
+#          newest second it holds; a point, knockout, out or session already kept is not taken again; Forget keeps
+#          its range so a log read again cannot bring it back; a file being replaced by another process is read again
+#          instead of taken for missing. Once (index v2): copies dropped, sessions, day play and heatmap counted again
+#          from the days. "Show older sessions" lists every session kept
+VERSION = "2.68.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
