@@ -401,13 +401,14 @@ def npc_label(npc):
 
 def describe(nm, settings):
     """{"retail": how it spawns on retail, "yours": with your RULES, "notes": [...], "kept": True when its timer or
-    cooldown survives a server restart (nm_timers.lua), "ph": a lottery NM's placeholders [{"name", "lvl"}]}"""
+    cooldown survives a server restart (nm_timers.lua), "ph": a lottery NM's placeholders [{"name", "lvl"}],
+    "respawn": a lottery spot's respawn waits after a kill, retail ("" when unknown)}"""
     k, t = nm["kind"], nm.get("time") or {}
     cd_rate = settings["NM_LOTTERY_COOLDOWN"]
     era = nm.get("era") if era_active(nm, settings) else {}
     retail = yours = ""
     ph = []
-    notes, kept = [], False
+    notes, kept, respawn = [], False, []
     if k == "king":
         retail = "every 21 to 24 h, in 30-minute windows"
         timed = bool(settings["LAND_KINGS_TIMED"])
@@ -430,23 +431,30 @@ def describe(nm, settings):
             phs += [p.replace("_", " ") for p in sl.get("ph", [])]
             # (2026-12-05) when the roll comes (spawn_slot.cpp): only a kill in the slot opens it, and the slot
             # rolls when it respawns, after the killed monster's own respawn wait
-            if sl.get("wait"):
-                notes.append("after you kill a placeholder, the spot respawns %s later and rolls for the NM"
-                             % span(sl["wait"]))
+            # (2026-12-14, user: "put that respawns 5 min later into separate field") the waits are the card's
+            # Respawn line; the notes say what happens without repeating them
             again = sl.get("respawn")
+            ph_wait = span(sl["wait"]) if sl.get("wait") else None
+            nm_wait = dur(again) if again else None
+            if ph_wait and ph_wait == nm_wait:
+                respawn.append("%s after each kill, placeholder or NM" % ph_wait)
+            else:
+                respawn += [w for w in ("%s after a placeholder's kill" % ph_wait if ph_wait else None,
+                                        "%s after the NM's kill" % nm_wait if nm_wait else None) if w]
+            if ph_wait:
+                notes.append("after you kill a placeholder, the spot rolls for the NM when it respawns")
             if again:
                 # (2026-12-14, user: "explain this in clearer way") what you do first, then what happens; retail
                 # chance and cooldown only ("dont include something modified by own config": that is the yours line)
                 if sl["chance"] >= 100 and cd <= again:
                     why = "its %s cooldown is over by then" % dur(cd) if cd else "it has no cooldown"
-                    notes.append("after you kill the NM, it pops again %s later, every time (100%% chance, and %s)"
-                                 % (dur(again), why))
+                    notes.append("after you kill the NM, it pops again when the spot respawns, every time (100%%"
+                                 " chance, and %s)" % why)
                 elif cd > again:
-                    notes.append("after you kill the NM, a placeholder spawns %s later; the NM can pop again only"
-                                 " after its %s cooldown" % (dur(again), dur(cd)))
+                    notes.append("after you kill the NM, a placeholder respawns in its place; the NM can pop again"
+                                 " only after its %s cooldown" % dur(cd))
                 else:
-                    notes.append("after you kill the NM, the spot respawns %s later and rolls for it again"
-                                 % dur(again))
+                    notes.append("after you kill the NM, the spot rolls for it again when it respawns")
         for c in t.get("calls", []):
             ch, cd = c.get("chance"), c.get("cooldown")
             parts_r.append("%s a kill, cooldown %s" % ("%g%%" % ch[0] if ch else "?%", span(cd) if cd else "?"))
@@ -564,7 +572,8 @@ def describe(nm, settings):
     # (2.66.1) an NM with two spawn points in one shared slot (Black Triple Stars) lists that slot once per id, which
     # wrote every slot note twice: each note once
     notes = list(dict.fromkeys(notes))
-    return {"retail": retail, "yours": yours, "notes": notes, "kept": kept, "ph": ph}
+    return {"retail": retail, "yours": yours, "notes": notes, "kept": kept, "ph": ph,
+            "respawn": "; ".join(dict.fromkeys(respawn))}
 
 
 # ---------------------------------------------------------------- the state now (tested)

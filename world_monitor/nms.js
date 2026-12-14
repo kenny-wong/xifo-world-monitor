@@ -1504,6 +1504,7 @@ function drawDetail(spawnsOf = {}) {
       ${row('Behaviour', esc(behave.join(', ')))}
       ${row('Added', added)}
       ${row('Placeholder', esc(phText(n)))}
+      ${row('Respawn', esc(n.respawn || ''))}
       ${row('Where', esc(where.join(', ')) || (n.placed ? '' : `<span class="muted">${n.kind === 'unused' ? 'nowhere: it never spawns' : 'placed by a script'}</span>`))}
       ${row('How (yours)', esc(n.yours))}
       ${row('Pop item', popHtml(d?.pops))}
