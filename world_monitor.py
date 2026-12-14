@@ -674,7 +674,11 @@ import world_monitor_update as update_info
 #   2.72.0 My stats (user, 2026-12-14: "May be seperate tab for quests and missions on my stats page. also add Jap
 #          version"): Overview | Missions | Quests pages, each with a find box; quest, mission and chapter names in
 #          English and Japanese from the game client's own logs (ROM/176 d_msg tables), the chosen language first
-VERSION = "2.72.0"
+#   2.72.1 NMs (user, 2026-12-14: "normally it is spawned by killing another nearby NM, pls also write it down"): Lumber
+#          Jack (Batallia Downs) is Linked, spawned by Weeping Willow, no longer Scripted; its How says it appears where
+#          Weeping Willow fell and when Weeping Willow comes back, and Weeping Willow's card names it. The NM data
+#          maker now follows a monster that spawns the mob a few ids from its own (SpawnMob(mob:getID() + 6))
+VERSION = "2.72.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

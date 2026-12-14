@@ -23,6 +23,8 @@
   "79:Zikko": {"how": "Walk into the swamp at G-10 while you are weighed down (Weight): it appears and attacks. 60-75 minutes before it can come again after it leaves."},
   "102:Nihniknoovi": {"how": "Examine the Fallen Egg: a 20% chance it hatches into Nihniknoovi (otherwise you may get a Bird Egg). The egg then moves, for 30 minutes after a spawn or 5 minutes after a miss."},
   "104:King Arthro": {"how": "Kill all ten Knight Crabs before any of them comes back: the tenth kill calls King Arthro."},
+  "105:Weeping Willow": {"note": "at half HP it calls five Sobbing Saplings; after you kill it, Lumber Jack (Lv 55, 35,000 HP) appears where it fell"},
+  "105:Lumber Jack": {"how": "Appears where Weeping Willow fell, right after you kill Weeping Willow. Left alone it leaves after 10 minutes and Weeping Willow is back {wait:1800-1800} later; after you kill Lumber Jack, Weeping Willow is back {wait:75600-86400} later."},
   "108:Bendigeit Vran": {"how": "At night (17:00-04:59) on a new moon, checked every game hour. Leaves at 05:00 or when the moon phase changes; 13 game hours before it can come again."},
   "108:Haty": {"how": "At night (17:00-04:59) on a full moon, checked every game hour. Leaves at 05:00 or when the moon phase changes; 13 game hours before it can come again."},
   "109:Toxic Tamlyn": {"how": "When the weather turns to rain or squall, once 1 h has passed since it was last killed or left. Leaves when the rain stops."},

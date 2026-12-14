@@ -1450,6 +1450,13 @@ check(len(lanky) == 1 and lanky[0]["kind"] == "unused" and lanky[0]["time"].get(
       "Lanky Lenglen (no spot in Batallia Downs' zone data) never spawns: %s" % [(n["kind"], n.get("time")) for n in lanky])
 spotless = [(n["zone"], n["name"]) for n in all_nms if n["kind"] in ("timed", "condition") and not n.get("spawn")]
 check(not spotless, "every Timed NM has a spawn spot: %s" % spotless)
+# (2.72.1) Weeping Willow calls Lumber Jack with SpawnMob(mob:getID() + 6): traced as linked, with its own words
+lj = [n for n in all_nms if n["zone"] == 105 and n["name"] == "Lumber Jack"]
+check(lj and lj[0]["kind"] == "linked" and lj[0]["time"].get("by") == ["Weeping Willow"]
+      and "after you kill Weeping Willow" in lj[0].get("how", ""),
+      "Lumber Jack: linked, spawned by Weeping Willow: %s" % [(n["kind"], n.get("time")) for n in lj])
+ww = [n for n in all_nms if n["zone"] == 105 and n["name"] == "Weeping Willow"]
+check(ww and "Lumber Jack" in ww[0].get("note", ""), "Weeping Willow's note names Lumber Jack")
 
 print("== NM dates checked one by one")
 real = {nms.nm_key(n) for n in all_nms}

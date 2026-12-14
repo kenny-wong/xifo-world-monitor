@@ -422,6 +422,7 @@ for folder, zid in enum.items():
     for sid, s in spawns.items():
         if isinstance(s, dict) and (s.get("script") or s.get("template")):
             idsOfScript.setdefault(s.get("script") or s.get("template"), []).append(int(sid))
+    scriptOfId = {mid: script for script, mids in idsOfScript.items() for mid in mids}
     for f in glob.glob(os.path.join(zdir, "mobs", "*.lua")):
         src = read(f); caller = os.path.basename(f)[:-4]
         consts = local_consts(src)
@@ -443,6 +444,17 @@ for folder, zid in enum.items():
             nm = keyName.get(m.group(1))
             if nm and nm != caller:
                 mobSpawnRefs.setdefault(nm, set()).add(caller)
+        # (2026-12-14) a monster that spawns the mob a few ids after (or before) its own: SpawnMob(mob:getID() + 6),
+        # or through a local (Weeping Willow: local lumberJackID = mob:getID() + 6 ... SpawnMob(lumberJackID))
+        offsets = [int(sign + n) for sign, n in re.findall(r"SpawnMob\s*\(\s*mob:getID\(\)\s*([+-])\s*(\d+)", src)]
+        for var, sign, n in re.findall(r"local\s+(\w+)\s*=\s*mob:getID\(\)\s*([+-])\s*(\d+)", src):
+            if re.search(r"SpawnMob\s*\(\s*%s\b" % re.escape(var), src):
+                offsets.append(int(sign + n))
+        for off in set(offsets):
+            for mid in idsOfScript.get(caller, []):
+                nm = scriptOfId.get(mid + off)
+                if nm and nm != caller:
+                    mobSpawnRefs.setdefault(nm, set()).add(caller)
     for f in glob.glob(os.path.join(zdir, "npcs", "*.lua")):
         src = read(f); npc = os.path.basename(f)[:-4]
         # (2.65.0) and the Abyssea ??? (xi.abyssea.qmOnTrade / qmOnTrigger), which call their NM themselves
