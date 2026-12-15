@@ -416,7 +416,8 @@ xi.mission.id =
     script = ("import(%s).then((m) => console.log(JSON.stringify([m.widthAt(640, 1920), m.widthAt(1900, 1920), "
               "m.widthAt(-50, 1920), m.nextZoom(1, 1), m.nextZoom(1, -1), m.nextZoom(1.7, 1), m.nextZoom(0.7, -1), "
               "m.nextZoom(1.35, 0), m.googleLinks(\"A Sentry's Peril\", '警備兵は傷だらけ', 'q'), m.googleLinks('Bat Hunt', '', 'm'), "
-              "m.posText([1.4, -2, 3]), m.posText(null)])))" % json.dumps(page))
+              "m.posText([1.4, -2, 3]), m.posText(null), m.guideLangs('en', false), m.guideLangs('ja', false), "
+              "m.guideLangs('ja', true), m.guideLangs('en', true), m.guideLangs('x', false)])))" % json.dumps(page))
     try:
         res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, encoding="utf-8")
         o = json.loads(res.stdout.strip() or "null")
@@ -430,6 +431,8 @@ xi.mission.id =
         check(o and o[9] == [{"label": "Bat Hunt", "url": "https://www.google.com/search?q=%22Bat%20Hunt%22%20FFXI%20mission"}],
               "a mission; no Japanese name: one link")
         check(o and o[10] == "(1, -2, 3)" and o[11] == "", "positions")
+        check(o and o[12:17] == [["en"], ["ja"], ["ja", "en"], ["en", "ja"], ["en"]],
+              "the guide's languages: the chosen one only; with the other added, the chosen one first (%s)" % (o and o[12:]))
     except FileNotFoundError:
         print("  (no Node: skipped)")
 finally:

@@ -704,7 +704,11 @@ import world_monitor_update as update_info
 #   2.76.0 My stats Overview fits the window (user, 2026-12-15: "Make it one page and no need scroll down to view"):
 #          smaller tiles, the panels in a grid of the window's height (6 columns from 2300 px, 4 from 1600, else 3),
 #          each table scrolling inside its panel; Missions and Quests scroll inside their panel
-VERSION = "2.76.0"
+#   2.77.0 Quest / mission guide in one language (user, 2026-12-15: "By default only show the lang is chosen, not side
+#          by side. But user can add Lang on that page to see it side by side"): the log text and the walkthrough in
+#          the top bar's language only (the other wiki is not read); a "+ Japanese" / "+ English" button in the panel puts the other
+#          beside it (kept per browser); the open guide follows the EN | JP switch
+VERSION = "2.77.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

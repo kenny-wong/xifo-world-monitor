@@ -4,7 +4,7 @@
 // and Japanese, a checklist of the items and key items it needs (yours or not, and how to get each), where to go,
 // the reward, and the walkthroughs of BG Wiki and FF11用語辞典 side by side. /api/guide gives the first parts at once;
 // each wiki comes from /api/guide/wiki when the panel opens (the monitor keeps the pages, and serves their pictures).
-import { areaJa, dual } from './lang.js';
+import { areaJa, dual, lang } from './lang.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,8 +21,14 @@ const load = (key, fallback) => { try { const v = Number(localStorage.getItem(ke
 const keep = (key, value) => { try { localStorage.setItem(key, String(value)); } catch { /* storage blocked */ } };
 let width = load(WIDTH_KEY, WIDTH_DEFAULT);
 let zoom = load(ZOOM_KEY, 1);
+// (2.77.0, user 2026-12-15: "By default only show the lang is chosen, not side by side. But user can add Lang on that
+// page to see it side by side") the log text and the walkthrough in the top bar's language only; "+ 日本語" /
+// "+ English" in the panel adds the other one beside it (kept per browser, like the width)
+const BOTH_KEY = 'xifo:wm:guide-both:v1';
+let both = load(BOTH_KEY, 0) === 1;
 
-let open = null;     // {kind, log, id, char}
+let open = null;     // {kind, log, id, char, wikis: Set of the languages asked for}
+let shown = null;    // the local part on screen, drawn again when the languages change
 let asked = 0;       // the newest request, so an older answer never draws over a newer one
 
 // ------------------------------------------------------------------ the parts (DOM-free)
@@ -49,6 +55,14 @@ export function googleLinks(name, ja, kind) {
   if (ja) out.push({ label: ja, url: q(`${ja} FF11`) });
   return out;
 }
+
+// The languages the log text and walkthrough show, in order: the chosen one, then the other when both are on
+export function guideLangs(chosen, withOther) {
+  const first = chosen === 'ja' ? 'ja' : 'en';
+  return withOther ? [first, first === 'ja' ? 'en' : 'ja'] : [first];
+}
+
+const LANG_NAME = { en: 'English', ja: '日本語' };
 
 export function posText(pos) {
   return Array.isArray(pos) && pos.length === 3 ? `(${pos.map((v) => Math.round(v)).join(', ')})` : '';
@@ -102,14 +116,43 @@ export function readyCount(needs) {
   return [ready, needs.length];
 }
 
+const LOG_HEAD = { en: "In the game's log", ja: 'ゲーム内のログ' };
+
+function logHtml(text, langs) {
+  if (!(text.en || text.ja)) return '';
+  const cols = langs.map((l) => `<div lang="${l}"><h4>${LOG_HEAD[l]}</h4>`
+    + (text[l] ? `<p class="g-pre">${esc(text[l])}</p>` : `<p class="muted">No ${LANG_NAME[l]} text in the game's log</p>`) + '</div>');
+  return `<div class="${langs.length > 1 ? 'g-two' : 'g-one'}">${cols.join('')}</div>`;
+}
+
+// Show the languages now chosen: the log text, the wiki boxes (asking a wiki the first time it shows) and the button
+function drawLangs() {
+  const langs = guideLangs(lang(), both);
+  const log = $('#g-log');
+  if (log && shown) log.innerHTML = logHtml(shown.log_text, langs);
+  const wikis = $('#g-wikis');
+  wikis.className = langs.length > 1 ? 'g-two g-wikis' : 'g-one g-wikis';
+  for (const l of ['en', 'ja']) {
+    const box = $(`#g-wiki-${l}`);
+    box.hidden = !langs.includes(l);
+    box.style.order = String(langs.indexOf(l));
+    if (!box.hidden && open && !open.wikis.has(l)) askWiki(l);
+  }
+  const btn = $('#me-guide [data-g-both]');
+  if (btn) {
+    const other = LANG_NAME[lang() === 'ja' ? 'en' : 'ja'];
+    btn.setAttribute('aria-pressed', String(both));
+    btn.textContent = both ? `Hide ${other}` : `+ ${other}`;
+    btn.title = both ? `Show only ${LANG_NAME[lang()]}` : `Show the ${other} text beside it`;
+  }
+}
+
 function drawLocal(g) {
   const st = g.state || {};
   const chip = st.done ? '<span class="me-state done">Done</span>' : st.current ? '<span class="me-state now">In progress</span>' : '<span class="me-state">Not done</span>';
   const kindName = g.kind === 'q' ? 'Quest' : 'Mission';
-  const logText = (g.log_text.en || g.log_text.ja)
-    ? `<div class="g-two"><div><h4>In the game's log</h4><p class="g-pre">${esc(g.log_text.en)}</p></div>`
-      + `<div lang="ja"><h4>ゲーム内のログ</h4><p class="g-pre">${esc(g.log_text.ja)}</p></div></div>`
-    : '';
+  shown = g;
+  const logText = '<div id="g-log"></div>';
   const [ready, all] = readyCount(g.needs);
   const needs = g.needs.length
     ? `<section class="g-sec"><h3>What you need <span class="muted">${st.done ? 'done: not needed any more' : `${ready} of ${all} ready`}</span></h3>`
@@ -133,6 +176,7 @@ function drawLocal(g) {
     + `<div class="g-google-row">${google}</div></div>${controls()}`;
   $('#g-local').innerHTML = logText + needs + where + reward
     + (g.scripted ? '' : '<p class="muted g-note">This one has no script of its own on the server (a chapter, or a quest written into its NPCs): the walkthroughs below say what to do.</p>');
+  drawLangs();
 }
 
 function wikiPart(lang, w) {
@@ -147,6 +191,7 @@ function wikiPart(lang, w) {
 
 async function askWiki(lang, refresh = false) {
   const me = open;
+  me.wikis.add(lang);
   const box = $(`#g-wiki-${lang}`);
   box.innerHTML = wikiPart(lang, null);
   try {
@@ -162,7 +207,8 @@ async function askWiki(lang, refresh = false) {
 
 // ------------------------------------------------------------------ width and text size
 function controls() {
-  return '<div class="g-controls"><div class="seg g-zoom" role="group" aria-label="Text size">'
+  return '<div class="g-controls"><button type="button" class="btn small g-both" data-g-both aria-pressed="false"></button>'
+    + '<div class="seg g-zoom" role="group" aria-label="Text size">'
     + '<button type="button" data-g-zoom="-1" title="Smaller text">A&minus;</button>'
     + `<button type="button" data-g-zoom="0" title="Text size back to 100%">${Math.round(zoom * 100)}%</button>`
     + '<button type="button" data-g-zoom="1" title="Bigger text">A+</button></div>'
@@ -210,7 +256,8 @@ function setupSize() {
 
 // ------------------------------------------------------------------ open and close
 export async function openGuide(kind, log, id, char) {
-  open = { kind, log: Number(log), id: Number(id), char };
+  open = { kind, log: Number(log), id: Number(id), char, wikis: new Set() };
+  shown = null;
   const n = ++asked;
   const panel = $('#me-guide');
   panel.hidden = false;
@@ -218,8 +265,7 @@ export async function openGuide(kind, log, id, char) {
   $('#g-head').innerHTML = `<div class="g-title"><h2 class="muted">Reading...</h2></div>${controls()}`;
   $('#g-local').innerHTML = '';
   panel.scrollTop = 0;
-  askWiki('en');
-  askWiki('ja');
+  drawLangs();
   try {
     const q = new URLSearchParams({ kind, log, id });
     if (char) q.set('char', char);
@@ -235,6 +281,7 @@ export async function openGuide(kind, log, id, char) {
 
 export function closeGuide() {
   open = null;
+  shown = null;
   asked += 1;
   $('#me-guide').hidden = true;
   document.body.classList.remove('g-open');
@@ -245,6 +292,12 @@ export function setupGuide(currentChar) {
   setupSize();
   panel.addEventListener('click', (e) => {
     if (e.target.closest('#g-close')) return closeGuide();
+    if (e.target.closest('[data-g-both]')) {
+      both = !both;
+      keep(BOTH_KEY, both ? 1 : 0);
+      drawLangs();
+      return undefined;
+    }
     const z = e.target.closest('[data-g-zoom]');
     if (z) {
       zoom = nextZoom(zoom, Number(z.dataset.gZoom));
@@ -264,4 +317,6 @@ export function setupGuide(currentChar) {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && open) closeGuide();
   });
+  // the top bar's EN | JP: the open guide follows it
+  window.addEventListener('wm-lang', () => { if (open) drawLangs(); });
 }
