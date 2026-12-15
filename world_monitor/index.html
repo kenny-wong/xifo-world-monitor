@@ -235,37 +235,39 @@
     <button type="button" role="tab" data-me-page="missions">Missions <span class="me-pg-n" id="me-pg-missions"></span></button>
     <button type="button" role="tab" data-me-page="quests">Quests <span class="me-pg-n" id="me-pg-quests"></span></button>
   </div>
-  <div class="me-page" data-page="overview">
+  <!-- (2.76.0, user 2026-12-15: "Make it one page and no need scroll down to view") the overview fills the window,
+       each table scrolling inside its panel -->
+  <div class="me-page me-overview" data-page="overview">
   <section id="me-tiles" class="tiles me-tiles" aria-label="Your totals"></section>
   <div class="me-grid">
-    <section class="panel" aria-label="Limit breaks">
+    <section class="panel me-p-lb" aria-label="Limit breaks">
       <div class="panel-head"><h2>Limit breaks</h2><span class="hint">Jeuno quests that raise your level cap</span></div>
       <ol id="me-limit" class="me-limit"></ol>
     </section>
-    <section class="panel" aria-label="Monsters defeated">
+    <section class="panel me-p-mobs" aria-label="Monsters defeated">
       <div class="panel-head"><h2>Monsters defeated <span class="muted" id="me-kills-count"></span></h2><span class="hint">you and your party, from the kill log</span></div>
       <p id="me-kills-note" class="notice me-note" hidden></p>
       <div class="scroll me-scroll"><table id="me-mobs" class="grid me-table"><thead><tr><th class="num">Lv</th><th>Monster</th><th>Area</th><th class="num">Killed</th><th>Last</th></tr></thead><tbody></tbody></table></div>
     </section>
-    <section class="panel" aria-label="Latest kills">
+    <section class="panel me-p-recent" aria-label="Latest kills">
       <div class="panel-head"><h2>Latest kills</h2><span class="hint">party: someone else held the claim</span></div>
       <div class="scroll me-scroll"><table id="me-recent" class="grid me-table"><thead><tr><th>When</th><th class="num">Lv</th><th>Monster</th><th>Area</th><th>You</th></tr></thead><tbody></tbody></table></div>
     </section>
-    <section class="panel" aria-label="NMs beaten">
+    <section class="panel me-p-nms" aria-label="NMs beaten">
       <div class="panel-head"><h2>NMs beaten <span class="muted" id="me-nms-count"></span></h2><span class="hint">from the NM log</span></div>
       <div class="scroll me-scroll"><table id="me-nms" class="grid me-table"><thead><tr><th>NM</th><th>Area</th><th class="num">Kills</th><th>Last</th></tr></thead><tbody></tbody></table></div>
     </section>
-    <section class="panel" aria-label="Knockouts">
+    <section class="panel me-p-ko" aria-label="Knockouts">
       <div class="panel-head"><h2>Knockouts <span class="muted" id="me-deaths-count"></span></h2><span class="hint">from the travel log</span></div>
       <div class="scroll me-scroll"><table id="me-deaths" class="grid me-table"><thead><tr><th>When</th><th>Area</th><th>By</th><th>Lv</th></tr></thead><tbody></tbody></table></div>
     </section>
-    <section class="panel" aria-label="Areas visited">
+    <section class="panel me-p-places" aria-label="Areas visited">
       <div class="panel-head"><h2>Areas visited <span class="muted" id="me-places-count"></span></h2><span class="hint">time from the travel log</span></div>
       <div class="scroll me-scroll"><table id="me-places" class="grid me-table"><thead><tr><th>Area</th><th class="num">Time</th><th></th><th>First</th></tr></thead><tbody></tbody></table></div>
     </section>
-    <section class="panel" aria-label="Levels">
+    <section class="panel me-p-lv" aria-label="Levels">
       <div class="panel-head"><h2>Levels reached</h2><span class="hint">hover a level for when</span></div>
-      <div id="me-levels" class="me-levels"></div>
+      <div class="scroll me-scroll"><div id="me-levels" class="me-levels"></div></div>
     </section>
   </div>
   </div>

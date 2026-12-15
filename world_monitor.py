@@ -701,7 +701,10 @@ import world_monitor_update as update_info
 #   2.75.1 A page older than the running monitor reloads by itself (user, 2026-12-14: "if u can, refresh the
 #          existing page in browser"): once the monitor runs a newer version (restarted from another page, the launcher
 #          or a tool), every open page reloads instead of showing "Reload page"; once per version a tab (sessionStorage)
-VERSION = "2.75.1"
+#   2.76.0 My stats Overview fits the window (user, 2026-12-15: "Make it one page and no need scroll down to view"):
+#          smaller tiles, the panels in a grid of the window's height (6 columns from 2300 px, 4 from 1600, else 3),
+#          each table scrolling inside its panel; Missions and Quests scroll inside their panel
+VERSION = "2.76.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
