@@ -1324,7 +1324,48 @@ class Nms:
                 out.append({"k": "pop", "nm": use[1], "zone": z, "area": (zones.get(str(z)) or {}).get("name", ""),
                             "npc": use[3], "i": self._nm_index().get((z, use[1]))})
             else:
-                out.append({"k": use[0], "name": use[1], "area": use[2]})
+                row = {"k": use[0], "name": use[1], "area": use[2]}
+                if len(use) > 3 and isinstance(use[3], dict):
+                    row.update(self._trade_summary(use[3]))
+                out.append(row)
+        return out
+
+    def _trade_summary(self, d):
+        """(2.79.0) A trade's summary for the card (nm_item_uses.trade_details): {"quest": {"name", "ja"}, "with":
+        [{"name", "ja"}], "get": [{"name", "ja"}], "gil": n or [lowest, highest], "ki": [names]}, each only when the script shows it. The
+        quest's and items' names are the game client's own (English and Japanese) when it is there."""
+        out = {}
+        q = d.get("q")
+        if isinstance(q, list) and len(q) >= 3:
+            en, ja = q[2], ""
+            namer = getattr(self, "quest_name", None)
+            if namer is not None and q[0] is not None:
+                try:
+                    en, ja = namer(q[0], q[1])
+                    en = en or q[2]
+                except Exception:
+                    en, ja = q[2], ""
+            out["quest"] = {"name": en, "ja": ja}
+        slugs = None
+        for key, name in (("w", "with"), ("r", "get")):
+            pairs = [p for p in d.get(key) or [] if isinstance(p, list) and len(p) == 2]
+            if not pairs:
+                continue
+            slugs = slugs if slugs is not None else self._slug_of_item()
+            rows = (self._data().get("items") or {})
+            ja_reader = getattr(self, "items_ja", None)
+            names = []
+            for iid, slug in pairs:
+                ja = ((rows.get(slug) or [None, ""])[1] or "") if slug else ""
+                if not ja and ja_reader is not None:
+                    client = ja_reader.text(iid)
+                    ja = client["name"] if client else ""
+                names.append({"name": self.item_name(iid, {iid: slug} if slug else slugs), "ja": ja})
+            out[name] = names
+        if d.get("g"):
+            out["gil"] = d["g"]
+        if d.get("ki"):
+            out["ki"] = list(d["ki"])
         return out
 
     def sources_of(self, slug):

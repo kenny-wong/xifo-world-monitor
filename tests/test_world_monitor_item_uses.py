@@ -111,6 +111,67 @@ check(found.get(4570) == [["trade", "Relic", "Cape Teriggan"], ["trade", "Relic"
 check(found.get(1551) == [["battle", "Charming Trio", "Balgas Dais"], ["quest", "A Knight's Test", "San d'Oria"]],
       "scan: a battlefield's entry item and a quest's trade: %s" % found.get(1551))
 
+print("== trade summaries (2.79.0)")
+vola = """
+local ID = zones[xi.zone.LOWER_JEUNO]
+local entity = {}
+entity.onTrade = function(player, npc, trade)
+    if
+        player:getQuestStatus(xi.questLog.JEUNO, xi.quest.id.jeuno.FISTFUL_OF_FURY) == xi.questStatus.QUEST_ACCEPTED and
+        trade:hasItemQty(xi.item.NUE_FANG, 1) and
+        trade:hasItemQty(xi.item.MORBOLGER_VINE, 1) and
+        trade:getItemCount() == 2
+    then
+        player:startEvent(213) -- "then end" in a comment
+    elseif npcUtil.tradeHas(trade, xi.item.BIRD_EGG) then
+        player:startEvent(99)
+    end
+end
+entity.onEventFinish = function(player, csid, option, npc)
+    if csid == 216 and option == 1 then
+        player:addQuest(xi.questLog.JEUNO, xi.quest.id.jeuno.FISTFUL_OF_FURY)
+    elseif csid == 213 then
+        if player:getFreeSlotsCount() == 0 then
+            player:messageSpecial(ID.text.ITEM_CANNOT_BE_OBTAINED, xi.item.BROWN_BELT)
+        else
+            player:addItem(xi.item.BROWN_BELT)
+            player:completeQuest(xi.questLog.JEUNO, xi.quest.id.jeuno.FISTFUL_OF_FURY)
+        end
+    elseif csid == 99 then
+        npcUtil.giveCurrency(player, 'gil', xi.settings.main.GIL_RATE * 800)
+        if option == 1 then
+            npcUtil.giveCurrency(player, 'gil', 3000)
+        end
+        player:addKeyItem(xi.keyItem.MAP_OF_THE_JEUNO_AREA)
+    end
+end
+"""
+ienum = {"NUE_FANG": 1052, "MORBOLGER_VINE": 1013, "BIRD_EGG": 4570, "BROWN_BELT": 13202}
+quests = uses.quest_table("xi.quest.area =\n{\n    [xi.questLog.JEUNO]       = 'jeuno',\n}\n"
+                          "xi.quest.id =\n{\n    [xi.quest.area[xi.questLog.JEUNO]] =\n    {\n        CANDLE_MAKING = 40,\n"
+                          "        FISTFUL_OF_FURY = 41, -- +\n    },\n}\n")
+check(quests == {("jeuno", "CANDLE_MAKING"): (3, 40), ("jeuno", "FISTFUL_OF_FURY"): (3, 41)}, "quest_table: %s" % quests)
+br = uses.branches(uses.trade_bodies(vola)[0])
+check(len(br) == 2 and "MORBOLGER_VINE" in br[0][0] and "startEvent(213)" in br[0][1] and "BIRD_EGG" in br[1][0],
+      "branches: the if and the elseif, each with its condition and body: %s" % [b[0][-40:] for b in br])
+vb = uses.trade_details(vola, uses.trade_bodies(vola), 1013, ienum, quests=quests)
+check(vb == [{"q": [3, 41, "Fistful of Fury"], "w": [1052], "r": [13202]}],
+      "trade_details: the quest, the item traded with it, the belt its event gives (not the message's): %s" % vb)
+egg = uses.trade_details(vola, uses.trade_bodies(vola), 4570, ienum, quests=quests)
+check(egg == [{"g": [800, 3000], "ki": ["Map of the Jeuno Area"]}],
+      "trade_details: gil (lowest and highest when it pays by option) and a key item, no quest: %s" % egg)
+iq = ("local quest = Quest:new(xi.questLog.JEUNO, xi.quest.id.jeuno.CANDLE_MAKING)\n"
+      "quest.reward = { item = xi.item.BROWN_BELT, title = xi.title.X }\n"
+      "quest.sections = { { [xi.zone.LOWER_JEUNO] = { ['Vola'] = {\n"
+      "    onTrade = function(player, npc, trade)\n"
+      "        if npcUtil.tradeHasExactly(trade, { xi.item.NUE_FANG, xi.item.BIRD_EGG }) then\n"
+      "            return quest:progressEvent(300)\n        end\n    end,\n},\n"
+      "    onEventFinish = { [300] = function(player, csid, option, npc)\n"
+      "        if quest:complete(player) then player:confirmTrade() end\n    end, },\n} } }\n")
+qd = uses.trade_details(iq, uses.trade_bodies(iq), 1052, ienum, quest_reward=True, quests=quests)
+check(qd == [{"w": [4570], "r": [13202]}], "trade_details: a quest file's trade gives its quest.reward when it completes: %s" % qd)
+check(uses.enum_title("A_FEATHER_IN_ONES_CAP") == "A Feather in Ones Cap", "enum_title")
+
 print("== nm_data.json")
 real = nms.load_data()
 gear = [(k, v) for k, v in real["items"].items() if v[2] in ("equip", "weapon")]
@@ -144,6 +205,14 @@ check(rem["uses"] == [{"k": "pop", "nm": "Deviator", "zone": 22, "area": "Promyv
       "card: a drop's uses, a pop with the NM's index for its link: %s" % rem["uses"])
 boots = next(d for d in dt["drops"] if d["slug"] == "bounding_boots")
 check("uses" not in boots and boots["lvl"] == 7, "card: an item with no use has none; the boots' level")
+summary = book._trade_summary({"q": [3, 41, "Fistful of Fury"], "w": [[15351, "bounding_boots"]], "r": [[13202, "brown_belt"]],
+                               "g": 800, "ki": ["Map of Jeuno"]})
+check(summary == {"quest": {"name": "Fistful of Fury", "ja": ""}, "with": [{"name": "Bounding Boots", "ja": ""}],
+                  "get": [{"name": "Brown Belt", "ja": ""}], "gil": 800, "ki": ["Map of Jeuno"]},
+      "card: a trade's summary, names from the slugs without a client: %s" % summary)
+book.quest_name = lambda log, qid: ("Fistful of Fury!", "JQ") if (log, qid) == (3, 41) else ("", "")
+check(book._trade_summary({"q": [3, 41, "Fistful of Fury"]}) == {"quest": {"name": "Fistful of Fury!", "ja": "JQ"}},
+      "card: the quest's name from the client when the monitor gives one")
 
 print("== nms.js helpers")
 node = shutil.which("node")
@@ -166,7 +235,17 @@ const u = [
   { k: 'trade', name: '???', area: 'Promyvion-Holla' },
 ];
 console.log(JSON.stringify({ lines: page.usesLines(u), html: page.usesHtml(u), none: page.usesHtml(undefined),
-  tip: page.itemTipHtml({ name: 'Remnant', kind: 'item', uses: u.slice(0, 1) }) }));
+  tip: page.itemTipHtml({ name: 'Remnant', kind: 'item', uses: u.slice(0, 1) }),
+  sum: page.tradeSummary({ quest: { name: 'Fistful of Fury', ja: 'JQ' }, with: [{ name: 'Nue Fang', ja: 'JN' }, { name: 'Dodo Skin', ja: '' }],
+    get: [{ name: 'Brown Belt', ja: 'JB' }] }, 'en'),
+  sumJa: page.tradeSummary({ quest: { name: 'Fistful of Fury', ja: 'JQ' }, with: [{ name: 'Nue Fang', ja: 'JN' }, { name: 'Dodo Skin', ja: '' }],
+    get: [{ name: 'Brown Belt', ja: 'JB' }] }, 'ja'),
+  sumGil: page.tradeSummary({ gil: 3000, ki: ['Map of Jeuno'] }, 'en'),
+  sumRange: page.tradeSummary({ quest: { name: 'Cargo' }, gil: [800, 3000] }, 'en'),
+  sumQ: page.tradeSummary({ quest: { name: 'Cargo', ja: '' } }, 'en'),
+  sumNone: page.tradeSummary({}, 'en'),
+  relic: page.usesLines([{ k: 'trade', name: 'Relic', area: 'A', with: [{ name: 'X' }] }, { k: 'trade', name: 'Relic', area: 'B', with: [{ name: 'Y' }] },
+    { k: 'trade', name: 'Relic', area: 'C', with: [{ name: 'X' }] }, { k: 'quest', name: 'Q', area: 'Jeuno', with: [{ name: '<i>' }] }]) }));
 """)
     url = "file:///" + os.path.join(ROOT, "world_monitor", "nms.js").replace(os.sep, "/").lstrip("/")
     res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
@@ -190,6 +269,15 @@ console.log(JSON.stringify({ lines: page.usesLines(u), html: page.usesHtml(u), n
         check(o["html"].count('class="iuse"') == 3 and "+4 more" in o["html"], "usesHtml: three lines, then +4 more: %s" % o["html"])
         check(o["none"] == "", "usesHtml: nothing for an item with no use")
         check("Used for" in o["tip"] and "Deviator" in o["tip"], "itemTipHtml: the uses in the hover tip")
+        check(o["sum"] == "Quest Fistful of Fury: with Nue Fang + Dodo Skin, gives Brown Belt", "tradeSummary: %s" % o["sum"])
+        check(o["sumJa"] == "Quest JQ: with JN + Dodo Skin, gives JB", "tradeSummary in Japanese, English where none: %s" % o["sumJa"])
+        check(o["sumGil"] == "Gives Map of Jeuno (key item), 3,000 gil", "tradeSummary: key item and gil: %s" % o["sumGil"])
+        check(o["sumRange"] == "Quest Cargo: gives 800-3,000 gil", "tradeSummary: a gil range: %s" % o["sumRange"])
+        check(o["sumQ"] == "Quest Cargo" and o["sumNone"] == "", "tradeSummary: a quest alone, nothing: %r %r" % (o["sumQ"], o["sumNone"]))
+        r = o["relic"]
+        check(len(r) == 3 and "in 2 areas" in r[0] and 'title="A, C"' in r[0] and "iuse-sum\">With X<" in r[0] and "(B)" in r[1],
+              "usesLines: one NPC shares a line only where its summaries match: %s" % r)
+        check("&lt;i&gt;" in r[2] and "With &lt;i&gt;" in r[2], "usesLines: a quest's summary, escaped: %s" % r[2])
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))

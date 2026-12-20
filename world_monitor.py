@@ -708,7 +708,11 @@ import world_monitor_update as update_info
 #          by side. But user can add Lang on that page to see it side by side"): the log text and the walkthrough in
 #          the top bar's language only (the other wiki is not read); a "+ Japanese" / "+ English" button in the panel puts the other
 #          beside it (kept per browser); the open guide follows the EN | JP switch
-VERSION = "2.77.0"
+#   2.79.0 NMs: each drop's "Trade to ..." line says what the trade is for (user, 2026-12-20: "add the short summary
+#          in the World monitor NM item drop used for"): the quest, the other items traded with it and what you get
+#          (items, gil, key items), read from the NPC's script and the event it starts; quest names from the game
+#          client (English / Japanese), item names in the chosen language. Quest, mission lines get the same summary
+VERSION = "2.79.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1272,6 +1276,9 @@ class Monitor:
                                    overlays=maps_info.pivot_overlays(cfg.get("ashita_dir") or ""))
         self.nms = nms_info.Nms(self.paths["server"], self.db, self.maps)
         self.nms.items = items_info.Items(cfg.get("ffxi_client_dir") or "")
+        # (2.79.0) a trade's summary on a drop: the items' Japanese names and the quest's name from the client
+        self.nms.items_ja = items_info.Items(cfg.get("ffxi_client_dir") or "", files=items_info.JA_FILES)
+        self.nms.quest_name = lambda log, qid: self.story_name("q", log, qid)
         # (2026-12-03) the database row of the Server tab is the process on the database port the game uses (this PC
         # also ran a MariaDB service on 3306 that was read instead, and Windows refused its numbers)
         try:

@@ -831,8 +831,16 @@ nm_names = {(n["zone"], n["name"]) for n in nms}
 pops = {k: [(nm, z, own) for nm, z, own in dict.fromkeys(v) if (z, nm) in nm_names] for k, v in popNpcs.items()}
 item_ids = {row[0]: slug for slug, row in items.items()}
 all_uses = uses_mod.scan(ROOT, uses_mod.enum_ids(read(P("scripts", "enum", "item.lua"))), area_name,
-                         {k: v for k, v in pops.items() if v}, known_ids=set(item_ids), read=read)
+                         {k: v for k, v in pops.items() if v}, known_ids=set(item_ids), read=read,
+                         quests=uses_mod.quest_table(read(P("scripts", "globals", "quests.lua"))))
 uses = {item_ids[i]: u for i, u in all_uses.items() if i in item_ids}
+# (2.79.0) a trade's summary names its items as [id, slug], as the recipes do (the card's names come from the client)
+for rows in uses.values():
+    for u in rows:
+        if u and isinstance(u[-1], dict):
+            for k in ("w", "r"):
+                if k in u[-1]:
+                    u[-1][k] = [[i, SLUG_OF.get(i, "")] for i in u[-1][k]]
 # (2026-12-08) where to get each pop item: drops, battlefields, recipes, shops, fishing, item boxes
 all_area = {zid: area_name(scriptName.get(zid) or folder) for folder, zid in enum.items()}
 by_id = {}

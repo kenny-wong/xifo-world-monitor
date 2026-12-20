@@ -1233,25 +1233,46 @@ export function usesLines(uses) {
   const trades = new Map();
   for (const u of uses || []) {
     if (u.k === 'trade') {
-      if (!trades.has(u.name)) { trades.set(u.name, []); out.push({ trade: u.name }); }
-      trades.get(u.name).push(u.area);
+      // (2.79.0) one NPC in many areas shares a line only when its trades read the same
+      const sum = tradeSummary(u);
+      const key = `${u.name}\n${sum}`;
+      if (!trades.has(key)) { trades.set(key, []); out.push({ trade: u.name, key, sum }); }
+      trades.get(key).push(u.area);
       continue;
     }
     out.push(u);
   }
+  const sumHtml = (text) => (text ? `<span class="iuse-sum">${esc(text)}</span>` : '');
   return out.map((u) => {
     if (u.trade) {
-      const areas = trades.get(u.trade);
+      const areas = trades.get(u.key);
       const where = areas.length > 1 ? `<span title="${esc(areas.join(', '))}">in ${areas.length} areas</span>` : `(${esc(areas[0])})`;
-      return `<span class="iuse-k">Trade</span> ${u.trade === '???' ? 'at a ???' : `to ${esc(u.trade)}`} ${where}`;
+      return `<span class="iuse-k">Trade</span> ${u.trade === '???' ? 'at a ???' : `to ${esc(u.trade)}`} ${where}${sumHtml(u.sum)}`;
     }
     if (u.k === 'pop') {
       const nm = u.i != null ? `<a href="#" class="iuse-nm" data-goto-zone="${u.zone}" data-goto-i="${u.i}">${esc(u.nm)}</a>` : esc(u.nm);
       return `<span class="iuse-k iuse-pop">Pops</span> ${nm} at ${esc(u.npc)}${u.area ? ` (${esc(u.area)})` : ''}`;
     }
     const label = { battle: 'Opens', quest: 'Quest', mission: 'Mission' }[u.k] || esc(u.k);
-    return `<span class="iuse-k">${label}</span> ${esc(u.name)}${u.area ? ` (${esc(u.area)})` : ''}`;
+    return `<span class="iuse-k">${label}</span> ${esc(u.name)}${u.area ? ` (${esc(u.area)})` : ''}${sumHtml(tradeSummary(u))}`;
   });
+}
+
+// (2.79.0, user 2026-12-20: "add the short summary" of what a trade is for) one line from a use's summary
+// (world_monitor_nms.py _trade_summary): the quest, what goes with the item, what it gives. Names in the chosen
+// language. "" when the script shows none.
+export function tradeSummary(u, which = lang()) {
+  const nm = (x) => order(x.name, x.ja, which)[0];
+  const gives = [...(u.get || []).map(nm), ...(u.ki || []).map((k) => `${k} (key item)`)];
+  const gil = (n) => Number(n).toLocaleString('en');
+  if (u.gil) gives.push(`${Array.isArray(u.gil) ? u.gil.map(gil).join('-') : gil(u.gil)} gil`);
+  const parts = [];
+  if (u.with?.length) parts.push(`with ${u.with.map(nm).join(' + ')}`);
+  if (gives.length) parts.push(`gives ${gives.join(', ')}`);
+  const quest = u.quest ? `Quest ${nm(u.quest)}` : '';
+  if (!parts.length) return quest;
+  const text = parts.join(', ');
+  return quest ? `${quest}: ${text}` : text[0].toUpperCase() + text.slice(1);
 }
 
 // (2026-12-08) where to get a pop item (world_monitor_nms.py sources_of): one line each; the fishing spots on one
