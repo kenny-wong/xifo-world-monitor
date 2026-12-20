@@ -1236,43 +1236,59 @@ export function usesLines(uses) {
       // (2.79.0) one NPC in many areas shares a line only when its trades read the same
       const sum = tradeSummary(u);
       const key = `${u.name}\n${sum}`;
-      if (!trades.has(key)) { trades.set(key, []); out.push({ trade: u.name, key, sum }); }
+      if (!trades.has(key)) { trades.set(key, []); out.push({ trade: u.name, key, use: u }); }
       trades.get(key).push(u.area);
       continue;
     }
     out.push(u);
   }
-  const sumHtml = (text) => (text ? `<span class="iuse-sum">${esc(text)}</span>` : '');
+  const sumHtml = (u) => { const h = tradeSummaryHtml(u); return h ? `<span class="iuse-sum">${h}</span>` : ''; };
   return out.map((u) => {
     if (u.trade) {
       const areas = trades.get(u.key);
       const where = areas.length > 1 ? `<span title="${esc(areas.join(', '))}">in ${areas.length} areas</span>` : `(${esc(areas[0])})`;
-      return `<span class="iuse-k">Trade</span> ${u.trade === '???' ? 'at a ???' : `to ${esc(u.trade)}`} ${where}${sumHtml(u.sum)}`;
+      return `<span class="iuse-k">Trade</span> ${u.trade === '???' ? 'at a ???' : `to ${esc(u.trade)}`} ${where}${sumHtml(u.use)}`;
     }
     if (u.k === 'pop') {
       const nm = u.i != null ? `<a href="#" class="iuse-nm" data-goto-zone="${u.zone}" data-goto-i="${u.i}">${esc(u.nm)}</a>` : esc(u.nm);
       return `<span class="iuse-k iuse-pop">Pops</span> ${nm} at ${esc(u.npc)}${u.area ? ` (${esc(u.area)})` : ''}`;
     }
     const label = { battle: 'Opens', quest: 'Quest', mission: 'Mission' }[u.k] || esc(u.k);
-    return `<span class="iuse-k">${label}</span> ${esc(u.name)}${u.area ? ` (${esc(u.area)})` : ''}${sumHtml(tradeSummary(u))}`;
+    return `<span class="iuse-k">${label}</span> ${esc(u.name)}${u.area ? ` (${esc(u.area)})` : ''}${sumHtml(u)}`;
   });
 }
 
 // (2.79.0, user 2026-12-20: "add the short summary" of what a trade is for) one line from a use's summary
 // (world_monitor_nms.py _trade_summary): the quest, what goes with the item, what it gives. Names in the chosen
-// language. "" when the script shows none.
-export function tradeSummary(u, which = lang()) {
+// language. "" when the script shows none. tradeSummary is the plain text; tradeSummaryHtml (2.80.0, user: "[Brown
+// Belt] should be highlighted and link to item equip data") makes each item a highlighted link: pointing at it shows its
+// hover box (gear, the client's text), clicking opens its BG-Wiki page.
+function summaryOf(u, which, item, text) {
   const nm = (x) => order(x.name, x.ja, which)[0];
-  const gives = [...(u.get || []).map(nm), ...(u.ki || []).map((k) => `${k} (key item)`)];
   const gil = (n) => Number(n).toLocaleString('en');
-  if (u.gil) gives.push(`${Array.isArray(u.gil) ? u.gil.map(gil).join('-') : gil(u.gil)} gil`);
+  const gives = [...(u.get || []).map((x) => item(x, nm, 'iuse-get')), ...(u.ki || []).map((k) => text(`${k} (key item)`))];
+  if (u.gil) gives.push(text(`${Array.isArray(u.gil) ? u.gil.map(gil).join('-') : gil(u.gil)} gil`));
   const parts = [];
-  if (u.with?.length) parts.push(`with ${u.with.map(nm).join(' + ')}`);
-  if (gives.length) parts.push(`gives ${gives.join(', ')}`);
-  const quest = u.quest ? `Quest ${nm(u.quest)}` : '';
+  if (u.with?.length) parts.push(`${text('with')} ${u.with.map((x) => item(x, nm, 'iuse-with')).join(' + ')}`);
+  if (gives.length) parts.push(`${text('gives')} ${gives.join(', ')}`);
+  const quest = u.quest ? text(`Quest ${nm(u.quest)}`) : '';
   if (!parts.length) return quest;
-  const text = parts.join(', ');
-  return quest ? `${quest}: ${text}` : text[0].toUpperCase() + text.slice(1);
+  const body = parts.join(', ');
+  return quest ? `${quest}: ${body}` : body[0].toUpperCase() + body.slice(1);
+}
+
+export function tradeSummary(u, which = lang()) {
+  return summaryOf(u, which, (x, nm) => nm(x), (t) => t);
+}
+
+export function tradeSummaryHtml(u, which = lang()) {
+  const link = (x, nm, cls) => {
+    if (!x.slug) return esc(nm(x));
+    CARD_ITEMS[x.slug] = x;
+    return `<a class="iuse-item ${cls}" data-item="${esc(x.slug)}" href="${esc(x.link || '#')}" target="_blank" rel="noopener noreferrer">`
+      + `${itemIcon(x)}${esc(nm(x))}</a>`;
+  };
+  return summaryOf(u, which, link, esc);
 }
 
 // (2026-12-08) where to get a pop item (world_monitor_nms.py sources_of): one line each; the fishing spots on one

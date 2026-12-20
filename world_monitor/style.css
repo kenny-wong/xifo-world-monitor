@@ -1037,7 +1037,13 @@ td.added { white-space: nowrap; }
 .iuse-k { font-weight: 600; color: var(--muted); }
 .iuse-pop { color: var(--on); }
 /* (2.79.0) a trade's summary under its line: the quest, what goes with it, what it gives */
-.iuse-sum { display: block; padding-left: 12px; opacity: 0.85; }
+.iuse-sum { display: block; padding-left: 12px; }
+/* (2.80.0) its items: links with their hover box (gear, the client's text); what you get in the accent colour.
+   Never underlined (user); brighter on hover */
+.iuse-item { color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.iuse-item.iuse-get { color: var(--accent); }
+.iuse-item:hover { filter: brightness(1.3); }
+.iuse-item .iicon { width: 16px; height: 16px; margin-right: 3px; vertical-align: -3px; }
 .iuse-nm { color: var(--on); font-weight: 600; text-decoration: none; border-bottom: 1px dotted var(--on); }
 .iuse-nm:hover { filter: brightness(1.2); }
 .nm-steal, .nm-links { margin: 8px 0 0; font-size: 12px; }

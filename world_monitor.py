@@ -712,7 +712,11 @@ import world_monitor_update as update_info
 #          in the World monitor NM item drop used for"): the quest, the other items traded with it and what you get
 #          (items, gil, key items), read from the NPC's script and the event it starts; quest names from the game
 #          client (English / Japanese), item names in the chosen language. Quest, mission lines get the same summary
-VERSION = "2.79.0"
+#   2.80.0 NMs: the items in a trade's summary are links (user, 2026-12-20: "[Brown Belt] should be highlighted and link
+#          to item equip data"): what you get in the accent colour, what goes with it in white, each with its icon;
+#          pointing at one shows its hover box (kind, level, slot, jobs, the client's text), clicking opens its
+#          BG-Wiki page. nm_data.json keeps those items too (73 more rows)
+VERSION = "2.80.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

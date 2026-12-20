@@ -1330,9 +1330,27 @@ class Nms:
                 out.append(row)
         return out
 
+    def _item_brief(self, iid, slug):
+        """(2.80.0) An item named in a trade's summary, for a link with its hover box: item_info (kind, gear) with the
+        client's names, description and icon, and its BG-Wiki link; no uses (two items naming each other would never
+        end)."""
+        rows = self._data().get("items") or {}
+        it = item_info(slug, rows) if slug else {"slug": "item-%d" % iid, "name": "Item #%d" % iid, "kind": "item", "key": False}
+        it["id"] = iid
+        reader = getattr(self, "items", None)
+        client = reader.text(iid) if reader is not None else None
+        if client:
+            it["name"], it["desc"], it["icon"] = client["name"], client["desc"], True
+        if not it.get("ja"):
+            ja_reader = getattr(self, "items_ja", None)
+            ja = ja_reader.text(iid) if ja_reader is not None else None
+            it["ja"] = ja["name"] if ja else ""
+        it["link"] = item_link(it["name"])
+        return it
+
     def _trade_summary(self, d):
         """(2.79.0) A trade's summary for the card (nm_item_uses.trade_details): {"quest": {"name", "ja"}, "with":
-        [{"name", "ja"}], "get": [{"name", "ja"}], "gil": n or [lowest, highest], "ki": [names]}, each only when the script shows it. The
+        [item], "get": [item] (items as _item_brief), "gil": n or [lowest, highest], "ki": [names]}, each only when the script shows it. The
         quest's and items' names are the game client's own (English and Japanese) when it is there."""
         out = {}
         q = d.get("q")
@@ -1352,16 +1370,7 @@ class Nms:
             if not pairs:
                 continue
             slugs = slugs if slugs is not None else self._slug_of_item()
-            rows = (self._data().get("items") or {})
-            ja_reader = getattr(self, "items_ja", None)
-            names = []
-            for iid, slug in pairs:
-                ja = ((rows.get(slug) or [None, ""])[1] or "") if slug else ""
-                if not ja and ja_reader is not None:
-                    client = ja_reader.text(iid)
-                    ja = client["name"] if client else ""
-                names.append({"name": self.item_name(iid, {iid: slug} if slug else slugs), "ja": ja})
-            out[name] = names
+            out[name] = [self._item_brief(iid, slug or slugs.get(iid) or "") for iid, slug in pairs]
         if d.get("g"):
             out["gil"] = d["g"]
         if d.get("ki"):

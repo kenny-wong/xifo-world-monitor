@@ -818,14 +818,17 @@ for n in nms:
         p["items"] = [SLUG_OF.get(x if isinstance(x, int) else ITEM_ENUM.get(x)) or str(x).lower() for x in p["items"]]
         pop_slugs.update(p["items"])
 used_items |= pop_slugs
-for m in ITEM_ROWS:
-    slug = m.group(2)
-    if slug not in used_items:
-        continue
+def item_row(m):
+    """An item_basic row as nm_data.json's items row"""
     flags = m.group(5)
     kind = {"EQUIPMENT_TYPE": "equip", "WEAPON_TYPE": "weapon"}.get(m.group(4), "item")
     lvl, jobs, slot = equip.get(int(m.group(1)), (0, 0, 0))
-    items[slug] = [int(m.group(1)), m.group(3), kind, int("FLAG_RARE" in flags), int("FLAG_EX" in flags), lvl, jobs, slot]
+    return [int(m.group(1)), m.group(3), kind, int("FLAG_RARE" in flags), int("FLAG_EX" in flags), lvl, jobs, slot]
+
+
+for m in ITEM_ROWS:
+    if m.group(2) in used_items:
+        items[m.group(2)] = item_row(m)
 # (2026-12-07) what each of those items is used for: the NM it calls at a ???, quests, missions, battlefields, trades
 nm_names = {(n["zone"], n["name"]) for n in nms}
 pops = {k: [(nm, z, own) for nm, z, own in dict.fromkeys(v) if (z, nm) in nm_names] for k, v in popNpcs.items()}
@@ -841,6 +844,14 @@ for rows in uses.values():
             for k in ("w", "r"):
                 if k in u[-1]:
                     u[-1][k] = [[i, SLUG_OF.get(i, "")] for i in u[-1][k]]
+# (2.80.0) and keeps those items too (the card links them, with their gear in the hover box)
+ROW_OF = {m.group(2): m for m in ITEM_ROWS}
+for rows in uses.values():
+    for u in rows:
+        if u and isinstance(u[-1], dict):
+            for _, slug in (u[-1].get("w") or []) + (u[-1].get("r") or []):
+                if slug and slug not in items and slug in ROW_OF:
+                    items[slug] = item_row(ROW_OF[slug])
 # (2026-12-08) where to get each pop item: drops, battlefields, recipes, shops, fishing, item boxes
 all_area = {zid: area_name(scriptName.get(zid) or folder) for folder, zid in enum.items()}
 by_id = {}

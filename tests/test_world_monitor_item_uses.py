@@ -207,9 +207,12 @@ boots = next(d for d in dt["drops"] if d["slug"] == "bounding_boots")
 check("uses" not in boots and boots["lvl"] == 7, "card: an item with no use has none; the boots' level")
 summary = book._trade_summary({"q": [3, 41, "Fistful of Fury"], "w": [[15351, "bounding_boots"]], "r": [[13202, "brown_belt"]],
                                "g": 800, "ki": ["Map of Jeuno"]})
-check(summary == {"quest": {"name": "Fistful of Fury", "ja": ""}, "with": [{"name": "Bounding Boots", "ja": ""}],
-                  "get": [{"name": "Brown Belt", "ja": ""}], "gil": 800, "ki": ["Map of Jeuno"]},
-      "card: a trade's summary, names from the slugs without a client: %s" % summary)
+boots_s, belt_s = summary["with"][0], summary["get"][0]
+check(summary["quest"] == {"name": "Fistful of Fury", "ja": ""} and summary["gil"] == 800 and summary["ki"] == ["Map of Jeuno"]
+      and boots_s["name"] == "Bounding Boots" and boots_s["lvl"] == 7 and boots_s["slug"] == "bounding_boots"
+      and belt_s["name"] == "Brown Belt" and belt_s["id"] == 13202 and "uses" not in boots_s
+      and "bg-wiki.com" in belt_s["link"] and "Brown+Belt" in belt_s["link"],
+      "card: a trade's summary, its items as item cards (gear, wiki link, no uses), names from the slugs: %s" % summary)
 book.quest_name = lambda log, qid: ("Fistful of Fury!", "JQ") if (log, qid) == (3, 41) else ("", "")
 check(book._trade_summary({"q": [3, 41, "Fistful of Fury"]}) == {"quest": {"name": "Fistful of Fury!", "ja": "JQ"}},
       "card: the quest's name from the client when the monitor gives one")
@@ -244,6 +247,8 @@ console.log(JSON.stringify({ lines: page.usesLines(u), html: page.usesHtml(u), n
   sumRange: page.tradeSummary({ quest: { name: 'Cargo' }, gil: [800, 3000] }, 'en'),
   sumQ: page.tradeSummary({ quest: { name: 'Cargo', ja: '' } }, 'en'),
   sumNone: page.tradeSummary({}, 'en'),
+  sumHtml: page.tradeSummaryHtml({ quest: { name: 'Fistful of Fury', ja: 'JQ' }, with: [{ name: 'Nue <Fang>', ja: '' }],
+    get: [{ slug: 'brown_belt', id: 13202, icon: true, name: 'Brown Belt', ja: 'JB', link: 'https://www.bg-wiki.com/x' }] }, 'ja'),
   relic: page.usesLines([{ k: 'trade', name: 'Relic', area: 'A', with: [{ name: 'X' }] }, { k: 'trade', name: 'Relic', area: 'B', with: [{ name: 'Y' }] },
     { k: 'trade', name: 'Relic', area: 'C', with: [{ name: 'X' }] }, { k: 'quest', name: 'Q', area: 'Jeuno', with: [{ name: '<i>' }] }]) }));
 """)
@@ -274,6 +279,10 @@ console.log(JSON.stringify({ lines: page.usesLines(u), html: page.usesHtml(u), n
         check(o["sumGil"] == "Gives Map of Jeuno (key item), 3,000 gil", "tradeSummary: key item and gil: %s" % o["sumGil"])
         check(o["sumRange"] == "Quest Cargo: gives 800-3,000 gil", "tradeSummary: a gil range: %s" % o["sumRange"])
         check(o["sumQ"] == "Quest Cargo" and o["sumNone"] == "", "tradeSummary: a quest alone, nothing: %r %r" % (o["sumQ"], o["sumNone"]))
+        h = o["sumHtml"]
+        check(h.startswith("Quest JQ: with Nue &lt;Fang&gt;, gives <a class=\"iuse-item iuse-get\" data-item=\"brown_belt\" href=\"https://www.bg-wiki.com/x\"")
+              and 'target="_blank"' in h and '/api/item/icon?id=13202' in h and h.endswith(">JB</a>"),
+              "tradeSummaryHtml: what you get is a highlighted link with its icon, in the chosen language: %s" % h)
         r = o["relic"]
         check(len(r) == 3 and "in 2 areas" in r[0] and 'title="A, C"' in r[0] and "iuse-sum\">With X<" in r[0] and "(B)" in r[1],
               "usesLines: one NPC shares a line only where its summaries match: %s" % r)
