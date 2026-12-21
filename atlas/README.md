@@ -43,6 +43,9 @@ area by the expansion that added it.
   search by name or family, filter by level, type (ecosystem), aggressive only, with or without NMs. Each entry
   shows its picture (its type), level range, how many spawn and in how many areas, and what it detects you by.
   Click one to see where it lives on the world map: its areas light up with the number that spawn in each.
+- **Items** (in the World monitor): every item those monsters drop, sorted by what it is for and then by kind, with
+  job and level filters for gear. Pick one and the map shows the monsters that drop it, area by area, with the best
+  chance in each; its card ranks the places (Treasure Hunter 0 to 4). An area's card lists what drops there.
 - **Monsters on the area maps**: each area's card lists its monsters (merged by name, level ranges, aggressive /
   links badges). Point at one and its spawn spots and spawn areas light up on the area's map; the map also shows
   every spawn as a dot (switch it off with the other marks), and teleports (home points, survival guides, crags,
@@ -124,6 +127,7 @@ node tools/build-quest-npcs.js          # quest / mission NPCs from the server (
 python tools/extract_points.py          # about a minute and a half: NMs and those NPCs placed on the maps (public/game/points/),
                                         # the drops' item details and icons (public/game/items/)
 python tools/extract_mobs.py            # about 5 minutes: the monster library, key places (public/game/mobs*)
+python tools/extract_drops.py           # about a minute, after extract_mobs: every monster drop (public/game/drops.json)
 python tools/fetch_pics.py [--out dir]  # about 10 minutes the first time: the big NMs' pictures (public/game/pics*)
 ```
 
@@ -140,6 +144,10 @@ was cut and which NMs still have only a family picture.
 patches, as the server merges them), `data/ecosystems.yaml`, the era experience table and the Teleport spells'
 destinations; monster names come from the client, as you see them in game. It needs PyYAML and the XIFO kit's
 `build_mobdb_data.py` (its monster reader).
+
+`extract_drops.py` reads the same zone files for each monster's `loot` (a "one of" group's items share its chance
+by their weights) and keeps the monsters the library keeps, under the same names (a test checks them against
+`mobs.json`); item names, descriptions and icons come from the client, kinds and gear from the server's item tables.
 
 The NMs come from the World monitor's `world_monitor/nm_data.json`; the quest and mission NPCs from the server's
 quest, mission and NPC scripts and `data/zones/*/npcs.yaml`. Each is put on the right floor of the area's map as the

@@ -300,7 +300,7 @@ export function setupMonsters(ctx) {
     }
     layoutRings();
     api.declutterSoon?.();
-    if (api.focus || api.focusFam) drawFocus();
+    if (api.focus || api.focusFam || api.focusItem) drawFocus();
   };
 
   // cards that overlap on screen: the one that matters more (an HNM, at its exact spot) keeps its name, the others
@@ -705,6 +705,7 @@ export function setupMonsters(ctx) {
   function setFocus(name, { fly = false } = {}) {
     api.focus = name;
     api.focusFam = null;
+    api.focusItem = null;
     if (api.focusHunt != null) { api.focusHunt = null; renderHunt(); }
     renderLibrary();
     drawFocus();
@@ -717,6 +718,7 @@ export function setupMonsters(ctx) {
   function setFocusFam(fam, { fly = false } = {}) {
     api.focusFam = fam;
     api.focus = null;
+    api.focusItem = null;
     if (api.focusHunt != null) { api.focusHunt = null; renderHunt(); }
     if (fam) foldedFams.delete(fam);
     renderLibrary();
@@ -730,10 +732,36 @@ export function setupMonsters(ctx) {
     api.focusHunt = zone;
     api.focus = null;
     api.focusFam = null;
+    api.focusItem = null;
     renderLibrary();
     renderHunt();
     drawFocus();
   }
+  // (monitor 2.82.0) the Items page's item on the map: the monsters that drop it, each only in the areas where it
+  // drops it, as one badge per area with the best chance there. fi = { byName: Map name -> Set of zones,
+  // chanceOf(zone) -> text }; returns how many monsters are shown
+  let allEntries = null;
+  const entries = () => (allEntries ||= library(rows, { query: "" }));
+  let entryByName = null;
+  api.entryOf = (name) => (entryByName ||= new Map(entries().map((e) => [e.name, e]))).get(name);
+  function itemList(fi) {
+    return entries().map((e) => {
+      const zs = fi.byName.get(e.name);
+      return zs ? { ...e, areas: e.areas.filter((a) => zs.has(a.zone)) } : null;
+    }).filter((e) => e && e.areas.length);
+  }
+  api.setFocusItem = (fi, { fly = false } = {}) => {
+    api.focusItem = fi;
+    api.focus = null;
+    api.focusFam = null;
+    if (api.focusHunt != null) { api.focusHunt = null; renderHunt(); }
+    renderLibrary();
+    drawFocus();
+    if (!fi) return 0;
+    const list = itemList(fi);
+    if (fly) flyToAreas(list);
+    return list.length;
+  };
   const famByName = new Map(rows.map((r) => [r.name, r.fam]));
   // a monster's picture for its badge: a big NM's own, a mixed family's monster's own, its family's, else the icon
   const faceOf = (e) => {
@@ -760,6 +788,8 @@ export function setupMonsters(ctx) {
       const h = huntRank.list.find((x) => x.zone === api.focusHunt);
       const z = byId.get(api.focusHunt);
       if (h && z) return drawHuntFocus(h, z);
+    } else if (api.focusItem) {
+      list = itemList(api.focusItem);
     } else if (api.focusFam) {
       list = found.filter((e) => (e.fam || "other") === api.focusFam);
       if (list.length) {
@@ -768,9 +798,10 @@ export function setupMonsters(ctx) {
       }
     }
     mapEl.classList.toggle("mob-focus", list.length > 0);
-    badgeLayer.classList.toggle("fam-mode", !!api.focusFam && list.length > 0); // compact badges for a whole family
+    badgeLayer.classList.toggle("fam-mode", (!!api.focusFam || !!api.focusItem) && list.length > 0); // compact badges for a whole family
+    badgeLayer.classList.toggle("item-mode", !!api.focusItem && list.length > 0); // (2.82.0) with the drop chance
     badgeLayer.classList.remove("hunt-mode");
-    $("mobFocus").hidden = !list.length;
+    $("mobFocus").hidden = !list.length || !!api.focusItem; // (2.82.0) the Items page has its own line
     if (!list.length) return;
     $("mobFocus").innerHTML = `${head}<span>${esc(title)}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
     $("mobUnfocus").addEventListener("click", () => setFocus(null));
@@ -795,7 +826,7 @@ export function setupMonsters(ctx) {
       const lv = a.lo === a.hi ? `Lv${a.lo}` : `Lv${a.lo}-${a.hi}`;
       const names = a.mobs.map((m) => m.e.name);
       html += `<span class="mob-badge" data-zone="${a.zone}" data-names="${esc(names.join("|"))}" data-n="${a.n}" data-left="${z.at[0]}" data-top="${z.at[1]}">${faceOf(a.mobs[0].e)}`
-        + `<span class="mb-tag"><span class="mb-names">${esc(namesText(names))}</span> <b>${lv}</b></span><span class="mb-n">×${a.n}</span></span>`;
+        + `<span class="mb-tag"><span class="mb-names">${esc(namesText(names))}</span> <b>${lv}</b>${api.focusItem ? ` <span class="mb-ch">${esc(api.focusItem.chanceOf(a.zone))}</span>` : ""}</span><span class="mb-n">×${a.n}</span></span>`;
     }
     badgeLayer.innerHTML = html;
     for (const b of badgeLayer.children) {
@@ -1063,7 +1094,7 @@ export function setupMonsters(ctx) {
     renderKeySwitches();
     renderLibrary();
     renderHunt();
-    if (api.focus || api.focusFam) drawFocus();
+    if (api.focus || api.focusFam || api.focusItem) drawFocus();
   };
 
   // ---- start ----

@@ -13,6 +13,7 @@ import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
 import { linkPath, routeChain, smoothPath } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
 import { setupMonsters } from "./library.js";
+import { setupItems } from "./items-page.js";
 import { askLive, setupLive } from "./live-ui.js";
 import { servedByMonitor } from "./live.js";
 
@@ -89,6 +90,7 @@ function markerGroup(z) {
 }
 
 let lib = { ok: false }; // the monster library (library.js), once the data is in
+let items = null; // (2.82.0) the Items page (items-page.js), with the library
 let live = null; // the live layers (live-ui.js), only when the World monitor serves the page
 
 // (1.29.1) The panel's first page, chosen before the map's data loads (index.html opens none): the page chosen before,
@@ -551,6 +553,7 @@ async function main() {
     renderChips();
     renderLabelTexts();
     if (lib.ok) lib.applyLanguage();
+    items?.applyLanguage();
     live?.applyLanguage();
     applyFilters();
     if (state.selected != null) renderInfo(byId.get(state.selected));
@@ -588,6 +591,7 @@ async function main() {
       for (const el of els.get(z.id)) el.classList.toggle("off", !on);
     }
     if (lib.ok) lib.onFilters();
+    items?.onFilters();
     renderList();
     renderLegend();
     updateLinks();
@@ -724,6 +728,7 @@ async function main() {
     if (state.ptab) ptabScroll[state.ptab] = $("panelBody").scrollTop;
     // (monitor 2.44.2, user: "auto stop showing monster selected in monsters tab when switch to other tab")
     if (state.ptab === "mon" && tab !== "mon" && (lib.focus || lib.focusFam || lib.focusHunt != null)) lib.setFocus(null);
+    if (state.ptab === "items" && tab !== "items") items?.unfocus(); // (2.82.0) the same for the item picked
     state.ptab = tab;
     for (const b of document.querySelectorAll("#ptabs [data-ptab]")) {
       b.setAttribute("aria-selected", String(b.dataset.ptab === tab));
@@ -732,7 +737,8 @@ async function main() {
     for (const p of document.querySelectorAll("[data-ptab-panel]")) p.hidden = p.dataset.ptabPanel !== tab;
     // (monitor 2.44.0, user: "temporarily turn off other things shown on the map") the Monsters page shows the areas and
     // the monsters only: key places (HNMs, NMs, teleports), live NMs, camps, travel lines and connections hide meanwhile
-    mapEl.classList.toggle("mon-view", tab === "mon");
+    mapEl.classList.toggle("mon-view", tab === "mon" || tab === "items"); // (2.82.0) the Items page too
+    if (tab === "items") items?.opened();
     // the Monsters page is not left as two folded headings: the library opens the first time
     if (tab === "mon" && !$("huntBox").open && !$("mobBox").open && !$("mobBox").hidden) $("mobBox").open = true;
     $("panelBody").scrollTop = ptabScroll[tab] || 0;
@@ -1044,6 +1050,7 @@ async function main() {
       ${routeSection()}
       ${mapSection(z)}
       ${lib.ok ? lib.areaSection(z) : ""}
+      ${items ? items.areaSection(z) : ""}
       ${z.note ? `<p class="note">${esc(z.note)}</p>` : ""}
       ${parent ? `<h3>${esc(tr("foundIn"))}</h3><p>${link(parent)}</p>` : ""}
       ${!parent && besideOf ? `<h3>${esc(tr("shownBeside"))}</h3><p>${link(besideOf)}</p>` : ""}
@@ -1080,6 +1087,7 @@ async function main() {
     }
     mobHot = { rows: [], sticky: [] };
     if (lib.ok) lib.renderArea(z);
+    items?.renderArea(z);
     if (floors.length) live?.drawArea($("miniPts"), z.id, floors[card.shown].map);
     if (floors.length && hasAreaData(z.id)) {
       loadAreaData(z.id).then((d) => {
@@ -2221,6 +2229,9 @@ async function main() {
     onHuntRanked: () => live?.campsChanged?.(),
     showPanelTab: (tab) => setPanelTab(tab),
   });
+  // (2.82.0) the Items page: its monsters are the library's, so only with it
+  items = lib.ok ? setupItems({ state, byId, zones, lib, esc, tr, nameOf, select, showPanelTab: (tab) => setPanelTab(tab) }) : null;
+  document.querySelector('#ptabs [data-ptab="items"]').hidden = !items;
   // the Monsters page only when there is a monster library
   document.querySelector('#ptabs [data-ptab="mon"]').hidden = $("huntBox").hidden && $("mobBox").hidden;
   setPanelTab(saved.ptab || (monitored ? "live" : "map"), { save: false });

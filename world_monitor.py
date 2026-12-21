@@ -735,7 +735,10 @@ import world_monitor_update as update_info
 #          data's own values for the era the server plays, before your RULES, which are not always retail today
 #          (Leaping Lizzy's 1 h lottery cooldown is the one from before the November 2013 update, which removed it)
 #   2.81.0 Update now downloads the zip attached to each release instead of GitHub's source zip (user, 2026-12-21)
-VERSION = "2.81.0"
+#   2.82.0 World map: an Items page. Items sorted by what they are for (weapons, armour, crafting, pops, seals...),
+#          then by kind; pick one and the map shows the monsters that drop it, the best chance in each area and the
+#          best places first (with Treasure Hunter); an area's card lists what drops there (user, 2026-12-21)
+VERSION = "2.82.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

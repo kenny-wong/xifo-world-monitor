@@ -35,6 +35,7 @@
         <button type="button" role="tab" data-ptab="travel" aria-selected="false" hidden data-i18n="ptTravel">Travels</button>
         <button type="button" role="tab" data-ptab="map" aria-selected="false" data-i18n="ptMap">Map</button>
         <button type="button" role="tab" data-ptab="mon" aria-selected="false" data-i18n="ptMon">Monsters</button>
+        <button type="button" role="tab" data-ptab="items" aria-selected="false" hidden data-i18n="ptItems">Items</button>
         <button type="button" role="tab" data-ptab="areas" aria-selected="false" data-i18n="ptAreas">Areas</button>
       </div>
       <div class="ptab" data-ptab-panel="live" role="tabpanel" hidden>
@@ -226,6 +227,36 @@
         </div>
         <div id="mobList" class="mob-list"></div>
       </details>
+      </div>
+      <!-- (monitor 2.82.0) the Items page: js/items-page.js draws the shelves, list and card -->
+      <div class="ptab" data-ptab-panel="items" role="tabpanel" hidden>
+      <p class="note mon-view-note" data-i18n="itView">While this page is open the map shows only the areas where the item you pick drops, with its monsters and the best chance there.</p>
+      <div class="mob-tools it-tools">
+        <input id="itQuery" type="search" data-i18n-ph="itQuery" placeholder="Find an item (English or Japanese)" autocomplete="off" spellcheck="false" data-i18n-aria="itQuery" aria-label="Find an item (English or Japanese)">
+        <div id="itShelves" class="it-shelves" role="group" data-i18n-aria="itShelves" aria-label="Kinds of item"></div>
+        <div id="itSubs" class="it-subs" role="group" data-i18n-aria="itShelves" aria-label="Kinds of item"></div>
+        <div id="itGearRow" class="lv-row it-gear-row">
+          <select id="itJob" data-i18n-aria="itAnyJob" aria-label="Any job"></select>
+          <label for="itLo" data-i18n="mobLevel">Level</label>
+          <input id="itLo" type="number" min="1" max="99" placeholder="1" inputmode="numeric" data-i18n-aria="mobLevel" aria-label="Level">
+          <span aria-hidden="true">&ndash;</span>
+          <input id="itHi" type="number" min="1" max="99" placeholder="99" inputmode="numeric" data-i18n-aria="mobLevel" aria-label="Level">
+          <button type="button" id="itClear" class="link-btn mob-clear" data-i18n="mobClearFilters" hidden>Clear filters</button>
+        </div>
+        <div class="lv-row it-order-row">
+          <span data-i18n="mobOrder">Order</span>
+          <div id="itOrder" class="seg seg-sm" role="group" data-i18n-aria="mobOrder" aria-label="Order">
+            <button type="button" data-it-order="mobs" aria-pressed="true" data-i18n="itOrderMobs" data-i18n-title="tip_itOrderMobs" title="Items dropped by the most monsters first">Most monsters</button>
+            <button type="button" data-it-order="chance" aria-pressed="false" data-i18n="itOrderChance" data-i18n-title="tip_itOrderChance" title="Items with the best drop chance first">Best chance</button>
+            <button type="button" data-it-order="level" aria-pressed="false" data-i18n="mobOrderLv">Level</button>
+            <button type="button" data-it-order="name" aria-pressed="false" data-i18n="itOrderName">Name</button>
+          </div>
+        </div>
+        <p id="itFocus" class="mob-focus" hidden></p>
+      </div>
+      <section id="itCard" class="it-card" hidden></section>
+      <p id="itHead" class="it-head"></p>
+      <div id="itList" class="it-list"></div>
       </div>
       <div class="ptab" data-ptab-panel="areas" role="tabpanel" hidden>
       <details id="listBox" class="list-box" open>

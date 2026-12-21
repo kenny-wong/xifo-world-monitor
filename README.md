@@ -75,7 +75,8 @@ it took, reading and writing speed), and your squad's party chat. **Start Ollama
 
 The **World map** tab (after NMs) shows the [Vana'diel Atlas](atlas/README.md) (an older copy of it stays at
 [vanadiel-map.pages.dev](https://vanadiel-map.pages.dev), no longer updated) inside the monitor's page, with your world on it. Its side panel has pages: **Live** and **Travels** (below), **Map**
-(colours, expansions, layers, key places), **Monsters** (where to hunt, the monster library) and **Areas**.
+(colours, expansions, layers, key places), **Monsters** (where to hunt, the monster library), **Items** (below) and
+**Areas**.
 On the **Live** and **Travels** pages:
 
 - **You on the map**: a green mark with your name and the way you are heading, exact in the areas fitted to the game
@@ -109,6 +110,16 @@ On the **Live** and **Travels** pages:
 - **Recorded by the server add-on** (`player_trail.lua`). The monitor keeps your travels in the kit folder
   (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for good. **Clear my history** forgets them. It
   writes them once a minute; Replay everything and long ranges read a thinned copy of each day, so they stay quick.
+
+On the **Items** page:
+
+- **Every item monsters drop**, about 2,900, sorted by what it is for: weapons, armour, accessories, crafting
+  materials, food and medicine, scrolls and tools, pops / keys / quests, seals and tokens, furnishings and the rest.
+  Each kind opens into its sections (Sword, Head, Bonecraft, Armour seals...); gear filters by job and level. Search
+  in English or Japanese; point at an item for its details.
+- **Pick one** and the map shows only the areas where it drops, each with the monsters there, their levels and the
+  best chance. Its card ranks the places: highest chance first, then the most monsters, with a Treasure Hunter switch.
+- **An area's card** lists what drops there, by kind; click an item to see all of its places.
 
 The atlas's area maps and item icons come from your game client through the monitor, as on the NMs tab.
 
