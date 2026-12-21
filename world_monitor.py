@@ -742,7 +742,9 @@ import world_monitor_update as update_info
 #          on location"): the NMs tab (area cards, the area map, the world map, the You button), the Bots tab's area
 #          map and the World map, as a still, hollow mark with "last seen ... ago". From the travel history
 #          (Store.last_seen, kept after the "out"; older histories read from their newest day)
-VERSION = "2.83.0"
+#   2.83.1 World map: Find me makes your spot stand out: yellow rings close in on it, a ring pulses round it and your dot
+#          bounces for a few seconds, on the world map and the area map (user, 2026-12-21: "very subtle")
+VERSION = "2.83.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

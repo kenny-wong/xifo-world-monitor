@@ -79,7 +79,7 @@ export async function setupLive(ctx) {
         layer.append(el);
         marks.set(p.name, el);
       }
-      el.className = `live-mark${mine ? " me" : ""}${s.exact ? "" : " rough"}`;
+      el.className = `live-mark${mine ? " me" : ""}${s.exact ? "" : " rough"}${mine && found() ? " found" : ""}`;
       el.style.left = `${s.at[0]}px`;
       el.style.top = `${s.at[1]}px`;
       el.querySelector(".lm-name").textContent = mine ? p.name : `${p.name} · ${p.lvl}`;
@@ -103,7 +103,7 @@ export async function setupLive(ctx) {
         marks.set(key, el);
       }
       const ago = shortTime(Date.now() / 1000 - away.seen, WORDS);
-      el.className = `live-mark me away${s.exact ? "" : " rough"}`;
+      el.className = `live-mark me away${s.exact ? "" : " rough"}${found() ? " found" : ""}`;
       el.style.left = `${s.at[0]}px`;
       el.style.top = `${s.at[1]}px`;
       el.querySelector(".lm-name").textContent = tr("liveLastTag", { n: away.name, t: ago });
@@ -148,6 +148,22 @@ export async function setupLive(ctx) {
       }
     }
     g.innerHTML = html;
+    // (monitor 2.83.1) Find me's rings, in a group of their own; drawn again after the card's redraws, carried on
+    // from where they were (a negative delay) instead of starting over
+    const me = meOrLast();
+    let ping = svg.querySelector(":scope > .lp-ping");
+    if (!found() || !me || me.zone !== zone || me.map !== map || !me.c) {
+      ping?.remove();
+      return;
+    }
+    if (!ping) {
+      ping = document.createElementNS(SVGNS, "g");
+      ping.setAttribute("class", "lp-ping");
+      ping.innerHTML = '<g class="lpp"><circle/><circle/><circle/><circle class="lpp-hold"/></g>';
+      ping.style.setProperty("--pt", `${-(Date.now() - live.foundAt) / 1000}s`);
+      svg.append(ping);
+    }
+    ping.setAttribute("transform", `translate(${me.c[0]} ${me.c[1]})`);
   };
   function refreshAreas() {
     for (const t of ctx.areaTargets()) api.drawArea(t.svg, t.zone, t.map);
@@ -167,6 +183,35 @@ export async function setupLive(ctx) {
     if (!s) return;
     const scale = zoom ? Math.max(viewer.view.s, 0.45) : viewer.view.s;
     ctx.flyToBox({ x: s.at[0], y: s.at[1], w: 0, h: 0 }, 0.6, scale);
+  }
+  // (monitor 2.83.1) Find me: rings close in on your spot (world map and area map) and your dot bounces a while,
+  // so the mark stands out even when it is the faint "last seen" one
+  const FOUND_MS = 4800;
+  const found = () => Date.now() - (live.foundAt || 0) < FOUND_MS;
+  let pingEl = null;
+  let pingTimer = 0;
+  function stopPing() {
+    clearTimeout(pingTimer);
+    pingEl?.remove();
+    pingEl = null;
+    live.foundAt = 0;
+    for (const g of document.querySelectorAll(".lp-ping")) g.remove();
+    drawPlayers();
+  }
+  function pingMe() {
+    stopPing();
+    const s = meOrLast() && spotOf(meOrLast());
+    if (!s) return;
+    live.foundAt = Date.now();
+    pingEl = document.createElement("div");
+    pingEl.className = "live-ping";
+    pingEl.innerHTML = "<i></i><i></i><i></i><b></b>";
+    pingEl.style.left = `${s.at[0]}px`;
+    pingEl.style.top = `${s.at[1]}px`;
+    layer.append(pingEl);
+    pingTimer = setTimeout(stopPing, FOUND_MS);
+    drawPlayers();
+    refreshAreas();
   }
   function openMyArea() {
     const me = meOrLast();
@@ -505,6 +550,7 @@ export async function setupLive(ctx) {
     live.autoArea = true;
     openMyArea();
     flyToMe(true);
+    pingMe();
   });
   $("liveFollow").checked = opts.follow;
   $("liveFollow").addEventListener("change", (ev) => {

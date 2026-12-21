@@ -1214,6 +1214,36 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .live-mark.me.away .lm-name { background: rgba(22, 101, 52, .72); font-weight: 500; }
 .lp.me.away .lp-dot { fill: rgba(34, 197, 94, .25); stroke: #22c55e; stroke-dasharray: .5 .3; }
 .lp.me.away .lp-ring { animation: none; opacity: 0; }
+/* (monitor 2.83.1) Find me: yellow rings close in on your spot, then a ring pulses round it; your dot bounces */
+.live-ping { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 7; pointer-events: none; }
+.live-ping i, .live-ping b { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; box-sizing: border-box; }
+.live-ping i { border: 5px solid #facc15; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6), inset 0 0 0 2px rgba(0, 0, 0, .6); animation: ping-in .9s cubic-bezier(.3, .5, .4, 1) .35s forwards; }
+.live-ping i:nth-child(2) { animation-delay: .7s; }
+.live-ping i:nth-child(3) { animation-delay: 1.05s; }
+@keyframes ping-in {
+  0% { width: 260px; height: 260px; margin: -130px 0 0 -130px; opacity: 0; }
+  20% { opacity: 1; }
+  100% { width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: .9; }
+}
+.live-ping b { width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 4px solid #facc15; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6), 0 0 18px 4px rgba(250, 204, 21, .55); animation: ping-hold .7s ease-in-out 1.8s 4 alternate both, ping-out .5s ease-in 4.1s forwards; }
+@keyframes ping-hold { from { opacity: 1; transform: scale(1); } to { opacity: .75; transform: scale(1.35); } }
+@keyframes ping-out { to { opacity: 0; } }
+.live-mark.found { z-index: 8; }
+.live-mark.found .lm-dot { animation: me-found .45s ease-in-out .35s 8 alternate; }
+@keyframes me-found { to { transform: scale(1.45); } }
+.live-mark.found .lm-name { background: #166534; font-weight: 700; box-shadow: 0 0 0 2px #facc15, 0 2px 6px rgba(0, 0, 0, .6); }
+.lp-ping { pointer-events: none; }
+.lp-ping .lpp { transform: scale(calc(var(--u) * 5.5)); }
+.lp-ping circle { fill: none; stroke: #facc15; stroke-width: .55; opacity: 0; animation: lpp-in .9s cubic-bezier(.3, .5, .4, 1) calc(var(--pt, 0s) + .3s) forwards; }
+.lp-ping circle:nth-child(2) { animation-delay: calc(var(--pt, 0s) + .65s); }
+.lp-ping circle:nth-child(3) { animation-delay: calc(var(--pt, 0s) + 1s); }
+@keyframes lpp-in { 0% { r: 14px; opacity: 0; } 20% { opacity: 1; } 100% { r: 2px; opacity: .9; } }
+.lp-ping .lpp-hold { r: 2.6px; stroke-width: .5; animation: lpp-hold .7s ease-in-out calc(var(--pt, 0s) + 1.7s) 4 alternate both, ping-out .4s ease-in calc(var(--pt, 0s) + 4.2s) forwards; }
+@keyframes lpp-hold { from { opacity: 1; r: 2.4px; } to { opacity: .7; r: 3.4px; } }
+@media (prefers-reduced-motion: reduce) {
+  .live-ping i, .lp-ping circle:not(.lpp-hold) { display: none; }
+  .live-ping b, .lp-ping .lpp-hold, .live-mark.found .lm-dot { animation: none; opacity: 1; }
+}
 
 /* NMs live: a chip on each big NM's card (timer / killed), rings and a live dot while up (below), killed cards greyed */
 .kp-live {
