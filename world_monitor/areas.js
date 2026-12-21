@@ -278,6 +278,34 @@ export function firstFloor(maps, bots, players) {
   return maps.reduce((best, m) => (count(m) > count(best) ? m : best), maps[0]).map;
 }
 
+// (2.83.0, user 2026-12-21: "If I am logged out, show me the last on location") the players to mark on the maps:
+// those logged in, else the one seen last in the travel history (/api/world "last", newest first) with "seen" = when.
+// DOM-free (tested).
+export function youOrLast(players, last) {
+  if (players && players.length) return players;
+  const p = (last || [])[0];
+  return p && p.zone != null ? [{ ...p, seen: p.t }] : [];
+}
+
+// (2.83.0) where you were last, on an area map at screen spot x, y: the gold dot in a still dashed ring (no pulse),
+// "Last seen" and how long ago. DOM-free (tested).
+export function youMarkAway(x, y, p, now) {
+  const when = agoText(p.seen, now);
+  return `<g class="you-mark away"><circle cx="${x}" cy="${y}" r="12" class="you-ring"/><circle cx="${x}" cy="${y}" r="6.5" class="you-dot"/>`
+    + `<text x="${x}" y="${y - 12}" class="you-label">Last seen ${esc(when)}</text>`
+    + `<title>${esc(p.name)} was last seen here${p.grid ? ` (${p.grid})` : ''}, ${esc(when)}${p.lvl ? ` (Lv${p.lvl} ${esc(p.job || '')})` : ''}</title></g>`;
+}
+
+// How long ago a time was, short: "just now", "12 min ago", "3 h ago", "2 days ago". DOM-free (tested).
+export function agoText(t, now = Date.now() / 1000) {
+  const s = Math.max(0, now - t);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return `${d} day${d === 1 ? '' : 's'} ago`;
+}
+
 // (2.18.0) the open area's map: its maps, bots and players from /api/area, fetched again at most every few seconds
 const AREA = { zone: null, data: null, at: 0, map: null, busy: false, key: null };
 const AREA_EVERY_MS = 4000;
@@ -376,6 +404,7 @@ function drawAreaMap(zone, areaName, opts) {
     fetch(`/api/area?zone=${zone}`).then((r) => r.json()).then((d) => {
       if (AREA.zone !== zone) return;
       Object.assign(AREA, { data: d, at: Date.now() });
+      d.players = youOrLast(d.players, d.last); // (2.83.0) logged out: where you were last
       if (AREA.map == null || !d.maps.some((m) => m.map === AREA.map)) AREA.map = firstFloor(d.maps, d.bots, d.players);
       if (!col.hidden) drawAreaMap(zone, areaName, opts);
     }).catch(() => {}).finally(() => { AREA.busy = false; });
@@ -396,7 +425,7 @@ function drawAreaMap(zone, areaName, opts) {
   floors.innerHTML = maps.length > 1 ? maps.map((mm, k) => {
     const n = placed.filter((b) => b.map === mm.map).length;
     const you = d.players.some((p) => p.map === mm.map);
-    return `<button type="button" data-map="${mm.map}" class="${mm.map === AREA.map ? 'on' : ''}">Map ${esc(mm.label ?? String(k + 1))}${n ? ` <span class="muted">${n}</span>` : ''}${you ? ' <span class="you">you</span>' : ''}</button>`;
+    return `<button type="button" data-map="${mm.map}" class="${mm.map === AREA.map ? 'on' : ''}">Map ${esc(mm.label ?? String(k + 1))}${n ? ` <span class="muted">${n}</span>` : ''}${you ? ` <span class="you${d.players[0].seen ? ' away' : ''}">${d.players[0].seen ? 'last seen' : 'you'}</span>` : ''}</button>`;
   }).join('') : '';
   floors.onclick = (e) => {
     const btn = e.target.closest('button[data-map]');
@@ -409,7 +438,7 @@ function drawAreaMap(zone, areaName, opts) {
   const kinds = $('#am-kinds');
   kinds.innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<div class="am-kind" data-kind="${esc(k)}">`
     + `<i class="am-sw" style="background: ${kindFill(k)}"></i><span>${esc(opts.kindLabel ? opts.kindLabel(k) : k)}</span><b>${fmt(n)}</b></div>`).join('')
-    + (d && d.players.some((p) => p.c && m && p.map === m.map) ? '<div class="am-kind"><i class="am-sw am-sw-you"></i><span>You</span></div>' : '')
+    + (d && d.players.some((p) => p.c && m && p.map === m.map) ? `<div class="am-kind"><i class="am-sw am-sw-you${d.players[0].seen ? ' away' : ''}"></i><span>${d.players[0].seen ? `You, last seen ${esc(agoText(d.players[0].seen))}` : 'You'}</span></div>` : '')
     + (d && !onMap.length && m ? '<p class="muted">No bot with a position on this map.</p>' : '');
   kinds.onmouseover = (e) => {
     const row = e.target.closest('.am-kind[data-kind]');
@@ -461,7 +490,7 @@ function drawAreaMap(zone, areaName, opts) {
     const many = d.players.length > 1;
     const yous = d.players.filter((p) => p.c && p.map === m.map).map((p) => {
       const [x, y] = P(p.c);
-      return `<g class="you-mark"><circle cx="${x}" cy="${y}" r="12" class="you-pulse"/><circle cx="${x}" cy="${y}" r="6.5" class="you-dot"/>`
+      return p.seen ? youMarkAway(x, y, p) : `<g class="you-mark"><circle cx="${x}" cy="${y}" r="12" class="you-pulse"/><circle cx="${x}" cy="${y}" r="6.5" class="you-dot"/>`
         + `<text x="${x}" y="${y - 12}" class="you-label">${esc(many ? p.name : 'You')}</text></g>`;
     }).join('');
     const svg = box.querySelector('svg');

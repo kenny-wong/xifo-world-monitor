@@ -738,7 +738,11 @@ import world_monitor_update as update_info
 #   2.82.0 World map: an Items page. Items sorted by what they are for (weapons, armour, crafting, pops, seals...),
 #          then by kind; pick one and the map shows the monsters that drop it, the best chance in each area and the
 #          best places first (with Treasure Hunter); an area's card lists what drops there (user, 2026-12-21)
-VERSION = "2.82.0"
+#   2.83.0 Logged out, the maps show where you were last seen (user, 2026-12-21: "If I am logged out, show me the last
+#          on location"): the NMs tab (area cards, the area map, the world map, the You button), the Bots tab's area
+#          map and the World map, as a still, hollow mark with "last seen ... ago". From the travel history
+#          (Store.last_seen, kept after the "out"; older histories read from their newest day)
+VERSION = "2.83.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1384,9 +1388,10 @@ class Monitor:
         totals["online_max"] = setting
         totals["online_target"] = min(setting, int(totals["roster"] * ONLINE_SHARE + 0.5)) if setting is not None else None
         live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped", "asleep", "basic")}
+        players = self.placed_players(live.get("players") or [] if live.get("ok") else [])
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
-                "players": self.placed_players(live.get("players") or [] if live.get("ok") else []), "now": int(time.time()),
+                "players": players, "last": [] if players else self.last_seen(), "now": int(time.time()),
                 "world_file": self.world_file(), "east_file": self.east_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state()}
 
     def placed_players(self, players):
@@ -1395,6 +1400,25 @@ class Monitor:
         nms = getattr(self, "nms", None)    # (2.17.0) the floors' spawn heights put a player's floor right
         return maps_info.place_players(players, maps if maps is not None and maps.available() else None,
                                        nms.floor_heights if nms is not None else None)
+
+    def last_seen(self, most=8):
+        """(2.83.0, user 2026-12-21: "If I am logged out, show me the last on location") Where the players of the
+        travel history were last seen, newest first, placed on their area's maps like the players online (map, c,
+        grid): [{name, t, zone, x, y, z, lvl, job, ...}]. Sent only while nobody is logged in."""
+        try:
+            store = self.atlas_store()
+            store.ingest()
+            rows = store.last_seen()[:most]
+        except Exception as e:
+            print("[world monitor] travel log: %s" % e, file=sys.stderr)
+            return []
+        key = [(r["name"], r["t"], r["zone"], r["x"], r["z"]) for r in rows]
+        cached = getattr(self, "_seen_placed", None)
+        if cached and cached[0] == key:
+            return cached[1]
+        placed = self.placed_players(rows)
+        self._seen_placed = (key, placed)
+        return placed
 
     def area_bots(self, zone):
         """(2.18.0) One area's maps with its online bots and the real players at their spots, for the Bots tab's area
@@ -1409,7 +1433,8 @@ class Monitor:
         keep = ("id", "name", "lvl", "job", "sub", "kind", "doing", "hpp", "map", "c", "grid")
         return {"zone": zone, "maps_ok": ok, "maps": maps.maps_of(zone) if ok else [],
                 "bots": [{k: b[k] for k in keep if k in b} for b in self.placed_players(here)],
-                "players": [p for p in w["players"] if p.get("zone") == zone], "map_v": w["map_v"]}
+                "players": [p for p in w["players"] if p.get("zone") == zone],
+                "last": [p for p in w.get("last", [])[:1] if p.get("zone") == zone], "map_v": w["map_v"]}
 
     def map_version(self):
         """(2.20.2) The mark of the HD map packs in use (maps.version(), "game" without packs or the client): the Bots
@@ -1792,12 +1817,13 @@ class Monitor:
             recent = store.names()[:8]
         except Exception as e:
             print("[world monitor] travel log: %s" % e, file=sys.stderr)
+        last = [] if players else self.last_seen()     # (2.83.0) where you were, while you are logged out
         feats = self.features()
         live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time")}
         if server_up is False:
             live_info.update({"ok": False, "reason": "the server is stopped"})
         return {"v": 1, "version": VERSION, "now": int(time.time()), "server_up": server_up, "live": live_info,
-                "players": players, "recent": recent, "nms": rows, "nm_live": nml.get("live"), "events": events["events"],
+                "players": players, "last": last, "recent": recent, "nms": rows, "nm_live": nml.get("live"), "events": events["events"],
                 "history": events.get("history"),
                 "features": {k: feats.get(k) for k in ("world_status", "nm_status", "nm_events", "player_trail")},
                 "addon": {"pending": self.addon_state().get("pending")}, "maps": maps is not None}

@@ -5,7 +5,7 @@ import { refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
 import { clock, refreshNms, setNmPlayers, setupNms } from './nms.js';
-import { drawAreas as drawAreaPanel, inPlace, placeLabel, rateOf } from './areas.js';
+import { drawAreas as drawAreaPanel, inPlace, placeLabel, rateOf, youOrLast } from './areas.js';
 import { featureMissing, worldAsker } from './monitor-state.js';
 import { drawHeader, setupHeader } from './header.js';
 import { refreshControl, setupControl } from './server-control.js';
@@ -156,7 +156,7 @@ function drawAreas(zones) {
     world.world_file ?? null,
     { mapV: world.map_v, // (2.20.2) the HD packs' mark for the picture addresses
       eastFile: world.east_file ?? null, // (2.25.0) the game's Near East map, for Aht Urhgan's map
-      myZone: world.players?.[0]?.zone ?? null, // (2.21.0) your area: its map shows when no area is picked
+      myZone: youOrLast(world.players, world.last)[0]?.zone ?? null, // (2.21.0) your area (2.83.0: where you were last): its map shows when no area is picked
       onPickBot: (id) => { view.selected = id; saveView(); drawAll(); drawDetail(); }, // (2.18.0) a dot on the area map
       kindLabel: (k) => kindOf(k).label,
       // (2.20.0) a job in the area's Who is here filters the bot list by it (again: every job)
@@ -303,7 +303,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.82.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.83.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -350,7 +350,7 @@ async function refresh() {
   if (!pending) return;       // (2.39.1) the last request is still out: no pile of requests, nor of the tab's own
   try {
     world = await pending;
-    setNmPlayers(world.players);
+    setNmPlayers(youOrLast(world.players, world.last)); // (2.83.0) logged out: where you were last
     drawAll();
   } catch (e) {
     setNmPlayers([]);

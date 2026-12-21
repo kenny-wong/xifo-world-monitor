@@ -448,6 +448,17 @@ check(code == 200 and lv["v"] == 1 and lv["players"][0]["name"] == "Kenny" and l
       "live: the players placed on their floor (%s)" % (lv.get("players") or lv))
 check("player_trail" in lv["features"] and isinstance(lv["nms"], list) and isinstance(lv["events"], list),
       "live: the feeds, NM states and NM events")
+check(lv["last"] == [], "(2.83.0) live: no last-seen spots while someone is in the game (%s)" % lv.get("last"))
+with open(live_path, "w", encoding="utf-8") as f:
+    json.dump({"time": int(time.time()), "bots": [], "players": []}, f)
+lv2 = json.loads(get("/api/atlas/live")[2])
+kl = [r for r in lv2.get("last", []) if r["name"] == "Kenny"]
+check(lv2["players"] == [] and kl and kl[0]["t"] >= T + 1005 and kl[0]["lvl"] == 38 and kl[0]["job"] == "WAR"
+      and kl[0].get("map") == 0 and kl[0].get("c"),
+      "(2.83.0) live: logged out, where each player was last seen, placed on the area map (%s)" % lv2.get("last"))
+with open(live_path, "w", encoding="utf-8") as f:
+    json.dump({"time": int(time.time()), "bots": [], "players": [{"name": "Kenny", "lvl": 38, "job": "WAR", "zone": 100,
+                                                                  "x": 30, "y": 0, "z": 210}]}, f)
 append(trail_path, mv(T + 90000, 0, 0))
 code, headers, body = get("/api/atlas/sessions")
 ss = json.loads(body)
@@ -583,6 +594,32 @@ check(sorted((s["start"], s["end"], s["play"]) for s in fixed.sessions("Kenny"))
 check(fixed.index["days"][day2]["play"] == again.index["days"][day2]["play"], "and each day's play")
 check(abs(fixed.heat_of("Kenny")["play"] - heat0) < 1, "and the heatmap (%s, %s)" % (fixed.heat_of("Kenny")["play"], heat0))
 fixed.release()
+
+print("== where each player was last seen, after logging out (2.83.0)")
+ls = os.path.join(tmp, "seen-server")
+os.makedirs(os.path.join(ls, "log"))
+lf = os.path.join(tmp, "seen-atlas")
+L = T + 20 * 86400
+append(os.path.join(ls, "log", "player_trail.jsonl"),
+       mv(L, 0, 0, l=40, j="THF"), mv(L + 5, 60, 0), mv(L + 10, 70, 0, name="Bob", zone=101),
+       {"t": L + 40, "e": "out", "n": "Kenny"})
+sstore = at.Store(ls, folder=lf, maps=fm, day_of=utc_day, flush_every=0)
+sstore.ingest()
+rows = sstore.last_seen()
+check([r["name"] for r in rows] == ["Bob", "Kenny"] and rows[1]["t"] == L + 5 and rows[1]["x"] == 60 and rows[1]["zone"] == 100
+      and rows[1]["lvl"] == 40 and rows[1]["job"] == "THF",
+      "the newest first; the out keeps where Kenny was, with the level and job carried over (%s)" % rows)
+check(sstore.last_seen(["Kenny"])[0]["name"] == "Kenny" and len(sstore.last_seen(["Kenny"])) == 1, "only the names asked for")
+sstore.state.pop("seen")        # a history kept before 2.83.0: found from the newest day that has the player
+rows = sstore.last_seen()
+check([(r["name"], r["t"], r["lvl"], r["job"]) for r in rows] == [("Bob", L + 10, None, ""), ("Kenny", L + 5, 40, "THF")],
+      "an older history: read from its days (%s)" % rows)
+sstore.release()
+back = at.Store(ls, folder=lf, maps=fm, day_of=utc_day, flush_every=0)
+check([r["t"] for r in back.last_seen()] == [L + 10, L + 5], "kept in the files")
+back.forget("Kenny", L, L + 5)
+check([r["name"] for r in back.last_seen()] == ["Bob"], "a forgotten session takes its last spot with it")
+back.release()
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))

@@ -295,6 +295,10 @@ console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430
   floors: [page.firstFloor([{ map: 0 }, { map: 1 }], [{ map: 1 }, { map: 1 }, { map: 0 }], []),
     page.firstFloor([{ map: 0 }, { map: 1 }], [{ map: 1 }], [{ map: 0 }]), page.firstFloor([], [], []),
     page.firstFloor([{ map: 2 }], [], [{ map: 5 }])],
+  last: [page.youOrLast([{ name: 'A', zone: 1 }], [{ name: 'K', t: 5, zone: 2 }]), page.youOrLast([], [{ name: 'K', t: 5, zone: 2 }, { name: 'B', t: 3, zone: 4 }]),
+    page.youOrLast([], []), page.youOrLast(null, undefined)],
+  ago: [page.agoText(100, 130), page.agoText(100, 100 + 600), page.agoText(0, 3 * 3600 + 5), page.agoText(0, 86400), page.agoText(0, 5 * 86400), page.agoText(200, 100)],
+  away: page.youMarkAway(10, 20, { name: 'K<', seen: 0, grid: 'G-8', lvl: 30, job: 'WAR' }, 7200),
   colors: [page.KIND_COLOR.hunt, page.KIND_COLOR['party hunt'], page.KIND_COLOR.fish],
   spread: page.spreadDots([[100, 100], [101, 100], [100, 102], [300, 300], [100, 100]]),
   east: { regions: page.EAST_REGIONS, sketch: page.EAST_REGIONS.every((r) => page.EAST_SKETCH[r]),
@@ -349,6 +353,12 @@ console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430
         check(o["names"] == [[100, 85, "middle"], None], "nameAt: San d'Oria's name above its crest, the others below: %s" % o["names"])
         check(o["legend"].count('class="swatch') == 5 and "Grand Duchy of Jeuno" in o["legend"],
               "the nation legend: four nations and the other regions")
+        check(o["last"] == [[{"name": "A", "zone": 1}], [{"name": "K", "t": 5, "zone": 2, "seen": 5}], [], []],
+              "(2.83.0) youOrLast: the players in the game, else the one seen last, with when: %s" % o["last"])
+        check(o["ago"] == ["just now", "10 min ago", "3 h ago", "1 day ago", "5 days ago", "just now"], "(2.83.0) agoText: %s" % o["ago"])
+        a = o["away"]
+        check('class="you-mark away"' in a and "Last seen 2 h ago" in a and "K&lt; was last seen here (G-8), 2 h ago (Lv30 WAR)" in a
+              and "you-pulse" not in a, "(2.83.0) youMarkAway: a still mark with when, the name escaped: %s" % a)
         check(o["floors"] == [1, 0, None, 2],
               "(2.18.0) firstFloor: the area map opens on your floor, else the one with the most bots, else the first: %s" % o["floors"])
         check(o["colors"] == ["--hunt", "--party", "--craft"], "(2.18.0) the area map's bot dots in the colours of the activity bars")

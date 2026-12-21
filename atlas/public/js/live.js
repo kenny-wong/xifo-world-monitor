@@ -35,6 +35,15 @@ export function pickMe(players, saved, recent = []) {
   return list.find((p) => p.name === saved) || known || [...list].sort((a, b) => a.name.localeCompare(b.name))[0];
 }
 
+// (monitor 2.83.0, user 2026-12-21: "If I am logged out, show me the last on location") where "me" was last seen
+// while nobody is logged in: the monitor's "last" rows (newest first), the same pick as pickMe, with "seen" = when.
+// Null while someone is in the game or the history has nobody.
+export function lastSeen(players, last, saved, recent = []) {
+  if ((players || []).length) return null;
+  const p = pickMe(last, saved, recent);
+  return p && p.zone != null ? { ...p, seen: p.t } : null;
+}
+
 // Which way someone is heading (degrees, 0 = north, clockwise) from two game positions, or null when they stood still.
 export function heading(prev, cur) {
   if (!prev || !cur || prev.zone !== cur.zone) return null;

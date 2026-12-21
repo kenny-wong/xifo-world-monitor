@@ -1279,7 +1279,8 @@ const out = {
   nextIn: [page.nextUpdateIn({ ok: true, time: 100, every: 10 }, 104), page.nextUpdateIn({ ok: true, time: 100, every: 10 }, 112),
     page.nextUpdateIn({ ok: true, time: 100 }, 140), page.nextUpdateIn({ ok: false }, 100), page.nextUpdateIn(null, 100)],
   you: [page.playersOn([{ zone: 1, map: 0, c: [1, 2] }, { zone: 1, map: 1, c: [3, 4] }, { zone: 2, map: 0, c: [5, 6] }, { zone: 1, map: 0 }], 1, 0).length,
-    page.youText({ name: 'Kenny', grid: 'G-8' }, false, 'La Theine Plateau'), page.youText({ name: 'Kenny', grid: '' }, true, 'Ghelsba')],
+    page.youText({ name: 'Kenny', grid: 'G-8' }, false, 'La Theine Plateau'), page.youText({ name: 'Kenny', grid: '' }, true, 'Ghelsba'),
+    page.youText({ name: 'Kenny', grid: 'G-8', seen: 1000 }, false, 'La Theine Plateau', 1000 + 7300)],
   upNow: page.upNow([{ i: 0, zone: 2, name: 'Bo', exp: 'orig' }, { i: 1, zone: 1, name: 'Cy', exp: 'wotg' }, { i: 2, zone: 1, name: 'Al', exp: 'orig' },
     { i: 3, zone: 3, name: 'Di', exp: 'orig' }], { 0: { s: 'up' }, 1: { s: 'up', hpp: 50 }, 2: { s: 'up' }, 3: { s: 'respawn', left: 9 } },
     (n) => n.exp === 'orig', (z) => (z === 2 ? 'Bastok' : 'Ronfaure'), (z) => `Z${z}`).map((u) => [u.nm.name, u.region, u.area, u.hidden]),
@@ -1392,7 +1393,7 @@ console.log(JSON.stringify(out));
         check(o["areaOrder"] == [103, 5, 147, 148, 9, 109],
               "(2.63.0) a region's areas by name, an inner area right after the dungeon it is entered from (Qulun Dome after "
               "Beadeaux, and one inside it after that), not when that dungeon is in another region: %s" % o["areaOrder"])
-        check(o["you"] == [1, "You: La Theine Plateau G-8", "Kenny: Ghelsba"], "where you are: the players on a map with a spot, the You button: %s" % o["you"])
+        check(o["you"] == [1, "You: La Theine Plateau G-8", "Kenny: Ghelsba", "Last seen: La Theine Plateau G-8, 2 h ago"], "where you are: the players on a map with a spot, the You button: %s" % o["you"])
         ev = o["evView"]
         check([v["label"] for v in ev] == ["Spawned", "Killed", "Killed", "Killed", "Despawned", "Despawned", "Placeholder", "Placeholder", "Placeholder", "Placeholder"]
               and ev[0]["text"] == "level 51" and ev[1]["text"] == "by Kenny" and ev[2]["text"] == "by Botty (a bot)"

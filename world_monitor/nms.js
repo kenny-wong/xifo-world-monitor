@@ -5,7 +5,7 @@
 // /api/nms (every NM, asked once), /api/nms/live (states, every 5 s while the tab is open), /api/nms/events (the NM
 // log: spawns, kills, despawns, placeholder rolls, from the server's log/nm_events.jsonl), /api/nms/area (spawn
 // areas on an area's maps), /api/map (a map picture). Plain DOM and SVG.
-import { POS, WORLD_POS, EAST_POS, EAST_SKETCH, SHORT, NATION_TITLE, isCapital, isEast, landClass, nameAt, landOf, landsSvg, nationLegend, shieldPath, sheetFor, sheetButton, bindSheetButtons, regionOf as gameRegionOf } from './areas.js';
+import { POS, WORLD_POS, EAST_POS, EAST_SKETCH, SHORT, NATION_TITLE, isCapital, isEast, landClass, nameAt, landOf, landsSvg, nationLegend, shieldPath, sheetFor, sheetButton, bindSheetButtons, regionOf as gameRegionOf, agoText, youMarkAway } from './areas.js';
 import { featureMissing } from './monitor-state.js';
 import { attachZoom, homeView, pictureTransform, project, zoomText } from './map-zoom.js';
 import { areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
@@ -482,7 +482,8 @@ export function playersOn(players, zone, map) {
 }
 
 // What the "You" button says: "You: <area> G-8", or "<name>: ..." when more than one player is on. DOM-free (tested).
-export function youText(p, many, area) {
+export function youText(p, many, area, now) {
+  if (p.seen != null) return `Last seen: ${area}${p.grid ? ` ${p.grid}` : ''}, ${agoText(p.seen, now)}`; // (2.83.0)
   return `${many ? p.name : 'You'}: ${area}${p.grid ? ` ${p.grid}` : ''}`;
 }
 
@@ -744,13 +745,14 @@ function drawWorld(list) {
     if (youRegions.has(region)) {
       // (a gold tag at the ring's upper right: region names sit under the bubbles)
       const ry = out + 9 * k;
-      const w = 22 * k;
+      const away = S.players[0]?.seen != null; // (2.83.0) logged out: "LAST", the ring still
+      const w = (away ? 27 : 22) * k;
       const h = 10 * k;
       const tx = x + ry * 0.72;
       const ty = y - ry * 0.72;
-      rings += `<circle cx="${x}" cy="${y}" r="${ry.toFixed(1)}" class="w-you-halo"/><circle cx="${x}" cy="${y}" r="${ry.toFixed(1)}" class="w-you"/>`
+      rings += `<g class="${away ? 'w-away' : ''}"><circle cx="${x}" cy="${y}" r="${ry.toFixed(1)}" class="w-you-halo"/><circle cx="${x}" cy="${y}" r="${ry.toFixed(1)}" class="w-you"/>`
         + `<rect x="${(tx - w / 2).toFixed(1)}" y="${(ty - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h / 2).toFixed(1)}" class="w-you-pill"/>`
-        + `<text x="${tx.toFixed(1)}" y="${(ty + h * 0.3).toFixed(1)}" class="w-you-tag" style="font-size: ${(7 * k).toFixed(1)}px">YOU</text>`;
+        + `<text x="${tx.toFixed(1)}" y="${(ty + h * 0.3).toFixed(1)}" class="w-you-tag" style="font-size: ${(7 * k).toFixed(1)}px">${away ? 'LAST' : 'YOU'}</text>${away ? '<title>Where you were when you logged out</title>' : ''}</g>`;
     }
   }
   html += `<g class="w-rings" aria-hidden="true">${rings}</g><g class="w-names" aria-hidden="true">${names}</g>`;
@@ -972,13 +974,14 @@ async function drawRegion(list) {
     const m = a?.maps?.[0];
     // (2.15.0) you are in this area: "you" on its card, and a gold mark on its small map when you are on that floor
     const you = S.players.some((p) => p.zone === z);
-    const youDots = m ? playersOn(S.players, z, m.map).map((p) => `<circle cx="${p.c[0]}" cy="${p.c[1]}" r="16" class="you-dot"/>`).join('') : '';
+    const youDots = m ? playersOn(S.players, z, m.map).map((p) => `<circle cx="${p.c[0]}" cy="${p.c[1]}" r="16" class="you-dot${p.seen ? ' away' : ''}"/>`).join('') : '';
+    const away = you && S.players[0].seen != null; // (2.83.0) logged out: the area you were in last
     const thumb = S.cat.maps_ok && m
       ? `<img src="${mapUrl(m.file, true)}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(z, a, zones[z], 9)}<g class="live" data-zone="${z}"></g>${youDots}</svg>`
       : '<span class="muted">no map</span>';
     return `<button class="nm-card${z === S.zone ? ' sel' : ''}${you ? ' you-here' : ''}" data-zone="${z}">
       <div class="nm-thumb">${thumb}</div>
-      <span class="nm-card-name">${you ? '<span class="you" title="You are here">you</span> ' : ''}${zoneHtml(z)}</span>
+      <span class="nm-card-name">${you ? (away ? '<span class="you away" title="You were here when you logged out">you</span> ' : '<span class="you" title="You are here">you</span> ') : ''}${zoneHtml(z)}</span>
       <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${up ? `, <b class="s-up">${up} up</b>` : ''}</span>
       ${beaten ? `<span class="nm-card-done${beaten === zones[z].length ? ' all' : ''}">&#10003; ${beaten}/${zones[z].length} beaten</span>` : ''}</button>`;
   }).join('');
@@ -1051,7 +1054,7 @@ async function drawArea(list) {
   if (!a.maps.some((m) => m.map === S.map)) S.map = a.maps[0]?.map ?? 0;
   $('#nm-floors').innerHTML = a.maps.length > 1
     ? a.maps.map((m, k) => `<button data-map="${m.map}" class="${m.map === S.map ? 'on' : ''}">Map ${esc(m.label ?? String(k + 1))}`
-      + `${S.players.some((p) => p.zone === z && p.map === m.map) ? ' <span class="you" title="You are on this map">you</span>' : ''}</button>`).join('') : '';
+      + `${S.players.some((p) => p.zone === z && p.map === m.map) ? (S.players[0].seen ? ' <span class="you away" title="You were on this map when you logged out">last seen</span>' : ' <span class="you" title="You are on this map">you</span>') : ''}</button>`).join('') : '';
 
   const spawnsOf = {};
   for (const sp of a.spawns) (spawnsOf[sp.i] = spawnsOf[sp.i] || []).push(sp);
@@ -1078,7 +1081,7 @@ async function drawArea(list) {
     shown.sort((p, q) => (q.i === S.sel) - (p.i === S.sel));
     const labelOf = (i) => `${isBeaten(entryOf(S.cat.nms[i])) ? '✓ ' : ''}${lostTo(S.cat.nms[i]) ? '✗ ' : ''}${S.cat.nms[i].name}`;
     const yous = playersOn(S.players, z, m.map);
-    const youName = (p) => (S.players.length > 1 ? p.name : 'You');
+    const youName = (p) => (p.seen ? `Last seen ${agoText(p.seen)}` : S.players.length > 1 ? p.name : 'You');
     // where each up NM stands now (the live position, on the map its spawn area is on): its dot and name move there
     const now = {};
     for (const n of here) {
@@ -1142,6 +1145,7 @@ async function drawArea(list) {
       // (2.15.0) you: a gold dot with a pulsing ring and your name, on top of everything (clicks go through to the NMs)
       for (const p of yous) {
         const [x, y] = P(p.c);
+        if (p.seen) { marks += youMarkAway(x, y, p); continue; } // (2.83.0) logged out: where you were last
         marks += `<g class="you-mark"><circle cx="${x}" cy="${y}" r="12" class="you-pulse"/><circle cx="${x}" cy="${y}" r="6.5" class="you-dot"/>`
           + `<text x="${x}" y="${y - 12}" class="you-label">${esc(youName(p))}</text>`
           + `<title>${esc(p.name)} is here${p.grid ? ` (${p.grid})` : ''}</title></g>`;
@@ -1570,7 +1574,7 @@ function drawYou() {
   const el = $('#nm-you');
   const many = S.players.length > 1;
   el.hidden = !S.players.length;
-  const html = S.players.map((p, k) => `<button class="nm-you-btn" data-k="${k}" title="Show ${esc(p.name)}'s area and where ${many ? 'they are' : 'you are'} on its map">`
+  const html = S.players.map((p, k) => `<button class="nm-you-btn${p.seen ? ' away' : ''}" data-k="${k}" title="${p.seen ? `Show where ${esc(p.name)} was when you logged out` : `Show ${esc(p.name)}'s area and where ${many ? 'they are' : 'you are'} on its map`}">`
     + `<span class="nm-you-dot" aria-hidden="true"></span>${esc(youText(p, many, zoneName(p.zone)))}</button>`).join('');
   if (el.dataset.drawn !== html) {
     el.innerHTML = html;

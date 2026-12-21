@@ -5,7 +5,7 @@
 import { setupHistory } from "./live-history.js";
 import { WORDS } from "./i18n.js";
 import { popLineHtml, popTipHtml } from "./items.js";
-import { API, campsFrom, eventLine, heading, lastEvents, nmChip, nmKey, pickMe, RP_SPEEDS, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
+import { API, campsFrom, eventLine, heading, lastEvents, lastSeen, nmChip, nmKey, pickMe, RP_SPEEDS, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
 
 const SETTINGS_KEY = "vanadiel-map:live:v1";
 const POLL_MS = 5000;
@@ -89,6 +89,26 @@ export async function setupLive(ctx) {
       if (h != null) arrow.style.setProperty("--h", `${h}deg`);
       el.title = `${p.name} · Lv${p.lvl} ${p.job || ""} · ${byId.get(p.zone) ? nameOf(byId.get(p.zone)) : p.area || ""}${p.grid ? ` (${p.grid})` : ""}`;
     }
+    // (monitor 2.83.0) logged out: where you were last, a hollow mark with "last seen ... ago"
+    const away = live.replay ? null : live.away;
+    const s = away && opts.show.me ? spotOf(away) : null;
+    if (s) {
+      const key = `last:${away.name}`; // (no player name has a colon)
+      seen.add(key);
+      let el = marks.get(key);
+      if (!el) {
+        el = document.createElement("div");
+        el.innerHTML = '<span class="lm-dot"></span><span class="lm-name"></span>';
+        layer.append(el);
+        marks.set(key, el);
+      }
+      const ago = shortTime(Date.now() / 1000 - away.seen, WORDS);
+      el.className = `live-mark me away${s.exact ? "" : " rough"}`;
+      el.style.left = `${s.at[0]}px`;
+      el.style.top = `${s.at[1]}px`;
+      el.querySelector(".lm-name").textContent = tr("liveLastTag", { n: away.name, t: ago });
+      el.title = lastText(away);
+    }
     for (const [name, el] of marks) {
       if (!seen.has(name)) {
         el.remove();
@@ -117,6 +137,10 @@ export async function setupLive(ctx) {
       if ((mine ? !opts.show.me : !opts.show.players) || p.zone !== zone || p.map !== map || !p.c) continue;
       html += `<g class="lp${mine ? " me" : ""}" transform="translate(${p.c[0]} ${p.c[1]})"><circle class="lp-ring" r="1.9"/><circle class="lp-dot" r="1"/><title>${esc(p.name)}${p.grid ? ` (${p.grid})` : ""}</title></g>`;
     }
+    const away = live.replay ? null : live.away; // (monitor 2.83.0) logged out: where you were last
+    if (away && opts.show.me && away.zone === zone && away.map === map && away.c) {
+      html += `<g class="lp me away" transform="translate(${away.c[0]} ${away.c[1]})"><circle class="lp-ring" r="1.9"/><circle class="lp-dot" r="1"/><title>${esc(lastText(away))}</title></g>`;
+    }
     if (!live.replay) {
       for (const r of live.data?.nms || []) {
         if (r.s !== "up" || r.zone !== zone || r.map !== map || !r.c) continue;
@@ -130,14 +154,22 @@ export async function setupLive(ctx) {
   }
 
   // ---- you: follow, find, and the card on your area and floor ----
+  // (monitor 2.83.0) you in the game, else where you were last seen
+  const meOrLast = () => live.me || (live.replay ? null : live.away);
+  function lastText(p) {
+    const z = byId.get(p.zone);
+    return tr("liveLast", { n: p.name, a: z ? nameOf(z) : p.area || "?", g: p.grid ? ` (${p.grid})` : "",
+      t: shortTime(Date.now() / 1000 - p.seen, WORDS) });
+  }
   function flyToMe(zoom = false) {
-    const s = live.me && spotOf(live.me);
+    const me = meOrLast();
+    const s = me && spotOf(me);
     if (!s) return;
     const scale = zoom ? Math.max(viewer.view.s, 0.45) : viewer.view.s;
     ctx.flyToBox({ x: s.at[0], y: s.at[1], w: 0, h: 0 }, 0.6, scale);
   }
   function openMyArea() {
-    const me = live.me;
+    const me = meOrLast();
     if (!me || !byId.has(me.zone)) return;
     if (state.selected !== me.zone) ctx.select(me.zone, { fly: false });
     live.autoZone = me.zone;
@@ -508,9 +540,10 @@ export async function setupLive(ctx) {
 
   function statusText(d) {
     const me = live.me;
-    if (d.server_up === false) return tr("liveStopped");
-    if (!d.live?.ok) return tr("liveNotIn");
-    if (!me) return tr("liveNoOne");
+    const last = live.away ? ` ${lastText(live.away)}` : ""; // (monitor 2.83.0)
+    if (d.server_up === false) return tr("liveStopped") + last;
+    if (!d.live?.ok) return tr("liveNotIn") + last;
+    if (!me) return tr("liveNoOne") + last;
     const z = byId.get(me.zone);
     return tr("liveYou", { n: me.name, lv: me.lvl, job: me.job || "", a: z ? nameOf(z) : me.area || "?", g: me.grid ? ` (${me.grid})` : "" });
   }
@@ -532,7 +565,7 @@ export async function setupLive(ctx) {
     if (players.length > 1) {
       who.innerHTML = players.map((p) => `<option value="${esc(p.name)}"${live.me?.name === p.name ? " selected" : ""}>${esc(p.name)}</option>`).join("");
     }
-    $("liveFind").disabled = !live.me;
+    $("liveFind").disabled = !meOrLast();
   }
 
   // ---- every few seconds ----
@@ -551,6 +584,8 @@ export async function setupLive(ctx) {
     }
     refreshKills(d.history);
     live.me = pickMe(d.players, opts.me, d.recent);
+    const wasAway = live.away;
+    live.away = lastSeen(d.players, d.last, opts.me, d.recent); // (monitor 2.83.0) logged out: where you were last
     if (live.me && !opts.me) {
       opts.me = live.me.name;
       save();
@@ -568,6 +603,14 @@ export async function setupLive(ctx) {
     if (live.nm && !$("nmCard").hidden) fillNmCard();
     fillRouteMe();
     history?.tick();
+    // (monitor 2.83.0) logged out at the first look: the card opens on where you were last, once
+    if (!live.me && live.away && !live.replay && !live.opened && live.autoArea) {
+      live.opened = true;
+      openMyArea();
+      flyToMe(true);
+    } else if (!live.me && live.away && wasAway && live.autoArea && state.selected !== live.autoZone) {
+      live.autoArea = false;
+    }
     const me = live.me;
     if (me && !live.replay) {
       // the card opens on your area once, then follows you from area to area while it still shows where you were

@@ -74,6 +74,8 @@ export const STRINGS = {
   liveStopped: { en: "The game server is stopped.", ja: "ゲームサーバーは停止しています。" },
   liveNotIn: { en: "Not in the game: log in to see where you are.", ja: "ゲームに入っていません。ログインすると現在地が表示されます。" },
   liveNoOne: { en: "Nobody is logged in.", ja: "誰もログインしていません。" },
+  liveLast: { en: "{n} was last seen in {a}{g}, {t} ago.", ja: "{n}の最後の位置: {a}{g}（{t}前）" },
+  liveLastTag: { en: "{n} · last seen {t} ago", ja: "{n}・{t}前" },
   liveYou: { en: "{n} · Lv{lv} {job} · {a}{g}", ja: "{n}・Lv{lv} {job}・{a}{g}" },
   liveRecording: { en: "Your travels are recorded for the travel lines, the heatmap and replays.", ja: "移動の記録中：移動の線、ヒートマップ、リプレイに使います。" },
   liveNoTrail: { en: "Travel history is off: the server add-on's travel log is not installed. Restart the World monitor, then the game server.", ja: "移動の記録はオフです。サーバーアドオンの移動ログが入っていません。ワールドモニター、次にゲームサーバーを再起動してください。" },

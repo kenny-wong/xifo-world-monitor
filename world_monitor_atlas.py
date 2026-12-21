@@ -603,6 +603,7 @@ class Store:
             if _num(ev.get("l")) is not None:
                 doc.setdefault("lv", {}).setdefault(name, []).append([t, int(ev["l"]), ev.get("j") or ""])
             lastpt[name] = p
+            self._saw(name, p, _num(ev.get("l")), ev.get("j") or "")
             s = open_s.get(name)
             if s and t - s["end"] > SESSION_GAP_S:
                 self._close(name)
@@ -943,11 +944,51 @@ class Store:
                 self._day_key(key)          # (its thinned copy starts from the day before's last point: written again)
             self.index["sessions"] = [r for r in self.index["sessions"] if not (r[2] == name and t0 <= r[0] and r[1] <= t1)]
             self.index.setdefault("forgot", []).append([name, t0, t1])     # (2.68.1) never taken in again
+            seen = (self.state.get("seen") or {}).get(name)
+            if seen and t0 <= seen["t"] <= t1:     # (2.83.0) found again from the days that are left
+                del self.state["seen"][name]
             self._flush()
             self.heat_rev += 1
             return len(gone)
 
+    def _saw(self, name, p, lvl=None, job=""):
+        """(2.83.0) A player's newest point, kept after they log out ("out" drops them from "last"): state "seen"
+        {name: {t, zone, x, y, z, lvl, job}}. Level and job carry over from the point before when this one has none."""
+        seen = self.state.setdefault("seen", {})
+        had = seen.get(name)
+        if had and had["t"] > p[0]:
+            return
+        seen[name] = {"t": p[0], "zone": p[1], "x": p[2], "y": p[3], "z": p[4],
+                      "lvl": int(lvl) if lvl is not None else (had or {}).get("lvl"),
+                      "job": job or (had or {}).get("job") or ""}
+
+    def _seen_from_days(self, name):
+        """(2.83.0) A player's newest point read from the newest day that has one (history kept before 2.83.0)."""
+        for key in sorted(self.index["days"], reverse=True):
+            day = self.index["days"][key]
+            if name not in (day.get("names") or []) and name not in (day.get("n") or {}):    # (names: those who played)
+                continue
+            doc = self._doc_of(key)
+            pts = (doc.get("p") or {}).get(name) or []
+            if not pts:
+                continue
+            lv = ((doc.get("lv") or {}).get(name) or [[0, None, ""]])[-1]
+            self._saw(name, max(pts, key=lambda q: q[0]), lv[1], lv[2])
+            return
+
     # ---- questions
+    def last_seen(self, names=None):
+        """(2.83.0, user 2026-12-21: "If I am logged out, show me the last on location") Where each player in the
+        history was last seen, newest first: [{name, t, zone, x, y, z, lvl, job}]. names: only these."""
+        with self.lock:
+            want = list(names) if names is not None else self.names()
+            seen = self.state.setdefault("seen", {})
+            for n in want:
+                if n not in seen:
+                    self._seen_from_days(n)
+            rows = [dict(seen[n], name=n) for n in want if n in seen]
+        return sorted(rows, key=lambda r: -r["t"])
+
     def names(self):
         """The players in the history, the one seen last first."""
         last = {}

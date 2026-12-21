@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   campsFrom, eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
-  lastEvents, nextUp, nmChip, nmKey, pickMe, playAxis, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft, toPlay, toTime,
+  lastEvents, lastSeen, nextUp, nmChip, nmKey, pickMe, playAxis, polyPath, rangeOf, replayAt, servedByMonitor, shortTime, timeLeft, toPlay, toTime,
   trailOnMap, trailOnWorld, worldSpot, dropZoningPoints, nmJourneys, beatGroups, levelText,
   dayStarts, replayDays, RP_SPEEDS, skipStep, stepSpeed, stillSpans,
 } from "../public/js/live.js";
@@ -40,6 +40,15 @@ test("me: the saved name when logged in, else the only one, else the first by na
   assert.equal(pickMe([], "Kenny"), null);
   assert.equal(pickMe(ps, null, ["Bob", "Zed"]).name, "Zed", "the one the travel history saw last");
   assert.equal(pickMe(ps, "Amy", ["Zed"]).name, "Amy", "a saved choice wins");
+});
+
+test("(monitor 2.83.0) logged out: where me was last seen, the same pick as pickMe", () => {
+  const last = [{ name: "Bob", t: 900, zone: 101 }, { name: "Kenny", t: 800, zone: 100, map: 0, c: [1, 2] }];
+  assert.equal(lastSeen([{ name: "Kenny" }], last, "Kenny"), null, "someone in the game: no last spot");
+  assert.deepEqual(lastSeen([], last, "Kenny"), { ...last[1], seen: 800 }, "the saved character's spot");
+  assert.equal(lastSeen([], last, null, ["Bob"]).name, "Bob", "else the one the history saw last");
+  assert.equal(lastSeen([], [], "Kenny"), null);
+  assert.equal(lastSeen(null, undefined, null), null);
 });
 
 test("heading from two positions; none when standing still or zoning", () => {

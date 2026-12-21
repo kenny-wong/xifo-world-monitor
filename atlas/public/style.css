@@ -1208,6 +1208,12 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .lp.me .lp-dot { fill: #22c55e; }
 .lp.me .lp-ring { stroke: #22c55e; animation: lp-ring 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes lp-ring { 0% { opacity: 1; } 100% { opacity: 0; } }
+/* (monitor 2.83.0) logged out: where you were last seen, hollow and dashed, no pulse */
+.live-mark.me.away .lm-dot { background: rgba(34, 197, 94, .25); border: 2.5px dashed #22c55e; }
+.live-mark.me.away .lm-dot::after { display: none; }
+.live-mark.me.away .lm-name { background: rgba(22, 101, 52, .72); font-weight: 500; }
+.lp.me.away .lp-dot { fill: rgba(34, 197, 94, .25); stroke: #22c55e; stroke-dasharray: .5 .3; }
+.lp.me.away .lp-ring { animation: none; opacity: 0; }
 
 /* NMs live: a chip on each big NM's card (timer / killed), rings and a live dot while up (below), killed cards greyed */
 .kp-live {
