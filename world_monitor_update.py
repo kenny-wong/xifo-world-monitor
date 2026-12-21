@@ -7,6 +7,9 @@ request, no data about you), keeps the answer in the kit's logs/world_monitor_up
 with the release notes and an Update button.
 
 Updating downloads that release's source zip from GitHub, checks it holds world_monitor.py with the release's version,
+(2.80.2) starts it once from a temporary folder with this monitor's own Python (`world_monitor.py --self-check`: the
+launcher exe's --run mode in a packaged kit) and stops there, leaving this version in place, when it does not start:
+a module that Python lacks (html.parser and the launcher builds before v0.4.29) or a feature of a newer Python. Then it
 copies the files it replaces into the kit's logs/world_monitor_updates/backup-<old version>/, puts the new files in
 place one by one (each written beside its target first, then moved over it), and the monitor restarts itself. Your NM
 checklist, logs and settings live in the kit folder and are not touched. Files the new version no longer has are left
@@ -21,6 +24,9 @@ import os
 import re
 import shutil
 import ssl
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -35,6 +41,8 @@ CHECK_EVERY_S = 24 * 3600       # GitHub is asked at most this often (a failed a
 RETRY_S = 3600
 ALLOWED_HOSTS = ("api.github.com", "codeload.github.com", "github.com")
 MAX_ZIP_BYTES = 60 * 1024 * 1024
+SELF_CHECK_S = 120              # (2.80.2) how long a downloaded version may take to import its modules
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0     # no console window flashing up under pythonw / the exe
 
 
 def parse_version(text):
@@ -112,6 +120,51 @@ def version_in(files):
     return m.group(1) if m else None
 
 
+def self_check_cmd(script, kit=None):
+    """(2.80.2) The command that runs a world_monitor.py's --self-check with the Python running this monitor: python
+    world_monitor.py, or the packaged launcher exe's --run mode (as world_monitor.child_cmd starts a fresh copy). kit:
+    this monitor's kit folder, which a copy in a temporary folder cannot find beside itself."""
+    head = [sys.executable, "--run", script] if getattr(sys, "frozen", False) else [sys.executable, script]
+    return head + (["--kit", kit] if kit else []) + ["--self-check"]
+
+
+def runtime_label():
+    """(2.80.2) The Python running this monitor, in words: "the launcher's Python 3.12.7" when packaged."""
+    version = ".".join(str(x) for x in sys.version_info[:3])
+    if getattr(sys, "frozen", False):
+        return "the launcher's Python %s" % version
+    return "Python %s (%s)" % (version, sys.executable)
+
+
+def try_new(files, runner=subprocess.run, timeout=SELF_CHECK_S, kit=None):
+    """(2.80.2) None when a downloaded version starts with this monitor's Python, else why it does not (one line). Its
+    own Python files (the top folder's .py / .pyw) are written to a temporary folder and its world_monitor.py runs
+    --self-check there. A download with no --self-check (a version before 2.80.2) is not tried: None."""
+    if b"--self-check" not in files.get("world_monitor.py", b""):
+        return None
+    tmp = tempfile.mkdtemp(prefix="wm-check-")
+    try:
+        for rel, data in files.items():
+            if "/" not in rel and rel.endswith((".py", ".pyw")):
+                with open(os.path.join(tmp, rel), "wb") as f:
+                    f.write(data)
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        try:
+            res = runner(self_check_cmd(os.path.join(tmp, "world_monitor.py"), kit or paths.KIT), cwd=tmp, capture_output=True, text=True,
+                         encoding="utf-8", errors="replace", timeout=timeout, env=env, creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            return "its self-check did not finish within %d s" % timeout
+        except OSError as e:
+            return "its self-check could not start: %s" % e
+        if res.returncode == 0:
+            return None
+        lines = [ln.strip() for ln in ((res.stderr or "") + "\n" + (res.stdout or "")).splitlines() if ln.strip()]
+        why = next((ln for ln in reversed(lines) if re.match(r"\w*(Error|Exception)\b", ln)), None)
+        return (why or (lines[-1] if lines else "its self-check ended with code %d" % res.returncode))[:300]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def install(files, here, backup_dir):
     """Puts the files in place under here, after copying each one it replaces into backup_dir. Returns how many."""
     for rel in files:
@@ -133,8 +186,10 @@ def install(files, here, backup_dir):
 class Updater:
     """The page's view of updates. status() never waits for GitHub: a stale answer is refreshed in the background."""
 
-    def __init__(self, current, here=paths.HERE, cache_path=None, api=API, fetcher=None, now=time.time, backup_root=None):
+    def __init__(self, current, here=paths.HERE, cache_path=None, api=API, fetcher=None, now=time.time, backup_root=None,
+                 tryer=try_new):
         self.current = current
+        self.tryer = tryer          # (2.80.2) starts a download once before it is put in place
         self.here = here
         self.cache_path = cache_path or paths.kit_file("logs", "world_monitor_update.json")
         self.backup_root = backup_root or paths.kit_file("logs", "world_monitor_updates")
@@ -209,6 +264,12 @@ class Updater:
             if found != latest["version"]:
                 return {"ok": False, "error": "the download is not version %s (its world_monitor.py says %s)"
                                               % (latest["version"], found)}
+            # (2.80.2) only a version that starts with this Python replaces this one
+            why = self.tryer(files)
+            if why:
+                return {"ok": False, "error": "World monitor %s was not installed: it does not start with %s (%s). "
+                                              "Update XI: Forever Offline, then try again; you keep %s."
+                                              % (latest["version"], runtime_label(), why, self.current)}
             backup = os.path.join(self.backup_root, "backup-%s" % self.current)
             count = install(files, self.here, backup)
             return {"ok": True, "version": latest["version"], "files": count, "backup": backup}

@@ -45,8 +45,10 @@ It only reads the game. Nothing in the game or the database is changed. Only thi
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
 """
 import argparse
+import importlib
 import json
 import os
+import platform
 import re
 import socket
 import subprocess
@@ -723,7 +725,13 @@ import world_monitor_update as update_info
 #          a Quest NM that names the quest, where and what it needs (the Altar Room's Yagudo NMs, A Moral Manifest's
 #          Stone Lid; 138 calls in quest and mission files). Drops that share a name with a second item (Attuner,
 #          Bastore Sardine...) keep the item the drop gives; gil traded with an item is not listed as an item
-VERSION = "2.80.1"
+#   2.80.2 Update now tries a new version before it puts it in place: it starts it once from a temporary folder with
+#          the same Python this monitor runs on (the launcher's own Python in the kit) and installs it only when that
+#          works, else it says why and you keep your version (2.73.0-2.76.0 needed html.parser, which launchers before
+#          XI: Forever Offline v0.4.29 do not carry, and stopped starting after the update). world_monitor.py
+#          --self-check imports every module and ends. A test checks every import is one the launcher carries and
+#          runs the self-check on the oldest Python 3.10-3.12 here
+VERSION = "2.80.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -2206,6 +2214,26 @@ def install_addon(server):
     return {"ok": code in (0, 1), "message": message, "changed": changed}
 
 
+def self_check(here=None):
+    """(2.80.2) --self-check: imports every module of this copy with the Python that runs it, compiles its other
+    scripts, prints one line and ends. The updater runs a downloaded version this way before it puts it in place, so a
+    module the launcher's Python lacks (html.parser broke 2.76.0 there) or a feature of a newer Python shows before
+    the swap, not after it. Any error ends it with a traceback and a non-zero code."""
+    here = here or os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    names = sorted(f[:-3] for f in os.listdir(here) if f.startswith("world_monitor_") and f.endswith(".py"))
+    for name in names:
+        importlib.import_module(name)
+    for f in sorted(os.listdir(here)):
+        if f.endswith(".pyw"):
+            with open(os.path.join(here, f), encoding="utf-8") as src:
+                compile(src.read(), f, "exec")
+    print("World monitor %s self-check: ok (%d modules, Python %s)" % (VERSION, len(names) + 1,
+                                                                       platform.python_version()), flush=True)
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="World monitor: what the bot players are doing (a local web page).")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -2213,7 +2241,11 @@ def main(argv=None):
     ap.add_argument("--kit", help="the XI: Forever Offline kit folder (config.json, logs); found by itself when left out")
     ap.add_argument("--no-addon", action="store_true",
                     help="do not install or update the server add-on in the game server (world_monitor_addon.py)")
+    ap.add_argument("--self-check", action="store_true",
+                    help="import every module with this Python and end (the updater checks a new version this way)")
     args = ap.parse_args(argv)
+    if args.self_check:
+        return self_check()
     if args.kit:
         paths.set_kit(args.kit)
     if not os.path.exists(paths.kit_file("config.json")):

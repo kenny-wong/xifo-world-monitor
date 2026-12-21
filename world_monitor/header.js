@@ -147,7 +147,10 @@ async function followAddonRestart(deadline) {
 }
 
 // (2.6.0) request: what asks for the restart (Restart monitor, or Update now, which restarts once the files are in)
-async function restartMonitor(request = null, text = 'Restarting the World monitor: a fresh copy starts on this port, then this page reloads...') {
+// onRefused: (2.80.2) called with the program's reason when it does not take the request (an update it would not
+// install); without it the reason shows as a failed restart
+async function restartMonitor(request = null, text = 'Restarting the World monitor: a fresh copy starts on this port, then this page reloads...',
+  onRefused = null) {
   const pid = world && world.program ? world.program.pid : null;
   restarting = { pid, text };
   drawMonitor(world);
@@ -157,6 +160,11 @@ async function restartMonitor(request = null, text = 'Restarting the World monit
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
   } catch (e) {
     restarting = null;
+    if (onRefused) {
+      drawMonitor(world);
+      onRefused(e.message);
+      return;
+    }
     world = { ...world, program: { ...(world && world.program), restart_error: `the monitor did not take the request (${e.message})` } };
     drawMonitor(world);
     return;
@@ -192,12 +200,15 @@ async function restartMonitor(request = null, text = 'Restarting the World monit
 }
 
 // ------------------------------------------------------------------ (2.6.0) a newer version on GitHub
+let updateError = '';   // (2.80.2) the program's reason when it would not install the new version
+
 function laterVersion() {
   try { return localStorage.getItem(LATER_KEY); } catch { return null; }
 }
 
 function drawUpdate() {
   const n = updateNotice(update, laterVersion());
+  if (n && updateError) n.why = updateError;     // (2.80.2) why the last Update now installed nothing
   $('#upd-banner').hidden = !n || Boolean(restarting);
   if (!n) return;
   $('#upd-text').textContent = n.text;
@@ -253,7 +264,11 @@ export function setupHeader(version = null) {
     restartMonitor(
       () => fetch('/api/update', { method: 'POST', headers: { 'X-World-Monitor': 'update', 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'apply' }) }),
-      `Updating the World monitor to ${version}: downloading it from GitHub, then a fresh copy starts and this page reloads...`);
+      `Updating the World monitor to ${version}: downloading it from GitHub and trying it, then a fresh copy starts and this page reloads...`,
+      (why) => {
+        updateError = why;
+        drawUpdate();
+      });
   });
   refreshUpdate();
   setInterval(refreshUpdate, 30 * 60 * 1000);

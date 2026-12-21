@@ -152,6 +152,26 @@ try:
             check(not r["ok"] and f.read() == 'VERSION = "2.6.0"\n' and not os.path.exists(os.path.join(tmp, "evil.py")),
                   "%s: refused, nothing changed (%s)" % (label, r.get("error")))
 
+    print("== (2.80.2) a version that does not start with this Python is not installed")
+    nostart = os.path.join(tmp, "nostart")
+    os.makedirs(nostart)
+    with open(os.path.join(nostart, "world_monitor.py"), "w") as f:
+        f.write('VERSION = "2.6.0"\n')
+    tried = []
+    un = up.Updater("2.6.0", here=nostart, cache_path=os.path.join(nostart, "c.json"), fetcher=Stand(),
+                    backup_root=os.path.join(nostart, "b"),
+                    tryer=lambda files: tried.append(sorted(files)) or "ModuleNotFoundError: No module named 'html.parser'")
+    un.check()
+    r = un.apply()
+    with open(os.path.join(nostart, "world_monitor.py")) as f:
+        kept = f.read()
+    check(not r["ok"] and kept == 'VERSION = "2.6.0"\n' and not os.path.exists(os.path.join(nostart, "b")),
+          "refused before anything is replaced or backed up (%s)" % r)
+    check(tried and "world_monitor.py" in tried[0], "the whole download was handed to the try")
+    check("9.9.0 was not installed" in r["error"] and "html.parser" in r["error"] and "you keep 2.6.0" in r["error"]
+          and "Update XI: Forever Offline" in r["error"], "the reason says what, why and what to do: %s" % r["error"])
+    check(not un.busy, "  and the updater is free again")
+
     print("== a git checkout is told, never updated")
     gitcopy = os.path.join(tmp, "gitcopy")
     os.makedirs(os.path.join(gitcopy, ".git"))
