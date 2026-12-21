@@ -170,6 +170,10 @@ iq = ("local quest = Quest:new(xi.questLog.JEUNO, xi.quest.id.jeuno.CANDLE_MAKIN
       "        if quest:complete(player) then player:confirmTrade() end\n    end, },\n} } }\n")
 qd = uses.trade_details(iq, uses.trade_bodies(iq), 1052, ienum, quest_reward=True, quests=quests)
 check(qd == [{"w": [4570], "r": [13202]}], "trade_details: a quest file's trade gives its quest.reward when it completes: %s" % qd)
+# (2.80.1) gil traded with it (A Moral Manifest's Ponono: velvet cloth, rainbow cloth and 10,000 gil) is no item
+gq = iq.replace("{ xi.item.NUE_FANG, xi.item.BIRD_EGG }", "{ { xi.item.NUE_FANG, 1 }, { xi.item.BIRD_EGG, 1 }, { xi.item.GIL, 10000 } }")
+gd = uses.trade_details(gq, uses.trade_bodies(gq), 1052, dict(ienum, GIL=65535), quest_reward=True, quests=quests)
+check(gd == [{"w": [4570], "r": [13202]}], "trade_details: gil traded with it is not listed as an item: %s" % gd)
 check(uses.enum_title("A_FEATHER_IN_ONES_CAP") == "A Feather in Ones Cap", "enum_title")
 
 print("== nm_data.json")

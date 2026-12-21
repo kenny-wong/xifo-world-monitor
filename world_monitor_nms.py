@@ -536,6 +536,13 @@ def describe(nm, settings):
         else:
             retail = "spawned by another script (a quest, mission, ??? or monster)"
         yours = retail
+    elif k == "quest" and t.get("quests"):
+        # (2.80.1) the quests whose NPC calls it (make_nm_data.py: nm_quest_pops.py), and where; the Pop item line
+        # shows what that NPC needs
+        named = ["the %s %s" % (kind, title) if title else "a %s" % kind for kind, title in t["quests"]]
+        at = ["a door" if p["npc"].startswith("_") else "a ???" if npc_label(p["npc"]) == "???" else npc_label(p["npc"])
+              for p in t.get("pops") or [] if p.get("npc")]
+        retail = yours = "during %s" % " or ".join(named) + (", at %s" % " or ".join(dict.fromkeys(at)) if at else "")
     else:
         retail = yours = {"battlefield": "inside a battlefield", "instance": "inside instanced content",
                           "quest": "during a quest or mission", "other": "scripted: what calls it was not traced",

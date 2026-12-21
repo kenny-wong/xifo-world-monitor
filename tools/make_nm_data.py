@@ -5,13 +5,15 @@ mob ids and where it spawns, for the World monitor's NMs tab. Needs PyYAML (pip 
 
 Read from the server's zone data (data/zones/*/mobs.yaml for the NMs, their spawns, levels and spawn slots,
 regions.yaml for the spawn areas) and scripts (each NM's script for its timer, placeholders' xi.mob.phOnDespawn calls
-for script lotteries, ??? NPCs for force pops, quests, battlefields, Garrison, Besieged). Kinds:
+for script lotteries, ??? NPCs for force pops, quests (with the NPCs of quest and mission files that call an NM:
+nm_quest_pops.py), battlefields, Garrison, Besieged). Kinds:
     king (Land Kings), voidwalker (sensed with an Abyssite and /heal), lottery (a placeholder rolls it), timed (its own respawn timer), condition (a timer plus time of
     day, weather or moon), forcepop (called at a ??? or NPC), linked (another monster or the area's script spawns it),
     system (Garrison, Besieged, Mimics), battlefield, instance, quest, other (scripted, not traced), unused.
 Times are written as the zone data and scripts give them (retail). world_monitor_nms.py applies the player's RULES
 (NM_TIMED_RESPAWN, NM_LOTTERY_CHANCE, NM_LOTTERY_COOLDOWN, LAND_KINGS_TIMED) when the page shows them.
-Run again whenever the server's zone data changes.
+Run again whenever the server's zone data changes. tests/test_world_monitor_nm_ids.py fails while the mob ids here
+differ from the server's (an upstream merge renumbered six Adoulin areas' monsters in December 2026).
 """
 import glob
 import json
@@ -32,6 +34,7 @@ if paths.KIT:
 import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
 import nm_item_uses as uses_mod  # noqa: E402  (2026-12-07: what a drop is used for)
 import nm_item_sources as sources_mod  # noqa: E402  (2026-12-08: where to get a pop item)
+import nm_quest_pops as quest_pops_mod  # noqa: E402  (2.80.1: the NMs a quest's NPC calls)
 ROOT = sys.argv[1] if len(sys.argv) > 1 else (paths.server_dir() or ".")
 OUT = os.path.join(ROOT_DIR, "world_monitor", "nm_data.json")
 # (2026-12-03) how each script-spawned NM comes out, written by hand from its scripts: copied into the records
@@ -352,6 +355,11 @@ for f in glob.glob(P("scripts", "battlefields", "**", "*.lua"), recursive=True):
     z = os.path.basename(os.path.dirname(f))
     bf_text[z] = bf_text.get(z, "") + read(f) + "\n"
 
+# (2.80.1) the NMs the NPCs of quest and mission scripts call, by area (xi.zone.ALTAR_ROOM -> altar_room)
+QUEST_CALLS = {}
+for c in quest_pops_mod.scan(ROOT, read):
+    QUEST_CALLS.setdefault(c["zone"].lower(), []).append(c)
+
 garrisonBoss = {}
 for m in re.finditer(r"\[xi\.zone\.(\w+)\]\s*=\s*\{[^}]*?mobBoss\s*=\s*'([^']+)'", read(P("scripts", "globals", "garrison_data.lua")), re.S):
     garrisonBoss[m.group(1).lower()] = m.group(2)
@@ -515,6 +523,22 @@ for folder, zid in enum.items():
                 # (2026-12-08) with the items that call this NM there, so a drop's use names only its own NM
                 popNpcs.setdefault((zscript, npc), []).append((nm.replace("_", " "), zid, frozenset(
                     ITEM_ENUM[i] for i in paired[key] if i in ITEM_ENUM) if key in paired else None))
+    # (2.80.1) the NMs a quest's NPC calls here: where and with what, and the quests (A Moral Manifest's Stone Lid
+    # calls the Altar Room's seven Yagudo NMs since the quest moved into its own file)
+    questPops, questsOf = {}, {}
+    for c in QUEST_CALLS.get(folder.lower(), []):
+        if c["off"]:
+            first = keyFirst.get(c["key"])
+            nm = (templateOfId.get(first + c["off"]) or templateOfId.get(str(first + c["off"]))) if first else None
+        else:
+            nm = keyName.get(c["key"])
+        if not nm:
+            continue
+        pop = {"npc": c["npc"], "items": c["items"][:4], "kis": c["kis"][:3]}
+        if pop not in questPops.setdefault(nm, []):
+            questPops[nm].append(pop)
+        if c["quest"] not in questsOf.setdefault(nm, []):
+            questsOf[nm].append(c["quest"])
     refsBy = {}  # NM name -> set of 'npcs' / 'mobs' / 'zone'
     nameKeys = {}
     for k, v in keyName.items():
@@ -768,9 +792,12 @@ for folder, zid in enum.items():
             rec["time"] = {"by": sorted(x.replace("_", " ") for x in mobSpawnRefs.get(name, []))[:4], "zoneScript": name in zone_refs}
             if zone_fns.get(name):
                 rec["time"]["zoneFns"] = zone_fns[name]
-        elif re.search(r"\b%s\b" % re.escape(name), quest_text):
+        elif name in questPops or re.search(r"\b%s\b" % re.escape(name), quest_text):
             kind = "quest"
             rec["time"] = {}
+            if name in questPops:
+                # (2.80.1) the quests that call it, and the NPC and what it needs, as a ???'s pops
+                rec["time"] = {"quests": questsOf[name][:3], "pops": questPops[name][:4]}
         elif name in looseSpawnRefs:
             kind = "linked"
             rec["time"] = {"by": sorted(x.replace("_", " ") for x in looseSpawnRefs[name])[:4], "zoneScript": False}
@@ -809,8 +836,12 @@ for m in re.finditer(r"VALUES \((\d+),'([^']*)',(\d+),(\d+),(\d+),\d+,\d+,\d+,(\
     equip[int(m.group(1))] = (int(m.group(3)), int(m.group(5)), int(m.group(6)))
 items = {}
 ITEM_ROWS = list(re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+,([^,]*),", read(P("sql", "item_basic.sql"))))
-SLUG_IDS = {m.group(2): int(m.group(1)) for m in ITEM_ROWS}
-SLUG_OF = {v: k for k, v in SLUG_IDS.items()}
+# (2.80.1) a name two rows share (bastore_sardine 4360 and 5792 since December 2026) is the first row's; every id
+# keeps its own name
+SLUG_IDS = {}
+for m in ITEM_ROWS:
+    SLUG_IDS.setdefault(m.group(2), int(m.group(1)))
+SLUG_OF = {int(m.group(1)): m.group(2) for m in ITEM_ROWS}
 # (2026-12-08) the pop items by their item_basic name (the ??? scripts give xi.item names), kept in items as well
 pop_slugs = set()
 for n in nms:
@@ -827,7 +858,7 @@ def item_row(m):
 
 
 for m in ITEM_ROWS:
-    if m.group(2) in used_items:
+    if m.group(2) in used_items and m.group(2) not in items:
         items[m.group(2)] = item_row(m)
 # (2026-12-07) what each of those items is used for: the NM it calls at a ???, quests, missions, battlefields, trades
 nm_names = {(n["zone"], n["name"]) for n in nms}
@@ -845,7 +876,9 @@ for rows in uses.values():
                 if k in u[-1]:
                     u[-1][k] = [[i, SLUG_OF.get(i, "")] for i in u[-1][k]]
 # (2.80.0) and keeps those items too (the card links them, with their gear in the hover box)
-ROW_OF = {m.group(2): m for m in ITEM_ROWS}
+ROW_OF = {}
+for m in ITEM_ROWS:
+    ROW_OF.setdefault(m.group(2), m)
 for rows in uses.values():
     for u in rows:
         if u and isinstance(u[-1], dict):

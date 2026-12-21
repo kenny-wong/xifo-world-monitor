@@ -65,6 +65,8 @@ def items_in(text, enum_ids, known_ids=None):
     """The item ids a piece of script names: xi.item.NAME (through the enum) and plain numbers inside a trade check
     (npcUtil.tradeHas(trade, { 4373, { 1187, 3 } }), trade:hasItemQty(1126, 1)); numbers under 100 are counts."""
     ids = [enum_ids[n] for n in ITEM_REF.findall(text) if n in enum_ids]
+    # (2.80.1) the amount after xi.item.GIL ({ xi.item.GIL, 10000 }) is gil, not an item number
+    text = re.sub(r"xi\.item\.GIL\s*,\s*\d+", "xi.item.GIL", text)
     for args in TRADE_CALL.findall(text):
         ids += [int(n) for n in NUMBER.findall(args) if known_ids is None or int(n) in known_ids]
     return list(dict.fromkeys(ids))
@@ -255,7 +257,8 @@ def trade_details(src, bodies, item_id, enum_ids, known_ids=None, quest_reward=F
                 gives += "\n" + table_after(src, r"quest\.reward\s*=")
             items, gil, kis = reward_of(gives, enum_ids, known_ids)
             d = merged.setdefault(None if quest_reward else quest, {"q": quest, "w": [], "r": [], "g": [], "ki": []})
-            d["w"] += [i for i in checked if i != item_id and i not in d["w"]]
+            # (2.80.1) gil traded with it (xi.item.GIL, A Moral Manifest's 10,000) is money, not an item to link
+            d["w"] += [i for i in checked if i != item_id and i not in d["w"] and i != enum_ids.get("GIL")]
             d["r"] += [i for i in items if i not in checked and i not in d["r"]]
             d["g"] += gil
             d["ki"] += [k for k in kis if k not in d["ki"]]

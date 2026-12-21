@@ -716,7 +716,14 @@ import world_monitor_update as update_info
 #          to item equip data"): what you get in the accent colour, what goes with it in white, each with its icon;
 #          pointing at one shows its hover box (kind, level, slot, jobs, the client's text), clicking opens its
 #          BG-Wiki page. nm_data.json keeps those items too (73 more rows)
-VERSION = "2.80.0"
+#   2.80.1 NMs follow the right monster again in six Adoulin areas (Cirdas Caverns, Moh / Dho / Sih / Woh Gates, Rala
+#          Waterways): nm_data.json is rebuilt from the server's zone data after an upstream merge renumbered their
+#          monsters by 1 or 2 (246 ids pointed at a neighbour or at nothing). A test now checks every NM's ids against
+#          the server's (tests/test_world_monitor_nm_ids.py, tools/nm_data_check.py). An NM a quest's NPC calls is
+#          a Quest NM that names the quest, where and what it needs (the Altar Room's Yagudo NMs, A Moral Manifest's
+#          Stone Lid; 138 calls in quest and mission files). Drops that share a name with a second item (Attuner,
+#          Bastore Sardine...) keep the item the drop gives; gil traded with an item is not listed as an item
+VERSION = "2.80.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
