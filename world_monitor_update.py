@@ -6,7 +6,7 @@ its notes; tools/make_release.py). The running monitor asks GitHub for the newes
 request, no data about you), keeps the answer in the kit's logs/world_monitor_update.json, and the page shows a notice
 with the release notes and an Update button.
 
-Updating downloads that release's source zip from GitHub, checks it holds world_monitor.py with the release's version,
+Updating downloads that release's zip from GitHub (the file attached to it since 2.81.0, else its source zip), checks it holds world_monitor.py with the release's version,
 (2.80.2) starts it once from a temporary folder with this monitor's own Python (`world_monitor.py --self-check`: the
 launcher exe's --run mode in a packaged kit) and stops there, leaving this version in place, when it does not start:
 a module that Python lacks (html.parser and the launcher builds before v0.4.29) or a feature of a newer Python. Then it
@@ -39,7 +39,9 @@ REPO = "kenny-wong/xifo-world-monitor"
 API = "https://api.github.com"
 CHECK_EVERY_S = 24 * 3600       # GitHub is asked at most this often (a failed ask is tried again after an hour)
 RETRY_S = 3600
-ALLOWED_HOSTS = ("api.github.com", "codeload.github.com", "github.com")
+ALLOWED_HOSTS = ("api.github.com", "codeload.github.com", "github.com",
+                 # (2.81.0) where github.com sends a release file's download
+                 "release-assets.githubusercontent.com", "objects.githubusercontent.com")
 MAX_ZIP_BYTES = 60 * 1024 * 1024
 SELF_CHECK_S = 120              # (2.80.2) how long a downloaded version may take to import its modules
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0     # no console window flashing up under pythonw / the exe
@@ -88,14 +90,24 @@ def fetch(url, version, limit=MAX_ZIP_BYTES, timeout=30):
     return data
 
 
+def asset_name(version):
+    """(2.81.0) The zip tools/make_release.py attaches to each release: xifo-world-monitor-X.Y.Z.zip."""
+    return "xifo-world-monitor-%s.zip" % version
+
+
 def release_info(data):
-    """GitHub's latest-release JSON -> {version, tag, name, notes, url, zip, published} or None when it is no version."""
+    """GitHub's latest-release JSON -> {version, tag, name, notes, url, zip, published} or None when it is no version.
+    (2.81.0) zip is the release's attached zip when it has one (GitHub counts its downloads, so the project sees how
+    many copies update; nothing else is sent), else the source zip (releases before 2.81.0)."""
     tag = data.get("tag_name") or ""
     if not parse_version(tag) or data.get("draft") or data.get("prerelease"):
         return None
-    return {"version": ".".join(str(x) for x in parse_version(tag)), "tag": tag, "name": data.get("name") or tag,
+    version = ".".join(str(x) for x in parse_version(tag))
+    attached = next((a.get("browser_download_url") for a in data.get("assets") or []
+                     if a.get("name") == asset_name(version) and a.get("browser_download_url")), None)
+    return {"version": version, "tag": tag, "name": data.get("name") or tag,
             "notes": (data.get("body") or "").strip()[:4000], "url": data.get("html_url") or "",
-            "zip": data.get("zipball_url") or "", "published": data.get("published_at") or ""}
+            "zip": attached or data.get("zipball_url") or "", "published": data.get("published_at") or ""}
 
 
 def zip_members(data):

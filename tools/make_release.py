@@ -3,11 +3,16 @@
 
     python tools/make_release.py              tag vX.Y.Z (VERSION in world_monitor.py), push the tag, make the release
     python tools/make_release.py --dry-run    only show the tag and the notes
+    python tools/make_release.py --attach v2.81.0    attach the zip to a release made before (when the upload failed)
 
 The notes are that version's lines in the version list above VERSION in world_monitor.py. It refuses when there are
 changes not committed, when main is not pushed, when the tag or release already exists, or when the notes contain a
 word listed in .git/info/release-forbidden (one per line; a private file, never committed). The GitHub token comes from
 Git Credential Manager and is never printed.
+
+(2.81.0) Each release carries the tag's files as xifo-world-monitor-X.Y.Z.zip (`git archive`, the same layout as
+GitHub's source zip). Monitors from 2.81.0 update from that file, and GitHub counts its downloads: how many copies
+updated to each version (tools/traffic_history.py keeps the counts).
 """
 import argparse
 import json
@@ -16,6 +21,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # this project
@@ -90,10 +96,55 @@ def token():
     return found.group(1).strip()
 
 
+def asset_name(version):
+    """The zip's name; world_monitor_update.asset_name must give the same."""
+    return "xifo-world-monitor-%s.zip" % version
+
+
+def archive(tag):
+    """The tag's (or any ref's) tracked files as a zip with one top folder, like GitHub's source zip (bytes)."""
+    res = subprocess.run(["git", "-C", ROOT_DIR, "archive", "--format=zip", "--prefix=xifo-world-monitor-%s/" % tag.lstrip("v"), tag],
+                         capture_output=True)
+    if res.returncode != 0:
+        raise SystemExit("git archive %s: %s" % (tag, res.stderr.decode("utf-8", "replace").strip()))
+    return res.stdout
+
+
+def github(url, data=None, method="GET", content_type="application/json"):
+    """One GitHub API call with the token -> its JSON."""
+    headers = {"Authorization": "Bearer %s" % token(), "Accept": "application/vnd.github+json",
+               "User-Agent": "xifo-world-monitor-release"}
+    if data is not None:
+        headers["Content-Type"] = content_type
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=300) as res:
+            return json.loads(res.read())
+    except urllib.error.HTTPError as e:
+        raise SystemExit("GitHub refused %s %s (HTTP %d): %s"
+                         % (method, url.split("?")[0], e.code, e.read().decode("utf-8", "replace")[:300]))
+
+
+def attach(release, tag):
+    """Uploads the tag's zip to the release (a dict from GitHub) unless it already has it."""
+    name = asset_name(tag[1:])
+    if any(a.get("name") == name for a in release.get("assets") or []):
+        print("the release already has %s" % name)
+        return
+    data = archive(tag)
+    url = "%s?%s" % (release["upload_url"].split("{")[0], urllib.parse.urlencode({"name": name}))
+    asset = github(url, data=data, method="POST", content_type="application/zip")
+    print("attached: %s (%.1f MB)" % (asset.get("name"), len(data) / 1048576))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--attach", metavar="TAG", help="only attach the zip to the release of this tag")
     args = ap.parse_args(argv)
+    if args.attach:
+        attach(github("https://api.github.com/repos/%s/releases/tags/%s" % (REPO, args.attach)), args.attach)
+        return 0
     with open(os.path.join(ROOT_DIR, "world_monitor.py"), encoding="utf-8") as f:
         text = f.read()
     git("fetch", "-q", "--tags", "origin", check=False)
@@ -119,14 +170,9 @@ def main(argv=None):
     git("tag", "-a", tag, "-m", "World monitor %s\n\n%s" % (version, notes))
     git("push", "-q", "origin", tag)
     body = json.dumps({"tag_name": tag, "name": "World monitor %s" % version, "body": notes}).encode("utf-8")
-    req = urllib.request.Request("https://api.github.com/repos/%s/releases" % REPO, data=body, method="POST",
-                                 headers={"Authorization": "Bearer %s" % token(), "Accept": "application/vnd.github+json",
-                                          "User-Agent": "xifo-world-monitor-release"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as res:
-            print("released: %s" % json.loads(res.read()).get("html_url"))
-    except urllib.error.HTTPError as e:
-        raise SystemExit("GitHub refused the release (HTTP %d): %s" % (e.code, e.read().decode("utf-8", "replace")[:300]))
+    release = github("https://api.github.com/repos/%s/releases" % REPO, data=body, method="POST")
+    print("released: %s" % release.get("html_url"))
+    attach(release, tag)
     return 0
 
 

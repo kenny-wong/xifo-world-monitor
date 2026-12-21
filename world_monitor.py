@@ -734,7 +734,11 @@ import world_monitor_update as update_info
 #   2.80.3 The NM card's "Retail" row and the NM table's "Retail" column are now "Era default": they show the zone
 #          data's own values for the era the server plays, before your RULES, which are not always retail today
 #          (Leaping Lizzy's 1 h lottery cooldown is the one from before the November 2013 update, which removed it)
-VERSION = "2.80.3"
+#   2.81.0 Update now downloads the zip attached to each release instead of GitHub's source zip (user, 2026-12-21:
+#          "is there any method to see how many users are using it?"): GitHub counts how many times each release's
+#          zip is downloaded, so the project can see how many copies update. Nothing else is sent. The maintainer's
+#          tools/traffic_history.py keeps those counts and the repo's traffic beyond GitHub's 14 days
+VERSION = "2.81.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

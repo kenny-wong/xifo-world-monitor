@@ -218,7 +218,9 @@ afterwards so it loads. If `server_dir` is not a game server folder, the page sa
 ## Updates
 
 The page tells you when a newer World monitor is out: a green notice at the top with what's new, **Update now** and
-**Later**. The monitor asks GitHub at most once a day. **Update now** downloads the new version, keeps the files it
+**Later**. The monitor asks GitHub at most once a day (one small request, nothing about you). **Update now** downloads
+the new version's zip from its GitHub release (GitHub counts these downloads, which is how the project sees how many
+copies update; nothing else is sent), keeps the files it
 replaces in the kit's `logs/world_monitor_updates/`, restarts the monitor and reloads the page. Your NM checklist,
 kill history, logs and settings are not touched. A git checkout is only told: update it with `git pull`.
 

@@ -71,7 +71,8 @@ class Stand:
             raise OSError(self.fail)
         if url.endswith("/releases/latest"):
             return json.dumps(self.release).encode("utf-8")
-        if url == self.release["zipball_url"]:
+        if url == self.release["zipball_url"] or url in [a["browser_download_url"] for a in self.release.get("assets", [])]:
+            self.zips = getattr(self, "zips", []) + [url]
             return self.zip
         raise OSError("404 %s" % url)
 
@@ -86,6 +87,16 @@ try:
     check(up.release_info(RELEASE)["version"] == "9.9.0", "a release: its version")
     check(up.release_info(dict(RELEASE, prerelease=True)) is None and up.release_info(dict(RELEASE, draft=True)) is None
           and up.release_info(dict(RELEASE, tag_name="nightly")) is None, "pre-releases, drafts and other tags: none")
+    # (2.81.0) the release's attached zip first (GitHub counts its downloads), the source zip for older releases
+    ASSET = "https://github.com/kenny-wong/xifo-world-monitor/releases/download/v9.9.0/xifo-world-monitor-9.9.0.zip"
+    with_asset = dict(RELEASE, assets=[{"name": "notes.txt", "browser_download_url": "https://github.com/x/notes.txt"},
+                                       {"name": "xifo-world-monitor-9.9.0.zip", "browser_download_url": ASSET}])
+    check(up.release_info(with_asset)["zip"] == ASSET, "a release with its zip attached: that file")
+    check(up.release_info(RELEASE)["zip"] == RELEASE["zipball_url"], "no zip attached: the source zip")
+    check(up.release_info(dict(RELEASE, assets=[{"name": "xifo-world-monitor-9.8.0.zip", "browser_download_url": ASSET}]))["zip"]
+          == RELEASE["zipball_url"], "another version's zip is not taken")
+    check(up.asset_name("9.9.0") == make_release.asset_name("9.9.0"), "the updater and the release tool name the zip alike")
+    check("release-assets.githubusercontent.com" in up.ALLOWED_HOSTS, "the host github.com sends release files to is allowed")
     try:
         up.fetch("http://example.com/x.zip", "1.0.0")
         check(False, "only GitHub")
@@ -135,6 +146,21 @@ try:
         check(f.read() == "// old page\n", "the replaced files kept in backup-<old version>")
     u3 = up.Updater("9.9.0", here=copy, cache_path=os.path.join(tmp, "cache.json"), fetcher=gh, now=lambda: clock["t"])
     check(not u3.status(refresh=False)["available"] and not u3.apply()["ok"], "the same version: nothing to update")
+
+    print("== (2.81.0) updating from the attached zip")
+    acopy = os.path.join(tmp, "asset-copy")
+    os.makedirs(acopy)
+    with open(os.path.join(acopy, "world_monitor.py"), "w") as f:
+        f.write('VERSION = "2.6.0"\n')
+    ga = Stand(release=with_asset)
+    ua = up.Updater("2.6.0", here=acopy, cache_path=os.path.join(acopy, "c.json"), fetcher=ga,
+                    backup_root=os.path.join(acopy, "b"), tryer=lambda files: None)
+    ua.check()
+    r = ua.apply()
+    check(r["ok"] and ga.zips == [ASSET], "downloaded the attached zip, not the source zip (%s)" % r)
+    files = up.zip_members(make_release.archive("HEAD"))
+    check(up.parse_version(up.version_in(files)) and "world_monitor_update.py" in files and "tools/make_release.py" in files,
+          "the release tool's zip (git archive) reads like GitHub's source zip: one top folder, a version")
 
     print("== downloads that are refused")
     for label, data in (("another version inside", make_zip({"world_monitor.py": b'VERSION = "9.8.0"\n'})),
