@@ -1545,7 +1545,7 @@ function drawDetail(spawnsOf = {}) {
       ${row('Where', esc(where.join(', ')) || (n.placed ? '' : `<span class="muted">${n.kind === 'unused' ? 'nowhere: it never spawns' : 'placed by a script'}</span>`))}
       ${row('How (yours)', esc(n.yours))}
       ${row('Pop item', popHtml(d?.pops))}
-      ${row('Retail', n.retail !== n.yours ? esc(n.retail) : '')}
+      ${row('Era default', n.retail !== n.yours ? esc(n.retail) : '')}
       ${row('Notes', esc((n.notes || []).join('; ')))}
       ${row('Restart', n.kept ? 'its timer or cooldown is kept when the server restarts' : '')}
       ${row('Mob id', esc((n.ids || []).join(', ')))}

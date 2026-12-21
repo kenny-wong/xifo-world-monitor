@@ -731,7 +731,10 @@ import world_monitor_update as update_info
 #          XI: Forever Offline v0.4.29 do not carry, and stopped starting after the update). world_monitor.py
 #          --self-check imports every module and ends. A test checks every import is one the launcher carries and
 #          runs the self-check on the oldest Python 3.10-3.12 here
-VERSION = "2.80.2"
+#   2.80.3 The NM card's "Retail" row and the NM table's "Retail" column are now "Era default": they show the zone
+#          data's own values for the era the server plays, before your RULES, which are not always retail today
+#          (Leaping Lizzy's 1 h lottery cooldown is the one from before the November 2013 update, which removed it)
+VERSION = "2.80.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
