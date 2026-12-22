@@ -747,7 +747,9 @@ import world_monitor_update as update_info
 #   2.83.2 Quest guide: an English walkthrough showed each BG Wiki map twice, a small one and a big one (user,
 #          2026-12-22, Infiltrate Davoi). The big one is the wiki's hidden hover copy; what a wiki hides is now left
 #          out, and wiki pages kept by the old cleaner are fetched again
-VERSION = "2.83.2"
+#   2.83.3 Quest guide: a BG Wiki hover box now shows its full-size map in place of the small one (user, 2026-12-22:
+#          "keep the large one"); wiki pages kept before are fetched again
+VERSION = "2.83.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -271,13 +271,19 @@ xi.mission.id =
     check('<td colspan="2">A&amp;B</td>' in out and "[edit]" not in out and "edit</a>" not in out,
           "table spans kept, text escaped, edit links gone")
     check("<h3>攻略</h3>" in out and "<blockquote>log</blockquote>" in out, "FF11用語辞典's headings and quoted log")
-    raw = ('<h2>Walkthrough</h2><span class="tooltip-source"><figure><span><img src="/images/thumb/0/00/Davoi-map.jpg/250px-Davoi-map.jpg"'
-           ' width="250" height="250"></span><figcaption>Davoi Map</figcaption></figure></span><p><span class="hidden"'
-           ' style="display: none;"><span><img src="/images/0/00/Davoi-map.jpg" width="512" height="512"></span></span></p>'
+    raw = ('<h2>Walkthrough</h2><span id="250px&#124;thumb&#124;Davoi&#95;Map&#124;link=" class="tooltip-source">'
+           '<figure><span><img src="/images/thumb/0/00/Davoi-map.jpg/250px-Davoi-map.jpg" width="250" height="250"></span>'
+           '<figcaption>Davoi Map</figcaption></figure></span><p><span id="250px&#124;thumb&#124;Davoi&#95;Map&#124;link=-tooltip"'
+           ' class="hidden" style="display: none;"><span><img src="/images/0/00/Davoi-map.jpg" width="512" height="512">'
+           '</span></span></p><img src="/images/a/ab/Icon.png" width="20" height="20">'
+           '<span id="t" class="tooltip-source">Maat</span><span id="t-tooltip" class="hidden">words only</span>'
            '<div style="display:none">secret</div><p class="mw-hidden-x">shown</p>')
     out = gd.clean_html(raw, "https://www.bg-wiki.com/ffxi/San_d%27Oria_Mission_3-1")
-    check(out.count("<img") == 1 and "250px-Davoi-map" in out and "secret" not in out and "shown" in out,
-          "BG Wiki's hidden hover copy of a map is left out, the thumbnail stays (%s)" % out)
+    check(out.count("<img") == 2 and "images%2F0%2F00%2FDavoi-map.jpg" in out and "250px-Davoi-map" not in out
+          and "Icon.png" in out and "Davoi Map" in out,
+          "BG Wiki's hover box: its full-size map shown, the thumbnail left out (%s)" % out)
+    check("words only" not in out and "secret" not in out and "shown" in out,
+          "other hidden parts left out (%s)" % out)
     page = '<div class="my-3"><ins class="adsbygoogle"></ins></div>\n<div class="col">本文</div><hr class="comment">コメント'
     check(gd.ffo_article(page) == '<div class="col">本文</div>' and gd.ffo_article("nothing") == "", "FF11用語辞典's article")
 

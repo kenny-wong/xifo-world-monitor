@@ -34,7 +34,7 @@ import world_monitor_stats as stats_info
 
 UA = "xifo-world-monitor (local quest guide)"
 WIKI_KEEP_S = 30 * 86400        # a wiki page kept this long before it is fetched again
-WIKI_CLEAN_V = 2                # pages kept by an older _Cleaner are fetched again (2: hidden parts left out)
+WIKI_CLEAN_V = 3                # pages kept by an older _Cleaner are fetched again (3: hover boxes' big pictures)
 WIKI_TIMEOUT_S = 12
 IMG_MOST = 4 * 1024 * 1024
 WIKI_HOSTS = {"www.bg-wiki.com": "https://www.bg-wiki.com", "bg-wiki.com": "https://www.bg-wiki.com",
@@ -396,8 +396,10 @@ def has_key_item(blob, ki):
 class _Cleaner(html.parser.HTMLParser):
     """A wiki page's HTML cut down to plain tags: no scripts, styles, frames, forms, edit links or ads; links made
     absolute and opened in a new tab; pictures through the monitor; headings from FF11用語辞典's "row h2" blocks.
-    What the wiki hides (class "hidden" or display: none) is left out: BG Wiki keeps a full-size copy of a map
-    there for its hover box, which showed as a second map once the classes were gone (2.83.2)."""
+    What the wiki hides (class "hidden" or display: none) is left out, but for BG Wiki's picture hover boxes: a
+    thumbnail in an element with id X and a full-size copy in a hidden one with id "X-tooltip". With the classes gone
+    both showed, the same map twice (2.83.2); now the full-size copy is shown in place of the thumbnail (2.83.3).
+    big: the ids X whose element and "X-tooltip" both hold a picture (_hover_pictures)."""
     KEEP = {"p", "br", "ul", "ol", "li", "b", "strong", "i", "em", "table", "thead", "tbody", "tr", "th", "td", "h2",
             "h3", "h4", "h5", "dl", "dt", "dd", "span", "div", "a", "img", "sup", "sub", "hr", "caption", "blockquote",
             "small", "center", "font", "u", "s", "code", "pre"}
@@ -407,11 +409,13 @@ class _Cleaner(html.parser.HTMLParser):
                     "catlinks", "mw-jump-link")
     VOID = {"br", "img", "hr"}
 
-    def __init__(self, base):
+    def __init__(self, base, big=()):
         super().__init__(convert_charrefs=True)
         self.base = base
+        self.big = set(big)
         self.out = []
         self.skip = 0           # depth inside a dropped element
+        self.noimg = 0          # depth inside a hover box's thumbnail (its pictures left out)
         self.stack = []         # the tags opened (what each one was written as, or None)
 
     def _url(self, href):
@@ -428,10 +432,15 @@ class _Cleaner(html.parser.HTMLParser):
         dropped = tag in self.DROP or any(c in cls for c in self.DROP_CLASSES) \
             or (tag == "a" and "Command=" in (a.get("href") or "")) or a.get("id") == "toc" \
             or "hidden" in cls.split() or re.search(r"display\s*:\s*none", a.get("style") or "")
+        box = a.get("id") or ""
+        if box.endswith("-tooltip") and box[:-len("-tooltip")] in self.big and tag not in self.DROP:
+            dropped = False
         if dropped:
             if tag not in self.VOID:
                 self.skip = 1
             return
+        if tag not in self.VOID and (self.noimg or box in self.big):
+            self.noimg += 1
         if tag == "div" and any(t in ("h3", "h4", "h5") for t in self.stack):
             self.stack.append(None)       # (the blocks inside a FF11用語辞典 heading are not kept)
             return
@@ -449,7 +458,7 @@ class _Cleaner(html.parser.HTMLParser):
             self.out.append('<a href="%s" target="_blank" rel="noopener noreferrer">' % html.escape(url) if url else "<a>")
         elif tag == "img":
             url = self._url(a.get("src"))
-            if url and urllib.parse.urlparse(url).hostname in WIKI_HOSTS:
+            if url and not self.noimg and urllib.parse.urlparse(url).hostname in WIKI_HOSTS:
                 size = "".join(' %s="%s"' % (k, html.escape(a[k])) for k in ("width", "height")
                                if re.fullmatch(r"\d{1,4}", a.get(k) or ""))
                 self.out.append('<img src="/api/guide/img?u=%s" alt="%s" loading="lazy"%s>'
@@ -478,6 +487,8 @@ class _Cleaner(html.parser.HTMLParser):
         if self.skip:
             self.skip -= 1
             return
+        if self.noimg:
+            self.noimg -= 1
         if self.stack:
             was = self.stack.pop()
             if was:
@@ -497,8 +508,44 @@ class _Cleaner(html.parser.HTMLParser):
         return re.sub(r"<(p|div|span|li|td)>\s*</\1>", "", text).strip()
 
 
+class _HoverPictures(html.parser.HTMLParser):
+    """The ids of the elements that hold a picture (read before cleaning, for BG Wiki's hover boxes)."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.open = []          # (id, depth) of the open elements that have an id
+        self.depth = 0
+        self.found = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            self.found.update(box for box, _ in self.open)
+            return
+        if tag in _Cleaner.VOID:
+            return
+        self.depth += 1
+        box = dict(attrs).get("id")
+        if box:
+            self.open.append((box, self.depth))
+
+    def handle_endtag(self, tag):
+        if tag in _Cleaner.VOID:
+            return
+        if self.open and self.open[-1][1] == self.depth:
+            self.open.pop()
+        self.depth -= 1
+
+
+def _hover_pictures(raw):
+    """The ids X where both the element X and the element "X-tooltip" hold a picture."""
+    p = _HoverPictures()
+    p.feed(raw)
+    p.close()
+    return {box for box in p.found if box + "-tooltip" in p.found}
+
+
 def clean_html(raw, base):
-    p = _Cleaner(base)
+    p = _Cleaner(base, _hover_pictures(raw or "") if "-tooltip" in (raw or "") else ())
     p.feed(raw or "")
     p.close()
     return p.result()
