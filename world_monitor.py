@@ -744,7 +744,10 @@ import world_monitor_update as update_info
 #          (Store.last_seen, kept after the "out"; older histories read from their newest day)
 #   2.83.1 World map: Find me makes your spot stand out: yellow rings close in on it, a ring pulses round it and your dot
 #          bounces for a few seconds, on the world map and the area map (user, 2026-12-21: "very subtle")
-VERSION = "2.83.1"
+#   2.83.2 Quest guide: an English walkthrough showed each BG Wiki map twice, a small one and a big one (user,
+#          2026-12-22, Infiltrate Davoi). The big one is the wiki's hidden hover copy; what a wiki hides is now left
+#          out, and wiki pages kept by the old cleaner are fetched again
+VERSION = "2.83.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

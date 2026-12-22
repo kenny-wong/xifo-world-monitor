@@ -34,6 +34,7 @@ import world_monitor_stats as stats_info
 
 UA = "xifo-world-monitor (local quest guide)"
 WIKI_KEEP_S = 30 * 86400        # a wiki page kept this long before it is fetched again
+WIKI_CLEAN_V = 2                # pages kept by an older _Cleaner are fetched again (2: hidden parts left out)
 WIKI_TIMEOUT_S = 12
 IMG_MOST = 4 * 1024 * 1024
 WIKI_HOSTS = {"www.bg-wiki.com": "https://www.bg-wiki.com", "bg-wiki.com": "https://www.bg-wiki.com",
@@ -394,7 +395,9 @@ def has_key_item(blob, ki):
 # ---------------------------------------------------------------- the wikis
 class _Cleaner(html.parser.HTMLParser):
     """A wiki page's HTML cut down to plain tags: no scripts, styles, frames, forms, edit links or ads; links made
-    absolute and opened in a new tab; pictures through the monitor; headings from FF11用語辞典's "row h2" blocks."""
+    absolute and opened in a new tab; pictures through the monitor; headings from FF11用語辞典's "row h2" blocks.
+    What the wiki hides (class "hidden" or display: none) is left out: BG Wiki keeps a full-size copy of a map
+    there for its hover box, which showed as a second map once the classes were gone (2.83.2)."""
     KEEP = {"p", "br", "ul", "ol", "li", "b", "strong", "i", "em", "table", "thead", "tbody", "tr", "th", "td", "h2",
             "h3", "h4", "h5", "dl", "dt", "dd", "span", "div", "a", "img", "sup", "sub", "hr", "caption", "blockquote",
             "small", "center", "font", "u", "s", "code", "pre"}
@@ -423,7 +426,8 @@ class _Cleaner(html.parser.HTMLParser):
                 self.skip += 1
             return
         dropped = tag in self.DROP or any(c in cls for c in self.DROP_CLASSES) \
-            or (tag == "a" and "Command=" in (a.get("href") or "")) or a.get("id") == "toc"
+            or (tag == "a" and "Command=" in (a.get("href") or "")) or a.get("id") == "toc" \
+            or "hidden" in cls.split() or re.search(r"display\s*:\s*none", a.get("style") or "")
         if dropped:
             if tag not in self.VOID:
                 self.skip = 1
@@ -536,7 +540,7 @@ class Wiki:
         key = "%s|%s" % (title, alt or "")
         path = self._path(lang, key)
         kept = atlas_info._load_json(path, None)
-        if kept and not refresh and self.now() - kept.get("t", 0) < WIKI_KEEP_S:
+        if kept and not refresh and kept.get("v") == WIKI_CLEAN_V and self.now() - kept.get("t", 0) < WIKI_KEEP_S:
             return kept
         try:
             doc = self._bg(title, alt) if lang == "en" else self._ffo(title, alt)
@@ -546,6 +550,7 @@ class Wiki:
             return {"error": "could not reach the wiki: %s" % getattr(e, "reason", e)}
         if doc.get("html"):
             doc["t"] = int(self.now())
+            doc["v"] = WIKI_CLEAN_V
             atlas_info._save_json(path, doc)
         return doc
 

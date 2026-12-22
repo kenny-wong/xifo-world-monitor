@@ -271,6 +271,13 @@ xi.mission.id =
     check('<td colspan="2">A&amp;B</td>' in out and "[edit]" not in out and "edit</a>" not in out,
           "table spans kept, text escaped, edit links gone")
     check("<h3>攻略</h3>" in out and "<blockquote>log</blockquote>" in out, "FF11用語辞典's headings and quoted log")
+    raw = ('<h2>Walkthrough</h2><span class="tooltip-source"><figure><span><img src="/images/thumb/0/00/Davoi-map.jpg/250px-Davoi-map.jpg"'
+           ' width="250" height="250"></span><figcaption>Davoi Map</figcaption></figure></span><p><span class="hidden"'
+           ' style="display: none;"><span><img src="/images/0/00/Davoi-map.jpg" width="512" height="512"></span></span></p>'
+           '<div style="display:none">secret</div><p class="mw-hidden-x">shown</p>')
+    out = gd.clean_html(raw, "https://www.bg-wiki.com/ffxi/San_d%27Oria_Mission_3-1")
+    check(out.count("<img") == 1 and "250px-Davoi-map" in out and "secret" not in out and "shown" in out,
+          "BG Wiki's hidden hover copy of a map is left out, the thumbnail stays (%s)" % out)
     page = '<div class="my-3"><ins class="adsbygoogle"></ins></div>\n<div class="col">本文</div><hr class="comment">コメント'
     check(gd.ffo_article(page) == '<div class="col">本文</div>' and gd.ffo_article("nothing") == "", "FF11用語辞典's article")
 
@@ -310,9 +317,15 @@ xi.mission.id =
     answers["search.cgi"] = ("https://wiki.ffo.jp/html/5.html",
                              '<title>限界への挑戦/FF11用語辞典</title><div class="my-3"></div><div class="col">攻略</div><hr class="comment">'.encode(), "")
     w = wiki.page("ja", "限界への挑戦")
-    check(w == {"title": "限界への挑戦", "url": "https://wiki.ffo.jp/html/5.html", "html": "<div>攻略</div>", "t": now[0]},
+    check(w == {"title": "限界への挑戦", "url": "https://wiki.ffo.jp/html/5.html", "html": "<div>攻略</div>", "t": now[0], "v": gd.WIKI_CLEAN_V},
           "a FF11用語辞典 page through its title search (%s)" % w)
     check("error" in wiki.page("ja", ""), "no name: an error")
+    kept_path = wiki._path("ja", "限界への挑戦|")
+    with open(kept_path, "w", encoding="utf-8") as f:
+        json.dump(dict(w, v=1, html="<div>old</div>"), f)
+    n = len(calls)
+    check(wiki.page("ja", "限界への挑戦")["html"] == "<div>攻略</div>" and len(calls) > n,
+          "a page kept by an older cleaner is fetched again")
     answers["images/a.png"] = ("u", b"PNG", "image/png")
     check(wiki.image("https://www.bg-wiki.com/images/a.png") == (b"PNG", "image/png"), "a picture fetched")
     answers.clear()
