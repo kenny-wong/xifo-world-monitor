@@ -110,6 +110,7 @@ export const STRINGS = {
   hKills: { en: "Kills", ja: "撃破" },
   hDrops: { en: "Drops", ja: "ドロップ" },
   hDeaths: { en: "It knocked you out", ja: "あなたが倒された" },
+  jobsTrail: { en: "Your level and main job then, from the travel history (the support job is logged from World monitor 2.84.0 on)", ja: "その時のレベルとメインジョブ（移動履歴から。サポートジョブは World monitor 2.84.0 から記録）" },
   hNone: { en: "Nothing in this time.", ja: "この期間にはありません。" },
   evSpawn: { en: "{n} appeared", ja: "{n}が出現" },
   evKill: { en: "{n} killed by {by}", ja: "{n}を{by}が撃破" },

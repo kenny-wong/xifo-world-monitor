@@ -3,7 +3,7 @@
 -- a bot, your squad, a pet with its master, a monster), the despawn after a death is not logged twice, a despawn
 -- without a death is, a night-only NM gone by day says dawn (and not at night), a despawn has the time it was up and says idle (nobody fought
 -- it for its idle despawn time, counted from its spawn or its last fight) or weather (a weather NM), a placeholder's roll is logged as pop / miss / cooldown / up, text is escaped, and the file is
--- renamed to .1 past its size limit. No server; the files go to a temporary folder.
+-- renamed to .1 past its size limit. (2.84.0) Your kills and deaths carry your character's jobs and levels. No server; the files go to a temporary folder.
 --   luajit test_nm_events.lua <server dir> <server-addon dir>      (or python tests/test_world_monitor_addon_lua.py)
 -- The server folder gives modules/module_utils.lua; the add-on folder the file under test.
 local server = arg[1] or '.'
@@ -39,7 +39,7 @@ local mobs = {}
 local function newEntity(id, opts)
     local e = { id = id, name = opts.name or 'Thing', objType = opts.objType or 4, master = opts.master,
         listeners = {}, spawned = opts.spawned or false, vars = opts.vars or {}, zone = opts.zone or 100,
-        idle = opts.idle or 0, weather = opts.weather or 1 }
+        idle = opts.idle or 0, weather = opts.weather or 1, job = opts.job or 6, sub = opts.sub or 0, subLvl = opts.subLvl or 0 }
     function e:getID() return self.id end
     function e:getName() return self.name end
     function e:getObjType() return self.objType end
@@ -48,6 +48,9 @@ local function newEntity(id, opts)
     function e:getZoneID() return self.zone end
     function e:getZoneName() return 'Gustaberg' end
     function e:getMainLvl() return 12 end
+    function e:getMainJob() return self.job end
+    function e:getSubJob() return self.sub end
+    function e:getSubLvl() return self.subLvl end
     function e:getPos() return { x = -300.4, y = 0, z = 150.6 } end
     function e:isSpawned() return self.spawned end
     function e:getLocalVar(k) return self.vars[k] or 0 end
@@ -131,11 +134,13 @@ lizzy.listeners.SPAWN.NM_EVENTS_SPAWN(lizzy)
 ok(last() == string.format('{"t":%d,"e":"spawn","id":1,"zone":100,"name":"Leaping_Lizzy","lvl":12,"x":-300,"z":151}', now),
     string.format('a spawn: level and rounded position (%s)', last()))
 
-local you = newEntity(10, { name = 'Kenny', objType = 1 })
+local you = newEntity(10, { name = 'Kenny', objType = 1, job = 1, sub = 13, subLvl = 6 })
 lizzy.listeners.DEATH.NM_EVENTS_DEATH(lizzy, you)
 ok(last():find('"e":"death","id":1,"zone":100,"name":"Leaping_Lizzy","by":"Kenny","who":"you"', 1, true) ~= nil,
     string.format('killed by you (%s)', last()))
-ok(last():find('"mine":1,"x":-300,"z":151}', 1, true) ~= nil, string.format('a death says where the NM fell (%s)', last()))
+ok(last():find('"mine":1,"x":-300,"z":151,', 1, true) ~= nil, string.format('a death says where the NM fell (%s)', last()))
+ok(last():find('"z":151,"me":"Kenny","j":"WAR","l":12,"sj":"NIN","sl":6}', 1, true) ~= nil,
+    string.format('your kill: your jobs and levels (%s)', last()))
 
 local count = #lines()
 now = now + 30
@@ -213,6 +218,7 @@ ok(last():find('"by":"Goblin \\u0022Pathfinder\\u0022","who":"mob"', 1, true) ~=
     string.format('killed by a monster, quotes escaped (%s)', last()))
 argus.listeners.DEATH.NM_EVENTS_DEATH(argus, nil)
 ok(last():find('"by":"","who":"","mine":0,', 1, true) ~= nil, 'no killer known: not yours')
+ok(last():find('"j":', 1, true) == nil and last():find('"me":', 1, true) == nil, 'not yours: no jobs')
 
 -- (2026-12-05) mine: you, your squad member or your pet; not a bot, a bot's squad member or a monster
 local function mineOf(killer)
@@ -234,11 +240,20 @@ bots[78] = true
 partyBot.alliance = { you, partyBot }
 ok(mineOf(partyBot) == '1', 'mine: a bot in your party')
 ok(last():find('"by":"Chungy","who":"bot","mine":1', 1, true) ~= nil, string.format('a party bot kill still says bot (%s)', last()))
+ok(last():find('"me":"Kenny","j":"WAR","l":12,"sj":"NIN","sl":6}', 1, true) ~= nil,
+    string.format('a party bot kill: your jobs, not the bot\'s (%s)', last()))
 ok(mineOf(newEntity(16, { name = 'Ayame', objType = 0x20, master = partyBot })) == '1', 'mine: a party bot\'s squad member')
 local otherBot = newEntity(79, { name = 'Gubie', objType = 1 })
 bots[79] = true
 otherBot.alliance = { otherBot, botty }
 ok(mineOf(otherBot) == '0', 'mine: a bot in a party of bots only')
+ok(last():find('"j":', 1, true) == nil, 'a bot kill: no jobs')
+local oldJob = you.getSubJob
+you.getSubJob = function() error('no such call') end
+mineOf(you)
+ok(last():find('"mine":1,"x":-300,"z":151,"me":"Kenny"}', 1, true) ~= nil,
+    string.format('jobs that cannot be read: the kill is logged without them (%s)', last()))
+you.getSubJob = oldJob
 
 -- (2026-12-05) drops: each item put in a treasure pool, to whose pool, and whether it is yours
 ok(lizzy.listeners.TREASUREPOOL and lizzy.listeners.TREASUREPOOL.NM_EVENTS_DROP, 'every NM gets a drop listener')
@@ -279,7 +294,7 @@ ok(last():find('"id":52,"zone":100,"name":"Rock_Lizard","nm":2,"nmname":"Argus"'
 
 -- (2026-12-06) your deaths to an NM: the NM on your hate list that targets you, else the first NM on it, else an NM
 -- of your area targeting you; a bot's death and a death with no NM about are not logged
-local me     = newEntity(10, { name = 'Kenny', objType = xi.objType.PC, zone = 100 })
+local me     = newEntity(10, { name = 'Kenny', objType = xi.objType.PC, zone = 100, job = 4 })
 local botPc  = newEntity(77, { name = 'Botty', objType = xi.objType.PC, zone = 100 })
 local plain  = newEntity(60, { name = 'Goblin_Thug' })
 lizzy.spawned, lizzy.target = true, me
@@ -289,6 +304,8 @@ local count0 = #lines()
 ok(xi.nmEvents.slain(me) == true, 'your death with NMs on your hate list is logged')
 ok(last():find('"e":"slain","id":1,"zone":100,"name":"Leaping_Lizzy","player":"Kenny","mine":1', 1, true) ~= nil,
     string.format('the NM targeting you wins over one earlier on the list, a plain monster is skipped (%s)', last()))
+ok(last():find('"mine":1,"j":"BLM","l":12,"sj":"","sl":0}', 1, true) ~= nil,
+    string.format('your death: your jobs and levels, no support job (%s)', last()))
 lizzy.target = nil
 xi.nmEvents.slain(me)
 ok(last():find('"id":2,', 1, true) ~= nil, string.format('no NM targets you: the first NM on the list (%s)', last()))

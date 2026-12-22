@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 
@@ -985,8 +986,9 @@ def save_checklist(path, entries):
 # ---------------------------------------------------------------- kill and drop history (2026-12-05, tested)
 def load_history(path):
     """{"t": newest event kept, "nms": {key: {"kills": [[t, by, who, mine]], "drops": [[t, item id, to, mine]],
-    "deaths": [[t, player, mine]]}}} (deaths: your deaths to the NM, 2026-12-06), or None when there is no history
-    file yet (the first run then reads the whole log in)."""
+    "deaths": [[t, player, mine]], "jobs": {job_key: [me, job, lvl, sub, sub lvl]}}}} (deaths: your deaths to the NM,
+    2026-12-06; jobs: 2.84.0, your character's jobs and levels at your kills and deaths, kept beside the rows so an older
+    monitor still reads them), or None when there is no history file yet (the first run then reads the whole log in)."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f)
@@ -1009,6 +1011,23 @@ def mine_of(ev):
     if "mine" in ev:
         return 1 if ev.get("mine") else 0
     return 1 if ev.get("who") == "you" else 0
+
+
+def job_key(kind, row):
+    """(2.84.0) Which kill ("kill") or death ("slain") history row a "jobs" entry belongs to: its time and name."""
+    return "%s|%d|%s" % ("k" if kind == "kill" else "d", row[0], row[1])
+
+
+def jobs_of(ev):
+    """(2.84.0, user 2026-12-22: "For each NM, your deaths and kills should also log the job/subjob and my lv at that
+    time") [your character, main job, level, support job, its level] from an NM log line (death: "me", slain:
+    "player"), or None when the line has no jobs (the add-on before 2.84.0, or not yours)."""
+    job = ev.get("j")
+    if not job or not isinstance(job, str):
+        return None
+    lvl, sub_lvl = ev.get("l"), ev.get("sl")
+    return [str(ev.get("me") or ev.get("player") or ""), job, int(lvl) if isinstance(lvl, (int, float)) else None,
+            str(ev.get("sj") or ""), int(sub_lvl) if isinstance(sub_lvl, (int, float)) else 0]
 
 
 def add_history(hist, events, key_of):
@@ -1045,6 +1064,9 @@ def add_history(hist, events, key_of):
         rec.setdefault("kills", [])
         rec.setdefault("drops", [])
         rec.setdefault({"kill": "kills", "drop": "drops", "slain": "deaths"}[kind], []).append(row)
+        jobs = jobs_of(ev) if kind != "drop" and row[-1] else None
+        if jobs:
+            rec.setdefault("jobs", {})[job_key(kind, row)] = jobs
         hist["t"] = max(hist.get("t", 0), row[0])
         new.append((key, kind, row))
     return new
@@ -1055,10 +1077,22 @@ def your_deaths(hist):
     character} from the history ({} without one)."""
     out = {}
     for key, rec in ((hist or {}).get("nms") or {}).items():
-        count = sum(1 for row in rec.get("deaths") or [] if row and row[-1])
+        count = sum(1 for row in rec.get("deaths") or [] if row and row[2])
         if count:
             out[key] = count
     return out
+
+
+def your_name(kind, row):
+    """(2.84.0) Your character's name in a kill or death row when the row tells it: the dead player, your own kill's
+    killer, your pet's master ("Kenny (Carbuncle)"); None for a squad member's or a party bot's kill."""
+    if kind == "slain":
+        return row[1] or None
+    if row[2] == "you":
+        return row[1] or None
+    if row[2] == "pet" and " (" in row[1]:
+        return row[1].split(" (", 1)[0] or None
+    return None
 
 
 def kill_day(t):
@@ -1500,19 +1534,47 @@ class Nms:
 
     def history_of(self, nm):
         """An NM's kills, drops and your deaths to it, newest first (at most HISTORY_SHOWN of each), with item
-        names."""
+        names. (2.84.0) Your kills and deaths carry "you": {name, job, lvl, sub, slvl, from}: from "log" (the NM log
+        line had them) or "trail" (logged before 2.84.0: the main job and level from the travel history, through
+        levels_at, which the monitor sets; no support job)."""
         self.sync_history()
         rec = (self.history or load_history(self.history_path) or {"nms": {}})["nms"].get(nm_key(nm)) or {}
         slugs = self._slug_of_item()
         kills = sorted(rec.get("kills") or [], key=lambda r: -r[0])
         drops = sorted(rec.get("drops") or [], key=lambda r: -r[0])
         deaths = sorted(rec.get("deaths") or [], key=lambda r: -r[0])
-        return {"kills": [{"t": t, "by": by, "who": who, "mine": bool(mine)} for t, by, who, mine in kills[:HISTORY_SHOWN]],
-                "drops": [{"t": t, "item": iid, "slug": slugs.get(iid), "name": self.item_name(iid, slugs), "to": to,
-                           "mine": bool(mine)} for t, iid, to, mine in drops[:HISTORY_SHOWN]],
-                "deaths": [{"t": t, "player": player, "mine": bool(mine)} for t, player, mine in deaths[:HISTORY_SHOWN]],
-                "kill_count": len(kills), "mine_count": sum(1 for r in kills if r[3]), "drop_count": len(drops),
-                "death_count": len(deaths)}
+        out = {"kills": [{"t": r[0], "by": r[1], "who": r[2], "mine": bool(r[3])} for r in kills[:HISTORY_SHOWN]],
+               "drops": [{"t": t, "item": iid, "slug": slugs.get(iid), "name": self.item_name(iid, slugs), "to": to,
+                          "mine": bool(mine)} for t, iid, to, mine in drops[:HISTORY_SHOWN]],
+               "deaths": [{"t": r[0], "player": r[1], "mine": bool(r[2])} for r in deaths[:HISTORY_SHOWN]],
+               "kill_count": len(kills), "mine_count": sum(1 for r in kills if r[3]), "drop_count": len(drops),
+               "death_count": len(deaths)}
+        self._add_jobs(rec.get("jobs") or {}, out, kills, deaths)
+        return out
+
+    def _add_jobs(self, jobs, out, kills, deaths):
+        """(2.84.0) Puts "you" on the history's own kills and deaths (see history_of)."""
+        missing = []    # (row out, name or None, t, death?)
+        for kind, rows, shown in (("kill", kills, out["kills"]), ("slain", deaths, out["deaths"])):
+            for row, o in zip(rows, shown):
+                if not o["mine"]:
+                    continue
+                got = jobs.get(job_key(kind, row))
+                if got:
+                    o["you"] = {"name": got[0], "job": got[1], "lvl": got[2], "sub": got[3], "slvl": got[4], "from": "log"}
+                else:
+                    missing.append((o, your_name(kind, row), row[0], kind == "slain"))
+        ask = getattr(self, "levels_at", None)
+        if not missing or ask is None:
+            return
+        try:
+            found = ask([(name, t, death) for _, name, t, death in missing])
+        except Exception as e:    # (the jobs are a help: the history still shows without them)
+            print("[world monitor] levels from the travel history failed: %s" % e, file=sys.stderr)
+            return
+        for (o, _, _, _), got in zip(missing, found):
+            if got:
+                o["you"] = {"name": got["name"], "job": got["job"], "lvl": got["lvl"], "sub": "", "slvl": 0, "from": "trail"}
 
     def events(self, since=0, limit=200):
         """The NM log after `since`: each event with the NM's index in the list (i, None for a mob nm_data.json does

@@ -781,6 +781,25 @@ check(nms.add_history(hist3, more + died, key_of) == [], "history: your deaths r
 check(nms.mark_from_history({}, new3, nm_by.get, slug_of) == [], "your deaths do not mark the checklist")
 check(nms.your_deaths(hist3) == {"2:Orctrap": 2} and nms.your_deaths(None) == {} and nms.your_deaths(hist) == {},
       "your deaths per NM, for the red cross: %s" % nms.your_deaths(hist3))
+# (2.84.0, user 2026-12-22) your jobs and levels at your kills and deaths, kept beside the rows
+check(nms.jobs_of({"me": "Kenny", "j": "WAR", "l": 75, "sj": "NIN", "sl": 37}) == ["Kenny", "WAR", 75, "NIN", 37]
+      and nms.jobs_of({"player": "Kenny", "j": "BLM", "l": 12, "sj": "", "sl": 0}) == ["Kenny", "BLM", 12, "", 0]
+      and nms.jobs_of({"by": "Kenny"}) is None, "jobs from a log line: kill (me), death (player), none on an old line")
+check([nms.your_name("kill", [1, "Kenny", "you", 1]), nms.your_name("kill", [1, "Kenny (Carbuncle)", "pet", 1]),
+       nms.your_name("kill", [1, "Shantotto", "squad", 1]), nms.your_name("slain", [1, "Kenny", 1])] == ["Kenny", "Kenny", None, "Kenny"],
+      "your name in a row: your kill, your pet's master, none for a squad kill, the dead player")
+withjobs = [{"t": 600, "e": "death", "id": 17, "by": "Chungy", "who": "bot", "mine": 1, "me": "Kenny", "j": "WAR", "l": 75, "sj": "NIN", "sl": 37},
+            {"t": 610, "e": "slain", "id": 17, "player": "Kenny", "mine": 1, "j": "WAR", "l": 74, "sj": "NIN", "sl": 37},
+            {"t": 620, "e": "death", "id": 17, "by": "Botty", "who": "bot", "mine": 0}]
+hist4 = json.loads(json.dumps(hist3))
+new4 = nms.add_history(hist4, more + died + withjobs, key_of)
+rec4 = hist4["nms"]["2:Orctrap"]
+check([(kind, row) for _, kind, row in new4] == [("kill", [600, "Chungy", "bot", 1]), ("slain", [610, "Kenny", 1]), ("kill", [620, "Botty", "bot", 0])],
+      "history: rows keep their old shape with jobs on the line: %s" % new4)
+check(rec4.get("jobs") == {"k|600|Chungy": ["Kenny", "WAR", 75, "NIN", 37], "d|610|Kenny": ["Kenny", "WAR", 74, "NIN", 37]},
+      "history: jobs kept beside the rows, by kind, time and name: %s" % rec4.get("jobs"))
+check(nms.add_history(hist4, more + died + withjobs, key_of) == [] and len(rec4["jobs"]) == 2, "history: jobs read again add nothing")
+check(nms.your_deaths(hist4) == {"2:Orctrap": 3}, "your deaths still counted with jobs kept")
 hfile = os.path.join(tmp, "hist", "nm_history.json")
 check(nms.load_history(hfile) is None, "no history file: None (the first run reads the whole log)")
 os.makedirs(os.path.dirname(hfile))
@@ -807,6 +826,33 @@ with open(os.path.join(bare, "log", "nm_events.jsonl"), "w", encoding="utf-8") a
 bn.sync_history()
 check(nms.load_checklist(bare_ck)["2:Orctrap"]["kills"] == 3,
       "an empty history counts as none: your 3 marks and the log's 3 kills are the same 3, not 6")
+# (2.84.0) the card's history: your jobs from the log line, else (older lines) the travel history's level and main job
+orc = {"zone": 2, "name": "Orctrap"}
+h0 = bn.history_of(orc)
+check(all("you" not in k for k in h0["kills"]), "no travel history asked for (levels_at unset): no jobs, no error")
+asked = []
+def fake_levels(asks):
+    asked.extend(asks)
+    return [{"name": "Kenny", "lvl": 30, "job": "THF"} if t == 3000 else None for _, t, _ in asks]
+bn.levels_at = fake_levels
+with open(os.path.join(bare, "log", "nm_events.jsonl"), "a", encoding="utf-8") as f:
+    f.write(json.dumps({"t": 4000, "e": "death", "id": 17, "by": "Shantotto", "who": "squad", "mine": 1, "me": "Kenny",
+                        "j": "WAR", "l": 75, "sj": "NIN", "sl": 37}) + chr(10))
+    f.write(json.dumps({"t": 4100, "e": "slain", "id": 17, "player": "Kenny", "mine": 1, "j": "WAR", "l": 75, "sj": "", "sl": 0}) + chr(10))
+    f.write(json.dumps({"t": 4200, "e": "death", "id": 17, "by": "Botty", "who": "bot", "mine": 0}) + chr(10))
+h1 = bn.history_of(orc)
+you_of = {k["t"]: k.get("you") for k in h1["kills"]}
+check(you_of[4000] == {"name": "Kenny", "job": "WAR", "lvl": 75, "sub": "NIN", "slvl": 37, "from": "log"},
+      "card: a kill with jobs on its line: %s" % you_of[4000])
+check(you_of[3000] == {"name": "Kenny", "job": "THF", "lvl": 30, "sub": "", "slvl": 0, "from": "trail"} and you_of[2000] is None
+      and you_of[4200] is None, "card: older kills from the travel history (none when it has nothing), a bot's kill none: %s" % you_of)
+check(h1["deaths"][0]["you"] == {"name": "Kenny", "job": "WAR", "lvl": 75, "sub": "", "slvl": 0, "from": "log"},
+      "card: your death with its jobs: %s" % h1["deaths"])
+check(sorted(asked) == [("Kenny", 1000, False), ("Kenny", 2000, False), ("Kenny", 3000, False)],
+      "only your kills without jobs are asked for, with your name: %s" % asked)
+bn.levels_at = lambda asks: 1 / 0
+check(all("you" not in k for k in bn.history_of(orc)["kills"] if k["t"] < 4000), "the travel history failing: the history still shows")
+del bn.levels_at
 
 # ----------------------------------------------------------------- the whole thing and its routes
 print("== the NM checklist")
@@ -1221,6 +1267,12 @@ const out = {
     drops: [{ t: 1800000000, item: 13916, name: 'Empress Hairpin', to: 'Naruto', mine: true }], kill_count: 12, mine_count: 11, drop_count: 1 }, 1),
   histNone: page.historyHtml({ kills: [], drops: [], kill_count: 0, drop_count: 0 }),
   histDied: page.historyHtml({ kills: [], drops: [], deaths: [{ t: 1800000000, player: 'Naruto', mine: true }], kill_count: 0, drop_count: 0, death_count: 3 }, 1),
+  histJobs: page.historyHtml({ kills: [{ t: 1800000000, by: 'Chungy', who: 'bot', mine: true, you: { name: 'Naruto', job: 'WAR', lvl: 75, sub: 'NIN', slvl: 37, from: 'log' } }],
+    drops: [], deaths: [{ t: 1800000000, player: 'Naruto', mine: true, you: { name: 'Naruto', job: 'BLM', lvl: 30, sub: '', slvl: 0, from: 'trail' } }],
+    kill_count: 1, mine_count: 1, drop_count: 0, death_count: 1 }),
+  jobs: [page.jobsHtml({ name: 'Naruto', job: 'WAR', lvl: 75, sub: 'NIN', slvl: 37, from: 'log' }, 'Naruto'),
+    page.jobsHtml({ name: 'Naruto', job: 'WAR', lvl: 75, sub: '', slvl: 0, from: 'log' }, 'Naruto'),
+    page.jobsHtml({ name: 'Naruto', job: 'THF', lvl: 30, sub: '', slvl: 0, from: 'trail' }, 'Naruto'), page.jobsHtml(null), page.jobsHtml({})],
   deaths: [page.deathsText(null), page.deathsText({ death_count: 0 }), page.deathsText({ death_count: 3, deaths: [{ t: 1800000000, player: 'Naruto' }] }), page.deathsText({ death_count: 1, deaths: [] })],
   slain: page.eventView({ e: 'slain', player: 'Naruto', name: 'Rampaging Ram' }),
   tally: [page.tallyHtml({ kills: 2 }, 1), page.tallyHtml({ kills: 1 }, 0), page.tallyHtml(null, 3), page.tallyHtml(null, 0), page.tallyHtml({ kills: 0 }, undefined)],
@@ -1354,6 +1406,12 @@ console.log(JSON.stringify(out));
         check("Naruto" in o["hist"] and "Botty" not in o["hist"] and "and 11 more" in o["hist"] and "yours 11" in o["hist"]
               and "Empress Hairpin" in o["hist"] and 'class="mine"' in o["hist"], "history on the card: newest, the count, yours marked")
         check(o["histNone"].count("None seen yet") == 3, "history on the card with nothing yet (kills, drops, your deaths)")
+        check(o["jobs"][0].endswith('>WAR75/NIN37</span>') and 'class="nm-jobs"' in o["jobs"][0]
+              and o["jobs"][1].endswith('>WAR75</span>') and 'no support job' in o["jobs"][1]
+              and 'nm-jobs guess' in o["jobs"][2] and 'travel history' in o["jobs"][2] and o["jobs"][3:] == ["", ""],
+              "your jobs at a kill or death: main/support with levels, travel history dimmer, none without: %s" % o["jobs"])
+        check('>Naruto WAR75/NIN37</span>' in o["histJobs"] and '>BLM30</span>' in o["histJobs"] and 'Naruto BLM30' not in o["histJobs"],
+              "history: your jobs on your kill (your name beside a party bot's kill) and death: %s" % o["histJobs"])
         check("Your deaths" in o["histDied"] and "Naruto" in o["histDied"] and "and 2 more" in o["histDied"] and 'class="died"' in o["histDied"],
               "history on the card: your deaths, newest, with the count")
         dt = o["deaths"]

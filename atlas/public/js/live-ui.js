@@ -240,6 +240,13 @@ export async function setupLive(ctx) {
     return d.toDateString() === today.toDateString() ? hm : `${d.toLocaleDateString(WORDS, { month: "short", day: "numeric" })} ${hm}`;
   };
   const whoText = (by, mine) => (mine ? tr("byYou") : by || "?");
+  // (2.84.0, user 2026-12-22) your jobs at a kill or death, "WAR75/NIN37" (the monitor's jobsHtml in nms.js)
+  const jobsHtml = (you) => {
+    if (!you?.job) return "";
+    const main = `${you.job}${you.lvl ?? ""}`;
+    const text = you.sub ? `${main}/${you.sub}${you.slvl || ""}` : main;
+    return ` <small class="nm-jobs${you.from === "trail" ? " guess" : ""}"${you.from === "trail" ? ` title="${esc(tr("jobsTrail"))}"` : ""}>${esc(text)}</small>`;
+  };
   // an NM's state in words (its card's tooltip and the pinned card)
   function stateWords(row, now) {
     const chip = nmChip(row, live.at, now);
@@ -364,9 +371,9 @@ export async function setupLive(ctx) {
       ${h ? `<div class="nm-hist">
         <div class="seg seg-sm" role="group">${["today", "week", "all"].map((x) => `<button type="button" data-hist="${x}" aria-pressed="${opts.hist === x}">${esc(tr(`h_${x}`))}</button>`).join("")}</div>
         <p class="nm-hist-sum">${esc(tr("hSum", { k: h.kill_count, m: h.mine_count, d: h.drop_count, x: h.death_count }))}</p>
-        <h4>${esc(tr("hKills"))}</h4><ul>${list(h.kills, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${esc(whoText(r.by, r.mine))}</li>`)}</ul>
+        <h4>${esc(tr("hKills"))}</h4><ul>${list(h.kills, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${esc(whoText(r.by, r.mine))}${jobsHtml(r.you)}</li>`)}</ul>
         <h4>${esc(tr("hDrops"))}</h4><ul>${list(h.drops, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${icon(r.item)}${esc(r.name)} <small>${esc(whoText(r.to, r.mine))}</small></li>`)}</ul>
-        ${h.deaths.length ? `<h4>${esc(tr("hDeaths"))}</h4><ul>${list(h.deaths, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${esc(r.player)}</li>`)}</ul>` : ""}
+        ${h.deaths.length ? `<h4>${esc(tr("hDeaths"))}</h4><ul>${list(h.deaths, (r) => `<li><span class="t">${esc(clock(r.t))}</span> ${esc(r.player)}${jobsHtml(r.you)}</li>`)}</ul>` : ""}
       </div>` : ""}`;
     box.hidden = false;
     nmTimer(row, now);

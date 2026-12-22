@@ -621,6 +621,27 @@ back.forget("Kenny", L, L + 5)
 check([r["name"] for r in back.last_seen()] == ["Bob"], "a forgotten session takes its last spot with it")
 back.release()
 
+print("== your level and job at a time, for NM kills and deaths logged before they carried them (2.84.0)")
+vs = os.path.join(tmp, "lv-server")
+os.makedirs(os.path.join(vs, "log"))
+V = T + 30 * 86400
+append(os.path.join(vs, "log", "player_trail.jsonl"),
+       mv(V, 0, 0, l=30, j="THF"), mv(V + 60, 10, 0), mv(V + 120, 20, 0, l=31, j="THF"), mv(V + 180, 30, 0, l=31, j="WAR"),
+       {"t": V + 200, "e": "ko", "n": "Kenny", "zone": 100, "x": 30, "y": 0, "z": 0, "l": 29, "j": "WAR", "by": "Leaping_Lizzy"},
+       mv(V + 240, 40, 0), mv(V + 300, 70, 0, name="Bob", zone=101, l=5, j="WHM"))
+vstore = at.Store(vs, folder=os.path.join(tmp, "lv-atlas"), maps=fm, day_of=utc_day, flush_every=0)
+vstore.ingest()
+got = vstore.levels_at([("Kenny", V + 90, False), ("Kenny", V + 120, False), ("Kenny", V + 190, False), (None, V + 100, False),
+                        ("Kenny", V + 200, True), ("Kenny", V + 200, False), ("Kenny", V + 5000, False), ("Nobody", V + 90, False),
+                        ("Kenny", V - 2000, False), (None, V + 305, False)])
+check(got == [{"name": "Kenny", "lvl": 30, "job": "THF"}, {"name": "Kenny", "lvl": 30, "job": "THF"},
+              {"name": "Kenny", "lvl": 31, "job": "WAR"}, {"name": "Kenny", "lvl": 30, "job": "THF"},
+              {"name": "Kenny", "lvl": 29, "job": "WAR"}, {"name": "Kenny", "lvl": 31, "job": "WAR"}, None, None, None,
+              {"name": "Bob", "lvl": 5, "job": "WHM"}],
+      "the level line before the time (a level-up at that very second is after it), the player nearest when no name, "
+      "a knockout's own level for a death, none far from any travel point (%s)" % got)
+vstore.release()
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("\n%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

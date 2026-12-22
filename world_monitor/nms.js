@@ -1423,17 +1423,31 @@ export function deathsText(h) {
   return `<span class="s-died">${fmt(h.death_count)} time${h.death_count === 1 ? '' : 's'}</span>${last ? ` <span class="muted">(last ${esc(WHEN(last.t))})</span>` : ''}`;
 }
 
+// (2.84.0, user 2026-12-22: "For each NM, your deaths and kills should also log the job/subjob and my lv at that
+// time") your character's jobs at a kill or death: "WAR75/NIN37"; the name first when it is not `shownName` (a party
+// bot's kill); from the travel history (logged before 2.84.0) only the main job. '' without them. DOM-free (tested)
+export function jobsHtml(you, shownName = '') {
+  if (!you || !you.job) return '';
+  const main = `${you.job}${you.lvl ?? ''}`;
+  const text = you.sub ? `${main}/${you.sub}${you.slvl || ''}` : main;
+  const title = you.from === 'trail' ? 'Your level and main job then, from the travel history (the support job is logged from World monitor 2.84.0 on)'
+    : `${you.name || 'You'}: ${you.sub ? `main job ${main}, support job ${you.sub}${you.slvl || ''}` : `${main}, no support job`}`;
+  const who = you.name && you.name !== shownName ? `${esc(you.name)} ` : '';
+  return ` <span class="nm-jobs${you.from === 'trail' ? ' guess' : ''}" title="${esc(title)}">${who}${esc(text)}</span>`;
+}
+
 export function historyHtml(h, shown = 10) {
   if (!h) return '';
   const kills = (h.kills || []).slice(0, shown).map((k) => `<li class="${k.mine ? 'mine' : ''}"><time>${esc(WHEN(k.t))}</time>`
-    + `<span>${k.by ? `by ${esc(k.by)}` : 'killer unknown'}${k.who && k.who !== 'you' ? ` <span class="muted">(${esc(WHO[k.who] || k.who)})</span>` : ''}</span></li>`).join('');
+    + `<span>${k.by ? `by ${esc(k.by)}` : 'killer unknown'}${k.who && k.who !== 'you' ? ` <span class="muted">(${esc(WHO[k.who] || k.who)})</span>` : ''}`
+    + `${jobsHtml(k.you, k.by)}</span></li>`).join('');
   const drops = (h.drops || []).slice(0, shown).map((x) => `<li class="${x.mine ? 'mine' : ''}"><time>${esc(WHEN(x.t))}</time>`
     + `<span>${x.item ? `<img class="iicon" src="/api/item/icon?id=${x.item}" alt="" loading="lazy">` : ''}${esc(x.name)}`
     + `${x.to ? ` <span class="muted">to ${esc(x.to)}${x.mine ? '' : ' (a bot)'}</span>` : ''}</span></li>`).join('');
   // (2026-12-06) your deaths to it: when, and which of your characters
-  const deaths = (h.deaths || []).slice(0, shown).map((x) => `<li class="died"><time>${esc(WHEN(x.t))}</time><span>${esc(x.player || 'you')}</span></li>`).join('');
+  const deaths = (h.deaths || []).slice(0, shown).map((x) => `<li class="died"><time>${esc(WHEN(x.t))}</time><span>${esc(x.player || 'you')}${jobsHtml(x.you, x.player)}</span></li>`).join('');
   const more = (n, all) => (all > n ? `<li class="muted">and ${fmt(all - n)} more</li>` : '');
-  return `<h4 class="nm-h4">History <span class="hint">from the NM log: kills, what dropped and your deaths to it; your kills and drops are marked on your checklist by themselves</span></h4>`
+  return `<h4 class="nm-h4">History <span class="hint">from the NM log: kills, what dropped and your deaths to it, with your job and level then; your kills and drops are marked on your checklist by themselves</span></h4>`
     + '<div class="nm-history">'
     + `<div><h5>Kills <span class="muted">${fmt(h.kill_count || 0)}${h.kill_count ? `, yours ${fmt(h.mine_count || 0)}` : ''}</span></h5>`
     + `${kills ? `<ul>${kills}${more(shown, h.kill_count || 0)}</ul>` : '<p class="hint">None seen yet.</p>'}</div>`

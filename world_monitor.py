@@ -749,7 +749,11 @@ import world_monitor_update as update_info
 #          out, and wiki pages kept by the old cleaner are fetched again
 #   2.83.3 Quest guide: a BG Wiki hover box now shows its full-size map in place of the small one (user, 2026-12-22:
 #          "keep the large one"); wiki pages kept before are fetched again
-VERSION = "2.83.3"
+#   2.84.0 NMs: your kills and deaths in an NM's history show your job, support job and levels then ("WAR75/NIN37"), on
+#          the NMs tab's card and the World map's; the server add-on logs them from now on, and older ones get the
+#          main job and level from the travel history (user, 2026-12-22: "For each NM, your deaths and kills should
+#          also log the job/subjob and my lv at that time")
+VERSION = "2.84.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1316,6 +1320,8 @@ class Monitor:
         # (2.79.0) a trade's summary on a drop: the items' Japanese names and the quest's name from the client
         self.nms.items_ja = items_info.Items(cfg.get("ffxi_client_dir") or "", files=items_info.JA_FILES)
         self.nms.quest_name = lambda log, qid: self.story_name("q", log, qid)
+        # (2.84.0) your level and job at NM kills and deaths logged before the NM log carried them: travel history
+        self.nms.levels_at = lambda asks: self.atlas_store().levels_at(asks)
         # (2026-12-03) the database row of the Server tab is the process on the database port the game uses (this PC
         # also ran a MariaDB service on 3306 that was read instead, and Windows refused its numbers)
         try:

@@ -10,6 +10,9 @@
 --      who: you, bot, squad, pet, mob; mine (2026-12-05): 1 when the killer is you, or your squad member or pet (its
 --      master is a player who is not a bot), or (2.65.2) a bot in your party or alliance, or its squad member or pet;
 --      else 0. The World monitor marks your checklist from it.
+--      me, j, l, sj, sl (2.84.0, kenny-wong: "For each NM, your deaths and kills should also log the job/subjob and my
+--      lv at that time"): on a kill that is yours, your character (the killer, its master, or the player who is not a
+--      bot in the killing bot's party) with its main job and level and its support job and level ("" and 0 without one)
 --   {"t":time,"e":"drop","id":...,"zone":...,"name":...,"item":item id,"to":"Kenny","mine":1}
 --      (2026-12-05, kenny-wong: "on each NM can show history of kill and history of drop") one item the NM's kill put
 --      in a treasure pool (the TREASUREPOOL listener), to the player whose pool it is; mine as above
@@ -22,7 +25,8 @@
 --        "weather": an NM that leaves with its weather (weatherBound below) gone in other weather than it spawned in
 --   {"t":time,"e":"slain","id":NM id,"zone":...,"name":NM name,"player":"Kenny","mine":1}
 --      (2026-12-06, kenny-wong: "also show I die from this NM history") your character (a player who is not a bot)
---      died while an NM held hate toward it (getNotorietyList) or had it as its target; the one targeting it first
+--      died while an NM held hate toward it (getNotorietyList) or had it as its target; the one targeting it first;
+--      plus j, l, sj, sl (2.84.0): its jobs and levels when it died
 --   {"t":time,"e":"ph","id":placeholder id,"zone":...,"name":placeholder name,"nm":NM id,"nmname":...,"roll":...}
 --      roll: pop (the NM comes in its place), miss (no luck), cooldown (the NM's cooldown still runs), up (the NM is
 --      up already). Only placeholders xi.mob.phOnDespawn handles; a spawn slot's own lottery shows as the NM's spawn.
@@ -81,6 +85,9 @@ local upAt      = {} -- mob id -> when it spawned
 local quietAt   = {} -- mob id -> when it last spawned or left a fight (the idle despawn timer starts then)
 local fighting  = {} -- mob id -> true while it is engaged
 local weatherAt = {} -- mob id -> the weather when it spawned
+
+local jobNames = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG',
+    'SMN', 'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' }
 
 -- Appends one event: fields is a list of { key, value } (numbers as integers, the rest as text)
 function xi.nmEvents.write(fields)
@@ -158,26 +165,42 @@ function xi.nmEvents.you(entity)
     return 1
 end
 
--- 1 when a kill or drop is yours: you, or (2.65.2, user 2026-12-13: "I just killed Demonic Tiphia why it is not
--- showing killed", the last blow was a party bot's) a bot, or its squad member or pet, in a party or alliance with
--- a player who is not a bot; else 0
-function xi.nmEvents.mine(entity)
+-- Your character behind a kill or drop: the entity's player when that is not a bot, or (2.65.2, user 2026-12-13: "I
+-- just killed Demonic Tiphia why it is not showing killed", the last blow was a party bot's) the first player who
+-- is not a bot in the party or alliance of a bot (or of its squad member or pet). Nil when there is none.
+function xi.nmEvents.yours(entity)
     local player = xi.nmEvents.owner(entity)
     if player == nil then
-        return 0
+        return nil
     end
 
     if not xi.nmEvents.isBot(player) then
-        return 1
+        return player
     end
 
     for _, member in ipairs(player:getAlliance() or {}) do
         if member:getObjType() == xi.objType.PC and not xi.nmEvents.isBot(member) then
-            return 1
+            return member
         end
     end
 
-    return 0
+    return nil
+end
+
+-- 1 when a kill or drop is yours (xi.nmEvents.yours finds your character); else 0
+function xi.nmEvents.mine(entity)
+    return xi.nmEvents.yours(entity) ~= nil and 1 or 0
+end
+
+-- (2.84.0) Adds a player's main job and level and support job and level to an event's fields: j, l, sj, sl ("" and
+-- 0 without a support job)
+function xi.nmEvents.addJobs(fields, player)
+    local sub = jobNames[player:getSubJob()]
+    table.insert(fields, { 'j', jobNames[player:getMainJob()] or '?' })
+    table.insert(fields, { 'l', player:getMainLvl() })
+    table.insert(fields, { 'sj', sub or '' })
+    table.insert(fields, { 'sl', sub ~= nil and player:getSubLvl() or 0 })
+    return fields
 end
 
 -- Puts the spawn, death, drop and despawn listeners on every NM, once
@@ -234,10 +257,23 @@ function xi.nmEvents.attach()
                 end
 
                 diedAt[nm:getID()] = now
-                local pos = nm:getPos()
-                xi.nmEvents.write({ { 't', now }, { 'e', 'death' }, { 'id', nm:getID() }, { 'zone', nm:getZoneID() },
-                    { 'name', nm:getName() }, { 'by', by }, { 'who', who }, { 'mine', xi.nmEvents.mine(killer) },
-                    { 'x', pos.x }, { 'z', pos.z } })
+                local pos    = nm:getPos()
+                local yours  = xi.nmEvents.yours(killer)
+                local fields = { { 't', now }, { 'e', 'death' }, { 'id', nm:getID() }, { 'zone', nm:getZoneID() },
+                    { 'name', nm:getName() }, { 'by', by }, { 'who', who }, { 'mine', yours ~= nil and 1 or 0 },
+                    { 'x', pos.x }, { 'z', pos.z } }
+                if yours ~= nil then
+                    -- (the jobs are a help: the kill is logged without them when they cannot be read)
+                    table.insert(fields, { 'me', yours:getName() })
+                    local more = {}
+                    if pcall(xi.nmEvents.addJobs, more, yours) then
+                        for _, field in ipairs(more) do
+                            table.insert(fields, field)
+                        end
+                    end
+                end
+
+                xi.nmEvents.write(fields)
             end)
 
             mob:addListener('TREASUREPOOL', 'NM_EVENTS_DROP', function(nm, player, itemId)
@@ -342,8 +378,10 @@ function xi.nmEvents.slain(player)
         return false
     end
 
-    return xi.nmEvents.write({ { 't', GetSystemTime() }, { 'e', 'slain' }, { 'id', found:getID() },
-        { 'zone', found:getZoneID() }, { 'name', found:getName() }, { 'player', player:getName() }, { 'mine', 1 } })
+    local fields = { { 't', GetSystemTime() }, { 'e', 'slain' }, { 'id', found:getID() },
+        { 'zone', found:getZoneID() }, { 'name', found:getName() }, { 'player', player:getName() }, { 'mine', 1 } }
+    pcall(xi.nmEvents.addJobs, fields, player)
+    return xi.nmEvents.write(fields)
 end
 
 -- (for the tests) forget the listeners and the deaths seen

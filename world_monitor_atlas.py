@@ -46,6 +46,8 @@ KEEP_PLAY_S = 3000 * 3600       # play time kept in days/ (the user, 2026-12-08:
 STAY_CAP_S = 90                 # the add-on writes a line at least every minute: a longer gap is time away
 STAY_LOST_S = 5                 # what a point counts for when the next one is that far away
 SESSION_GAP_S = 300             # a gap this long (or an "out") ends a play session
+LEVEL_NEAR_S = 900              # (2.84.0) levels_at: a travel point at most this long before (60 s after) a time
+LEVEL_BACK_DAYS = 7             # (2.84.0) levels_at: days looked back for the level line before a time
 OUT_LAG_S = 30                  # the add-on writes "out" this long after the player left
 CELL_G = 8                      # game units: the heatmap's spots of ground (for the world map)
 CELL_M = 4                      # pixels of the 512 x 512 area map: its spots there
@@ -1087,6 +1089,53 @@ class Store:
     def deaths(self, name, t0=0, t1=None):
         t1 = FAR_T if t1 is None else t1
         return self.trail(name, t0, t1, most=1)["ko"]
+
+    def levels_at(self, asks):
+        """(2.84.0, user 2026-12-22: "For each NM, your deaths and kills should also log the job/subjob and my lv at
+        that time") A player's level and main job at each time, for NM kills and deaths logged before the NM log
+        carried them: asks [(name or None, t, death)] -> [{"name", "lvl", "job"} or None]. name None: the player with
+        the travel point nearest before t (offline, that is you). death: the knockout line at that time wins (it
+        has the level when you fell). None when the player had no travel point from LEVEL_NEAR_S before t to 60 s
+        after, or no level line is kept (days dropped past KEEP_PLAY_S)."""
+        out = []
+        with self.lock:
+            keys = sorted(self.index["days"])
+            docs = {}
+
+            def doc(key):
+                if key not in docs:
+                    docs[key] = self._doc_of(key)
+                return docs[key]
+
+            for name, t, death in asks:
+                out.append(self._level_at(name, int(t), death, keys, doc))
+        return out
+
+    def _level_at(self, name, t, death, keys, doc):
+        at = bisect.bisect_right(keys, self.day_of(t + 60))
+        near = [k for k in keys[max(0, at - 2):at] if k >= self.day_of(t - LEVEL_NEAR_S)]
+        best = None     # (point time, name)
+        for key in near:
+            for n, pts in (doc(key).get("p") or {}).items():
+                if name is not None and n != name:
+                    continue
+                for p in pts:
+                    if t - LEVEL_NEAR_S <= p[0] <= t + 60 and (best is None or abs(p[0] - t) < abs(best[0] - t)):
+                        best = (p[0], n)
+        if best is None:
+            return None
+        who = best[1]
+        if death:
+            for key in near:
+                for k in doc(key).get("ko") or []:
+                    if k[1] == who and abs(k[0] - t) <= 5 and k[9] is not None and k[10]:
+                        return {"name": who, "lvl": int(k[9]), "job": k[10]}
+        for key in reversed(keys[max(0, at - LEVEL_BACK_DAYS):at]):
+            lines = [r for r in (doc(key).get("lv") or {}).get(who) or [] if r[0] < t]
+            if lines:
+                r = max(lines, key=lambda r: r[0])
+                return {"name": who, "lvl": int(r[1]), "job": r[2] or ""} if r[2] else None
+        return None
 
     def heat_of(self, name, zone=None):
         """Where a player stays: {"play", "zones": {zone: [s, visits]}, "g": {zone: [[cx, cz, s, visits]]}, "m": {zone:

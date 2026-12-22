@@ -850,6 +850,9 @@ button.ev-nm:hover, button.ev-nm:focus-visible { color: var(--accent); text-deco
 .nm-history li.mine > span:first-of-type { color: var(--accent); }
 .nm-history li .iicon { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
 .nm-history li.died > span:first-of-type, .s-died { color: #ff8fa6; } /* (2026-12-06) your deaths to the NM */
+/* (2.84.0) your job and level at a kill or death; dimmer when read from the travel history (no support job) */
+.nm-jobs { color: var(--text); background: var(--line); border-radius: 3px; padding: 0 4px; margin-left: 2px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nm-jobs.guess { color: var(--muted); }
 .ev.fresh { animation: ev-fresh 2.4s ease-out; }
 @keyframes ev-fresh { from { background: rgba(217, 180, 90, .22); } to { background: transparent; } }
 /* the countdown to the next map update, in the world map's header */
