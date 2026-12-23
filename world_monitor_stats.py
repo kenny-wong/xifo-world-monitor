@@ -584,22 +584,20 @@ def nation_groups(ids):
 def mission_lists(missions, names, progress, nation=None, enabled=lambda key: True, chapters=None, local=None,
                   chapters_ja=None):
     """(2.71.0, user 2026-12-14: "Show all missions within my expansion and with tick when it is done") Every mission
-    of your nation's story and of each expansion that is on, by rank (nations), chapter (Promathia) or in order:
-    [{"log", "name", "exp", "done_n", "of", "groups": [{"name", "items": [{"id", "no", "name", "done", "current",
-    "leg", "at"}]}]}]. Another nation's story is shown only when you did any of it."""
+    of the three nations' stories and of each expansion that is on, by rank (nations), chapter (Promathia) or in order:
+    [{"log", "name", "exp", "other", "done_n", "of", "groups": [{"name", "items": [{"id", "no", "name", "done",
+    "current", "leg", "at"}]}]}]. (2.87.0) Your nation comes first, then the other two ("other": True)."""
     seen = (progress or {}).get("m") or {}
     out = []
-    for log, log_name in MISSION_LOGS:
+    mine_first = sorted(MISSION_LOGS, key=lambda m: 0 if m[0] == nation else 1 if m[0] in NATION_LOGS else 2)
+    for log, log_name in mine_first:
         rec = missions.get(log) or {"current": NONE_MISSION, "flags": []}
         ln = names.get(log) or {}
         exp = MISSION_LOG_EXP.get(log)
         if not ln:
             continue
         done = set(missions_done(log, rec, ln))
-        if log in NATION_LOGS:
-            if log != nation and not done:
-                continue
-        elif not (enabled(exp) or done):
+        if log not in NATION_LOGS and not (enabled(exp) or done):
             continue
         current = rec.get("current", NONE_MISSION)
         started = bool(done) or (log in NATION_LOGS and current != NONE_MISSION)
@@ -626,7 +624,8 @@ def mission_lists(missions, names, progress, nation=None, enabled=lambda key: Tr
                                    "ja": marks_ja.get(mid, ""), "items": []})
                 n += 1
                 groups[-1]["items"].append(item(mid, None if marks else str(n)))
-        out.append({"log": log, "name": log_name, "exp": exp, "done_n": len(done), "of": len(ln), "groups": groups})
+        out.append({"log": log, "name": log_name, "exp": exp, "other": log in NATION_LOGS and log != nation,
+                    "done_n": len(done), "of": len(ln), "groups": groups})
     return out
 
 

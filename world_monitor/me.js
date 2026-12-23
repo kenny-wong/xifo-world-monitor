@@ -76,14 +76,20 @@ function drawHead(d) {
     + `<span class="hint">in ${area(c.zone, c.area)}${c.created ? ` &middot; started ${when(c.created, false)}` : ''}</span>`;
 }
 
+// (2.87.0) another nation's story counts in the totals only once you have done some of it
+export function countedMissions(lists) {
+  return lists.filter((l) => !l.other || l.done_n);
+}
+
 function drawTiles(d) {
   const h = d.char.history || {};
   const k = d.kills;
   const t = d.time;
   const questsDone = d.quests.reduce((n, l) => n + l.done_n, 0);
   const questsNow = d.quests.reduce((n, l) => n + l.items.filter((it) => it.current).length, 0);
-  const missionsDone = d.missions.reduce((n, l) => n + l.done_n, 0);
-  const storiesBegun = d.missions.filter((l) => l.done_n || l.groups.some((g) => g.items.some((it) => it.current))).length;
+  const stories = countedMissions(d.missions);
+  const missionsDone = stories.reduce((n, l) => n + l.done_n, 0);
+  const storiesBegun = stories.filter((l) => l.done_n || l.groups.some((g) => g.items.some((it) => it.current))).length;
   const since = d.trail_since ? `since ${when(d.trail_since, false)}` : 'no travel log yet';
   $('#me-tiles').innerHTML = [
     tile('Monsters defeated', fmt(h.enemies_defeated ?? (k ? k.total : 0)),
@@ -96,7 +102,7 @@ function drawTiles(d) {
       'Time walking or running, from the travel log (a step of 3 yalms or more between two looks 5 s apart)'),
     tile('Areas visited', fmt(d.places.length), d.char.history.distance_travelled ? `${fmt(d.char.history.distance_travelled)} yalms walked` : ''),
     tile('Quests done', fmt(questsDone), `${fmt(questsNow)} in progress`),
-    tile('Missions done', fmt(missionsDone), storiesBegun ? `${storiesBegun} of ${d.missions.length} story lines begun` : 'none started'),
+    tile('Missions done', fmt(missionsDone), storiesBegun ? `${storiesBegun} of ${stories.length} story lines begun` : 'none started'),
   ].join('');
 }
 
@@ -201,24 +207,36 @@ function bar(done, of) {
     + `<span class="me-count">${done} / ${of}</span></div>`;
 }
 
-const questOpen = new Map(); // quest log -> open or not, once you clicked it (else: open when any of it is done)
+const questOpen = new Map(); // quest log -> open or not, once you clicked it (else: open)
+const nationOpen = new Map(); // another nation's story -> the same (else: open when any of it is done)
+
+// whether a block that opens and closes is open: as you left it, else its usual way
+function isOpen(box) {
+  const log = Number(box.dataset.log);
+  if (box.dataset.other === undefined) return questOpen.get(log) ?? true;
+  return nationOpen.get(log) ?? box.dataset.other === 'begun';
+}
+
+function missionStory(l, before) {
+  const body = l.groups.map((g) => `${g.name ? `<h4>${dual(g.name, g.ja)}</h4>` : ''}<ol class="me-ticks">${g.items.map((it) => tickRow(it, before, `m|${l.log}`)).join('')}</ol>`).join('');
+  if (!l.other) return `<div class="me-story"><h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}${body}</div>`;
+  const begun = l.done_n || l.groups.some((g) => g.items.some((it) => it.current));
+  return `<details class="me-story" data-log="${l.log}" data-other="${begun ? 'begun' : ''}">`
+    + `<summary title="Another nation's missions: click to open or close"><h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}</summary>${body}</details>`;
+}
 
 function drawLists(d) {
   const before = d.tracking_since ? `before ${when(d.tracking_since, false)}` : 'earlier';
   $('#me-missions-hint').textContent = d.expansions_off?.length
-    ? `your nation and the expansions on your server; off: ${d.expansions_off.join(', ')}` : 'your nation and every expansion';
-  $('#me-missions').innerHTML = d.missions.map((l) => `<div class="me-story">`
-    + `<h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}`
-    + l.groups.map((g) => `${g.name ? `<h4>${dual(g.name, g.ja)}</h4>` : ''}<ol class="me-ticks">${g.items.map((it) => tickRow(it, before, `m|${l.log}`)).join('')}</ol>`).join('')
-    + '</div>').join('') || '<p class="muted">No missions on this server</p>';
-  $('#me-quests').innerHTML = d.quests.map((l) => {
-    const open = questOpen.has(l.log) ? questOpen.get(l.log) : true;
-    return `<details class="me-story" data-log="${l.log}"${open ? ' open' : ''}><summary><h3>${logName(l.name)}</h3>`
-      + `${bar(l.done_n, l.of)}</summary>`
-      + `<ol class="me-ticks">${l.items.map((it) => tickRow(it, before, `q|${l.log}`)).join('')}</ol></details>`;
-  }).join('') || '<p class="muted">No quests on this server</p>';
+    ? `the three nations and the expansions on your server; off: ${d.expansions_off.join(', ')}` : 'the three nations and every expansion';
+  $('#me-missions').innerHTML = d.missions.map((l) => missionStory(l, before)).join('') || '<p class="muted">No missions on this server</p>';
+  $('#me-quests').innerHTML = d.quests.map((l) => `<details class="me-story" data-log="${l.log}"><summary><h3>${logName(l.name)}</h3>`
+    + `${bar(l.done_n, l.of)}</summary>`
+    + `<ol class="me-ticks">${l.items.map((it) => tickRow(it, before, `q|${l.log}`)).join('')}</ol></details>`).join('')
+    || '<p class="muted">No quests on this server</p>';
+  document.querySelectorAll('#me-missions details, #me-quests details').forEach((box) => { box.open = isOpen(box); });
   const sum = (lists) => lists.reduce((a, l) => [a[0] + l.done_n, a[1] + l.of], [0, 0]);
-  const [md, mo] = sum(d.missions);
+  const [md, mo] = sum(countedMissions(d.missions));
   const [qd, qo] = sum(d.quests);
   $('#me-pg-missions').textContent = `${md} / ${mo}`;
   $('#me-pg-quests').textContent = `${qd} / ${qo}`;
@@ -245,7 +263,7 @@ function applyFind(input) {
   });
   root.querySelectorAll('.me-story').forEach((box) => {
     box.hidden = !!text && !box.querySelector('li[data-find]:not([hidden])');
-    if (text && box.tagName === 'DETAILS') box.open = true;
+    if (box.tagName === 'DETAILS') box.open = text ? true : isOpen(box);
   });
 }
 
@@ -327,9 +345,12 @@ export function setupMe() {
     refreshMe(true);
   });
   window.addEventListener('wm-lang', drawMe);
-  // a quest log opened or closed by hand stays so when the tab draws again
-  $('#me-quests').addEventListener('toggle', (e) => {
-    const box = e.target.closest('details[data-log]');
-    if (box) questOpen.set(Number(box.dataset.log), box.open);
-  }, true);
+  // a quest log or a nation's story opened or closed by hand stays so when the tab draws again (not what a find opens)
+  for (const [sel, kept] of [['#me-quests', questOpen], ['#me-missions', nationOpen]]) {
+    $(sel).addEventListener('toggle', (e) => {
+      const box = e.target.closest('details[data-log]');
+      const finding = document.querySelector(`.view-me .me-find[data-find="${sel}"]`).value.trim();
+      if (box && !finding && box.open !== isOpen(box)) kept.set(Number(box.dataset.log), box.open);
+    }, true);
+  }
 }

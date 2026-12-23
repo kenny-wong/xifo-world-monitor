@@ -243,9 +243,15 @@ xi.mission.id =
     check([l["log"] for l in ml] == [0, 6, 12], "your nation, the expansions on, and one that is off but begun (%s)"
           % [l["log"] for l in ml])
     sandy = ml[0]
+    check([l["other"] for l in ml] == [False, False, False], "none of them is another nation's")
     check(sandy["groups"][0]["name"] == "Rank 1" and [(i["no"], i["done"], i["current"]) for i in sandy["groups"][0]["items"]]
           == [("1-1", True, False), ("1-2", True, False), ("1-3", False, True)], "a nation by rank, numbered (%s)" % sandy["groups"])
     cop = ml[1]
+    three = {0: mn[0], 1: {0: "The Zeruhn Report"}, 2: {0: "The Horutoto Ruins Experiment"}, 6: mn[6]}
+    order = st.mission_lists({}, three, None, nation=2, enabled=lambda k: True, chapters=chapters)
+    check([(l["log"], l["other"], l["done_n"]) for l in order] == [(2, False, 0), (0, True, 0), (1, True, 0), (6, False, 0)],
+          "your nation first, then the other two, then the expansions (%s)" % [(l["log"], l["other"]) for l in order])
+    check(not any(i["current"] for l in order for g in l["groups"] for i in g["items"]), "nothing current in any")
     check([g["name"] for g in cop["groups"]] == ["Chapter 1: Ancient Flames Beckon", "Chapter 2: The Isle of Forgotten Saints"],
           "Promathia by chapter (%s)" % [g["name"] for g in cop["groups"]])
     check([g["ja"] for g in cop["groups"]] == ["第1章 誘うは古のほむら", "第2章 忘らるる聖者の島"]
@@ -260,8 +266,9 @@ xi.mission.id =
     none = st.mission_lists({}, mn, None, nation=0, enabled=lambda k: True, chapters=chapters)
     check([l["log"] for l in none] == [0, 6, 12] and not any(i["current"] for l in none for g in l["groups"] for i in g["items"]),
           "nothing begun: every mission listed, none ticked or current")
-    check([l["log"] for l in st.mission_lists({}, mn, None, nation=1, enabled=lambda k: False)] == [],
-          "another nation's story and the expansions that are off are left out")
+    off = st.mission_lists({}, mn, None, nation=1, enabled=lambda k: False)
+    check([(l["log"], l["other"]) for l in off] == [(0, True)],
+          "another nation's story is listed; the expansions that are off are left out (%s)" % off)
     check(st.expansions_off(lambda k: k in ("rotz", "cop", "toau"))[:2] == ["Wings of the Goddess", "A Crystalline Prophecy"],
           "the expansions that are off, by name")
     g = st.nation_groups(list(range(24)))

@@ -139,7 +139,8 @@ Your character's own record, one of your characters at a time, on three pages: *
 - **NMs beaten**, **knockouts** (when, where, by what and at which level), **areas visited** (time spent and first
   visit), and **levels reached** for each job.
 - **Missions**: every mission of your nation's story (by rank, 1-1 to 9-2) and of each expansion your server has on
-  (Promathia by chapter), with a tick on each one done and the current one marked. **Quests**: every quest of each
+  (Promathia by chapter), with a tick on each one done and the current one marked. The other two nations' stories are
+  there too, after yours: click one to open it. They count in your totals once you have done any of them. **Quests**: every quest of each
   quest log, ticked when done. Quest, mission and chapter names come from your game client's own quest and mission
   logs, in English and Japanese: with **JP** on, the Japanese name comes first.
 - **A guide for each one**: click a mission, quest or limit break and a panel opens with the game's own log text in
