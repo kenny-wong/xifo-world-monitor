@@ -20,12 +20,12 @@ test("the page asks again soon only while the first list is on its way", () => {
   for (const d of [null, { share: false, state: "off" }, { share: false, state: "wait" }, { share: true, state: "ok" }, { share: true, state: "out" }, { share: true, state: "error" }]) assert.equal(askAgainMs(d), 5000);
 });
 
-test("your own bots: small and faint far out, larger as you zoom in, never as large as a player", () => {
-  assert.deepEqual([0.05, 0.21, 0.5, 2].map(botLook), [{ px: 12, o: 0.6 }, { px: 12, o: 0.6 }, { px: 20, o: 0.75 }, { px: 20, o: 0.75 }]);
+test("your own bots: small far out, larger as you zoom in, never as large as a player", () => {
+  assert.deepEqual([0.05, 0.21, 0.5, 2].map(botLook), [12, 12, 20, 20]);
   let last = 0;
   for (let s = 0.2; s < 0.6; s += 0.02) {
-    const { px, o } = botLook(s);
-    assert.ok(px >= last && px < 26 && o < 1);
+    const px = botLook(s);
+    assert.ok(px >= last && px < 26);
     last = px;
   }
   assert.match(read("js/players.js"), /showBots: saved\.showBots !== false && !EXAMPLE/, "on until turned off");

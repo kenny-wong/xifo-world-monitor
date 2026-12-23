@@ -103,11 +103,12 @@ input[type="text"], input[type="search"], select { min-width: 0; height: 32px; p
 .mark.off .ico img, .mark.off .ico svg { filter: grayscale(1) brightness(1.5) contrast(.7) drop-shadow(1px 0 0 #a3a9b6) drop-shadow(-1px 0 0 #a3a9b6) drop-shadow(0 1px 0 #a3a9b6) drop-shadow(0 -1px 0 #a3a9b6) drop-shadow(0 1px 3px #000); }
 .mark.off .name { top: 14px; font-weight: 400; color: #c3c9d6; }
 .mark.off:hover, .mark.off.sel { opacity: 1; z-index: 8; }
-/* your own bots: in colour, see-through, without the players' white outline; botLook() sizes them by the zoom */
-.mark.bot { z-index: 3; cursor: default; opacity: var(--bot-o, .6); }
-.mark.bot:hover { opacity: 1; }
+/* your own bots: in colour, smaller than the players; botLook() sizes them by the zoom */
+.mark.bot { z-index: 3; cursor: default; }
 .mark.bot .ico { left: calc(var(--bot, 12px) / -2); top: calc(var(--bot, 12px) / -2); width: var(--bot, 12px); height: var(--bot, 12px); }
-.mark.bot .ico img, .mark.bot .ico svg { filter: brightness(1.4); } /* (one light filter: a shadow on 500 of them made dragging slow) */
+.mark.bot .ico svg { filter: brightness(1.4); } /* (until the edged picture is there) */
+/* the edge is part of their picture (bot-icons.js: 64 px of icon, 9 px round it) */
+.ico img.edged, .mark .ico img.edged, .mark.bot .ico img.edged, .fx.bot .ico img.edged { width: 128.125%; height: 128.125%; margin: -14.0625%; filter: none; }
 .mark.me { z-index: 7; cursor: default; }
 .mark.me .ico { left: -17px; top: -17px; width: 34px; height: 34px; }
 .mark.me .ico img, .mark.me .ico svg { filter: brightness(1.6) drop-shadow(1.5px 0 0 #ffcf4d) drop-shadow(-1.5px 0 0 #ffcf4d) drop-shadow(0 1.5px 0 #ffcf4d) drop-shadow(0 -1.5px 0 #ffcf4d) drop-shadow(0 1px 4px #000); }
@@ -125,9 +126,8 @@ body.example .mark { transition: left 1.8s linear, top 1.8s linear; }
 .fx i { position: absolute; display: block; font-style: normal; }
 .fx .ico { position: absolute; }
 
-.fx.bot { z-index: 3; opacity: var(--bot-o, .6); }
+.fx.bot { z-index: 3; }
 .fx.bot .ico { left: calc(var(--bot, 12px) / -2); top: calc(var(--bot, 12px) / -2); width: var(--bot, 12px); height: var(--bot, 12px); }
-.fx.bot .ico img { filter: brightness(1.4); }
 .fx.bot .ico svg { color: #aab2c2; filter: brightness(1.4); }
 .fx.bot .beam { left: -3px; width: 6px; top: calc(var(--bot, 12px) / -2 - 22px); height: calc(var(--bot, 12px) + 22px); border-radius: 3px; background: linear-gradient(transparent, #9fd4ff 55%, #fff 85%, transparent); transform-origin: 50% 100%; }
 .fx.bot.in .ico { animation: warp .8s ease-out var(--d, 0s) both; }

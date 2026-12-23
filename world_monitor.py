@@ -808,7 +808,10 @@ import world_monitor_update as update_info
 #          rings, sparks and a tag ("is online", "logged out", "left", "moved here"), blue arriving and orange leaving.
 #          Walking or riding into the next area, or a boat or airship, shows none (user, 2026-12-23: "can the bots pop in
 #          to map with some effects?", picked D, "also make same effect for Players but more obvious")
-VERSION = "2.97.0"
+#   2.97.1 Live Players: your bots stand out from the map: full colour, with a dark edge and a thin pale rim (user,
+#          2026-12-23: "Can the icon of bot popping up in Live players has clearer edge? not filled into the
+#          background of map")
+VERSION = "2.97.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

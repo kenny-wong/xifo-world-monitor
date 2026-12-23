@@ -9,6 +9,7 @@ import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { declutter } from "./labels.js";
 import { MapViewer } from "./viewer.js";
+import { edged, symbolUrl } from "./bot-icons.js";
 import { FRESH_MS, MANY_BOTS, MANY_PLAYERS, nextAreas, scatter, warpEvents } from "./warp.js";
 import { START_BOX, viewForBox, worldToScreen } from "./view.js";
 
@@ -74,6 +75,20 @@ async function main() {
       : `<img src="${API}/job?set=${set}&job=${job}" alt="" draggable="false">`;
     return `<span class="ico${set === "Classic" ? " px" : ""}${cls}"${doing ? ` data-do="${doing}"` : ""}>${img}</span>`;
   }
+  // your bots' own icons, with an edge drawn into them (bot-icons.js): drawn once, before the bots that need them
+  const botHtml = new Map(); // "set|job" -> the icon
+  const botIcon = (job) => botHtml.get(`${iconSet()}|${job}`) || iconHtml(job);
+  async function drawBotIcons() {
+    const set = iconSet();
+    await Promise.all([...new Set(bots.map((b) => b.job))].filter((job) => JOBS.includes(job) && !botHtml.has(`${set}|${job}`)).map(async (job) => {
+      try {
+        const url = set === "simple" ? await symbolUrl(job) : `${API}/job?set=${set}&job=${job}`;
+        botHtml.set(`${set}|${job}`, `<span class="ico"><img class="edged" src="${await edged(url, set === "Classic")}" alt="" draggable="false"></span>`);
+      } catch {
+        // no picture to draw on: the plain icon
+      }
+    }));
+  }
   const tagHtml = (r) => `<span class="tag" data-do="${doingOf(r)}">${esc(tr(`act_${doingOf(r)}`))}</span>`;
   const shown = () => (data?.share ? present(data.players, now()) : []);
   const offline = () => (data?.share ? offlineNow(data.players, data.offline, now(), EXAMPLE || data.state === "ok") : []);
@@ -96,9 +111,7 @@ async function main() {
     drawMarks();
   } });
   function sizeBots() {
-    const look = botLook(viewer.view.s);
-    $("map").style.setProperty("--bot", `${look.px}px`);
-    $("map").style.setProperty("--bot-o", look.o);
+    $("map").style.setProperty("--bot", `${botLook(viewer.view.s)}px`);
   }
   const shade = document.createElement("div");
   shade.className = "shade";
@@ -162,7 +175,7 @@ async function main() {
     const seen = new Set();
     for (const b of opts.showBots ? bots : []) {
       const s = spotOf(b);
-      if (s) put(`b:${b.id}`, "mark bot", s.at, iconHtml(b.job), seen);
+      if (s) put(`b:${b.id}`, "mark bot", s.at, botIcon(b.job), seen);
     }
     drop(seen, true);
   }
@@ -312,7 +325,7 @@ async function main() {
       const s = spotOf(row);
       if (!s || (dir === "out" && gone)) return;
       const d = dir === "out" ? 0 : first || wave ? scatter(i) : why === "moved" ? 0.6 : 0;
-      light(`bot ${dir}`, s.at, [0, 0], `<i class="beam"></i>${iconHtml(row.job)}`, (d + 0.8) * 1000).style.setProperty("--d", `${d}s`);
+      light(`bot ${dir}`, s.at, [0, 0], `<i class="beam"></i>${botIcon(row.job)}`, (d + 0.8) * 1000).style.setProperty("--d", `${d}s`);
       if (dir === "in") unseen(marks.get(`b:${id}`), (d + 0.8) * 1000);
     });
   }
@@ -478,6 +491,7 @@ async function main() {
     const w = await fetch("/api/world", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!w) return; // (one missed read is not every bot leaving)
     bots = (w.bots || []).filter((b) => b.online && b.x != null && b.z != null);
+    await drawBotIcons();
     drawBots();
     if (opts.showBots) warpBots();
   }
@@ -551,7 +565,7 @@ async function main() {
     opts.icons = ev.target.value;
     save();
     draw();
-    drawBots();
+    drawBotIcons().then(drawBots);
   });
   $("onActs").addEventListener("click", (ev) => {
     const k = ev.target.closest("[data-act]")?.dataset.act;

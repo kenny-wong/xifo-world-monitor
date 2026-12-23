@@ -15,12 +15,12 @@ export const COUNT_FROM = 25;
 export const POLL_MS = 5000, SOON_MS = 500;
 export const askAgainMs = (d) => (d?.share && d.state === "wait" ? SOON_MS : POLL_MS);
 
-// The bots of your own world: small and faint zoomed out, where hundreds share the map, growing as you zoom in
-// (px and opacity at map scale s). Always smaller than a player's icon, and without its white outline.
-const BOT_FROM = { s: 0.21, px: 12, o: 0.6 }, BOT_TO = { s: 0.5, px: 20, o: 0.75 };
+// The bots of your own world: small zoomed out, where hundreds share the map, growing as you zoom in (px at map scale
+// s). Always smaller than a player's icon. In full colour with an edge of their own since 2.97.1 (bot-icons.js).
+const BOT_FROM = { s: 0.21, px: 12 }, BOT_TO = { s: 0.5, px: 20 };
 export function botLook(s) {
   const k = Math.min(1, Math.max(0, (s - BOT_FROM.s) / (BOT_TO.s - BOT_FROM.s)));
-  return { px: Math.round((BOT_FROM.px + k * (BOT_TO.px - BOT_FROM.px)) * 10) / 10, o: Math.round((BOT_FROM.o + k * (BOT_TO.o - BOT_FROM.o)) * 100) / 100 };
+  return Math.round((BOT_FROM.px + k * (BOT_TO.px - BOT_FROM.px)) * 10) / 10;
 }
 
 // A player fades when a sync is late and goes when two were missed.
