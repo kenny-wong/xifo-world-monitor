@@ -148,7 +148,7 @@ Your character's own record, one of your characters at a time, on three pages: *
   they are in) and how to get each one (where the quest hands it out, with its map square; the key items an item is
   made of; the monsters that drop it; the shops that sell it; the recipes that make it; the auction house now),
   where to go, the reward, and the walkthroughs of BG Wiki and FF11用語辞典 side by side with their pictures. Click a
-  place's map square, such as (H-8), and the area's map pops up with the spot marked (its **World map** button shows it
+  place's map square, such as (H-8), and the area's map pops up with the spot marked, to zoom and drag (its **World map** button shows it
   there too). The
   checklist comes from the game server's own scripts and database; the wiki pages are fetched the first time you
   open a guide and kept in the kit folder (`logs/stats/wiki/`). The panel takes two thirds of the window: drag its left edge for

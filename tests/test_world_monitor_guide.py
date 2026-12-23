@@ -460,6 +460,14 @@ xi.mission.id =
               "a map square linking to the spot; nothing without a map (%s)" % (o and o[10:12]))
         check(o and o[12:17] == [["en"], ["ja"], ["ja", "en"], ["en", "ja"], ["en"]],
               "the guide's languages: the chosen one only; with the other added, the chosen one first (%s)" % (o and o[12:]))
+        pop = "file:///" + os.path.join(ROOT, "world_monitor", "map-pop.js").replace(os.sep, "/").lstrip("/")
+        res = subprocess.run(["node", "--input-type=module", "-e", (
+            "const m = await import(%s); const v = m.zoomAt({ s: 1, x: 0, y: 0 }, 2, 0.5, 0.5); "
+            "console.log(JSON.stringify([v, m.panBy(v, 9, -9), m.zoomAt(v, 100, 0.5, 0.5).s, m.zoomAt(v, 0.01, 0.9, 0.1)]));")
+            % json.dumps(pop)], capture_output=True, text=True, timeout=30, encoding="utf-8")
+        z = json.loads(res.stdout.strip() or "null")
+        check(z == [{"s": 2, "x": -0.5, "y": -0.5}, {"s": 2, "x": 0, "y": -1}, 6, {"s": 1, "x": 0, "y": 0}],
+              "the map popup's zoom: about a point, never past the map's edges, at most six times (%s %s)" % (z, res.stderr[-300:]))
     except FileNotFoundError:
         print("  (no Node: skipped)")
 finally:

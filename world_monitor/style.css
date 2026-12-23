@@ -1379,17 +1379,21 @@ td.added { white-space: nowrap; }
 .g-wiki-head a:hover { background: rgba(143, 182, 255, .12); }
 
 /* a quest guide's map square: the area map in a popup, the spot ringed */
-.map-pop { --mp: min(92vw, 100vh - 110px, 1100px); width: var(--mp); max-width: none; max-height: none; margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); overflow: hidden; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+.map-pop { --mp: min(92vw, 100vh - 110px, 1100px); width: var(--mp); max-width: none; max-height: 100vh; margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); overflow: hidden; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
 .map-pop::backdrop { background: rgba(0, 0, 0, .65); }
-.mp-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.mp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; }
 .mp-head .btn { flex: none; white-space: nowrap; }
 .mp-title { margin: 0 auto 0 0; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
-.mp-map { position: relative; width: var(--mp); aspect-ratio: 1; background: #2a2418; }
+.mp-zoom button { min-width: 30px; }
+.mp-map { position: relative; width: var(--mp); aspect-ratio: 1; overflow: hidden; background: #2a2418; touch-action: none; user-select: none; }
+.mp-map.zoomed { cursor: grab; }
+.mp-map.zoomed:active { cursor: grabbing; }
+.mp-frame { position: relative; width: 100%; height: 100%; transform-origin: 0 0; }
 .mp-map img { display: block; width: 100%; height: 100%; }
 .mp-map.failed img, .mp-map.failed .mp-pin { visibility: hidden; }
 .mp-none { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: #d8d2c4; }
 .mp-none[hidden] { display: none; }
-.mp-pin { position: absolute; width: 0; height: 0; pointer-events: none; }
+.mp-pin { position: absolute; width: 0; height: 0; pointer-events: none; transform: scale(var(--inv, 1)); }
 .mp-pin::before, .mp-pin::after { content: ""; position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; box-sizing: border-box; border: 3px solid #e11d48; border-radius: 50%; }
 .mp-pin::before { box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff; }
 .mp-pin::after { animation: mp-pulse 1.4s ease-out infinite; }

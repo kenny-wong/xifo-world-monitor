@@ -768,7 +768,9 @@ import world_monitor_update as update_info
 #          World map on that area with the spot marked (user, 2026-12-23: "it is not readable for user")
 #   2.89.0 Quest guide: a map square pops up the area's map over the guide, with the spot marked, in place of switching
 #          to the World map; a button in the popup still goes there (user, 2026-12-23: "pop up the map on same page")
-VERSION = "2.89.0"
+#   2.90.0 Quest guide: the map popup zooms (wheel, pinch, double-click, the - and + buttons) and drags; the spot's ring
+#          and name keep their size (user, 2026-12-23: "able to zoom in out")
+VERSION = "2.90.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
