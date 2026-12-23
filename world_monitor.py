@@ -758,7 +758,10 @@ import world_monitor_update as update_info
 #          function on the NM tab")
 #   2.85.1 NMs: "NMs here" keeps one line for each NM; a long rule under Era default or Yours is cut with "..." and
 #          shows in full when you point at it (user, 2026-12-23: "not wrap and single line for each NMs")
-VERSION = "2.85.1"
+#   2.86.0 NMs: drag the bar above Up now / NM log to make that list taller or shorter (the area map takes the
+#          rest); double-click it for the usual size. Kept for next time (user, 2026-12-23, from a player on a
+#          laptop: "the bottom list has a short height")
+VERSION = "2.86.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

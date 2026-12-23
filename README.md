@@ -39,6 +39,8 @@ placeholder rolls, and says why an NM left or how it came. Your checklist of bea
 you, your squad or your pet kill an NM, and each NM's card keeps its whole kill and drop history, and counts the
 times it killed you.
 
+- **The bottom list's height.** Drag the bar above Up now / NM log: up for a taller list and a smaller area map.
+  Double-click it for the usual size.
 - **Sort the lists.** Click a column heading in NMs here, Up now or the NMs found by name: again for the other way
   round, a third time for the usual order.
 - **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as

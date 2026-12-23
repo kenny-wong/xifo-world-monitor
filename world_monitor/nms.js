@@ -439,6 +439,7 @@ const S = {
   done: ['all', 'todo', 'beaten'].includes(saved.done) ? saved.done : 'all',
   // (2.85.0) each table's sorted column, null: its own order (nm-sort.js)
   sort: { area: savedSort(saved.sort?.area), up: savedSort(saved.sort?.up), found: savedSort(saved.sort?.found) },
+  split: saved.split > 0 && saved.split < 1 ? saved.split : null, // (2.86.0) the bottom list's share of the board's height
   checkError: '',
   events: [], // the NM log, oldest first (/api/nms/events)
   eventsReason: null, // why there is no log, when there is none
@@ -492,7 +493,7 @@ export function youText(p, many, area, now) {
 
 function store() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, feed: S.feed, sort: S.sort }));
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, feed: S.feed, sort: S.sort, split: S.split }));
   } catch { /* storage blocked: keep it for this visit only */ }
 }
 
@@ -1739,13 +1740,27 @@ function pickZone(z, i = null) {
 // list / NM log under it keeps the rest), and small enough that the list keeps 360 px beside it while the picked NM's
 // column is open. That column (23.66% of the window) pushes the middle only on a board 1564 px or wider (a window of
 // 1600 px; narrower, it lies over the middle: style.css). boardW / boardH: the board's inner size. DOM-free (tested).
-export function boardSizes(boardW, boardH) {
+// (2.86.0, a player's feedback: "the bottom list has a short height") feed: the share of the board's height you gave the
+// Up now list / NM log by dragging the bar above it, or null for the size above; the area map then gets the rest.
+const AREA_CHROME = 37 + 16 + 12; // the area panel's head and padding, the gap under it
+export const AREA_LEAST = 160;    // the smallest area map a drag leaves
+const FEED_LEAST = 90;            // and the shortest list: its tabs and a row or two
+
+// the list's share when the area map is made `area` px on a board boardH px high. DOM-free (tested).
+export function feedShare(boardH, area) {
+  const size = Math.max(AREA_LEAST, Math.min(area, boardH - AREA_CHROME - FEED_LEAST));
+  return (boardH - AREA_CHROME - size) / boardH;
+}
+
+export function boardSizes(boardW, boardH, feed = null) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   const world = clamp(Math.min(boardW * 0.31, boardH * 0.6134), 300, 760);
-  let area = clamp(Math.min(boardH * 0.519, boardH - 37 - 16 - 12 - 200), 260, 760); // (head, padding, gap, the feed)
+  let area = feed == null
+    ? clamp(Math.min(boardH * 0.519, boardH - AREA_CHROME - 200), 260, 760) // (200: the feed)
+    : clamp(Math.min(boardH * (1 - feed) - AREA_CHROME, boardH - AREA_CHROME - FEED_LEAST), AREA_LEAST, 900);
   const pick = boardW >= 1564 ? clamp((boardW + 36) * 0.2366, 460, 800) + 12 : 0;    // the picked NM's column, a gap
   const room = boardW - world - 12 - pick - 16 - 360;                                       // a gap, the map's padding, the list
-  if (area > room) area = Math.max(240, room);
+  if (area > room) area = Math.min(area, Math.max(240, room)); // (never larger than asked)
   return { world, area };
 }
 
@@ -1785,21 +1800,74 @@ function fitRegionCards() {
   el.style.gridTemplateColumns = `repeat(${cols}, ${size + 14}px)`;
 }
 
-function fitNmBoard() {
+// the board's inner size, or null while the tab is hidden or the panels are one under another
+function boardRoom() {
   const board = $('.nm-board');
-  if (!board || board.closest('.view')?.hidden) return;
+  if (!board || board.closest('.view')?.hidden) return null;
   const cs = getComputedStyle(board);
   const w = board.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = board.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  if (w < 900) return; // (one column under another: the stylesheet's narrow layout)
-  const { world, area } = boardSizes(w, h);
+  return w < 900 ? null : { board, w, h }; // (narrower: the stylesheet's narrow layout)
+}
+
+function fitNmBoard() {
+  const room = boardRoom();
+  if (!room) return;
+  const { board, w, h } = room;
+  board.classList.toggle('nm-own-height', S.split != null);
+  const { world, area } = boardSizes(w, h, S.split);
   const view = board.closest('.view-nms');
   view.style.setProperty('--wm', `${world}px`);
   view.style.setProperty('--am', `${area}px`);
   fitRegionCards();
 }
 
+// (2.86.0) the bar between the area panel and the Up now list / NM log: drag it, or the arrow keys on it, to share the
+// height between them; a double click (or Enter) puts the usual size back. The share is kept, so it follows the window.
+function setupSplit() {
+  const bar = $('#nm-split');
+  // the area map as it is drawn now (the board may hold it narrower than asked)
+  const areaNow = () => $('#nm-map').offsetWidth - 16;
+  const sizeTo = (area) => {
+    const room = boardRoom();
+    if (!room) return;
+    S.split = feedShare(room.h, area);
+    fitNmBoard();
+  };
+  const reset = () => {
+    S.split = null;
+    store();
+    fitNmBoard();
+  };
+  let drag = null;
+  bar.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    drag = { y: e.clientY, area: areaNow() };
+    bar.setPointerCapture(e.pointerId);
+    bar.classList.add('dragging');
+  });
+  bar.addEventListener('pointermove', (e) => { if (drag && e.clientY !== drag.y) { drag.moved = true; sizeTo(drag.area + e.clientY - drag.y); } });
+  const end = () => {
+    if (drag?.moved) store(); // (a click alone changes nothing)
+    drag = null;
+    bar.classList.remove('dragging');
+  };
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+  bar.addEventListener('dblclick', reset);
+  bar.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') return reset();
+    const step = { ArrowUp: -24, ArrowDown: 24 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    sizeTo(areaNow() + step);
+    store();
+  });
+}
+
 export function setupNms() {
+  setupSplit();
   window.addEventListener('wm-lang', () => { if (S.cat) drawAll(); }); // (2.10.0) EN / JA: draw again
   new ResizeObserver(fitNmBoard).observe($('.nm-board'));
   new ResizeObserver(fitRegionCards).observe($('#nm-areas')); // (2.22.1) the region panel's room changes

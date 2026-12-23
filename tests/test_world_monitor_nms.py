@@ -1307,6 +1307,9 @@ const out = {
     page.eventView({ e: 'spawn', lvl: 28 }, { kind: 'linked', yours: 'Appears at 03:00 and 15:00. Leaves after 3.5 minutes.' }),
     page.eventView({ e: 'spawn' }, { kind: 'forcepop', yours: 'at the ???: a pot of honey' }), page.eventView({ e: 'spawn', lvl: 9 }, { kind: 'quest' }),
     page.eventView({ e: 'spawn', lvl: 80 }, { kind: 'timed', has_how: true, yours: 'Once 1 min has passed, it comes out in sand storms. Leaves when it ends.' })],
+  split: [page.boardSizes(1764, 719, null), page.boardSizes(1764, 719, 0.6), page.boardSizes(1764, 719, 0.95), page.boardSizes(1764, 719, 0.01),
+    page.boardSizes(1100, 600, 0.3), page.feedShare(719, 311), page.feedShare(719, 40), page.feedShare(719, 5000),
+    page.boardSizes(1764, 719, page.feedShare(719, 300)).area],
   board: [page.boardSizes(1764, 719), page.boardSizes(1884, 849), page.boardSizes(1100, 600), page.boardSizes(1000, 900),
     page.boardSizes(2808, 1058)],
   cards: [page.cardFit(631, 287, 36), page.cardFit(631, 287, 54), page.cardFit(631, 800, 36), page.cardFit(300, 100, 36)],
@@ -1468,6 +1471,11 @@ console.log(JSON.stringify(out));
               "(2.22.0) boardSizes: the user's sizes as shares of the board (world map 61.34 %% of the height, at most 31 "
               "%% of the width; area map 51.9 %% of the height), the NM list beside it at least 360 px (also while the picked "
               "NM's column is open on a wide board); the user's own board 2808 x 1058 gives their 649 / 549: %s" % o["board"])
+        sp = o["split"]
+        check([b["area"] for b in sp[:4]] == [373, 223, 160, 463] and sp[4]["area"] == 355
+              and abs(sp[5] - 343 / 719) < 1e-9 and abs(sp[6] - 494 / 719) < 1e-9 and abs(sp[7] - 90 / 719) < 1e-9 and sp[8] == 300,
+              "(2.86.0) your own list height: the area map takes the rest, never under 160 px, the list never under 90 px "
+              "and the map never wider than the NM list beside it allows: %s" % sp)
         check(o["cards"] == [{"cols": 5, "size": 104}, {"cols": 6, "size": 86}, {"cols": 4, "size": 139}, {"cols": 4, "size": 56}],
               "(2.22.1) cardFit: 8 mini maps without scrolling, as big as the room allows (5 across rather than 4 for the "
               "same size; 6 across when a beaten line makes the cards taller); a tall box keeps 4 across; too small a box "

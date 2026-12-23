@@ -794,6 +794,13 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .nm-board.picking #nm-table th:nth-child(n+9), .nm-board.picking #nm-table td:nth-child(n+9) { display: none; }
 #nm-table td.ph { color: var(--muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .nm-log-panel { flex: 1 1 0; min-height: 200px; }
+/* (2.86.0) the bar in the gap above it: drag to share the height between the area panel and this list (nms.js) */
+.nm-split { flex: none; position: relative; height: 12px; margin: -12px 0; cursor: row-resize; touch-action: none; }
+.nm-split::after { content: ""; position: absolute; left: calc(50% - 32px); top: 4px; width: 64px; height: 4px; border-radius: 2px;
+  background: var(--line); transition: background .15s; }
+.nm-split:hover::after, .nm-split:focus-visible::after, .nm-split.dragging::after { background: var(--accent); }
+.nm-split:focus-visible { outline: none; }
+.nm-board.nm-own-height .nm-log-panel { min-height: 90px; } /* (a height of your own may be shorter than the usual least) */
 .nm-pick { position: relative; min-width: 0; min-height: 0; }
 .nm-pick[hidden] { display: none; }
 .nm-pick .nm-dname { padding-right: 30px; }
@@ -1092,6 +1099,7 @@ td.added { white-space: nowrap; }
   .nm-area-body { flex-direction: column; height: auto; }
   .nm-area-body .nm-map { width: auto; }
   .nm-list { border-left: 0; border-top: 1px solid var(--line); }
+  .nm-split { display: none; } /* (one under another: the page scrolls, there is nothing to share) */
   .nm-worldmap svg, .nm-mapbox { max-width: 560px; margin: 0 auto; }
   .nm-region .nm-cards { max-height: 420px; }
   .nm-list .nm-table-scroll, .nm-pick .nm-detail, .nm-log-panel .nm-log, .nm-log-panel .nm-uplist { max-height: 520px; }
