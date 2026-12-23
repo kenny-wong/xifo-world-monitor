@@ -9,6 +9,7 @@ import { POS, WORLD_POS, EAST_POS, EAST_SKETCH, SHORT, NATION_TITLE, isCapital, 
 import { featureMissing } from './monitor-state.js';
 import { attachZoom, homeView, pictureTransform, project, zoomText } from './map-zoom.js';
 import { areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
+import { markHeads, nextSort, savedSort, sortRows, stateRank } from './nm-sort.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -436,6 +437,8 @@ const S = {
   deaths: {}, // (2026-12-06) NM key -> how many times it killed your character (/api/nms/checklist, from the NM log)
   historyStamp: null, // (2026-12-05) the kill / drop history's stamp (/api/nms/events): a change reads the checklist again
   done: ['all', 'todo', 'beaten'].includes(saved.done) ? saved.done : 'all',
+  // (2.85.0) each table's sorted column, null: its own order (nm-sort.js)
+  sort: { area: savedSort(saved.sort?.area), up: savedSort(saved.sort?.up), found: savedSort(saved.sort?.found) },
   checkError: '',
   events: [], // the NM log, oldest first (/api/nms/events)
   eventsReason: null, // why there is no log, when there is none
@@ -489,7 +492,7 @@ export function youText(p, many, area, now) {
 
 function store() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, feed: S.feed }));
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, feed: S.feed, sort: S.sort }));
   } catch { /* storage blocked: keep it for this visit only */ }
 }
 
@@ -503,6 +506,26 @@ const lostTo = (n) => isLost(entryOf(n), S.deaths[n.key]);
 const nameCell = (n) => `<td class="nm-name">${esc(n.name)}${tallyHtml(entryOf(n), S.deaths[n.key])}</td>`;
 const doneBox = (n) => `<input type="checkbox" class="done-box" data-key="${esc(n.key)}"${isBeaten(entryOf(n)) ? ' checked' : ''} `
   + `aria-label="${esc(n.name)} beaten" title="${isBeaten(entryOf(n)) ? 'Beaten: untick to clear it (kills and drops)' : 'Tick when you have beaten it'}">`;
+
+// (2.85.0) what each sortable column sorts an NM by; where: its grid squares (the area's table only), upFor: seconds
+// it has been up (the Up now list only)
+function sortValue(n, key, { where, upFor } = {}) {
+  switch (key) {
+    case 'done': return isBeaten(entryOf(n)) ? 1 : 0;
+    case 'name': return n.name;
+    case 'lvl': return n.lvl?.[0] != null ? [n.lvl[0], n.lvl[1]] : null;
+    case 'area': return order(zoneName(n.zone), areaJa(n.zone))[0]; // (the name shown first)
+    case 'how': return KIND_LABEL[n.kind];
+    case 'ph': return phText(n, true);
+    case 'added': return Date.parse(addedWhen(n, expOf(n.exp))?.date);
+    case 'now': return stateRank(stateOf(n.i));
+    case 'where': return where?.join(', ');
+    case 'era': return n.retail;
+    case 'yours': return n.yours !== n.retail ? n.yours : null; // ("same" goes last)
+    case 'upfor': return upFor;
+    default: return null;
+  }
+}
 
 // saves one NM's checklist entry: shown at once, put back if the save fails
 async function markNm(key, action, slug) {
@@ -851,25 +874,32 @@ function drawUpList(ups) {
   // (while the server is stopped, up for as long as it was up when the map server last wrote the NMs' state)
   const stopped = S.live?.server_up === false && S.live?.live?.time;
   const now = stopped ? S.live.live.time : Date.now() / 1000 + S.clockOff;
-  let html = '<table class="grid nm-up-table"><thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th title="The release it came with (Japan)">Added</th><th>Now</th><th title="How long ago it came up (from the NM log)">Up for</th></tr></thead><tbody>';
+  let html = '<table class="grid nm-up-table"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM</th><th class="num" data-sort="lvl">Lv</th><th data-sort="area">Area</th><th data-sort="how">How</th><th data-sort="added" title="The release it came with (Japan)">Added</th><th data-sort="now">Now</th><th data-sort="upfor" title="How long ago it came up (from the NM log)">Up for</th></tr></thead><tbody>';
+  // (2.85.0) sorted by a column: one list, without the region headings
+  const upFor = (n) => {
+    const since = upSince(S.events, n.i);
+    return since != null ? Math.max(0, now - since) : null;
+  };
+  const rows = sortRows(ups, S.sort.up, (u, key) => sortValue(u.nm, key, { upFor: upFor(u.nm) }));
   let region = null;
-  for (const u of ups) {
+  for (const u of rows) {
     const n = u.nm;
-    if (u.region !== region) {
+    if (!S.sort.up && u.region !== region) {
       region = u.region;
       const count = ups.filter((x) => x.region === region).length;
       html += `<tr class="nm-up-region" data-region="${esc(region)}"><th colspan="8">${dual(region, regionJa(region))} <span class="muted">${fmt(count)}</span></th></tr>`;
     }
     const st = stateText(u.st, n.kind);
-    const since = upSince(S.events, n.i);
+    const up = upFor(n);
     const cls = [n.i === S.sel ? 'sel' : '', u.hidden ? 'filtered' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
     html += `<tr data-zone="${n.zone}" data-i="${n.i}" class="${cls}"${u.hidden ? ' title="Your filters (Added with / How they spawn / checklist) hide it on the maps and lists"' : ''}>`
       + `<td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
-      + `<td class="muted">${since != null ? esc(clock(Math.max(0, now - since))) : ''}</td></tr>`;
+      + `<td class="muted">${up != null ? esc(clock(up)) : ''}</td></tr>`;
   }
   html += '</tbody></table>';
   if (el.dataset.drawn !== html) { el.innerHTML = html; el.dataset.drawn = html; }
+  markHeads(el, S.sort.up);
 }
 
 // the countdown to the map server's next NM file, once a second while the NMs tab is open; at zero it asks at once
@@ -953,10 +983,12 @@ async function drawRegion(list) {
     el.dataset.drawn = '';
     el.style.gridTemplateColumns = ''; // (the mini maps' grid, 2.22.1)
     el.className = 'nm-found scroll';
-    el.innerHTML = list.length ? `<table class="grid"><thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>Area</th><th>How</th><th>Added</th><th>Now</th></tr></thead><tbody>${list.slice(0, 300).map((n) => {
+    const found = sortRows(list, S.sort.found, sortValue); // (sorted before the cut at 300)
+    el.innerHTML = list.length ? `<table class="grid"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM</th><th class="num" data-sort="lvl">Lv</th><th data-sort="area">Area</th><th data-sort="how">How</th><th data-sort="added">Added</th><th data-sort="now">Now</th></tr></thead><tbody>${found.slice(0, 300).map((n) => {
       const st = stateText(stateOf(n.i), n.kind);
       return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}${lostTo(n) ? ' lost' : ''}"><td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
+    markHeads(el, S.sort.found);
     return;
   }
   $('#nm-region-title').innerHTML = dual(S.region, regionJa(S.region));
@@ -1060,9 +1092,12 @@ async function drawArea(list) {
   for (const sp of a.spawns) (spawnsOf[sp.i] = spawnsOf[sp.i] || []).push(sp);
 
   // the table
-  $('#nm-table tbody').innerHTML = here.map((n) => {
+  const gridsOf = (i) => [...new Set((spawnsOf[i] || []).map((sp) => sp.grid).filter(Boolean))];
+  const rows = sortRows(here, S.sort.area, (n, key) => sortValue(n, key, { where: gridsOf(n.i) }));
+  markHeads($('#nm-table'), S.sort.area);
+  $('#nm-table tbody').innerHTML = rows.map((n) => {
     const st = stateText(stateOf(n.i), n.kind);
-    const where = [...new Set((spawnsOf[n.i] || []).map((sp) => sp.grid).filter(Boolean))];
+    const where = gridsOf(n.i);
     const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
     return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="ph" title="${esc(phText(n))}">${esc(phText(n, true))}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
@@ -1829,6 +1864,24 @@ export function setupNms() {
     store();
     drawAll();
   });
+  // (2.85.0) a column header sorts its table: click, or Enter / space on it (the focus stays on the header)
+  const sortBy = (root, table) => {
+    const act = async (e) => {
+      const th = e.target.closest('th[data-sort]');
+      if (!th || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      const key = th.dataset.sort;
+      S.sort[table] = nextSort(S.sort[table], key);
+      store();
+      await drawAll();
+      if (e.type === 'keydown') root.querySelector(`th[data-sort="${key}"]`)?.focus();
+    };
+    root.addEventListener('click', act);
+    root.addEventListener('keydown', act);
+  };
+  sortBy($('#nm-table'), 'area');
+  sortBy($('#nm-uplist'), 'up');
+  sortBy($('#nm-areas'), 'found');
   const pickRegion = (e) => {
     const g = e.target.closest('[data-region]');
     if (!g || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
