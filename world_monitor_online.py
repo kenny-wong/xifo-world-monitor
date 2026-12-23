@@ -132,6 +132,8 @@ class Online:
                "me": d.get("me") if isinstance(d.get("me"), str) else "",
                "install": d.get("install") if re.fullmatch(r"[0-9a-f]{32}", str(d.get("install") or "")) else "",
                "moved": None}
+        # (2.93.0) the player has said on or off, so the popup does not ask. Before, only the id told: made at the first "on"
+        out["chosen"] = d.get("chosen") is True or out["share"] or bool(out["install"])
         moved = d.get("moved")
         # an address the service gave us counts only while this version still has the address that gave it
         if isinstance(moved, dict) and moved.get("from") == self.home and good_address(moved.get("to")):
@@ -158,6 +160,8 @@ class Online:
                 if not isinstance(body[key], bool):
                     raise ValueError("%s must be true or false" % key)
                 new[key] = body[key]
+        if "share" in new:
+            new["chosen"] = True
         if "every" in body:
             if body["every"] not in EVERY or isinstance(body["every"], bool):
                 raise ValueError("every must be one of %s" % ", ".join(map(str, EVERY)))
@@ -416,7 +420,7 @@ class Online:
                 sends["install"] = s["install"][:6] + "..."     # (whoever has all of it can sync in your place)
             state = ("none" if not self.home else "off" if not s["share"] else "out" if p is None
                      else self.trouble or ("ok" if self.rows_at else "wait"))
-            return {"v": 1, "now": int(now), "state": state, "share": s["share"], "name": s["name"], "anon": s["anon"],
+            return {"v": 1, "now": int(now), "state": state, "share": s["share"], "chosen": s["chosen"], "name": s["name"], "anon": s["anon"],
                     "every": s["every"], "pace": self.pace, "char": p["name"] if p else None,
                     "me": {"name": p["name"], "job": p.get("job"), "sub": p.get("sub") or "", "lvl": p.get("lvl"),
                            "slvl": p.get("slvl") or 0, "zone": p.get("zone"), "x": p.get("x"), "y": p.get("y"), "z": p.get("z"),

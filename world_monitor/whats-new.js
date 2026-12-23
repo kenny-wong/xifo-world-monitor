@@ -3,6 +3,8 @@
 // once per browser at the first page after the update: what it does, how to turn it on, and a moving example of it (the
 // feature's own page with made-up players). It turns nothing on by itself; its button opens the tab. The tab's "See an
 // example" opens it again. shouldShow() is DOM-free (tested).
+// (2.93.0) Never by itself once sharing was turned on or off on this PC (/api/online "chosen"): another browser, or a
+// cleared one, does not ask again.
 export const NEWS_ID = 'live-players';
 const KEY = 'xifo:wm:news:v1';
 
@@ -67,6 +69,6 @@ function open(openTab, sharing) {
 export function setupNews(openTab) {
   const state = () => fetch('/api/online', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const seen = readSeen();
-  if (shouldShow(seen, true)) state().then((d) => { if (shouldShow(readSeen(), d && d.here && d.state !== 'none')) open(openTab, d.share); });
+  if (shouldShow(seen, true)) state().then((d) => { if (shouldShow(readSeen(), d && d.here && d.state !== 'none' && !d.chosen)) open(openTab, d.share); });
   return async () => open(openTab, (await state())?.share);
 }

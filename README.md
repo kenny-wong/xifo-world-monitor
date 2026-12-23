@@ -13,13 +13,16 @@ open it.
 
 ## What you can see
 
+The page opens on the tab you had open last.
+
 ### Live Players
 
 ![Live Players tab: other players on a dimmed map of Vana'diel with their job icons, names and what they are doing, who is online now by area, job and level, and the list of players](docs/screenshots/players.png)
 
 The first tab: see the other people who are playing XI: Forever Offline, and let them see you. **It is off until you turn
 it on**: choose **On, show me**. Everyone stays in their own world: you can't meet, party or trade. After the update a
-popup shows what it looks like, with made-up players; **See an example** on the tab opens it again.
+popup shows what it looks like, with made-up players; **See an example** on the tab opens it again. Your choice is kept:
+once you turned sharing on or off, the popup does not come up again.
 
 - **The map**: each player's job icon with a coloured dot for what they are doing (fighting, resting, travelling, in
   town, crafting, fishing, away), names where there is room, and you in gold. Drag to move, scroll to zoom, point at a

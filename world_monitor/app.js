@@ -13,10 +13,10 @@ import { setupCommands, showCommands } from './commands.js';
 import { areaJa, dual, dualText, lang } from './lang.js';
 import { refreshMe, setupMe } from './me.js';
 import { setupNews } from './whats-new.js';
+import { keepTab, lastTab, startTab } from './last-tab.js';
 
 const REFRESH_MS = 5000;
 const TABS = ['players', 'world', 'nms', 'map', 'me', 'ai', 'server', 'commands'];
-const tabOf = (t) => (t === 'chat' ? 'ai' : t); // (2026-12-03) Party chat is now at the bottom of Local AI
 
 const KINDS = {
   'hunt': { label: 'Hunting', cls: 'k-hunt' },
@@ -46,7 +46,7 @@ const hashParams = new URLSearchParams(location.hash.slice(1));
 // (the Commands tab's address holds its own filters: commands.js reads those)
 const params = hashParams.get('tab') === 'commands' ? new URLSearchParams('tab=commands') : hashParams;
 const view = {
-  tab: TABS.includes(tabOf(params.get('tab'))) ? tabOf(params.get('tab')) : 'world',
+  tab: startTab(location.hash, lastTab(), TABS), // (2.93.0) a plain address: the tab open last
   q: params.get('q') || '',
   show: params.get('show') || 'online',
   kind: params.get('kind') || '',
@@ -62,7 +62,7 @@ let world = null;
 function saveView() {
   if (view.tab === 'commands') return; // (commands.js keeps that tab's address)
   const p = new URLSearchParams();
-  if (view.tab !== 'world') p.set('tab', view.tab);
+  p.set('tab', view.tab); // (Bots too since 2.93.0: a plain address means the tab open last)
   if (view.q) p.set('q', view.q);
   if (view.show !== 'online') p.set('show', view.show);
   if (view.kind) p.set('kind', view.kind);
@@ -72,7 +72,7 @@ function saveView() {
   if (view.sort !== 'lvl') p.set('sort', view.sort);
   if (view.dir === 1) p.set('dir', 'asc');
   if (view.selected) p.set('bot', view.selected);
-  history.replaceState(null, '', p.toString() ? `#${p}` : location.pathname);
+  history.replaceState(null, '', `#${p}`);
 }
 
 // ------------------------------------------------------------------ header and tiles
@@ -304,7 +304,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.92.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.93.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -363,6 +363,7 @@ async function refresh() {
 // ------------------------------------------------------------------ tabs
 function showTab(tab) {
   view.tab = tab;
+  keepTab(tab);
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== tab; });
   // (2.34.0) the World map and (2.92.0) Live Players: a page in a frame, loaded the first time its tab opens (it
   // measures its size then)
@@ -454,13 +455,14 @@ window.addEventListener('wm-map-spot', (e) => {
 
 // a typed address or a link with another #tab= switches tabs too
 window.addEventListener('hashchange', () => {
-  const tab = tabOf(new URLSearchParams(location.hash.slice(1)).get('tab') || 'world');
-  if (!TABS.includes(tab) || tab === view.tab) return;
+  const tab = startTab(location.hash, view.tab, TABS);
+  if (tab === view.tab) return;
   showTab(tab);
   refreshTab();
 });
 
 showTab(view.tab);
+if (!location.hash) saveView(); // (so F5 stays on this tab, whatever another window of the page has open)
 // (2.92.0) the popup about Live Players, once after the update; the tab's "See an example" opens it again
 const showNews = setupNews(() => { showTab('players'); saveView(); });
 window.addEventListener('message', (e) => {

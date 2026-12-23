@@ -779,7 +779,10 @@ import world_monitor_update as update_info
 #          they stand out, their names, what they are doing and the list beside it (user, 2026-12-23: "put this new
 #          feature on separate tab"); the World map is as it was before 2.91.0. After the update a popup shows what it
 #          looks like, with made-up players, and how to turn it on
-VERSION = "2.92.0"
+#   2.93.0 The page opens on the tab you had open last, not always on Bots; a link to a tab still opens that tab. The popup
+#          about Live Players does not come up again once you turned sharing on or off, in any browser on this PC (user,
+#          2026-12-23: "remember their last choice and not asking again")
+VERSION = "2.93.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

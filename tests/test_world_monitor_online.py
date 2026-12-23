@@ -92,6 +92,16 @@ check(w.service.sent == [], "nothing is asked of the service while sharing is of
 check(r["state"] == "off" and not r["share"] and r["players"] == [] and r["char"] == "Naruto", "the page: off, no players")
 check(r["sends"]["name"] == "Naruto" and "made when" in r["sends"]["install"], "the page can show what would be sent, before any id is made")
 check(not os.path.exists(w.o.path), "no file is written either")
+check(r["chosen"] is False, "nothing chosen yet: the popup may tell about it")
+c = World("chosen")
+c.o.change({"every": 900})
+check(not c.fresh().set["chosen"], "another setting is not a choice")
+c.o.change({"share": True})
+c.o.change({"share": False})
+check(c.fresh().set["chosen"] and not c.fresh().set["share"] and c.fresh().report(T)["chosen"], "on, then off: off is remembered, and that it was chosen")
+with open(c.o.path, "w", encoding="utf-8") as f:
+    json.dump({"v": 1, "share": False, "install": "ab" * 16}, f)
+check(c.fresh().set["chosen"], "turned off in 2.92.0 or before: chosen too")
 n = World("none", url="")
 try:
     n.o.change({"share": True})
@@ -173,6 +183,7 @@ check(again.set["every"] == 900 and again.set["share"] and not again.set["anon"]
 with open(w.o.path, "w", encoding="utf-8") as f:
     f.write("not json")
 check(w.fresh().set["share"] is False, "a broken settings file: off")
+check(w.fresh().set["chosen"] is False, "and nothing chosen yet")
 
 print("== off again, and logging out")
 w.o.change({"share": False})
@@ -349,6 +360,15 @@ if shutil.which("node"):
                           "const {shouldShow: s, NEWS_ID: n} = await import(%s); console.log(JSON.stringify([s([], true), s([n], true), s(['x'], true), "
                           "s([], false), s([], null), s(null, true)]))" % json.dumps(news)], capture_output=True, text=True, timeout=30)
     check(out.stdout.strip() == "[true,false,true,false,false,false]", "the popup: once, only when the program has the feature (%s)" % (out.stdout + out.stderr)[:300])
+    last = news.replace("whats-new.js", "last-tab.js")
+    out = subprocess.run(["node", "--input-type=module", "-e",
+                          "const {startTab: s, lastTab, keepTab} = await import(%s); const T = ['players','world','nms','ai']; keepTab('nms');"
+                          "console.log(JSON.stringify([s('', null, T), s('', 'nms', T), s('#', 'nms', T), s('#tab=players', 'nms', T), s('#tab=world', 'nms', T),"
+                          "s('#show=all', 'nms', T), s('', 'gone', T), s('#tab=gone', 'nms', T), s('#tab=chat', null, T), lastTab()]))" % json.dumps(last)],
+                         capture_output=True, text=True, timeout=30)
+    check(out.stdout.strip() == '["world","nms","nms","players","world","world","world","world","ai",null]',
+          "the page opens on the address's tab, a plain address on the last one, and storage may be blocked (%s)" % (out.stdout + out.stderr)[:300])
+check('href="./#tab=world" data-tab="world"' in html, "the Bots link names its tab (a plain address is the last tab)")
 httpd.shutdown()
 
 shutil.rmtree(tmp, ignore_errors=True)
