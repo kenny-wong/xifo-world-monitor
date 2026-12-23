@@ -9,6 +9,7 @@ import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { declutter } from "./labels.js";
 import { MapViewer } from "./viewer.js";
+import { FRESH_MS, MANY_BOTS, MANY_PLAYERS, nextAreas, scatter, warpEvents } from "./warp.js";
 import { START_BOX, viewForBox, worldToScreen } from "./view.js";
 
 const SETTINGS_KEY = "xifo:wm:players:v1";
@@ -247,6 +248,75 @@ async function main() {
     tip.hidden = true;
   });
 
+  // ---- the warp light (2.97.0): who arrived, left or jumped since the last read ----
+  const areasNext = nextAreas(zonesData);
+  const still = () => EXAMPLE || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const lastRead = { players: { at: 0, rows: null }, bots: { at: 0, rows: null } };
+  // the changes of one kind since its last read; none after a long gap
+  function changes(kind, rows) {
+    const s = lastRead[kind], fresh = s.rows && Date.now() - s.at < FRESH_MS;
+    const events = fresh ? warpEvents(s.rows, rows, areasNext) : [];
+    s.at = Date.now();
+    s.rows = rows;
+    return events;
+  }
+  function playerChanges() {
+    // (without a list of ours nobody has arrived or left: the next good one is where the comparing starts again)
+    if (!data.share || data.state !== "ok" || data.last == null) {
+      lastRead.players.rows = null;
+      return [];
+    }
+    return changes("players", new Map([...offline().map((r) => [r.id, { ...r, off: true }]), ...shown().map((r) => [r.id, r])]));
+  }
+  // a short-lived light at a spot, which goes with the map as the icons do
+  function light(cls, at, off, html, ms) {
+    const el = document.createElement("div");
+    el.className = `fx ${cls}`;
+    el.innerHTML = html;
+    el.style.left = `${at[0]}px`;
+    el.style.top = `${at[1]}px`;
+    el.style.setProperty("--dx", `${off[0]}px`);
+    el.style.setProperty("--dy", `${off[1]}px`);
+    viewer.markers.append(el);
+    setTimeout(() => el.remove(), ms);
+    return el;
+  }
+  const offsetOf = (el) => (el ? [parseFloat(el.style.getPropertyValue("--dx")) || 0, parseFloat(el.style.getPropertyValue("--dy")) || 0] : [0, 0]);
+  const unseen = (el, ms) => el?.animate([{ opacity: 0 }, { opacity: 0 }], { duration: ms });
+  const TAGS = { "in online": "warpOnline", "in moved": "warpHere", "out moved": "warpAway", "out loggedOut": "warpLoggedOut", "out left": "warpLeft" };
+  // was: each icon's offset before the map was drawn anew
+  function warpPlayers(events, was) {
+    const far = viewer.view.s < FAR_S && shown().length >= COUNT_FROM; // (counts by region: no icons to light up)
+    if (still() || far || events.length > MANY_PLAYERS) return;
+    for (const { id, dir, why, row } of events) {
+      const s = spotOf(row);
+      if (!s || opts.hide.has(doingOf(row))) continue;
+      const after = why === "moved" && dir === "in" ? 1300 : 0; // (the old spot empties first)
+      const icon = () => marks.get(`p:${id}`);
+      const play = () => light(`big ${dir}`, s.at, dir === "in" ? offsetOf(icon()) : was.get(`p:${id}`) || [0, 0],
+        `<i class="beam"></i>${iconHtml(row.job)}<i class="ring"></i><i class="ring two"></i>${"<i class=\"spark\"></i>".repeat(5)}<i class="tag">${esc(tr(TAGS[`${dir} ${why}`], { n: nameOf(row) }))}</i>`, 3300);
+      if (dir === "in") unseen(icon(), after + 1600);
+      else if (why === "loggedOut") marks.get(`o:${id}`)?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 0.9 }], { duration: 1600 });
+      if (after) setTimeout(play, after);
+      else play();
+    }
+  }
+  // bots: a small light. All of them come in a wave when the page is opened, and when the game starts.
+  function warpBots() {
+    const rows = new Map(bots.map((b) => [b.id, b]));
+    const first = lastRead.bots.rows === null, since = changes("bots", rows);
+    const events = first ? warpEvents(new Map(), rows, areasNext) : since;
+    if (still()) return;
+    const wave = events.filter((e) => e.dir === "in").length > MANY_BOTS, gone = events.filter((e) => e.dir === "out").length > MANY_BOTS;
+    events.forEach(({ id, dir, why, row }, i) => {
+      const s = spotOf(row);
+      if (!s || (dir === "out" && gone)) return;
+      const d = dir === "out" ? 0 : first || wave ? scatter(i) : why === "moved" ? 0.6 : 0;
+      light(`bot ${dir}`, s.at, [0, 0], `<i class="beam"></i>${iconHtml(row.job)}`, (d + 0.8) * 1000).style.setProperty("--d", `${d}s`);
+      if (dir === "in") unseen(marks.get(`b:${id}`), (d + 0.8) * 1000);
+    });
+  }
+
   // ---- the sides ----
   const bar = (n, max) => `<span class="bar"><i data-w="${Math.round((n / Math.max(1, max)) * 100)}"></i></span>`;
   function drawState() {
@@ -391,7 +461,10 @@ async function main() {
     if (brief !== told && window.parent !== window) window.parent.postMessage({ wmShare: JSON.parse(brief) }, location.origin); // (the top bar's switch)
     told = brief;
     nextAt = now() + d.next;
+    const events = playerChanges();
+    const was = new Map(events.map((e) => [`p:${e.id}`, offsetOf(marks.get(`p:${e.id}`))]));
     draw();
+    warpPlayers(events, was);
   }
   async function ask() {
     const d = await fetch(API, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -403,8 +476,10 @@ async function main() {
     if (!opts.showBots || Date.now() < botsAt) return;
     botsAt = Date.now() + POLL_MS - 100; // (a big answer: not at every quick look for the first list)
     const w = await fetch("/api/world", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    bots = (w?.bots || []).filter((b) => b.online && b.x != null && b.z != null);
+    if (!w) return; // (one missed read is not every bot leaving)
+    bots = (w.bots || []).filter((b) => b.online && b.x != null && b.z != null);
     drawBots();
+    if (opts.showBots) warpBots();
   }
   async function change(body) {
     fail = "";

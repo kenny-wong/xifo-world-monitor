@@ -804,7 +804,11 @@ import world_monitor_update as update_info
 #          map I have and where can I buy them or get them? group those map with region")
 #   2.96.1 Live Players: you are at the top of the "Online now" list, marked YOU; "Offline now" comes right under that
 #          list and shows when nobody is in it too (user, 2026-12-23: "show me on the online list of top")
-VERSION = "2.96.1"
+#   2.97.0 Live Players: a warp light shows who arrives and who goes. Your bots get a small one; players a tall one with
+#          rings, sparks and a tag ("is online", "logged out", "left", "moved here"), blue arriving and orange leaving.
+#          Walking or riding into the next area, or a boat or airship, shows none (user, 2026-12-23: "can the bots pop in
+#          to map with some effects?", picked D, "also make same effect for Players but more obvious")
+VERSION = "2.97.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
