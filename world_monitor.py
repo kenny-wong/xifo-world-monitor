@@ -791,7 +791,9 @@ import world_monitor_update as update_info
 #          "Offline now", with when they were last active; that goes for you too. Turning sharing off still takes you off
 #          at once. The top bar shows whether you share, and turns it on or off. Check for updates, under the version,
 #          asks GitHub right away; by itself the monitor asks once a day (user, 2026-12-23)
-VERSION = "2.94.0"
+#   2.94.1 The monitor asks GitHub for a newer version once an hour while its page is open, not once a day, so an update
+#          shows sooner (user, 2026-12-23)
+VERSION = "2.94.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

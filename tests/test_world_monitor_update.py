@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -124,7 +125,13 @@ try:
     check(gh.calls == ["https://api.github.com/repos/kenny-wong/xifo-world-monitor/releases/latest"], "one request")
     u2 = up.Updater("2.6.0", here=copy, cache_path=os.path.join(tmp, "cache.json"), fetcher=gh, now=lambda: clock["t"] + 3600)
     check(u2.status(refresh=True)["available"] and len(gh.calls) == 1 and not u2.checking,
-          "a fresh copy reads the kept answer and does not ask again within a day")
+          "a fresh copy reads the kept answer and does not ask again within an hour")
+    u2.now = lambda: clock["t"] + 3601
+    u2.status(refresh=True)
+    until = time.time() + 5
+    while (u2.checking or len(gh.calls) < 2) and time.time() < until:
+        time.sleep(0.02)
+    check(len(gh.calls) == 2 and not u2.checking, "(2.94.1) after an hour it asks again by itself")
     gh.fail = "no network"
     clock["t"] += 2 * 24 * 3600
     st = u.check()

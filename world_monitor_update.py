@@ -2,7 +2,7 @@
 tests/test_world_monitor_update.py with a stand-in GitHub).
 
 Each version of the monitor is published as a GitHub release of github.com/kenny-wong/xifo-world-monitor (tag vX.Y.Z,
-its notes; tools/make_release.py). The running monitor asks GitHub for the newest release at most once a day (one small
+its notes; tools/make_release.py). The running monitor asks GitHub for the newest release at most once an hour (one small
 request, no data about you), keeps the answer in the kit's logs/world_monitor_update.json, and the page shows a notice
 with the release notes and an Update button.
 
@@ -37,8 +37,7 @@ import world_monitor_paths as paths
 
 REPO = "kenny-wong/xifo-world-monitor"
 API = "https://api.github.com"
-CHECK_EVERY_S = 24 * 3600       # GitHub is asked at most this often (a failed ask is tried again after an hour)
-RETRY_S = 3600
+CHECK_EVERY_S = 3600            # GitHub is asked at most this often, after a failed ask too (a day before 2.94.1)
 ALLOWED_HOSTS = ("api.github.com", "codeload.github.com", "github.com",
                  # (2.81.0) where github.com sends a release file's download
                  "release-assets.githubusercontent.com", "objects.githubusercontent.com")
@@ -246,7 +245,7 @@ class Updater:
     def status(self, refresh=True):
         """{current, latest, available, can_update, why_not, checked, error, checking, busy}."""
         age = self.now() - (self.cache.get("checked") or 0)
-        stale = age > (RETRY_S if self.cache.get("error") else CHECK_EVERY_S)
+        stale = age > CHECK_EVERY_S
         if refresh and stale and not self.checking:
             with self.lock:
                 self.checking = True

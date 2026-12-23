@@ -228,7 +228,7 @@ async function refreshUpdate() {
     return;
   }
   drawUpdate();
-  if (update.checking) setTimeout(refreshUpdate, 5000); // (2.94.0) GitHub is being asked right now: its answer, not in 30 minutes
+  if (update.checking) setTimeout(refreshUpdate, 5000); // (2.94.0) GitHub is being asked right now: its answer, not at the next look
 }
 
 // (2.94.0) Check for updates: asks GitHub now. A version put off with Later shows again, since you asked.
@@ -272,7 +272,7 @@ export function drawHeader(w, why = null) {
   if (w || restarting) drawMonitor(world);
 }
 
-// Once per page: the banners' buttons, and the update check (the monitor itself asks GitHub at most once a day).
+// Once per page: the banners' buttons, and the update check (the monitor itself asks GitHub at most once an hour).
 // version: the page's own version for a program too old to say (null when the page has none).
 export function setupHeader(version = null) {
   fallbackVersion = version;
@@ -305,7 +305,7 @@ export function setupHeader(version = null) {
       });
   });
   refreshUpdate();
-  setInterval(refreshUpdate, 30 * 60 * 1000);
+  setInterval(refreshUpdate, 10 * 60 * 1000);   // (2.94.1) every 30 minutes before
 }
 
 // For a page without its own /api/world polling: the header alone, every 5 s.
