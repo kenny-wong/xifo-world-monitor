@@ -789,7 +789,8 @@ import world_monitor_update as update_info
 #          second now ends by itself (user, 2026-12-23: "only one copy can run")
 #   2.94.0 Live Players: who logged out stays for a day, greyed, at the last place on the map and in a list of their own,
 #          "Offline now", with when they were last active; that goes for you too. Turning sharing off still takes you off
-#          at once. The top bar shows whether you share, and turns it on or off (user, 2026-12-23)
+#          at once. The top bar shows whether you share, and turns it on or off. Check for updates, under the version,
+#          asks GitHub right away; by itself the monitor asks once a day (user, 2026-12-23)
 VERSION = "2.94.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

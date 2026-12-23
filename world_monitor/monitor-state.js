@@ -74,6 +74,15 @@ export function updateNotice(u, dismissed) {
   };
 }
 
+// (2.94.0, user 2026-12-23: "add button to Check update from github so that it can update more soon") What the Check for
+// updates button says once GitHub was asked. u: the answer (null: the monitor did not answer).
+export function checkResult(u) {
+  if (!u) return { cls: 'bad', text: 'Check failed', title: 'The World monitor does not answer.' };
+  if (u.error) return { cls: 'bad', text: 'Check failed', title: `GitHub could not be asked: ${u.error}` };
+  if (u.available && u.latest) return { cls: 'ok', text: `${u.latest.version} is out`, title: 'See the notice at the top of the page.' };
+  return { cls: 'ok', text: 'Up to date', title: `${u.current} is the newest version.` };
+}
+
 // (2.6.0) the server add-on (/api/world addon): installing it failed, or it changed after the map server started (the
 // map server reads its Lua only when it starts). Returns null, or { kind, text }.
 export function addonNotice(a) {

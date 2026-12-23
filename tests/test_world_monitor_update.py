@@ -293,6 +293,10 @@ try:
         check(n and "Restart the map server" in n[5]["text"] and n[5]["button"] == "Restart add-on" and n[6] is None and n[7] is None,
               "the add-on waiting for a map server restart, with a Restart add-on button")
         check(n and "map server running since" in n[8]["text"] and "add-on changed" in n[8]["text"], "  with when the map server started and when the add-on changed")
+        res = subprocess.run(["node", "-e", "import(%s).then((m) => console.log(JSON.stringify([null, {error: 'no route', available: true, latest: {version: '9.9.0'}}, "
+                              "{available: true, latest: {version: '9.9.0'}}, {available: false, current: '2.6.0'}].map((u) => m.checkResult(u).text))))" % json.dumps(page)],
+                             capture_output=True, text=True, timeout=30)
+        check(res.stdout.strip() == '["Check failed","Check failed","9.9.0 is out","Up to date"]', "(2.94.0) Check for updates: what it says (%s)" % (res.stdout + res.stderr)[:300])
         # (2.66.0) the banner with its button: asking, restarting, what came of it, and when it goes
         bcases = ("const n = m.addonNotice({ pending: true }); const f = m.addonNotice({ install: { ok: false, message: 'x' } }); "
                   "console.log(JSON.stringify([m.addonBanner(n, null), m.addonBanner(null, null), "

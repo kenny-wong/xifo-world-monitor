@@ -6,7 +6,7 @@
 import { drawServer } from './ai.js';
 import { loadAreas, setupLangButton } from './lang.js';
 import { shareFromWorld } from './share-switch.js';
-import { addonBanner, addonNotice, autoReload, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
+import { addonBanner, addonNotice, autoReload, checkResult, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -228,6 +228,37 @@ async function refreshUpdate() {
     return;
   }
   drawUpdate();
+  if (update.checking) setTimeout(refreshUpdate, 5000); // (2.94.0) GitHub is being asked right now: its answer, not in 30 minutes
+}
+
+// (2.94.0) Check for updates: asks GitHub now. A version put off with Later shows again, since you asked.
+async function checkUpdate() {
+  const el = $('#upd-check');
+  el.disabled = true;
+  el.className = '';
+  el.textContent = 'Checking...';
+  let answer = null;
+  try {
+    const r = await fetch('/api/update', { method: 'POST', headers: { 'X-World-Monitor': 'update', 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check' }) });
+    if (r.ok) answer = await r.json();
+  } catch { /* said below */ }
+  if (answer) {
+    update = answer;
+    updateError = '';
+    if (!answer.error) try { localStorage.removeItem(LATER_KEY); } catch { /* storage blocked */ }
+    drawUpdate();
+  }
+  const said = checkResult(answer);
+  el.disabled = false;
+  el.className = said.cls;
+  el.textContent = said.text;
+  const title = el.title;
+  el.title = said.title;
+  setTimeout(() => {
+    el.className = '';
+    el.textContent = 'Check for updates';
+    el.title = title;
+  }, 8000);
 }
 
 // ------------------------------------------------------------------ what the pages call
@@ -256,6 +287,7 @@ export function setupHeader(version = null) {
     addonAct = null;
     drawAddon(world);
   });
+  $('#upd-check').addEventListener('click', () => { if ($('#upd-check').textContent === 'Check for updates') checkUpdate(); });
   $('#upd-later').addEventListener('click', () => {
     try { localStorage.setItem(LATER_KEY, update && update.latest ? update.latest.version : ''); } catch { /* storage blocked */ }
     drawUpdate();

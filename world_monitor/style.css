@@ -403,6 +403,12 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 #areas tr.in-place td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 /* (2.46.1) "v2.46.1 · by kenny-wong" beside the title, like the Character Editor's; the version links to the repo */
 .credit { color: var(--muted); font-size: 13px; white-space: nowrap; }
+/* (2.94.0) under the version, so that the top bar gets no wider */
+#upd-check { display: block; margin: 2px 0 0 -7px; padding: 1px 7px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, .06); color: var(--muted); font: inherit; font-size: 12px; line-height: 17px; cursor: pointer; }
+#upd-check:hover { background: rgba(255, 255, 255, .14); color: var(--text); }
+#upd-check:disabled { cursor: progress; }
+#upd-check.ok { color: var(--on); }
+#upd-check.bad { color: var(--warn); }
 .version { color: var(--muted); font-variant-numeric: tabular-nums; text-decoration: none; }
 a.version:hover { color: var(--text, #e6e8ee); text-decoration: underline; }
 
@@ -1432,9 +1438,9 @@ td.added { white-space: nowrap; }
 /* (2.92.0) with eight tabs the top bar shrinks in steps, so that it never pushes the page sideways: the server chips
    become dots (the name and state are in each one's title), the tabs move closer, their icons go, then two rows */
 @media (max-width: 2190px) { .top-chips .schip { font-size: 0; gap: 0; padding: 5px; } .top-chips .schip i { width: 9px; height: 9px; } }
-@media (max-width: 1910px) { .tabs a { padding: 7px 10px; gap: 6px; font-size: 14px; } .top { gap: 10px 12px; } }
+@media (max-width: 1935px) { .tabs a { padding: 7px 10px; gap: 6px; font-size: 14px; } .top { gap: 10px 12px; } }
 @media (max-width: 1770px) { .top .tabs .ticon { display: none; } }
-@media (max-width: 1570px) { .top { flex-wrap: wrap; } }
+@media (max-width: 1585px) { .top { flex-wrap: wrap; } }
 @media (max-width: 640px) { .brand { flex-wrap: wrap; } }
 /* (2.94.0) sharing with other players, on or off: share-switch.js */
 .share-switch { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 4px 12px 4px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
