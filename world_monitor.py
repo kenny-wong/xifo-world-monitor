@@ -766,7 +766,9 @@ import world_monitor_update as update_info
 #          San, can I also check other Nation missions?")
 #   2.88.0 Quest guide: places show as map squares ("H-8") in place of the game's own coordinates, and each opens the
 #          World map on that area with the spot marked (user, 2026-12-23: "it is not readable for user")
-VERSION = "2.88.0"
+#   2.89.0 Quest guide: a map square pops up the area's map over the guide, with the spot marked, in place of switching
+#          to the World map; a button in the popup still goes there (user, 2026-12-23: "pop up the map on same page")
+VERSION = "2.89.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -1377,3 +1377,25 @@ td.added { white-space: nowrap; }
 .g-map:hover { background: rgba(143, 182, 255, .12); }
 .g-wiki-head a { color: #8fb6ff; text-decoration: none; border-radius: 3px; }
 .g-wiki-head a:hover { background: rgba(143, 182, 255, .12); }
+
+/* a quest guide's map square: the area map in a popup, the spot ringed */
+.map-pop { --mp: min(92vw, 100vh - 110px, 1100px); width: var(--mp); max-width: none; max-height: none; margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); overflow: hidden; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+.map-pop::backdrop { background: rgba(0, 0, 0, .65); }
+.mp-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.mp-head .btn { flex: none; white-space: nowrap; }
+.mp-title { margin: 0 auto 0 0; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
+.mp-map { position: relative; width: var(--mp); aspect-ratio: 1; background: #2a2418; }
+.mp-map img { display: block; width: 100%; height: 100%; }
+.mp-map.failed img, .mp-map.failed .mp-pin { visibility: hidden; }
+.mp-none { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: #d8d2c4; }
+.mp-none[hidden] { display: none; }
+.mp-pin { position: absolute; width: 0; height: 0; pointer-events: none; }
+.mp-pin::before, .mp-pin::after { content: ""; position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; box-sizing: border-box; border: 3px solid #e11d48; border-radius: 50%; }
+.mp-pin::before { box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff; }
+.mp-pin::after { animation: mp-pulse 1.4s ease-out infinite; }
+.mp-pin b { position: absolute; left: 0; bottom: 16px; transform: translateX(-50%); white-space: nowrap; padding: 2px 8px; border-radius: 6px; background: #14110a; color: #fff; font: 700 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+.mp-pin.below b { bottom: auto; top: 16px; }
+.mp-pin.left b { transform: translateX(-12px); }
+.mp-pin.right b { transform: translateX(calc(-100% + 12px)); }
+@keyframes mp-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(2.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mp-pin::after { animation: none; opacity: 0; } }

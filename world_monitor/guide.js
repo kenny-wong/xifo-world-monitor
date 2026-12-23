@@ -5,6 +5,7 @@
 // the reward, and the walkthroughs of BG Wiki and FF11用語辞典 side by side. /api/guide gives the first parts at once;
 // each wiki comes from /api/guide/wiki when the panel opens (the monitor keeps the pages, and serves their pictures).
 import { areaJa, dual, lang } from './lang.js';
+import { closeMapPop, mapPopOpen, showMapPop } from './map-pop.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,12 +65,13 @@ export function guideLangs(chosen, withOther) {
 
 const LANG_NAME = { en: 'English', ja: '日本語' };
 
-// A spot's map square ("(H-8)"; "(map)" off the lettered grid) as a link that shows it on the World map; nothing
+// A spot's map square ("(H-8)"; "(map)" off the lettered grid) as a link that pops up the area's map there; nothing
 // where no map of the area has it
 export function spotLink(p, name) {
   if (!p || p.map == null || !Array.isArray(p.c)) return '';
   return ` <a href="#" class="g-map" data-zone="${Number(p.zone)}" data-map="${Number(p.map)}" data-x="${Number(p.c[0])}"`
-    + ` data-y="${Number(p.c[1])}" data-grid="${esc(p.grid)}" data-name="${esc(name)}" title="Show it on the World map">(${esc(p.grid || 'map')})</a>`;
+    + ` data-y="${Number(p.c[1])}" data-grid="${esc(p.grid)}" data-name="${esc(name)}"`
+    + ` data-area="${esc(p.area)}" title="Show it on the map">(${esc(p.grid || 'map')})</a>`;
 }
 
 // One way to get a need, as a line of HTML
@@ -284,6 +286,7 @@ export async function openGuide(kind, log, id, char) {
 }
 
 export function closeGuide() {
+  closeMapPop();
   open = null;
   shown = null;
   asked += 1;
@@ -313,9 +316,7 @@ export function setupGuide(currentChar) {
     if (spot) {
       e.preventDefault();
       const d = spot.dataset;
-      window.dispatchEvent(new CustomEvent('wm-map-spot', { detail: {
-        zone: Number(d.zone), map: Number(d.map), x: Number(d.x), y: Number(d.y), grid: d.grid, name: d.name,
-      } }));
+      showMapPop({ zone: Number(d.zone), map: Number(d.map), x: Number(d.x), y: Number(d.y), grid: d.grid, name: d.name, area: d.area });
       return undefined;
     }
     const link = e.target.closest('.g-link');
@@ -328,7 +329,7 @@ export function setupGuide(currentChar) {
     return undefined;
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && open) closeGuide();
+    if (e.key === 'Escape' && open && !mapPopOpen()) closeGuide(); // Esc closes the map popup first
   });
   // the top bar's EN | JP: the open guide follows it
   window.addEventListener('wm-lang', () => { if (open) drawLangs(); });
