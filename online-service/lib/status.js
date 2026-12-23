@@ -7,8 +7,9 @@ export const EVERY = [60, 300, 900, 1800, 3600]; // the player's choice, seconds
 export const PACES = [60, 120, 300, 600, 900, 1800, 3600]; // what the service may ask for
 export const DAILY_SYNCS = 40000;
 export const KEEP_S = 3 * 3600; // a row goes this long after its last sync
+export const OFFLINE_S = 86400; // or this long, shown as offline, when its monitor asked for that (keep)
 export const MIN_GAP_S = 15; // one player's syncs are at least this far apart
-export const COLS = ["id", "name", "job", "sub", "lv", "slv", "zone", "x", "y", "z", "doing", "every", "age"];
+export const COLS = ["id", "name", "job", "sub", "lv", "slv", "zone", "x", "y", "z", "doing", "every", "age", "keep"];
 
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 const round10 = (v) => Math.round(v / 10) * 10 + 0; // (+ 0: no -0)
@@ -30,8 +31,9 @@ export function readStatus(body) {
   if (!Array.isArray(pos) || pos.length !== 3 || !pos.every((v) => typeof v === "number" && Math.abs(v) <= 5000)) return { error: "bad position" };
   if (!DOING.includes(body.doing)) return { error: "unknown activity" };
   if (!EVERY.includes(body.every)) return { error: "bad interval" };
+  if (body.keep !== undefined && typeof body.keep !== "boolean") return { error: "bad keep" };
   const [x, y, z] = pos.map(round10);
-  return { install: body.install, row: { name: name && name[0].toUpperCase() + name.slice(1).toLowerCase(), job: body.job, sub, lv, slv, zone, x, y, z, doing: body.doing, every: body.every } };
+  return { install: body.install, row: { name: name && name[0].toUpperCase() + name.slice(1).toLowerCase(), job: body.job, sub, lv, slv, zone, x, y, z, doing: body.doing, every: body.every, keep: body.keep ? 1 : 0 } };
 }
 
 export const validInstall = (s) => typeof s === "string" && /^[0-9a-f]{32}$/.test(s);
@@ -57,13 +59,17 @@ export function paceFor(rows, budget = DAILY_SYNCS) {
 // A row is old news after 2.5 of its intervals. pace: the interval the service asked for, when longer.
 export const isGone = (age, every, pace = 0) => age > Math.max(every, pace) * 2.5 + 5;
 
-// The table's rows as the list everyone gets: arrays in the order of COLS, the newest news first.
+// The table's rows as the lists everyone gets: arrays in the order of COLS, the newest news first. players: who plays
+// now. offline: who logged out or went quiet within the last day, where they were last (only rows with keep; a list
+// of its own, so that older monitors do not show them as playing).
 export function listOf(rows, nowMs, budget) {
   const aged = rows.map((r) => ({ ...r, age: Math.max(0, Math.round((nowMs - Date.parse(r.seen)) / 1000)) }));
-  const pace = paceFor(aged.map((r) => ({ every: r.every_s, age: r.age })), budget);
-  const players = aged.filter((r) => !isGone(r.age, r.every_s, pace)).sort((a, b) => a.age - b.age).slice(0, 2000)
-    .map((r) => [r.id, r.name, r.job, r.sub, r.lv, r.slv, r.zone, r.x, r.y, r.z, r.doing, Math.max(r.every_s, pace), r.age]);
-  return { pace, players };
+  const on = aged.filter((r) => !r.off);
+  const pace = paceFor(on.map((r) => ({ every: r.every_s, age: r.age })), budget);
+  const out = (r) => r.off || isGone(r.age, r.every_s, pace);
+  const list = (rows2, max) => rows2.sort((a, b) => a.age - b.age).slice(0, max)
+    .map((r) => [r.id, r.name, r.job, r.sub, r.lv, r.slv, r.zone, r.x, r.y, r.z, r.doing, Math.max(r.every_s, pace), r.age, r.keep ? 1 : 0]);
+  return { pace, players: list(aged.filter((r) => !out(r)), 2000), offline: list(aged.filter((r) => out(r) && r.keep && r.age < OFFLINE_S), 1000) };
 }
 
 // Counts requests per key in memory: allow(key) is false after max in a window. Nothing is written down.

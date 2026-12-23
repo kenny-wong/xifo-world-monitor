@@ -41,7 +41,7 @@ function build(openTab, sharing) {
       <h3>${sharing ? 'Where to find it' : 'How to turn it on'}</h3>
       <ol>${sharing ? '<li>Open the <b>Live Players</b> tab, the first one at the top. You are sharing already.</li>'
     : '<li>Open the <b>Live Players</b> tab, the first one at the top.</li><li>Choose <b>On, show me</b>.</li><li>Log in to the game. Your character and everyone else who shares appear on the map.</li>'}</ol>
-      <p class="news-privacy">${sharing ? '' : '<b>It is off until you turn it on.</b> '}Only people who share can see each other. They see your name (or Anonymous), job, level, area, rough position and what you are doing. You can turn it off at any time.</p>
+      <p class="news-privacy">${sharing ? '' : '<b>It is off until you turn it on.</b> '}Only people who share can see each other. They see your name (or Anonymous), job, level, area, rough position and what you are doing. After you log out, your last place stays on their map in grey for up to a day. You can turn it off at any time, here or in the top bar: then you are taken off at once.</p>
       <div class="news-acts"><button type="button" class="btn news-go">Open Live Players</button> <button type="button" class="btn news-later">Not now</button></div>
     </div>`;
   document.body.append(box);

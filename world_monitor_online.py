@@ -8,6 +8,10 @@ What a sync sends: a random id made on this PC (the service keeps only a hash of
 support job, levels, area, position rounded to 10 yalms, what you are doing and how often you sync. The answer is
 everyone's list and how long to wait before the next sync; the service has no other way to read the list.
 
+(2.94.0) Logging out leaves your last row there for a day, shown as offline ("keep" in a sync asks for that; the service
+drops the rows of older monitors, which told their players so). Turning sharing off takes it away at once: that is
+tried again until the service has heard it, also after a restart ("leave" in the settings).
+
 Tested by tests/test_world_monitor_online.py with a stand-in service.
 """
 import json
@@ -28,7 +32,8 @@ import world_monitor_update as update_info
 SERVICE_URL = "https://xifo-world-monitor.pages.dev"      # the shared service; "" = there is none, and the page says so
 EVERY = (60, 300, 900, 1800, 3600)      # how often to sync, the player's choice (seconds)
 WATCH_S = 5                     # how often the live file is looked at while sharing is on
-OUT_S = 120                     # logged out this long (longer than a change of area): off the others' maps
+OUT_S = 120                     # logged out this long (longer than a change of area): offline on the others' maps
+OFFLINE_S = 86400               # (2.94.0) who logged out shows there for a day, greyed, at the last place
 STILL_S = 600                   # nothing done for this long: away
 FIGHT_S = 45                    # still fighting this long after the last fight (the walk to the next monster)
 CRAFT_S = 60                    # the same for crafting and fishing (the pause between two tries)
@@ -109,9 +114,10 @@ class Online:
         self.seen = {}                      # name -> what it did lately (observe)
         self.here = []                      # the players logged in at the last look
         self.here_at = 0
-        self.on_map = False                 # the service has a row of ours
-        self.leave_due = False
-        self.rows, self.rows_at = [], None
+        self.on_map = False                 # the service has a row of ours that says we play
+        # "gone": sharing was turned off, the row must go. "off": logged out, it stays as offline
+        self.leave_due, self.leave_at, self.leave_fails = "gone" if self.set["leave"] else None, 0, 0
+        self.rows, self.offline, self.rows_at = [], [], None
         self.spots = {}                     # (area, x, y, z) -> its place on the area's map
         self.pace, self.you = 60, None
         self.next_at, self.last_try, self.fails = 0, 0, 0
@@ -134,6 +140,7 @@ class Online:
                "moved": None}
         # (2.93.0) the player has said on or off, so the popup does not ask. Before, only the id told: made at the first "on"
         out["chosen"] = d.get("chosen") is True or out["share"] or bool(out["install"])
+        out["leave"] = d.get("leave") is True and not out["share"] and bool(out["install"])
         moved = d.get("moved")
         # an address the service gave us counts only while this version still has the address that gave it
         if isinstance(moved, dict) and moved.get("from") == self.home and good_address(moved.get("to")):
@@ -179,6 +186,8 @@ class Online:
             self.set.update(new)
             if self.set["share"] and not self.set["install"]:
                 self.set["install"] = secrets.token_hex(16)     # (made only when sharing is first turned on)
+            if was["share"] != self.set["share"]:
+                self.set["leave"] = was["share"]
             try:
                 self._save()
             except OSError:
@@ -187,9 +196,11 @@ class Online:
             if self.set == was:
                 return
             if was["share"] and not self.set["share"]:
-                self.leave_due = self.on_map
-                self.rows, self.rows_at, self.trouble = [], None, None
+                self.leave_due, self.leave_at, self.leave_fails = "gone", 0, 0
+                self.rows, self.offline, self.rows_at, self.trouble = [], [], None, None
             elif self.set["share"]:
+                if self.leave_due == "gone":
+                    self.leave_due = None
                 # sent soon, not at once: a name typed in steps is one sync. A pause of the service still holds
                 self.next_at = max(self.last_try + SOON_S, self.paused_until) if was["share"] else self.paused_until
         self.wake.set()
@@ -252,7 +263,7 @@ class Online:
         return {"v": 1, "install": self.set["install"] or "(made when you turn sharing on)", "name": name, "job": p["job"],
                 "sub": sub, "lv": int(p.get("lvl") or 1), "slv": int(p.get("slvl") or 0) if sub else 0,
                 "zone": int(p["zone"]), "pos": [round10(p.get(k) or 0) for k in ("x", "y", "z")],
-                "doing": self.doing(p, now), "every": self.set["every"]}
+                "doing": self.doing(p, now), "every": self.set["every"], "keep": True}
 
     # ---- the syncs ----
     def look(self, now):
@@ -268,8 +279,8 @@ class Online:
                 self.observe(players, now)
             elif self.here and now - self.here_at > OUT_S:
                 self.here, self.seen = [], {}
-                self.leave_due = self.leave_due or self.on_map
-                self.rows, self.rows_at = [], None      # (only who shares sees the others, and we no longer do)
+                self.leave_due = self.leave_due or ("off" if self.on_map else None)
+                self.rows, self.offline, self.rows_at = [], [], None      # (only who shares sees the others, and we no longer do)
                 self.next_at = self.paused_until
 
     def tick(self, now=None):
@@ -277,24 +288,41 @@ class Online:
         now = self.clock() if now is None else now
         self.look(now)
         with self.lock:
-            leave = self.leave_due
+            leave = self.leave_due if now >= self.leave_at else None
             due = self.set["share"] and bool(self.home) and now >= self.next_at
             body = self.payload(now) if due else None
         if leave:
-            self.leave()
+            self.leave(leave, now)
         elif body:
             self.sync(body, now)
 
-    def leave(self):
-        """Takes us off the others' maps. Tried once: a row nobody renews goes by itself."""
+    def leave(self, kind, now):
+        """Tells the service we are offline ("off": tried once, a row nobody renews turns offline by itself) or gone
+        ("gone": the row stays a day otherwise, so this is tried until it is heard)."""
         with self.net:
             with self.lock:
-                self.leave_due = self.on_map = False
+                if self.leave_due != kind:      # (turned on again, or off, meanwhile)
+                    return
+                self.leave_due, self.on_map = None, False
                 url, install = self.url(), self.set["install"]
+            body = {"v": 1, "install": install}
             try:
-                self.post(url + "/api/leave", {"v": 1, "install": install}, self.version)
+                code = self.post(url + "/api/leave", dict(body, off=True) if kind == "off" else body, self.version)[0]
             except (OSError, ValueError):
-                pass
+                code = 0
+            with self.lock:
+                if kind != "gone" or self.set["share"]:
+                    return
+                if code in (200, 400):          # (400: it would never take it)
+                    self.set["leave"] = False
+                    try:
+                        self._save()
+                    except OSError:
+                        pass
+                    return
+                self.leave_fails += 1
+                self.leave_due = "gone"
+                self.leave_at = now + BACKOFF_S[min(self.leave_fails, len(BACKOFF_S)) - 1]
 
     def sync(self, body, now):
         with self.net:
@@ -305,19 +333,21 @@ class Online:
                 code, data, text = self.post(url + "/api/status", body, self.version)
             except (OSError, ValueError) as e:
                 code, data, text = 0, None, str(getattr(e, "reason", e))
-            rows = None
+            rows, offline = None, []
             if code == 200 and data and isinstance(data.get("players"), list):
-                rows = self._read_rows(data, now)
+                rows = self._read_rows(data, data["players"], now)
+                if isinstance(data.get("offline"), list):       # (a service from before 2.94.0 has none)
+                    offline = self._read_rows(data, data["offline"], now)
             with self.lock:
-                self._answer(code, data, text, rows, now)
-            if rows:
-                self._place(rows)
+                self._answer(code, data, text, rows, offline, now)
+            if rows or offline:
+                self._place(rows, offline)
 
-    def _read_rows(self, data, now):
-        """The answer's list as rows, without our own, each with "t" (when it was news, on this PC's clock). A row that
+    def _read_rows(self, data, given, now):
+        """One of the answer's lists as rows, without our own, each with "t" (when it was news, on this PC's clock). A row that
         is not as it should be is left out."""
         cols, held, rows = data.get("cols") or [], data.get("held") or 0, []
-        for r in data["players"]:
+        for r in given:
             try:
                 d = dict(zip(cols, r))
                 if d["id"] == data.get("you"):
@@ -328,17 +358,17 @@ class Online:
                 rows.append({"id": str(d["id"])[:16], "name": name, "job": d["job"], "sub": d["sub"] or "",
                              "lvl": int(d["lv"]), "slvl": int(d["slv"]), "zone": int(d["zone"]), "x": int(d["x"]),
                              "y": int(d["y"]), "z": int(d["z"]), "doing": str(d["doing"]), "every": int(d["every"]),
-                             "t": int(now - held - int(d["age"]))})
+                             "keep": bool(d.get("keep")), "t": int(now - held - int(d["age"]))})
             except (KeyError, TypeError, ValueError):
                 continue
         return rows
 
-    def _place(self, rows):
+    def _place(self, rows, offline=()):
         """Puts the rows on their area's maps (map, c, grid). After the list is shown: the first look at an area's
         pictures takes a while, and the world map does not need it. Spots are remembered (they are rounded, so few)."""
         def key(r):
             return r["zone"], r["x"], r["y"], r["z"]
-        new = [r for r in {key(r): r for r in rows}.values() if key(r) not in self.spots]
+        new = [r for r in {key(r): r for r in [*rows, *offline]}.values() if key(r) not in self.spots]
         try:
             for i in range(0, len(new), PLACE_AT_ONCE):     # (a few at a time: the page's own requests go in between)
                 for r in self.place(new[i:i + PLACE_AT_ONCE]):
@@ -346,14 +376,14 @@ class Online:
                 time.sleep(0.02)
         except Exception as e:
             print("[world monitor] placing the players online failed: %s" % e, file=sys.stderr)
-        placed = [dict(r, **self.spots.get(key(r), {})) for r in rows]
+        placed, placed_off = ([dict(r, **self.spots.get(key(r), {})) for r in some] for some in (rows, offline))
         if len(self.spots) > 20000:
             self.spots.clear()
         with self.lock:
             if self.rows is rows:       # (not turned off or logged out meanwhile)
-                self.rows = placed
+                self.rows, self.offline = placed, placed_off
 
-    def _answer(self, code, data, text, rows, now):
+    def _answer(self, code, data, text, rows, offline, now):
         every = self.set["every"]
         if code == 200 and data and data.get("moved"):
             to = good_address(data["moved"])
@@ -372,11 +402,11 @@ class Online:
             self.fails, self.trouble, self.paused_until = 0, None, 0
             self.on_map = True
             if not self.set["share"]:           # turned off meanwhile: that answer is not for us any more
-                self.leave_due = True
+                self.leave_due = "gone"
                 return
             self.you = str(data.get("you") or "")[:16]
             self.pace = min(3600, max(60, int(data.get("pace") or 60)))
-            self.rows, self.rows_at = rows, now
+            self.rows, self.offline, self.rows_at = rows, offline, now
             self.next_at = now + min(3600, max(every, int(data.get("next") or 0)))
             return
         if code == 429 and data and data.get("next"):
@@ -408,6 +438,15 @@ class Online:
             self.wake.clear()
 
     # ---- the page ----
+    def _state(self, me):
+        return ("none" if not self.home else "off" if not self.set["share"] else "out" if me is None
+                else self.trouble or ("ok" if self.rows_at else "wait"))
+
+    def brief(self):
+        """(2.94.0) The top bar's sharing switch (in GET /api/world)."""
+        with self.lock:
+            return {"share": self.set["share"], "chosen": self.set["chosen"], "state": self._state(self.me())}
+
     def report(self, now=None):
         """What the Live Players tab shows (GET /api/online). "me" and "here" (everyone logged in here) stay on this PC."""
         now = self.clock() if now is None else now
@@ -418,8 +457,7 @@ class Online:
             sends = self.payload(now)
             if sends and s["install"]:
                 sends["install"] = s["install"][:6] + "..."     # (whoever has all of it can sync in your place)
-            state = ("none" if not self.home else "off" if not s["share"] else "out" if p is None
-                     else self.trouble or ("ok" if self.rows_at else "wait"))
+            state = self._state(p)
             return {"v": 1, "now": int(now), "state": state, "share": s["share"], "chosen": s["chosen"], "name": s["name"], "anon": s["anon"],
                     "every": s["every"], "pace": self.pace, "char": p["name"] if p else None,
                     "me": {"name": p["name"], "job": p.get("job"), "sub": p.get("sub") or "", "lvl": p.get("lvl"),
@@ -428,7 +466,8 @@ class Online:
                     "here": sorted(q["name"] for q in self.here),
                     "you": self.you, "last": int(self.rows_at) if self.rows_at else None,
                     "next": int(max(0, self.next_at - now)), "sends": sends,
-                    "players": self.rows if s["share"] and p else []}
+                    "players": self.rows if s["share"] and p else [],
+                    "offline": [r for r in self.offline if now - r["t"] < OFFLINE_S] if s["share"] and p else []}
 
 
 def icon_folder(ashita_dir):

@@ -116,7 +116,7 @@ w.o.tick(T)
 url, body = w.service.sent[0]
 check(url == "https://one.example/api/status", "asks the service (%s)" % url)
 check({k: v for k, v in body.items() if k != "install"} == {"v": 1, "name": "Naruto", "job": "WAR", "sub": "NIN", "lv": 60, "slv": 30,
-      "zone": 230, "pos": [-110, 0, -40], "doing": "town", "every": 60}, "sends just this, the position rounded to 10 (%s)" % body)
+      "zone": 230, "pos": [-110, 0, -40], "doing": "town", "every": 60, "keep": True}, "sends just this, the position rounded to 10 (%s)" % body)
 check(len(body["install"]) == 32 and w.fresh().set["install"] == body["install"], "the random id is kept for next time")
 r = w.o.report(T + 1)
 check([p["id"] for p in r["players"]] == ["aa11", "bb22"], "the others, without ourselves (%s)" % r["players"])
@@ -203,7 +203,7 @@ w.o.tick(T + 60)
 check(not w.leaves() and w.o.report(T + 60)["state"] == "ok", "changing area (nobody in the file for a moment) is not logging out")
 w.o.tick(T + 65)
 w.o.tick(T + 130)
-check(len(w.leaves()) == 1, "logged out: leaves the map (%s)" % w.service.sent)
+check(len(w.leaves()) == 1 and w.leaves()[0]["off"] is True, "logged out: said once, as offline (%s)" % w.service.sent)
 k = len(w.service.sent)
 for t in range(135, 4000, 5):
     w.o.tick(T + t)
@@ -212,6 +212,66 @@ check(len(w.service.sent) == k and r["state"] == "out" and r["players"] == [] an
 w.players = [player()]
 w.o.tick(T + 4005)
 check(len(w.service.sent) == k + 1, "logged in again: shares again")
+
+print("== (2.94.0) who logged out: a day in a list of their own")
+w = World("offline")
+w.service.answer = {"cols": COLS + ["keep"], "offline": [["cc33", "Shiro", "WHM", "", 30, 0, 230, 10, 0, 20, "away", 60, 7200, 1],
+                                                        ["dd44", "Kuro", "BLM", "", 30, 0, 230, 10, 0, 20, "away", 60, 86390, 1],
+                                                        ["me00", "Naruto", "WAR", "", 60, 0, 230, 0, 0, 0, "town", 60, 9000, 1], ["bad"]]}
+w.o.place = lambda rows: [dict(r, grid="G-8") for r in rows]
+w.o.change({"share": True})
+w.o.tick(T)
+r = w.o.report(T)
+check([(p["id"], p["t"], p.get("grid")) for p in r["offline"]] == [("cc33", T - 7200, "G-8"), ("dd44", T - 86390, "G-8")],
+      "listed with when they were last active and their place, without yourself (%s)" % r["offline"])
+check("cc33" not in [p["id"] for p in r["players"]], "and not among those who play")
+check([p["id"] for p in w.o.report(T + 30)["offline"]] == ["cc33"], "gone after a day")
+w.o.change({"share": False})
+check(w.o.report(T + 31)["offline"] == [], "nobody to see once sharing is off")
+w = World("oldservice")
+w.o.change({"share": True})
+w.o.tick(T)
+check(w.o.report(T)["offline"] == [] and len(w.o.report(T)["players"]) == 2, "a service without the list")
+
+w = World("gone")
+w.o.change({"share": True})
+w.o.tick(T)
+w.players = []
+w.o.tick(T + 5)
+w.o.tick(T + 130)
+w.o.change({"share": False})
+w.o.tick(T + 200)
+check(["off" in b for b in w.leaves()] == [True, False], "turned off after logging out: the offline row goes too (%s)" % w.leaves())
+w = World("goneretry")
+w.o.change({"share": True})
+w.o.tick(T)
+w.service.answer = OSError("no route")
+w.o.change({"share": False})
+w.o.tick(T + 5)
+w.o.tick(T + 10)
+check(len(w.leaves()) == 1 and w.fresh().set["leave"], "turned off while the service is down: kept for later")
+again = w.fresh()
+w.service.answer = None
+again.tick(T + 20)
+check(len(w.leaves()) == 2 and not w.fresh().set["leave"], "and said after a restart")
+again.tick(T + 700)
+check(len(w.leaves()) == 2, "once")
+w.service.answer = OSError("no route")
+again.change({"share": True})
+again.change({"share": False})
+again.tick(T + 800)
+again.change({"share": True})
+w.service.answer = None
+again.tick(T + 900)
+check(len(w.leaves()) == 3 and not w.fresh().set["leave"], "turned on again before it was heard: no leaving after all")
+
+w = World("brief")
+check(w.o.brief() == {"share": False, "chosen": False, "state": "off"}, "the top bar's switch: off")
+w.o.change({"share": True})
+check(w.o.brief() == {"share": True, "chosen": True, "state": "out"}, "on, nobody seen in the game yet")
+w.o.tick(T)
+check(w.o.brief()["state"] == "ok", "on, and synced")
+check(World("nobrief", url="").o.brief()["state"] == "none", "no service")
 
 print("== what you are doing")
 w = World("doing")
@@ -368,6 +428,15 @@ if shutil.which("node"):
                          capture_output=True, text=True, timeout=30)
     check(out.stdout.strip() == '["world","nms","nms","players","world","world","world","world","ai",null]',
           "the page opens on the address's tab, a plain address on the last one, and storage may be blocked (%s)" % (out.stdout + out.stderr)[:300])
+    look = news.replace("whats-new.js", "share-switch.js")
+    out = subprocess.run(["node", "--input-type=module", "-e",
+                          "const {shareLook: s} = await import(%s); const k = (o) => { const l = s(o); return l && [l.on, l.cls, l.text]; };"
+                          "console.log(JSON.stringify([k(null), k({state: 'none'}), k({share: false, state: 'off'}), k({share: true, state: 'ok'}), k({share: true, state: 'out'}),"
+                          "k({share: true, state: 'error'}), k({share: true, state: 'new'}), s({share: false, chosen: false, state: 'off'}).title !== s({share: false, chosen: true, state: 'off'}).title]))" % json.dumps(look)],
+                         capture_output=True, text=True, timeout=30)
+    check(out.stdout.strip() == '[null,null,[false,"off","Not sharing"],[true,"on","Sharing live"],[true,"wait","Sharing on"],[true,"warn","Sharing paused"],[true,"wait","Sharing on"],true]',
+          "the top bar's switch says how sharing goes (%s)" % (out.stdout + out.stderr)[:300])
+check('id="share-switch"' in html and json.loads(ask("/api/world")[1])["online"]["share"] is True, "it is on the page, and /api/world tells it")
 check('href="./#tab=world" data-tab="world"' in html, "the Bots link names its tab (a plain address is the last tab)")
 httpd.shutdown()
 

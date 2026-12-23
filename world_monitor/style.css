@@ -1431,10 +1431,22 @@ td.added { white-space: nowrap; }
 
 /* (2.92.0) with eight tabs the top bar shrinks in steps, so that it never pushes the page sideways: the server chips
    become dots (the name and state are in each one's title), the tabs move closer, their icons go, then two rows */
-@media (max-width: 2030px) { .top-chips .schip { font-size: 0; gap: 0; padding: 5px; } .top-chips .schip i { width: 9px; height: 9px; } }
-@media (max-width: 1820px) { .tabs a { padding: 7px 10px; gap: 6px; font-size: 14px; } .top { gap: 10px 12px; } }
-@media (max-width: 1600px) { .top .tabs .ticon { display: none; } }
-@media (max-width: 1420px) { .top { flex-wrap: wrap; } }
+@media (max-width: 2190px) { .top-chips .schip { font-size: 0; gap: 0; padding: 5px; } .top-chips .schip i { width: 9px; height: 9px; } }
+@media (max-width: 1910px) { .tabs a { padding: 7px 10px; gap: 6px; font-size: 14px; } .top { gap: 10px 12px; } }
+@media (max-width: 1770px) { .top .tabs .ticon { display: none; } }
+@media (max-width: 1570px) { .top { flex-wrap: wrap; } }
 @media (max-width: 640px) { .brand { flex-wrap: wrap; } }
+/* (2.94.0) sharing with other players, on or off: share-switch.js */
+.share-switch { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 4px 12px 4px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.share-switch[hidden] { display: none; }
+.share-switch:hover { background: #2a3142; }
+.share-switch:disabled { opacity: .6; cursor: progress; }
+.share-switch i { position: relative; flex: none; width: 30px; height: 17px; border-radius: 999px; background: #4a5268; transition: background .15s; }
+.share-switch i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.share-switch[aria-checked="true"] i { background: currentColor; }
+.share-switch[aria-checked="true"] i::after { transform: translateX(13px); }
+.share-switch.on { color: var(--on); }
+.share-switch.wait { color: #8fb8e8; }
+.share-switch.warn { color: var(--warn); }
 /* the frames of the World map and Live Players fill the window on narrow ones too */
 @media (max-width: 1150px) { .view-map:not([hidden]) { flex: 1 0 calc(100vh - 160px); } }

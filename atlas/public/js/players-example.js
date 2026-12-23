@@ -55,5 +55,10 @@ export function exampleWorld(boxOf, now, count = 46, seed = 11) {
       r.z += (to.z - r.z) * 0.4;
     }
   };
-  return { rows, me, step };
+  // a few who logged out some hours ago
+  const offline = Array.from({ length: 6 }, (_, i) => {
+    const zone = pick(i % 2 ? towns : fields), lvl = 10 + Math.floor(rnd() * 65);
+    return { id: `off${i}`, name: name(), job: pick(JOBS.slice(0, 18)), sub: "", lvl, slvl: 0, zone, y: 0, ...spotIn(zone), doing: "away", every: 60, t: now - 1800 - Math.floor(rnd() * 40000) };
+  });
+  return { rows, me, offline, step };
 }

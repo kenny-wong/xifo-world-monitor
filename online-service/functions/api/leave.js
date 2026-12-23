@@ -1,4 +1,6 @@
-// POST /api/leave {v, install}: takes the player off the map at once (sharing turned off, or logged out).
+// POST /api/leave {v, install}: takes the player off the map at once (sharing turned off; an older monitor's logout).
+// {v, install, off: true}: logged out. The row stays for a day as offline when its monitor asked for that (keep), else
+// it goes too.
 import { movedTo, publicId, validInstall } from "../../lib/status.js";
 import { failed, json, readBody } from "../../lib/http.js";
 
@@ -10,10 +12,12 @@ export async function onRequestPost({ request, env }) {
   if (moved) return json({ v: 1, moved });
   try {
     const id = await publicId(body.install);
+    const off = body.off === true;
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO days (day, visits, syncs) SELECT substr(seen, 1, 10), 1, syncs FROM players WHERE id = ? AND hidden = 0 "
+      env.DB.prepare("INSERT INTO days (day, visits, syncs) SELECT substr(seen, 1, 10), 1, syncs FROM players WHERE id = ? AND hidden = 0 AND syncs > 0 "
         + "ON CONFLICT (day) DO UPDATE SET visits = visits + excluded.visits, syncs = syncs + excluded.syncs").bind(id),
-      env.DB.prepare("DELETE FROM players WHERE id = ? AND hidden = 0").bind(id),
+      env.DB.prepare("DELETE FROM players WHERE id = ? AND hidden = 0 AND (keep = 0 OR ? = 0)").bind(id, off ? 1 : 0),
+      env.DB.prepare("UPDATE players SET off = 1, syncs = 0 WHERE id = ? AND hidden = 0").bind(id),
     ]);
     return json({ v: 1, ok: true });
   } catch (err) {

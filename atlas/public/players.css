@@ -26,6 +26,7 @@ p { margin: 0; }
 [data-do="crafting"] { --do: #ff7cc4; }
 [data-do="fishing"] { --do: #10b5a0; }
 [data-do="away"] { --do: #b9b4aa; }
+[data-do="offline"] { --do: #7f8796; }
 
 /* ---- the sides ---- */
 .left, .right { min-height: 0; overflow: auto; padding: 12px; background: var(--panel); }
@@ -96,6 +97,12 @@ input[type="text"], input[type="search"], select { min-width: 0; height: 32px; p
 .mark:hover, .mark.sel { z-index: 8; }
 .mark.sel::before { content: ""; position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border: 2px dashed #fff; border-radius: 50%; }
 .mark.stale { opacity: .5; }
+/* offline: grey, smaller and under the players, where they were last */
+.mark.off { z-index: 4; opacity: .9; }
+#map .mark.off:not(.me, .bot) .ico { left: -11px; top: -11px; width: 22px; height: 22px; }
+.mark.off .ico img, .mark.off .ico svg { filter: grayscale(1) brightness(1.5) contrast(.7) drop-shadow(1px 0 0 #a3a9b6) drop-shadow(-1px 0 0 #a3a9b6) drop-shadow(0 1px 0 #a3a9b6) drop-shadow(0 -1px 0 #a3a9b6) drop-shadow(0 1px 3px #000); }
+.mark.off .name { top: 14px; font-weight: 400; color: #c3c9d6; }
+.mark.off:hover, .mark.off.sel { opacity: 1; z-index: 8; }
 .mark.bot { z-index: 3; cursor: default; opacity: .75; }
 .mark.bot .ico { left: -10px; top: -10px; width: 20px; height: 20px; color: #cdd3dd; }
 .mark.bot .ico img, .mark.bot .ico svg { filter: grayscale(1) brightness(1.3); }
@@ -138,7 +145,16 @@ body.example .mark { transition: left 1.8s linear, top 1.8s linear; }
 /* ---- the list ---- */
 .right h2 .count { margin-left: 4px; font-weight: 400; color: var(--muted); }
 .tools { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; }
-.list { flex: 1; min-height: 0; overflow: auto; list-style: none; margin: 0 -8px; padding: 0 2px; }
+/* online and offline scroll on their own, so that both headings always show */
+.lists { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lists .list { overflow: auto; }
+#onList { flex: 1 1 0; min-height: 0; }
+#offBox { flex: 0 1 auto; min-height: 0; max-height: 42%; display: flex; flex-direction: column; }
+.list { list-style: none; margin: 0 -8px; padding: 0 2px; }
+#offBox { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+#offBox .note { margin: 2px 0 6px; }
+#offList .ico img, #offList .ico svg, .picked.off .ico img, .picked.off .ico svg { filter: grayscale(1) brightness(1.5) contrast(.7) drop-shadow(0 0 1px #a3a9b6); }
+#offList .who b, #offList .lv { color: var(--ink-2); }
 .list button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; width: 100%; padding: 6px 7px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
 .list button:hover { background: rgba(255, 255, 255, .07); }
 .list button[aria-pressed="true"] { background: rgba(95, 212, 238, .2); }
@@ -172,7 +188,8 @@ body.example .mapbox { height: 100%; }
   body:not(.example) .mapview { flex: none; height: 60vh; min-height: 320px; }
   #onNow { order: 3; margin: 12px 12px 0; }
   .right { order: 4; border: 0; background: none; overflow: visible; }
-  .list { overflow: visible; }
+  .lists, #offBox { display: block; max-height: none; }
+  .lists .list { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mark.me::before { animation: none; }

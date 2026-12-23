@@ -8,7 +8,8 @@ test("a good status is taken, its position rounded to 10 yalms", () => {
   const { row, install, error } = readStatus(good);
   assert.equal(error, undefined);
   assert.equal(install, good.install);
-  assert.deepEqual(row, { name: "Ayvel", job: "RDM", sub: "WHM", lv: 24, slv: 12, zone: 103, x: -10, y: 0, z: 230, doing: "fighting", every: 60 });
+  assert.deepEqual(row, { name: "Ayvel", job: "RDM", sub: "WHM", lv: 24, slv: 12, zone: 103, x: -10, y: 0, z: 230, doing: "fighting", every: 60, keep: 0 });
+  assert.equal(readStatus({ ...good, keep: true }).row.keep, 1);
   assert.equal(readStatus({ ...good, name: null }).row.name, null, "anonymous");
   assert.equal(readStatus({ ...good, sub: "", slv: 0 }).row.sub, "");
   assert.ok(!Object.is(readStatus({ ...good, pos: [-1, -1, -1] }).row.x, -0));
@@ -16,7 +17,7 @@ test("a good status is taken, its position rounded to 10 yalms", () => {
 
 test("anything else is refused", () => {
   for (const bad of [{ v: 2 }, { install: "x" }, { install: null }, { name: "<b>hi</b>" }, { name: "ab" }, { name: "a b c" }, { name: 5 }, { name: "" }, { job: "GM" }, { sub: "XXX" }, { lv: 0 }, { lv: 100 },
-    { lv: "24" }, { slv: -1 }, { zone: 1.5 }, { zone: -1 }, { pos: [1, 2] }, { pos: [1, 2, null] }, { pos: [1, 2, 1e9] }, { pos: "1,2,3" }, { doing: "cheating" }, { every: 5 }]) {
+    { lv: "24" }, { slv: -1 }, { zone: 1.5 }, { zone: -1 }, { pos: [1, 2] }, { pos: [1, 2, null] }, { pos: [1, 2, 1e9] }, { pos: "1,2,3" }, { doing: "cheating" }, { every: 5 }, { keep: 1 }]) {
     assert.ok(readStatus({ ...good, ...bad }).error, JSON.stringify(bad));
   }
   for (const b of [null, 1, "x", []]) assert.ok(readStatus(b).error);
@@ -72,6 +73,16 @@ test("the list: old news left out, newest first, in the order of the columns", (
   assert.equal(slow.players.length, 200);
   assert.equal(slow.players[0][COLS.indexOf("every")], 600);
   assert.ok(isGone(156, 60) && !isGone(150, 60) && !isGone(400, 60, 600));
+});
+
+test("who logged out or went quiet: a list of their own for a day, only when their monitor asked for it", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const row = (id, ago, more = {}) => ({ id, name: "Abc", job: "WAR", sub: "", lv: 5, slv: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every_s: 60, keep: 1, off: 0, seen: new Date(now - ago * 1000).toISOString(), ...more });
+  const { players, offline } = listOf([row("on", 10), row("quiet", 5000), row("left", 130, { off: 1 }), row("dayago", 86400, { off: 1 }), row("almost", 86300), row("older", 5000, { keep: 0 })], now);
+  assert.deepEqual(players.map((p) => p[0]), ["on"]);
+  assert.deepEqual(offline.map((p) => p[0]), ["left", "quiet", "almost"]);
+  assert.equal(offline[0].length, COLS.length);
+  assert.equal(listOf(Array.from({ length: 200 }, (_, i) => row(`p${i}`, 10, { off: 1 })), now).pace, 60, "they do not slow anyone down");
 });
 
 test("too many requests from one address in a minute are refused, then allowed again", () => {

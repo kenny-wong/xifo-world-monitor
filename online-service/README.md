@@ -6,10 +6,11 @@ and one small D1 table; the free plan is enough. The rules are in `lib/status.js
 | Route | What it does |
 |---|---|
 | `POST /api/status` | Stores the player's row and answers with everyone's, and how long to wait before the next sync |
-| `POST /api/leave` | Removes the row at once (sharing turned off, or logged out) |
+| `POST /api/leave` | Removes the row at once (sharing turned off). With `"off": true` (logged out) the row stays as offline |
 
-There is no route that only reads the list: who shares sees the others. A row is replaced at every sync and deleted
-within a few hours of the last one. IP addresses are not stored (they are counted in memory for a minute, against
+There is no route that only reads the list: who shares sees the others. A row is replaced at every sync. Who logs out
+stays for a day after the last sync, in the answer's `offline` list, when their monitor asked for it (`keep`, monitor
+2.94.0 and newer); the rows of older monitors are deleted at logout or within a few hours. IP addresses are not stored (they are counted in memory for a minute, against
 floods). The `days` table keeps the number of visits and syncs of each day, without names.
 
 ## Try it on this PC

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, codeOf, countPlayers, fanOut, isGone, isStale, jobText, listPlayers, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, codeOf, countPlayers, fanOut, isGone, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -13,6 +13,18 @@ test("a player fades when a sync is late and goes when two were missed", () => {
   assert.ok(!isStale(row("a", { every: 3600 }), T + 5000), "judged by their own interval");
   assert.deepEqual(present([row("a"), row("b", { t: T - 500 })], T).map((r) => r.id), ["a"]);
   assert.deepEqual(present(undefined, T), []);
+});
+
+test("offline: a day from when they were last active, the latest first", () => {
+  const ids = (...a) => offlineNow(...a).map((r) => r.id).join("");
+  const off = [row("a", { t: T - 9000 }), row("b", { t: T - 86400 }), row("c", { t: T - 300 })];
+  assert.equal(ids([], off, T), "ca");
+  assert.equal(ids(undefined, undefined, T), "");
+  const quiet = [row("x", { t: T - 200, keep: true }), row("y", { t: T - 200 }), row("z", { keep: true })];
+  assert.equal(ids(quiet, off, T), "xca", "news of x too old: offline until the next sync says so");
+  assert.equal(ids(quiet, off, T, false), "ca", "with our own syncs failing nobody is called offline");
+  const noon = new Date(2026, 11, 23, 12).getTime() / 1000;
+  assert.ok(isToday(noon - 3600, noon) && !isToday(noon - 13 * 3600, noon));
 });
 
 test("jobs in words, and a code for anonymous players", () => {
@@ -105,6 +117,7 @@ test("the example: made-up players on real areas, the same each time, moving ins
   assert.equal(w.rows.length, 46);
   assert.deepEqual(exampleWorld(boxOf, T).rows, w.rows);
   assert.equal(new Set(w.rows.map((r) => r.id)).size, 46);
+  assert.ok(w.offline.length > 3 && w.offline.every((r) => byId.has(r.zone) && boxOf(r.zone) && r.t < T - 1000));
   const before = JSON.stringify(w.rows.map((r) => [r.x, r.z]));
   for (let i = 1; i <= 200; i++) w.step(T + i * 2);
   assert.notEqual(JSON.stringify(w.rows.map((r) => [r.x, r.z])), before, "they move");

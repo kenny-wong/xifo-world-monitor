@@ -787,7 +787,10 @@ import world_monitor_update as update_info
 #   2.93.1 Only one monitor runs on a port. While the monitor restarted, the launcher could start a second one and Windows
 #          let both have the port: your status went to the Live Players service twice as often. The one that comes
 #          second now ends by itself (user, 2026-12-23: "only one copy can run")
-VERSION = "2.93.1"
+#   2.94.0 Live Players: who logged out stays for a day, greyed, at the last place on the map and in a list of their own,
+#          "Offline now", with when they were last active; that goes for you too. Turning sharing off still takes you off
+#          at once. The top bar shows whether you share, and turns it on or off (user, 2026-12-23)
+VERSION = "2.94.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1455,7 +1458,8 @@ class Monitor:
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": players, "last": [] if players else self.last_seen(), "now": int(time.time()),
-                "world_file": self.world_file(), "east_file": self.east_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state()}
+                "world_file": self.world_file(), "east_file": self.east_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state(),
+                "online": self.online.brief()}      # (2.94.0) the top bar's sharing switch
 
     def placed_players(self, players):
         """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players)."""

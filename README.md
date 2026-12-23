@@ -22,20 +22,24 @@ The page opens on the tab you had open last.
 The first tab: see the other people who are playing XI: Forever Offline, and let them see you. **It is off until you turn
 it on**: choose **On, show me**. Everyone stays in their own world: you can't meet, party or trade. After the update a
 popup shows what it looks like, with made-up players; **See an example** on the tab opens it again. Your choice is kept:
-once you turned sharing on or off, the popup does not come up again.
+once you turned sharing on or off, the popup does not come up again. The switch in the top bar shows whether you are
+sharing, on every tab, and turns it on or off.
 
 - **The map**: each player's job icon with a coloured dot for what they are doing (fighting, resting, travelling, in
   town, crafting, fishing, away), names where there is room, and you in gold. Drag to move, scroll to zoom, point at a
   player for more. Zoomed far out, crowded regions show a count. A player fades when their news is late and goes soon
   after. The job icons are your own XIUI add-on's when you have it, else plain symbols. The bots of your own world can
   show too, in grey.
+- **Offline now**: who logged out within the last day, in a list of their own with when they were last active, and grey
+  on the map at their last place. After a day without playing they are gone.
 - **Online now**: how many play, the busiest areas, the jobs and levels, and a list to search and sort.
 - **What is sent**, only while sharing is on and you are in the game: a name (your character's, one you type, or
   none), job, levels, area, your position rounded to 10 yalms, what you are doing, and a random code made on your PC.
-  The tab shows it word for word. Turning sharing off or logging out takes you off the map.
+  The tab shows it word for word. When you log out, your last place stays on the others' map in grey for up to a day;
+  turning sharing off takes you off at once.
 - **How often**: every 1, 5, 15, 30 or 60 minutes, as you like; less often for everyone while many people play.
 - **The shared service** is a small program in this project ([online-service/](online-service/README.md)). It keeps one
-  row for each player, deleted within hours, and no IP addresses.
+  row for each player, deleted a day after they last played, and no IP addresses.
 
 ### Bots
 

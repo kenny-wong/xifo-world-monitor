@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, ageOf, codeOf, countPlayers, doingOf, fanOut, isStale, jobText, listPlayers, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, ageOf, codeOf, countPlayers, doingOf, fanOut, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { declutter } from "./labels.js";
@@ -31,7 +31,7 @@ function load() {
 const saved = load();
 const opts = {
   bots: saved.bots === true && !EXAMPLE,
-  hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d))),
+  hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d) || d === "offline")),
   icons: typeof saved.icons === "string" ? saved.icons : null,
   sort: ["lv", "name", "area", "age"].includes(saved.sort) ? saved.sort : "lv",
 };
@@ -75,6 +75,13 @@ async function main() {
   }
   const tagHtml = (r) => `<span class="tag" data-do="${doingOf(r)}">${esc(tr(`act_${doingOf(r)}`))}</span>`;
   const shown = () => (data?.share ? present(data.players, now()) : []);
+  const offline = () => (data?.share ? offlineNow(data.players, data.offline, now(), EXAMPLE || data.state === "ok") : []);
+  const isOff = (r) => !shown().includes(r);
+  const rowOf = (id) => shown().find((r) => r.id === id) || offline().find((r) => r.id === id);
+  // "today 14:05": when someone offline was last active, on this PC's clock
+  const clock = (t) => tr(isToday(t, now()) ? "offToday" : "offYesterday", { c: new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
+  const activeText = (r) => tr("offActive", { c: clock(r.t), t: time(ageOf(r, now())) });
+  const offTag = () => `<span class="tag" data-do="offline">${esc(tr("act_offline"))}</span>`;
   const onMap = () => shown().filter((r) => !opts.hide.has(doingOf(r)));
 
   // ---- the map ----
@@ -115,7 +122,17 @@ async function main() {
     const spots = onMap().map((r) => ({ r, s: spotOf(r) })).filter((x) => x.s).map(({ r, s }) => ({ r, at: s.at, region: regionOf(r) }));
     // far out and crowded: a count for each region in place of its players
     const counts = !EXAMPLE && viewer.view.s < FAR_S && spots.length >= COUNT_FROM;
-    const offs = fanOut(spots, 18);
+    // offline: far out on a crowded map only the picked one
+    const away = (opts.hide.has("offline") ? offline().filter((r) => r.id === sel) : offline()).map((r) => ({ r, s: spotOf(r) })).filter((x) => x.s).map(({ r, s }) => ({ r, at: s.at }));
+    const crowded = !EXAMPLE && viewer.view.s < FAR_S && spots.length + away.length >= COUNT_FROM;
+    const offs = fanOut([...spots, ...away], 18);
+    for (const { r, at } of away) {
+      if (crowded && r.id !== sel) continue;
+      const el = put(`o:${r.id}`, `mark off${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job)}<span class="name">${esc(nameOf(r))}</span>`, seen);
+      const [dx, dy] = offs.get(r.id) || [0, 0];
+      el.style.setProperty("--dx", `${dx}px`);
+      el.style.setProperty("--dy", `${dy}px`);
+    }
     for (const { r, at } of spots) {
       if (counts && r.id !== sel) continue;
       const el = put(`p:${r.id}`, `mark${isStale(r, t) ? " stale" : ""}${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job, doingOf(r))}<span class="name">${esc(nameOf(r))}</span>`, seen);
@@ -149,9 +166,9 @@ async function main() {
         const x = p.x + (parseFloat(el.style.getPropertyValue("--dx")) || 0), y = p.y + (parseFloat(el.style.getPropertyValue("--dy")) || 0);
         if (x < -80 || y < -40 || x > viewer.screen.w + 80 || y > viewer.screen.h + 40) continue;
         icons.push({ key, x: x - 15, y: y - 15, w: 30, h: 30 }); // (a tag never covers an icon)
-        if (key[0] !== "p") continue;
+        if (key[0] !== "p" && key[0] !== "o") continue;
         const w = el.querySelector(".name").textContent.length * 7.6 + 16;
-        tags.push({ el, key, x: x - w / 2, y: y + 18, w, h: 20, prio: key === `p:${sel}` ? 999 : 1 });
+        tags.push({ el, key, x: x - w / 2, y: y + 18, w, h: 20, prio: key.slice(2) === sel ? 999 : key[0] === "p" ? 1 : 0 });
       }
       const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
       const free = declutter(tags.filter((tag) => tag.prio > 1 || !icons.some((i) => i.key !== tag.key && over(tag, i))));
@@ -160,7 +177,7 @@ async function main() {
   }
   function pick(id, fly) {
     sel = id;
-    const r = shown().find((x) => x.id === id), s = r && spotOf(r);
+    const r = rowOf(id), s = r && spotOf(r);
     if (fly && s) viewer.flyTo(viewForBox({ x: s.at[0], y: s.at[1], w: 0, h: 0 }, viewer.screen, 0.6, Math.max(viewer.view.s, 0.32)));
     drawMarks();
     drawCard();
@@ -174,7 +191,7 @@ async function main() {
     if (viewer.wasDrag()) return;
     const m = markAt(ev.target);
     if (EXAMPLE && m?.kind !== "r") return;
-    if (m?.kind === "p") pick(m.id === sel ? null : m.id, false);
+    if (m?.kind === "p" || m?.kind === "o") pick(m.id === sel ? null : m.id, false);
     else if (m?.kind === "r") {
       const pts = onMap().filter((r) => regionOf(r) === m.id).map(spotOf).filter(Boolean).map((s) => s.at);
       const b = pts.length ? bbox([pts]) : null;
@@ -195,7 +212,8 @@ async function main() {
       const rows = onMap().filter((r) => regionOf(r) === m.id), areas = countPlayers(rows).areas;
       return `<b>${esc(rows.length === 1 ? tr("onRegion1") : tr("onRegion", { n: rows.length }))}</b><div>${areas.slice(0, 6).map(([z, n]) => `${esc(areaOf({ zone: z }))} ${n}`).join("<br>")}</div><div>${esc(tr("onZoom"))}</div>`;
     }
-    const r = shown().find((x) => x.id === m.id);
+    const r = rowOf(m.id);
+    if (r && isOff(r)) return `<b>${esc(nameOf(r))}</b><div>${esc(jobText(r))} ${offTag()}</div><div>${esc(tr("offLast", { a: areaOf(r) }))}${r.grid ? ` (${esc(r.grid)})` : ""}</div><div>${esc(activeText(r))}</div>`;
     return r ? `<b>${esc(nameOf(r))}</b>${line(r)}<div>${esc(tr("onAgo", { t: time(ageOf(r, now())) }))}</div>` : "";
   }
   $("map").addEventListener("pointermove", (ev) => {
@@ -257,22 +275,27 @@ async function main() {
       for (const i of $("onStats").querySelectorAll("[data-w]")) i.style.width = `${i.dataset.w}%`;
     }
     const doing = countPlayers(rows).doing, held = $("onActs").contains(document.activeElement) ? document.activeElement.dataset.act : null;
-    $("onActs").innerHTML = DOING.map((k) => `<button type="button" data-act="${k}" aria-pressed="${!opts.hide.has(k)}"><i class="dot" data-do="${k}"></i>${esc(tr(`act_${k}`))}<b>${doing[k]}</b></button>`).join("");
+    $("onActs").innerHTML = DOING.map((k) => `<button type="button" data-act="${k}" aria-pressed="${!opts.hide.has(k)}"><i class="dot" data-do="${k}"></i>${esc(tr(`act_${k}`))}<b>${doing[k]}</b></button>`).join("")
+      + `<button type="button" data-act="offline" aria-pressed="${!opts.hide.has("offline")}"><i class="dot" data-do="offline"></i>${esc(tr("act_offline"))}<b>${offline().length}</b></button>`;
     if (held) $("onActs").querySelector(`[data-act="${held}"]`)?.focus({ preventScroll: true });
   }
   function drawCard() {
-    const r = shown().find((x) => x.id === sel), el = $("onCard");
+    const r = rowOf(sel), el = $("onCard"), off = r && isOff(r);
     el.hidden = !r;
-    if (r) {
+    el.classList.toggle("off", !!off);
+    if (off) {
+      el.innerHTML = `${iconHtml(r.job, "", " big")}<div><b>${esc(nameOf(r))}</b> <span>${esc(jobText(r))}</span>
+        <p>${offTag()} ${esc(tr("offLast", { a: areaOf(r) }))}${r.grid ? ` (${esc(r.grid)})` : ""}</p><p class="note">${esc(activeText(r))}</p></div>`;
+    } else if (r) {
       el.innerHTML = `${iconHtml(r.job, doingOf(r), " big")}<div><b>${esc(nameOf(r))}</b> <span>${esc(jobText(r))}</span>
         <p>${tagHtml(r)} ${esc(areaOf(r))}${r.grid ? ` (${esc(r.grid)})` : ""}</p><p class="note">${esc(tr("onNews", { t: time(ageOf(r, now())), n: time(r.every) }))}</p></div>`;
     }
   }
   function drawList() {
-    const held = $("onList").contains(document.activeElement) ? document.activeElement.dataset.player : null;
+    const held = document.activeElement.closest?.(".lists") ? document.activeElement.dataset.player : null, away = offline();
     const t = now(), jobs = $("onJob"), had = jobs.value;
     if (document.activeElement !== jobs) {
-      const there = JOBS.filter((j) => shown().some((r) => r.job === j) || j === had);
+      const there = JOBS.filter((j) => [...shown(), ...away].some((r) => r.job === j) || j === had);
       jobs.innerHTML = `<option value="">${esc(tr("onAllJobs"))}</option>${there.map((j) => `<option${j === had ? " selected" : ""}>${j}</option>`).join("")}`;
     }
     const rows = listPlayers(onMap(), { q: $("onQuery").value, job: had, sort: opts.sort }, nameOf, areaOf);
@@ -280,7 +303,14 @@ async function main() {
     $("onList").innerHTML = rows.map((r) => `<li><button type="button" data-player="${esc(r.id)}" class="${isStale(r, t) ? "stale" : ""}" aria-pressed="${r.id === sel}">${iconHtml(r.job, doingOf(r))}
       <span class="who"><b>${esc(nameOf(r))}</b><small>${tagHtml(r)} ${esc(areaOf(r))}</small></span><span class="lv">${esc(jobText(r))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`).join("")
       || `<li class="empty">${esc(tr(!data?.share ? "onHintOff" : shown().length ? "onNoMatch" : "onAlone"))}</li>`;
-    if (held) $("onList").querySelector(`[data-player="${CSS.escape(held)}"]`)?.focus({ preventScroll: true }); // (the keyboard stays where it was)
+    // who logged out within the last day: a list of their own, the latest first
+    $("offBox").hidden = !data?.share || !away.length;
+    const gone = listPlayers(away, { q: $("onQuery").value, job: had, sort: "age" }, nameOf, areaOf);
+    $("offShown").textContent = gone.length;
+    $("offList").innerHTML = gone.map((r) => `<li><button type="button" data-player="${esc(r.id)}" title="${esc(activeText(r))}" aria-pressed="${r.id === sel}">${iconHtml(r.job)}
+      <span class="who"><b>${esc(nameOf(r))}</b><small>${esc(jobText(r))} · ${esc(areaOf(r))}</small></span><span class="lv">${esc(clock(r.t))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`).join("")
+      || `<li class="empty">${esc(tr("onNoMatch"))}</li>`;
+    if (held) document.querySelector(".lists").querySelector(`[data-player="${CSS.escape(held)}"]`)?.focus({ preventScroll: true }); // (the keyboard stays where it was)
   }
   function draw() {
     drawState();
@@ -316,7 +346,7 @@ async function main() {
   // ---- the example: made-up players, nothing asked of the shared service ----
   if (EXAMPLE) {
     const world = exampleWorld(boxOf, now());
-    data = { share: true, state: "off", players: world.rows, me: world.me, icons: (await getJson(API))?.icons || [] };
+    data = { share: true, state: "off", players: world.rows, offline: world.offline, me: world.me, icons: (await getJson(API))?.icons || [] };
     const show = () => {
       drawStats(false);
       drawMarks();
@@ -330,10 +360,14 @@ async function main() {
   }
 
   // ---- asking the monitor, and changing what is shared ----
+  let told = "";
   function take(d) {
     if (!d || d.v !== 1) return;
     data = d;
     noAnswer = false;
+    const brief = JSON.stringify({ share: d.share, chosen: d.chosen, state: d.state });
+    if (brief !== told && window.parent !== window) window.parent.postMessage({ wmShare: JSON.parse(brief) }, location.origin); // (the top bar's switch)
+    told = brief;
     nextAt = now() + d.next;
     draw();
   }
@@ -376,6 +410,9 @@ async function main() {
       askAt = Date.now() + POLL_MS;
     }
   }
+  window.addEventListener("message", (ev) => { // (turned on or off in the top bar)
+    if (ev.origin === location.origin && ev.source === window.parent && ev.data?.wmOnline) askAt = 0;
+  });
   setInterval(tick, 500);
   tick();
 
@@ -432,7 +469,7 @@ async function main() {
     save();
     drawList();
   });
-  $("onList").addEventListener("click", (ev) => {
+  document.querySelector(".lists").addEventListener("click", (ev) => {
     const id = ev.target.closest("[data-player]")?.dataset.player;
     if (id) pick(id === sel ? null : id, true);
   });

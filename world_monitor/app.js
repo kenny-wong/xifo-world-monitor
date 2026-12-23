@@ -13,6 +13,7 @@ import { setupCommands, showCommands } from './commands.js';
 import { areaJa, dual, dualText, lang } from './lang.js';
 import { refreshMe, setupMe } from './me.js';
 import { setupNews } from './whats-new.js';
+import { setupShare } from './share-switch.js';
 import { keepTab, lastTab, startTab } from './last-tab.js';
 
 const REFRESH_MS = 5000;
@@ -304,7 +305,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.93.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.94.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -468,6 +469,7 @@ const showNews = setupNews(() => { showTab('players'); saveView(); });
 window.addEventListener('message', (e) => {
   if (e.origin === location.origin && e.source === $('#players-frame').contentWindow && e.data?.wmNews) showNews();
 });
+setupShare(() => { showTab('players'); saveView(); }, $('#players-frame'));
 setupPerf();
 setupMe();
 setupControl();

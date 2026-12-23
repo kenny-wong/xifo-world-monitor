@@ -36,7 +36,7 @@
       <details>
         <summary data-i18n="onSends">Exactly what is sent</summary>
         <pre id="onSends"></pre>
-        <p class="note" data-i18n="onSendsNote">The install code is random, made on this PC and not tied to you; the service keeps only a scrambled form of it. Your row is replaced at every sync and deleted within hours. No IP address is stored.</p>
+        <p class="note" data-i18n="onSendsNote">The install code is random, made on this PC and not tied to you; the service keeps only a scrambled form of it. Your row is replaced at every sync and deleted a day after the last one, or at once when you turn sharing off. No IP address is stored.</p>
       </details>
     </section>
     <section id="onNow" class="card" hidden>
@@ -67,13 +67,14 @@
       <div class="legend-more">
         <label class="check" data-i18n-title="tip_onBots" title="The bots of your own world on this map, in grey"><input type="checkbox" id="onBots"> <span data-i18n="onBots">Bots in my world</span></label>
         <label class="icons" id="onIconRow"><span data-i18n="onIcons">Job icons</span> <select id="onIcons"></select></label>
+        <p class="note" data-i18n="plGrey">Grey: offline, at the last place</p>
         <p class="note" data-i18n="plFaded">Faded: no news from them for a while</p>
       </div>
     </div>
   </main>
 
   <aside class="right">
-    <h2><span data-i18n="onListH">Players</span> <span id="onShown" class="count"></span></h2>
+    <h2><span data-i18n="onNow">Online now</span> <span id="onShown" class="count"></span></h2>
     <div id="onCard" class="picked" hidden></div>
     <div class="tools">
       <input type="search" id="onQuery" data-i18n-ph="onFind" placeholder="Name or area" data-i18n-aria="onFind" aria-label="Name or area">
@@ -85,7 +86,14 @@
         <option value="age" data-i18n="onSortAge">Latest news</option>
       </select>
     </div>
-    <ul id="onList" class="list"></ul>
+    <div class="lists">
+      <ul id="onList" class="list"></ul>
+      <section id="offBox" hidden>
+        <h2><span data-i18n="offH">Offline now</span> <span id="offShown" class="count"></span></h2>
+        <p class="note" data-i18n="offNote">Where they were last. They go from here after a day.</p>
+        <ul id="offList" class="list"></ul>
+      </section>
+    </div>
   </aside>
 </body>
 </html>

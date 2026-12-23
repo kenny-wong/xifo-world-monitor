@@ -5,6 +5,7 @@
 // calls startHeader(), which asks /api/world every 5 s for the header alone. Plain DOM, no libraries.
 import { drawServer } from './ai.js';
 import { loadAreas, setupLangButton } from './lang.js';
+import { shareFromWorld } from './share-switch.js';
 import { addonBanner, addonNotice, autoReload, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -236,6 +237,7 @@ export function drawHeader(w, why = null) {
   if (w) world = w;
   drawPill(w, why);
   drawServer(w);
+  shareFromWorld(w);   // (2.94.0)
   if (w || restarting) drawMonitor(world);
 }
 
