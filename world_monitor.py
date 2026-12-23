@@ -795,7 +795,9 @@ import world_monitor_update as update_info
 #          shows sooner (user, 2026-12-23)
 #   2.95.0 Live Players: the bots of your own world show from the start, in colour, small and see-through, and grow as you
 #          zoom in; a bot no longer hides a player's name. Untick "Bots in my world" to hide them (user, 2026-12-23)
-VERSION = "2.95.0"
+#   2.95.1 Live Players: the list shows as soon as it is there after a start of the monitor; the page looked again only
+#          after 5 seconds and said "Connecting..." until then (user, 2026-12-23)
+VERSION = "2.95.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

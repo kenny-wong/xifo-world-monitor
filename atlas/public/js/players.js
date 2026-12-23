@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, ageOf, botLook, codeOf, countPlayers, doingOf, fanOut, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, fanOut, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { declutter } from "./labels.js";
@@ -13,7 +13,6 @@ import { START_BOX, viewForBox, worldToScreen } from "./view.js";
 
 const SETTINGS_KEY = "xifo:wm:players:v1";
 const API = "/api/online";
-const POLL_MS = 5000;
 const EXAMPLE = new URLSearchParams(location.search).has("example");
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -395,7 +394,8 @@ async function main() {
       noAnswer = true;
       drawState();
     }
-    if (!opts.showBots) return;
+    if (!opts.showBots || Date.now() < botsAt) return;
+    botsAt = Date.now() + POLL_MS - 100; // (a big answer: not at every quick look for the first list)
     const w = await fetch("/api/world", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     bots = (w?.bots || []).filter((b) => b.online && b.x != null && b.z != null);
     drawBots();
@@ -417,20 +417,20 @@ async function main() {
       return false;
     }
   };
-  let askAt = 0, busy = false;
+  let askAt = 0, botsAt = 0, busy = false;
   async function tick() {
     if (hidden()) askAt = 0;
     else if (!busy && Date.now() >= askAt) {
       busy = true;
       await ask();
       busy = false;
-      askAt = Date.now() + POLL_MS;
+      askAt = Date.now() + askAgainMs(data);
     }
   }
   window.addEventListener("message", (ev) => { // (turned on or off in the top bar)
     if (ev.origin === location.origin && ev.source === window.parent && ev.data?.wmOnline) askAt = 0;
   });
-  setInterval(tick, 500);
+  setInterval(tick, 250);
   tick();
 
   document.addEventListener("click", (ev) => {
@@ -463,7 +463,7 @@ async function main() {
   $("onBots").addEventListener("change", (ev) => {
     opts.showBots = ev.target.checked;
     save();
-    askAt = 0;
+    askAt = botsAt = 0;
     drawBots();
   });
   $("onIcons").addEventListener("change", (ev) => {

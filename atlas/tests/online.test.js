@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, botLook, codeOf, countPlayers, fanOut, isGone, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, fanOut, isGone, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -13,6 +13,11 @@ test("a player fades when a sync is late and goes when two were missed", () => {
   assert.ok(!isStale(row("a", { every: 3600 }), T + 5000), "judged by their own interval");
   assert.deepEqual(present([row("a"), row("b", { t: T - 500 })], T).map((r) => r.id), ["a"]);
   assert.deepEqual(present(undefined, T), []);
+});
+
+test("the page asks again soon only while the first list is on its way", () => {
+  assert.equal(askAgainMs({ share: true, state: "wait" }), 500);
+  for (const d of [null, { share: false, state: "off" }, { share: false, state: "wait" }, { share: true, state: "ok" }, { share: true, state: "out" }, { share: true, state: "error" }]) assert.equal(askAgainMs(d), 5000);
 });
 
 test("your own bots: small and faint far out, larger as you zoom in, never as large as a player", () => {

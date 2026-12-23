@@ -10,6 +10,11 @@ export const BANDS = [[1, 29], [30, 49], [50, 64], [65, 74], [75, 99]];
 export const FAR_S = 0.07;
 export const COUNT_FROM = 25;
 
+// How soon the page asks the monitor again: soon while sharing is on and the first list is on its way (just after the
+// monitor started), else every POLL_MS. Only this PC's monitor is asked; its own syncs keep their pace.
+export const POLL_MS = 5000, SOON_MS = 500;
+export const askAgainMs = (d) => (d?.share && d.state === "wait" ? SOON_MS : POLL_MS);
+
 // The bots of your own world: small and faint zoomed out, where hundreds share the map, growing as you zoom in
 // (px and opacity at map scale s). Always smaller than a player's icon, and without its white outline.
 const BOT_FROM = { s: 0.21, px: 12, o: 0.6 }, BOT_TO = { s: 0.5, px: 20, o: 0.75 };
