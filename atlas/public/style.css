@@ -560,6 +560,18 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 
 /* ---------- 1.4.0: NMs and quest / mission NPCs on the area maps ---------- */
 .mini-map { position: relative; }
+/* the spot a quest guide's map square opened: a ring and its name, the same size on screen at every zoom */
+.spot-pin { position: absolute; width: 0; height: 0; z-index: 3; pointer-events: none; transform: scale(var(--inv, 1)); }
+.mini-map > .spot-pin { --inv: 1; }
+.spot-pin::before, .spot-pin::after { content: ""; position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; box-sizing: border-box; border: 3px solid #e11d48; border-radius: 50%; }
+.spot-pin::before { box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff; }
+.spot-pin::after { animation: spot-pulse 1.4s ease-out infinite; }
+.spot-pin b { position: absolute; left: 0; bottom: 15px; transform: translateX(-50%); white-space: nowrap; padding: 2px 8px; border-radius: 6px; background: #14110a; color: #fff; font: 700 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+.spot-pin.below b { bottom: auto; top: 15px; }
+.spot-pin.left b { transform: translateX(-12px); }
+.spot-pin.right b { transform: translateX(calc(-100% + 12px)); }
+@keyframes spot-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(2.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .spot-pin::after { animation: none; opacity: 0; } }
 .pts { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; --u: 1; }
 .pt { pointer-events: visiblePainted; cursor: pointer; } /* (monitor 2.51.0) a hand, not the help cursor's question mark */
 .pt > * { transform: scale(calc(var(--u) * 5.5)); stroke: #fff; stroke-width: 0.32; paint-order: stroke; transition: transform .12s; }

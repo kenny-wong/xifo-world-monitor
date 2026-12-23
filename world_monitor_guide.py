@@ -689,13 +689,14 @@ def _pos(places_list, npc, zone):
 
 
 def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned, gil, ki_owned, item_sources,
-                ki_sources, shops, zone_names, npc_at=None):
+                ki_sources, shops, zone_names, npc_at=None, place=None):
     """A quest's or mission's guide for one character (see the module's docstring), from what the monitor gathered:
     rec: read_script() or None; title: (English, Japanese); state: {"done", "current", "at"}; texts: (Japanese log
     text, English log text); enums: {"item", "ki", "zone": {NAME: id}}; names: {"item": id -> (en, ja), "ki": id ->
     {"en", "ja", "desc_en", "desc_ja"}, "story": (kind, log, id) -> (en, ja)}; owned: {item id: {bag: count}}; gil;
     ki_owned: id -> bool; item_sources: id -> {"drops", "crafts", "ah"}; ki_sources / shops: ScriptIndex's;
-    zone_names: {zone id: English}; npc_at: ScriptIndex.npc_at (where each NPC stands)."""
+    zone_names: {zone id: English}; npc_at: ScriptIndex.npc_at (where each NPC stands);
+    place: (zone id, [x, height, north]) -> {"map", "c", "grid"} on the area's map, {} where no map has it."""
     npc_at = npc_at or {}
     zone_ids = enums.get("zone") or {}
     rec = rec or {}
@@ -710,10 +711,20 @@ def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned
         label = (at or {}).get("name") or npc_label(npc)
         return (label.replace("_", " ") if label != "???" else label), ((at or {}).get("pos") or _pos(place_list, npc, zid))
 
+    def stand(zid, pos):
+        """A spot's fields: its position, and where that is on the area's map."""
+        on_map = place(zid, pos) if place and pos and zid is not None else None
+        return dict(on_map or {}, pos=pos)
+
+    def source(zid, npc):
+        """The same for an NPC named outside this script, nothing when nobody knows where it stands."""
+        pos = spot(zid, npc)[1] if npc else None
+        return stand(zid, pos) if pos else {}
+
     def here(where):
         zid = zone_of(where[0], zone_ids)
         label, pos = spot(zid, where[1])
-        return dict(area(zid), kind="here", npc=label, pos=pos)
+        return dict(area(zid), kind="here", npc=label, **stand(zid, pos))
 
     def heres(wheres):
         """Where this script hands a thing out; a place with no NPC (an event's end) only when no NPC is named in
@@ -734,10 +745,13 @@ def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned
                     if (s["kind"], s["log"], s["id"]) == (kind, log, qid):
                         continue
                     en, ja = names["story"](s["kind"], s["log"], s["id"])
-                    how.append(dict(area(zone_of(s.get("zone"), zone_ids)), kind="quest" if s["kind"] == "q" else "mission",
-                                    story=en, story_ja=ja, log=s["log"], id=s["id"], npc=npc_label(s.get("npc"))))
+                    zid = zone_of(s.get("zone"), zone_ids)
+                    how.append(dict(area(zid), kind="quest" if s["kind"] == "q" else "mission", story=en, story_ja=ja,
+                                    log=s["log"], id=s["id"], npc=npc_label(s.get("npc")), **source(zid, s.get("npc"))))
                 else:
-                    how.append(dict(area(zone_of(s["zone"], zone_ids)), kind=s["kind"], npc=npc_label(s["npc"])))
+                    zid = zone_of(s["zone"], zone_ids)
+                    how.append(dict(area(zid), kind=s["kind"], npc=npc_label(s["npc"]),
+                                    **(source(zid, s["npc"]) if s["kind"] == "npc" else {})))
         return {"type": "ki", "id": kid, "name": info.get("en") or stats_info.pretty(ki), "ja": info.get("ja", ""),
                 "desc": info.get("desc_en", ""), "desc_ja": info.get("desc_ja", ""), "count": 1,
                 "owned": bool(ki_owned(kid)), "collect": bool((rec.get("ki_given") or {}).get(ki)),
@@ -765,7 +779,8 @@ def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned
         src = item_sources(iid) or {}
         how += [dict(area(d["zone"]), kind=d.get("kind", "drop"), mob=d["mob"], rate=d.get("rate")) for d in src.get("drops") or []]
         for s in (shops.get(item) or [])[:6]:
-            how.append(dict(area(zone_of(s["zone"], zone_ids)), kind="shop", npc=npc_label(s["npc"]), price=s["price"]))
+            zid = zone_of(s["zone"], zone_ids)
+            how.append(dict(area(zid), kind="shop", npc=npc_label(s["npc"]), price=s["price"], **source(zid, s["npc"])))
         how += [{"kind": "craft", "craft": c["craft"], "level": c["level"]} for c in src.get("crafts") or []]
         if (src.get("ah") or {}).get("count"):
             how.append(dict(src["ah"], kind="ah"))
@@ -787,12 +802,12 @@ def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned
     for zname, npc in rec.get("npcs") or []:
         zid = zone_of(zname, zone_ids)
         label, pos = spot(zid, npc)
-        where.append(dict(area(zid), name=label, pos=pos))
+        where.append(dict(area(zid), name=label, **stand(zid, pos)))
     for p in place_list:
         near = any(w["zone"] == p["zone"] and w["pos"] and abs(w["pos"][0] - p["x"]) + abs(w["pos"][2] - p["z"]) < 30
                    for w in where)
         if not near:
-            where.append(dict(area(p["zone"]), name=npc_label(p["name"]), pos=[p["x"], p["y"], p["z"]]))
+            where.append(dict(area(p["zone"]), name=npc_label(p["name"]), **stand(p["zone"], [p["x"], p["y"], p["z"]])))
     seen, uniq = set(), []
     for w in where:
         k = (w["zone"], w["name"], tuple(w["pos"] or ()))

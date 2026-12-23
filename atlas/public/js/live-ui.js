@@ -224,6 +224,15 @@ export async function setupLive(ctx) {
       if (idx >= 0 && idx !== card.shown) card.setFloor(idx);
     }
   }
+  // a spot opened from the World monitor: the card and the view stay on it, not on you
+  api.leaveMe = () => {
+    live.autoArea = false;
+    live.opened = true;
+    if (!opts.follow) return;
+    opts.follow = false;
+    $("liveFollow").checked = false;
+    save();
+  };
   mapEl.addEventListener("pointerdown", () => {
     if (!opts.follow) return;
     opts.follow = false;

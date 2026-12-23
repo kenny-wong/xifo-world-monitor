@@ -145,9 +145,10 @@ Your character's own record, one of your characters at a time, on three pages: *
   logs, in English and Japanese: with **JP** on, the Japanese name comes first.
 - **A guide for each one**: click a mission, quest or limit break and a panel opens with the game's own log text in
   English and Japanese, a checklist of the items and key items it needs (ticked when you have them, with the bag
-  they are in) and how to get each one (where the quest hands it out, with its position; the key items an item is
+  they are in) and how to get each one (where the quest hands it out, with its map square; the key items an item is
   made of; the monsters that drop it; the shops that sell it; the recipes that make it; the auction house now),
-  where to go, the reward, and the walkthroughs of BG Wiki and FF11用語辞典 side by side with their pictures. The
+  where to go, the reward, and the walkthroughs of BG Wiki and FF11用語辞典 side by side with their pictures. Click a
+  place's map square, such as (H-8), and the World map opens that area with the spot marked. The
   checklist comes from the game server's own scripts and database; the wiki pages are fetched the first time you
   open a guide and kept in the kit folder (`logs/stats/wiki/`). The panel takes two thirds of the window: drag its left edge for
   another width, use **A− / A+** for its text size (both are remembered), and its **Google** links search the

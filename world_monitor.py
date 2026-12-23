@@ -764,7 +764,9 @@ import world_monitor_update as update_info
 #   2.87.0 My stats > Missions: the other two nations' missions are listed after your own, closed until you click one,
 #          with their guides. They count in your totals once you have done any of them (user, 2026-12-23: "Even I am
 #          San, can I also check other Nation missions?")
-VERSION = "2.87.0"
+#   2.88.0 Quest guide: places show as map squares ("H-8") in place of the game's own coordinates, and each opens the
+#          World map on that area with the spot marked (user, 2026-12-23: "it is not readable for user")
+VERSION = "2.88.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1763,6 +1765,11 @@ class Monitor:
         en, ja = ((local or {}).get(log) or {}).get(qid) or ((ids or {}).get(log, {}).get(qid) or "", "")
         return en, ja
 
+    def spot_on_map(self, zone, pos):
+        """{"map", "c", "grid"} of a quest guide's spot (pos: x, height, north), {} where no map has it."""
+        row = self.placed_players([{"zone": zone, "x": pos[0], "y": pos[1], "z": pos[2]}])[0]
+        return {k: row[k] for k in ("map", "c", "grid") if k in row}
+
     def guide(self, char_id, kind, log, qid):
         """(2.73.0) One quest's or mission's guide for one of your characters (world_monitor_guide.build_guide)."""
         g = self.guide_data()
@@ -1808,7 +1815,7 @@ class Monitor:
             owned=owned, gil=gil, ki_owned=lambda kid: guide_info.has_key_item(keys, kid),
             item_sources=lambda iid: self.db.item_sources(iid, zone_ok), ki_sources=g["index"].ki_sources,
             shops=g["index"].shops,
-            zone_names=self.db.zones(), npc_at=g["index"].npc_at)
+            zone_names=self.db.zones(), npc_at=g["index"].npc_at, place=self.spot_on_map)
 
     def guide_wiki(self, kind, log, qid, lang, refresh=False):
         """(2.73.0) The walkthrough of a quest or mission from a wiki: BG Wiki (en) or FF11用語辞典 (ja)."""

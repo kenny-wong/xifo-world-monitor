@@ -1372,5 +1372,8 @@ td.added { white-space: nowrap; }
 @media (max-width: 1100px) { .me-guide { width: 100vw; } .g-resize { display: none; } .g-two { grid-template-columns: 1fr; } }
 .g-link { color: #8fb6ff; text-decoration: none; border-radius: 3px; }
 .g-link:hover { background: rgba(143, 182, 255, .12); }
+/* a spot's map square: opens the World map there */
+.g-map { color: #8fb6ff; white-space: nowrap; border-radius: 3px; }
+.g-map:hover { background: rgba(143, 182, 255, .12); }
 .g-wiki-head a { color: #8fb6ff; text-decoration: none; border-radius: 3px; }
 .g-wiki-head a:hover { background: rgba(143, 182, 255, .12); }

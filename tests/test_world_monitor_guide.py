@@ -391,6 +391,13 @@ xi.mission.id =
                            ki_sources={}, shops={}, zone_names={})
     check(empty["needs"] == [] and empty["where"] == [] and not empty["scripted"], "no script: an empty guide")
 
+    placed = gd.build_guide("q", 3, 128, rec=idx.scripts[("q", 3, 128)], title=("x", ""), state={}, texts=("", ""), enums=enums,
+                            names=names, owned={}, gil=0, ki_owned=lambda k: False, item_sources=lambda i: {},
+                            ki_sources=idx.ki_sources, shops=idx.shops, zone_names={243: "Ru'Lude Gardens"}, npc_at=idx.npc_at,
+                            place=lambda zone, pos: {"map": 0, "c": [1.0, 2.0], "grid": "H-8"} if zone == 243 else {})
+    check(placed["where"][0]["grid"] == "H-8" and placed["where"][0]["c"] == [1.0, 2.0]
+          and all("grid" not in w for w in placed["where"] if w["zone"] != 243), "a place's map square, where a map has it")
+
     print("== the routes")
     import world_monitor as wm
 
@@ -435,7 +442,7 @@ xi.mission.id =
     script = ("import(%s).then((m) => console.log(JSON.stringify([m.widthAt(640, 1920), m.widthAt(1900, 1920), "
               "m.widthAt(-50, 1920), m.nextZoom(1, 1), m.nextZoom(1, -1), m.nextZoom(1.7, 1), m.nextZoom(0.7, -1), "
               "m.nextZoom(1.35, 0), m.googleLinks(\"A Sentry's Peril\", '警備兵は傷だらけ', 'q'), m.googleLinks('Bat Hunt', '', 'm'), "
-              "m.posText([1.4, -2, 3]), m.posText(null), m.guideLangs('en', false), m.guideLangs('ja', false), "
+              "m.spotLink({zone: 237, map: 0, c: [246.2, 254], grid: 'H-8'}, 'Cid'), m.spotLink({zone: 237, pos: [1, 2, 3]}, 'x'), m.guideLangs('en', false), m.guideLangs('ja', false), "
               "m.guideLangs('ja', true), m.guideLangs('en', true), m.guideLangs('x', false)])))" % json.dumps(page))
     try:
         res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, encoding="utf-8")
@@ -449,7 +456,8 @@ xi.mission.id =
               "Google by the English name (quoted, FFXI quest) and the Japanese one (FF11) (%s)" % (o and o[8]))
         check(o and o[9] == [{"label": "Bat Hunt", "url": "https://www.google.com/search?q=%22Bat%20Hunt%22%20FFXI%20mission"}],
               "a mission; no Japanese name: one link")
-        check(o and o[10] == "(1, -2, 3)" and o[11] == "", "positions")
+        check(o and ">(H-8)</a>" in o[10] and 'data-zone="237" data-map="0" data-x="246.2" data-y="254"' in o[10] and o[11] == "",
+              "a map square linking to the spot; nothing without a map (%s)" % (o and o[10:12]))
         check(o and o[12:17] == [["en"], ["ja"], ["ja", "en"], ["en", "ja"], ["en"]],
               "the guide's languages: the chosen one only; with the other added, the chosen one first (%s)" % (o and o[12:]))
     except FileNotFoundError:

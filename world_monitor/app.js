@@ -303,7 +303,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.87.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.88.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -428,6 +428,26 @@ document.addEventListener('keydown', (e) => {
 const tellAtlas = () => $('#atlas-frame')?.contentWindow?.postMessage({ wmLang: lang() }, location.origin);
 $('#atlas-frame')?.addEventListener('load', tellAtlas);
 window.addEventListener('wm-lang', () => { drawAll(); tellAtlas(); });
+
+// a quest guide's map square: the World map opens the area with the spot marked (the atlas says when it is ready)
+let atlasReady = false;
+let spot = null;
+const sendSpot = () => {
+  if (!spot || !atlasReady) return;
+  $('#atlas-frame').contentWindow.postMessage({ wmSpot: spot }, location.origin);
+  spot = null;
+};
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.source !== $('#atlas-frame')?.contentWindow || !e.data?.wmReady) return;
+  atlasReady = true;
+  sendSpot();
+});
+window.addEventListener('wm-map-spot', (e) => {
+  spot = e.detail;
+  showTab('map');
+  saveView();
+  sendSpot();
+});
 
 // a typed address or a link with another #tab= switches tabs too
 window.addEventListener('hashchange', () => {

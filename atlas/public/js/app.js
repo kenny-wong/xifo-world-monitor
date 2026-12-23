@@ -578,7 +578,9 @@ async function main() {
   document.querySelector(".search .lang").hidden = framed;
   for (const b of document.querySelectorAll("[data-lang]")) b.addEventListener("click", () => setLanguage(b.dataset.lang, { keep: true }));
   window.addEventListener("message", (ev) => {
-    if (ev.origin === location.origin && ev.source === window.parent && ev.data?.wmLang) setLanguage(ev.data.wmLang);
+    if (ev.origin !== location.origin || ev.source !== window.parent) return;
+    if (ev.data?.wmLang) setLanguage(ev.data.wmLang);
+    if (ev.data?.wmSpot) showSpot(ev.data.wmSpot);
   });
   window.addEventListener("storage", (ev) => { if (ev.key === LANG_KEY && ev.newValue) setLanguage(ev.newValue); });
 
@@ -955,7 +957,39 @@ async function main() {
   }
 
   // ---- selection and the info panel ----
+  // ---- a spot named by the World monitor (a quest guide's map square): its area, floor and large map, and a pin ----
+  let pin = null; // { zone, map, x, y (on the 512 picture), name, grid }
+  function showSpot(s) {
+    const z = byId.get(s?.zone);
+    if (!z) return;
+    closeLightbox();
+    live?.leaveMe?.(); // the view stays on the spot, not on you
+    select(null);
+    pin = s;
+    select(z.id);
+    const idx = (gameMaps?.[z.id] || []).findIndex((f) => f.map === s.map);
+    if (idx < 0) return;
+    infoCard.setFloor(idx);
+    openLightbox(z, idx);
+    drawPins();
+  }
+  // the pin, on the card's map and the large one while each shows the spot's floor (beside the marks' SVG, which is
+  // drawn over and over)
+  function drawPins() {
+    for (const [box, zone, map] of [[$("miniMap"), infoCard?.z.id, infoCard?.floors[infoCard.shown]?.map], [$("lbFrame"), lb.zone?.id, lbMap()]]) {
+      if (!box) continue;
+      box.querySelector(":scope > .spot-pin")?.remove();
+      if (!pin || pin.zone !== zone || pin.map !== map) continue;
+      const el = document.createElement("span");
+      el.className = `spot-pin${pin.y < 70 ? " below" : ""}${pin.x < 100 ? " left" : pin.x > 412 ? " right" : ""}`;
+      el.style.left = `${(pin.x / 512) * 100}%`;
+      el.style.top = `${(pin.y / 512) * 100}%`;
+      el.innerHTML = `<b>${esc(pin.name)}${pin.grid ? ` (${esc(pin.grid)})` : ""}</b>`;
+      box.append(el);
+    }
+  }
   function select(id, { fly = true } = {}) {
+    if (pin && pin.zone !== id) pin = null; // another area: the pin goes
     if (state.route && state.route.from !== id) clearRoute({ quiet: true });
     setPicking(false);
     // going from one area to another: remember where from, to mark where you arrive
@@ -1072,6 +1106,7 @@ async function main() {
       if (c) c.textContent = tr("floor", { n: floorCount(floors, i) });
       drawMiniPoints();
       if (!card.data) live?.drawArea($("miniPts"), z.id, floors[i].map);
+      drawPins();
     };
     $("miniMap")?.addEventListener("click", (ev) => {
       if (ev.target.closest(".pt")) return; // a mark shows its details instead
@@ -1089,6 +1124,7 @@ async function main() {
     if (lib.ok) lib.renderArea(z);
     items?.renderArea(z);
     if (floors.length) live?.drawArea($("miniPts"), z.id, floors[card.shown].map);
+    drawPins();
     if (floors.length && hasAreaData(z.id)) {
       loadAreaData(z.id).then((d) => {
         if (infoCard !== card) return;
@@ -1861,6 +1897,7 @@ async function main() {
         lbImg.decode().catch(() => {}).then(drawLbPoints); // sized once the picture is laid out
       });
     }
+    drawPins();
     resetLb();
     $("lbClose").focus({ preventScroll: true });
     // (monitor 2.51.2, user: "Click on mini map go to full screen to fit on the screen") the whole page goes full
@@ -2298,6 +2335,8 @@ async function main() {
     ].filter(Boolean),
   }).then((api) => {
     live = api;
+    // the live layer has had its first look (which opens your area): now a spot from the World monitor can show
+    if (framed) window.parent.postMessage({ wmReady: true }, location.origin);
     if (api || !monitored) return;
     // no live data after all (an older monitor, or it stopped): back to the map's pages
     for (const b of liveTabBtns) b.hidden = true;
