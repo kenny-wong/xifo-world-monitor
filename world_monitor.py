@@ -56,6 +56,8 @@ import sys
 import threading
 import time
 import webbrowser
+import http.client
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -782,7 +784,10 @@ import world_monitor_update as update_info
 #   2.93.0 The page opens on the tab you had open last, not always on Bots; a link to a tab still opens that tab. The popup
 #          about Live Players does not come up again once you turned sharing on or off, in any browser on this PC (user,
 #          2026-12-23: "remember their last choice and not asking again")
-VERSION = "2.93.0"
+#   2.93.1 Only one monitor runs on a port. While the monitor restarted, the launcher could start a second one and Windows
+#          let both have the port: your status went to the Live Players service twice as often. The one that comes
+#          second now ends by itself (user, 2026-12-23: "only one copy can run")
+VERSION = "2.93.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -793,6 +798,7 @@ ROSTER_CACHE_S = 10         # the database is read at most this often
 DB_RETRY_S = 5              # after the database did not answer, it is not tried again for this long
 COMMANDS_CACHE_S = 30       # the server's command files are read again at most this often
 LIVE_STALE_S = 20           # the live file is "stale" when older than this (the server writes every 5 s)
+TAKE_PORT_WAIT_S = 10       # (2.93.1) a start tries this long for a port the copy before it is still letting go of
 HAND_OVER_WAIT_S = 20       # a restart waits this long for the new copy to answer before taking the port back
 
 JOBS = ["", "WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN",
@@ -2308,6 +2314,33 @@ class PageServer(ThreadingHTTPServer):
     # (2.91.0) the World map asks for dozens of files at once; with the usual queue of 5 a busy moment (reading map
     # pictures) refused some of them and the map stayed empty until a reload
     request_queue_size = 128
+    # (2.93.1) Python asks for SO_REUSEADDR, with which Windows lets two programs listen on one port: a second monitor ran
+    # unseen beside the first. Elsewhere it only means a port just let go of can be taken again
+    allow_reuse_address = os.name != "nt"
+
+
+def monitor_answers(port):
+    """True when a World monitor (not another program) answers on the port."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/program" % port, timeout=3) as res:
+            return "version" in json.loads(res.read())
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+
+
+def take_port(port, handler, wait=TAKE_PORT_WAIT_S):
+    """(2.93.1) The page's server on `port`, or None when another World monitor has it: this copy is not needed. OSError
+    when another program keeps the port."""
+    end = time.time() + wait
+    while True:
+        try:
+            return PageServer(("127.0.0.1", port), handler)
+        except OSError:
+            if monitor_answers(port):
+                return None
+            if time.time() >= end:
+                raise
+        time.sleep(0.2)
 
 
 def _stop_on_restart(monitor, httpd):
@@ -2370,6 +2403,16 @@ def main(argv=None):
               file=sys.stderr, flush=True)
         return 2
 
+    url = "http://127.0.0.1:%d/" % args.port
+
+    def already_running():
+        print("World monitor: one is running already: %s" % url, flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
+        return 0
+
+    if port_answers(args.port) and monitor_answers(args.port):      # (2.93.1; take_port settles two starts at once)
+        return already_running()
     cfg = load_config()
     addon_result = None
     if not (args.no_addon or os.environ.get("XIFO_WM_NO_ADDON") == "1"):     # (the tests' real starts set it)
@@ -2379,6 +2422,14 @@ def main(argv=None):
         print("World monitor: %s" % addon_result["message"], flush=True)
     monitor = Monitor(cfg)
     monitor.addon_result = addon_result
+    try:
+        httpd = take_port(args.port, make_handler(monitor))     # (before anything is written or sent)
+    except OSError as e:
+        print("World monitor: port %d is used by another program (%s). Close it, or start the monitor on another port "
+              "(--port)." % (args.port, e), file=sys.stderr, flush=True)
+        return 1
+    if httpd is None:
+        return already_running()
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)
     monitor.perf.start()
     monitor.status.start()
@@ -2387,14 +2438,12 @@ def main(argv=None):
     threading.Thread(target=monitor.warm_atlas, daemon=True).start()       # (2.31.0) the travel log's backlog
     threading.Thread(target=monitor.stats_loop, daemon=True).start()       # (2.70.0) kills and dates for My stats
     threading.Thread(target=monitor.online.loop, daemon=True).start()      # (2.91.0) sharing with other players, if on
-    url = "http://127.0.0.1:%d/" % args.port
     print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
     if not args.no_browser:
         webbrowser.open(url)
     while True:
         # (2026-12-03) Restart monitor on the page: this copy lets go of the port, a fresh copy takes it, and this
         # one ends; if the fresh copy does not come up, this one takes the port back and the page says why
-        httpd = PageServer(("127.0.0.1", args.port), make_handler(monitor))
         threading.Thread(target=_stop_on_restart, args=(monitor, httpd), daemon=True).start()
         try:
             httpd.serve_forever()
@@ -2412,6 +2461,9 @@ def main(argv=None):
         if error is None:
             os._exit(0)         # the fresh copy answers; end at once (sampler threads, open requests)
         monitor.restart_error = error
+        httpd = take_port(args.port, make_handler(monitor))
+        if httpd is None:       # (2.93.1) another copy came up meanwhile, such as the launcher's
+            os._exit(0)
         print("World monitor: restart failed, carrying on: %s" % error, file=sys.stderr, flush=True)
 
 

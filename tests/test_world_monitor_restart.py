@@ -144,6 +144,38 @@ check(code == 202 and body["restarting"] and mon.restart_wanted.is_set() and mon
       "the page's request: accepted, the old failure forgotten (%s)" % code)
 httpd.shutdown()
 
+print("== (2.93.1) one monitor on a port")
+port = free_port()
+mine = wm.take_port(port, wm.make_handler(mon), wait=0)
+try:
+    wm.PageServer(("127.0.0.1", port), wm.make_handler(mon)).server_close()
+    check(False, "a second server on the port is refused")
+except OSError:
+    check(True, "a second server on the port is refused")
+threading.Thread(target=mine.serve_forever, daemon=True).start()
+check(wm.monitor_answers(port) and wm.take_port(port, wm.make_handler(mon), wait=0) is None, "a monitor has the port: this copy is not needed")
+mine.shutdown()
+mine.server_close()
+late = socket.socket()
+late.bind(("127.0.0.1", 0))
+late.listen()
+busy = late.getsockname()[1]
+threading.Timer(0.6, late.close).start()
+got = wm.take_port(busy, wm.make_handler(mon), wait=8)
+check(got is not None, "a port still being let go of is waited for")
+got.server_close()
+with socket.socket() as other:
+    other.bind(("127.0.0.1", 0))
+    other.listen()
+    real, wm.monitor_answers = wm.monitor_answers, lambda p: False
+    try:
+        wm.take_port(other.getsockname()[1], wm.make_handler(mon), wait=0.3)
+        check(False, "another program's port: an error, not a second listener")
+    except OSError:
+        check(True, "another program's port: an error, not a second listener")
+    finally:
+        wm.monitor_answers = real
+
 print("== a real restart on a spare port")
 if not os.path.exists(wmp.kit_file("config.json")):
     print("  (no config.json in the kit: skipped)")
@@ -164,6 +196,20 @@ else:
         except OSError:
             time.sleep(0.3)
     check(before and before["pid"] == first.pid, "the first copy answers (%s)" % before)
+    second = subprocess.run([sys.executable, os.path.join(ROOT, "world_monitor.py"), "--no-browser", "--port", str(port)],
+                            cwd=ROOT, capture_output=True, text=True, timeout=30)
+    check(second.returncode == 0 and "running already" in second.stdout and program()["pid"] == first.pid,
+          "a second start on the port ends by itself (%s)" % (second.stdout + second.stderr)[-200:])
+    port2 = free_port()
+    pair = [subprocess.Popen([sys.executable, os.path.join(ROOT, "world_monitor.py"), "--no-browser", "--port", str(port2)],
+                             cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
+    end = time.time() + 25
+    while time.time() < end and all(p.poll() is None for p in pair):
+        time.sleep(0.2)
+    left = [p for p in pair if p.poll() is None]
+    check(len(left) == 1 and wm.monitor_answers(port2), "two started at the same moment: one stays (%d left)" % len(left))
+    for p in left:
+        p.kill()
     req = urllib.request.Request(url + "/api/restart", data=b"", method="POST", headers={"X-World-Monitor": "restart"})
     with urllib.request.urlopen(req, timeout=5) as res:
         check(res.status == 202, "restart asked")
