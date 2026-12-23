@@ -1,5 +1,5 @@
 {
-  "name": "xifo-online",
+  "name": "xifo-world-monitor",
   "pages_build_output_dir": "./public",
   "compatibility_date": "2026-12-01",
   "vars": {
@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "xifo-online-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "84937d37-22cb-4e2b-b6b9-ead6ea6dce51",
       "migrations_dir": "migrations"
     }
   ]

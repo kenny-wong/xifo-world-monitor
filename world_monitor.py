@@ -773,7 +773,7 @@ import world_monitor_update as update_info
 #          and name keep their size (user, 2026-12-23: "able to zoom in out")
 #   2.91.0 World map > Players: turn sharing on and see the other people who play XI: Forever Offline and share too, on
 #          the map and in a list, with who is online now by area, job and level. Off until you turn it on: nothing is
-#          sent or received (user, 2026-12-21 / 23: "see who is playing online"). The add-on tells your support job
+#          sent or received (user, 2026-12-23: "see who is playing online"). The add-on tells your support job
 #          and whether you rest, craft or fish. The shared service's own code is in online-service/
 VERSION = "2.91.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)

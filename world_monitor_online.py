@@ -25,7 +25,7 @@ import urllib.request
 import world_monitor_paths as paths
 import world_monitor_update as update_info
 
-SERVICE_URL = ""                # the shared service (https://...); "" = there is none yet, and the page says so
+SERVICE_URL = "https://xifo-world-monitor.pages.dev"      # the shared service; "" = there is none, and the page says so
 EVERY = (60, 300, 900, 1800, 3600)      # how often to sync, the player's choice (seconds)
 WATCH_S = 5                     # how often the live file is looked at while sharing is on
 OUT_S = 120                     # logged out this long (longer than a change of area): off the others' maps

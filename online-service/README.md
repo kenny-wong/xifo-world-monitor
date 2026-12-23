@@ -27,12 +27,13 @@ Start the monitor with `XIFO_ONLINE_URL=http://127.0.0.1:8871`.
 ```sh
 npx wrangler login
 npx wrangler d1 create xifo-online-db                                  # put its id in wrangler.jsonc
-npx wrangler pages project create <name> --production-branch main --force   # and the name
+npx wrangler pages project create <name> --production-branch main --force   # put the name there too
 npm run db:migrate
 npm run deploy
 ```
 
-Then set `SERVICE_URL` in `../world_monitor_online.py` to `https://<name>.pages.dev` and release the monitor.
+The one everybody uses is https://xifo-world-monitor.pages.dev. For another address, set `SERVICE_URL` in
+`../world_monitor_online.py` to `https://<name>.pages.dev` and release the monitor.
 
 ## How busy it may get
 
