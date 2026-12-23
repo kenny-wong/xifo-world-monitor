@@ -83,6 +83,8 @@ async function main() {
   const activeText = (r) => tr("offActive", { c: clock(r.t), t: time(ageOf(r, now())) });
   const offTag = () => `<span class="tag" data-do="offline">${esc(tr("act_offline"))}</span>`;
   const onMap = () => shown().filter((r) => !opts.hide.has(doingOf(r)));
+  // you, under the name the others see (2.96.1): at the top of the list, and not one of the others' rows
+  const myRow = () => (data?.share && data.me ? { ...data.me, id: data.you || "", name: data.sends ? data.sends.name : data.me.name } : null);
 
   // ---- the map ----
   const marks = new Map(); // key -> element
@@ -309,23 +311,27 @@ async function main() {
   }
   function drawList() {
     const held = document.activeElement.closest?.(".lists") ? document.activeElement.dataset.player : null, away = offline();
-    const t = now(), jobs = $("onJob"), had = jobs.value;
+    const t = now(), jobs = $("onJob"), had = jobs.value, me = myRow();
     if (document.activeElement !== jobs) {
-      const there = JOBS.filter((j) => [...shown(), ...away].some((r) => r.job === j) || j === had);
+      const there = JOBS.filter((j) => [...shown(), ...away, ...(me ? [me] : [])].some((r) => r.job === j) || j === had);
       jobs.innerHTML = `<option value="">${esc(tr("onAllJobs"))}</option>${there.map((j) => `<option${j === had ? " selected" : ""}>${j}</option>`).join("")}`;
     }
     const rows = listPlayers(onMap(), { q: $("onQuery").value, job: had, sort: opts.sort }, nameOf, areaOf);
-    $("onShown").textContent = data?.share ? rows.length : "";
-    $("onList").innerHTML = rows.map((r) => `<li><button type="button" data-player="${esc(r.id)}" class="${isStale(r, t) ? "stale" : ""}" aria-pressed="${r.id === sel}">${iconHtml(r.job, doingOf(r))}
+    // you come first whatever the order; the name and job boxes apply to you too
+    const mine = me ? listPlayers([me], { q: $("onQuery").value, job: had }, nameOf, areaOf)[0] : null;
+    const mineHtml = mine ? `<li class="me"><button type="button" data-player="me">${iconHtml(mine.job, doingOf(mine))}
+      <span class="who"><b>${esc(nameOf(mine))} <span class="you">${esc(tr("plYou"))}</span></b><small>${tagHtml(mine)} ${esc(areaOf(mine))}</small></span><span class="lv">${esc(jobText(mine))}</span></button></li>` : "";
+    $("onShown").textContent = data?.share ? rows.length + (mine ? 1 : 0) : "";
+    $("onList").innerHTML = mineHtml + (rows.map((r) => `<li><button type="button" data-player="${esc(r.id)}" class="${isStale(r, t) ? "stale" : ""}" aria-pressed="${r.id === sel}">${iconHtml(r.job, doingOf(r))}
       <span class="who"><b>${esc(nameOf(r))}</b><small>${tagHtml(r)} ${esc(areaOf(r))}</small></span><span class="lv">${esc(jobText(r))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`).join("")
-      || `<li class="empty">${esc(tr(!data?.share ? "onHintOff" : shown().length ? "onNoMatch" : "onAlone"))}</li>`;
+      || (mine && shown().length ? "" : `<li class="empty">${esc(tr(!data?.share ? "onHintOff" : shown().length ? "onNoMatch" : "onAlone"))}</li>`));
     // who logged out within the last day: a list of their own, the latest first
-    $("offBox").hidden = !data?.share || !away.length;
+    $("offBox").hidden = !data?.share || !data.me || data.last == null; // (shown when empty too, once there is a list)
     const gone = listPlayers(away, { q: $("onQuery").value, job: had, sort: "age" }, nameOf, areaOf);
     $("offShown").textContent = gone.length;
     $("offList").innerHTML = gone.map((r) => `<li><button type="button" data-player="${esc(r.id)}" title="${esc(activeText(r))}" aria-pressed="${r.id === sel}">${iconHtml(r.job)}
       <span class="who"><b>${esc(nameOf(r))}</b><small>${esc(jobText(r))} · ${esc(areaOf(r))}</small></span><span class="lv">${esc(clock(r.t))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`).join("")
-      || `<li class="empty">${esc(tr("onNoMatch"))}</li>`;
+      || `<li class="empty">${esc(tr(away.length ? "onNoMatch" : "offNone"))}</li>`;
     if (held) document.querySelector(".lists").querySelector(`[data-player="${CSS.escape(held)}"]`)?.focus({ preventScroll: true }); // (the keyboard stays where it was)
   }
   function draw() {
@@ -489,7 +495,10 @@ async function main() {
   });
   document.querySelector(".lists").addEventListener("click", (ev) => {
     const id = ev.target.closest("[data-player]")?.dataset.player;
-    if (id) pick(id === sel ? null : id, true);
+    if (id === "me") {
+      const s = data?.me ? spotOf(data.me) : null;
+      if (s) viewer.flyTo(viewForBox({ x: s.at[0], y: s.at[1], w: 0, h: 0 }, viewer.screen, 0.6, Math.max(viewer.view.s, 0.32)));
+    } else if (id) pick(id === sel ? null : id, true);
   });
 }
 

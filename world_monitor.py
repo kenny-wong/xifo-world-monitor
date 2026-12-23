@@ -802,7 +802,9 @@ import world_monitor_update as update_info
 #          map shop sells each and for how much, the quest, the treasure chest or coffer, or the trader. Read from your
 #          server's own scripts, so it fits the server and the expansions you play with (user, 2026-12-23: "show which
 #          map I have and where can I buy them or get them? group those map with region")
-VERSION = "2.96.0"
+#   2.96.1 Live Players: you are at the top of the "Online now" list, marked YOU; "Offline now" comes right under that
+#          list and shows when nobody is in it too (user, 2026-12-23: "show me on the online list of top")
+VERSION = "2.96.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -150,8 +150,8 @@ body.example .mark { transition: left 1.8s linear, top 1.8s linear; }
 /* online and offline scroll on their own, so that both headings always show */
 .lists { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .lists .list { overflow: auto; }
-#onList { flex: 1 1 0; min-height: 0; }
-#offBox { flex: 0 1 auto; min-height: 0; max-height: 42%; display: flex; flex-direction: column; }
+#onList { flex: 0 1 auto; min-height: 0; } /* "Offline now" comes right under it */
+#offBox { flex: 0 0 auto; min-height: 0; max-height: 42%; display: flex; flex-direction: column; }
 .list { list-style: none; margin: 0 -8px; padding: 0 2px; }
 #offBox { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 #offBox .note { margin: 2px 0 6px; }
@@ -161,6 +161,9 @@ body.example .mark { transition: left 1.8s linear, top 1.8s linear; }
 .list button:hover { background: rgba(255, 255, 255, .07); }
 .list button[aria-pressed="true"] { background: rgba(95, 212, 238, .2); }
 .list button.stale { opacity: .55; }
+.list .me button { background: rgba(255, 207, 77, .1); }
+.list .me button:hover { background: rgba(255, 207, 77, .18); }
+.who .you { padding: 0 6px; border-radius: 999px; font-size: 10px; vertical-align: 1px; color: #1b1608; background: #ffcf4d; }
 .list .ico { width: 28px; height: 28px; }
 .who b, .who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who b { font-size: 14px; }

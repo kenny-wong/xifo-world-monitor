@@ -109,6 +109,7 @@ export const STRINGS = {
   onNoMatch: { en: "No player matches.", ja: "該当するプレイヤーがいません。" },
   offH: { en: "Offline now", ja: "オフライン" },
   offNote: { en: "Where they were last. They go from here after a day.", ja: "最後にいた場所です。1日たつと消えます。" },
+  offNone: { en: "Nobody has logged off in the last day.", ja: "この1日でログアウトした人はいません。" },
   offActive: { en: "Last active {c}, {t} ago", ja: "最終アクティブ：{c}（{t}前）" },
   offLast: { en: "Last seen in {a}", ja: "最後にいた場所：{a}" },
   offToday: { en: "today {c}", ja: "今日 {c}" },
