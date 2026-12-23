@@ -1,0 +1,21 @@
+{
+  "name": "xifo-online",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    // Syncs a day all players together may use. The Workers Free plan allows 100,000 requests a day for the WHOLE
+    // Cloudflare account, so this leaves room for the account's other sites. Monitors are told to sync less often
+    // when more people play (lib/status.js paceFor).
+    "DAILY_SYNCS": "40000",
+    // Set to the new address (https://...) to send every monitor to another host. Empty: this is the one.
+    "MOVED_TO": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xifo-online-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

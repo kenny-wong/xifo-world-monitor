@@ -82,7 +82,7 @@ function entity(t)
     return t
 end
 
-you = entity({ id = 100, name = 'Kenny', lvl = 30, job = 7, zoneId = 102, x = 10, y = -19.6, z = 20 })
+you = entity({ id = 100, name = 'Kenny', lvl = 30, job = 7, sub = 13, slvl = 15, anim = 44, zoneId = 102, x = 10, y = -19.6, z = 20 })
 zones = {}
 local walker = entity({ id = 16000005, name = 'Walker', lvl = 9, job = 1, zoneId = 102, x = 1, z = 2 })
 zones[102] = zone(102, 'La_Theine_Plateau', 0, { you, walker })
@@ -154,8 +154,9 @@ check((by["Lead"]["kind"], by["Lead"]["doing"]) == ("party hunt", "out in the fi
 check((by["Member"]["kind"], by["Member"]["leader"]) == ("party hunt", "Lead"), "in a bot party")
 check(all(b["kind"] in ("your party", "hunt", "party hunt", "town") for b in d["bots"]),
       "only kinds the page knows")
-check(d["players"] == [{"name": "Kenny", "lvl": 30, "job": "PLD", "zone": 102, "area": "La Theine Plateau", "x": 10, "y": -20, "z": 20}],
-      "the real players, not the bots, with their height for the floor (%s)" % d["players"])
+check(d["players"] == [{"name": "Kenny", "lvl": 30, "job": "PLD", "zone": 102, "area": "La Theine Plateau", "x": 10, "y": -20, "z": 20,
+                       "sub": "NIN", "slvl": 15, "fight": False, "anim": 44}],
+      "the real players, not the bots, with their height for the floor, support job and animation (%s)" % d["players"])
 
 print("== how often")
 check(lua.eval("xi.worldStatus.tick(1003)") is False, "not again within 5 s")

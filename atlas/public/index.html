@@ -33,6 +33,7 @@
       <div id="ptabs" class="ptabs" role="tablist" data-i18n-aria="ptabs" aria-label="Panel pages">
         <button type="button" role="tab" data-ptab="live" aria-selected="false" hidden data-i18n="ptLive">Live</button>
         <button type="button" role="tab" data-ptab="travel" aria-selected="false" hidden data-i18n="ptTravel">Travels</button>
+        <button type="button" role="tab" data-ptab="online" aria-selected="false" hidden data-i18n="ptOnline">Players</button>
         <button type="button" role="tab" data-ptab="map" aria-selected="false" data-i18n="ptMap">Map</button>
         <button type="button" role="tab" data-ptab="mon" aria-selected="false" data-i18n="ptMon">Monsters</button>
         <button type="button" role="tab" data-ptab="items" aria-selected="false" hidden data-i18n="ptItems">Items</button>
@@ -103,6 +104,59 @@
           <ul id="liveSessions" class="live-sessions"></ul>
           <button type="button" id="liveMoreSessions" class="link-btn" hidden>More</button>
           <p class="live-row"><button type="button" id="liveClear" class="link-btn danger" data-i18n="clearHist">Clear my history</button> <span id="liveClearMsg" class="note"></span></p>
+        </div>
+      </section>
+      </div>
+      <!-- (monitor 2.91.0) the Players page: js/online-ui.js fills it -->
+      <div class="ptab" data-ptab-panel="online" role="tabpanel" hidden>
+      <section id="onlineBox" class="live-box on-box">
+        <h2 class="live-title"><span data-i18n="onH">Adventurers online</span></h2>
+        <p class="note on-lead" data-i18n="onLead">See the other people playing XI: Forever Offline, and let them see you. Everyone stays in their own world: you can't meet, party or trade.</p>
+        <div id="onShare" class="seg" role="group" data-i18n-aria="onShare" aria-label="Share with other players">
+          <button type="button" data-share="off" aria-pressed="true" data-i18n="onOff">Off</button>
+          <button type="button" data-share="on" aria-pressed="false" data-i18n="onOn">On, show me</button>
+        </div>
+        <p id="onHint" class="note"></p>
+        <p id="onState" class="on-state" role="status" hidden></p>
+        <details id="onSettings" class="on-details">
+          <summary data-i18n="onSettings">Your name, and how often to sync</summary>
+          <label class="on-field"><span data-i18n="onName">Name others see</span>
+            <input type="text" id="onName" maxlength="15" spellcheck="false" autocomplete="off"></label>
+          <p id="onNameNote" class="note"></p>
+          <label class="check" data-i18n-title="tip_onAnon" title="Others see Anonymous and a short code instead of a name"><input type="checkbox" id="onAnon"> <span data-i18n="onAnon">Show me as Anonymous</span></label>
+          <div class="on-field"><span data-i18n="onEvery">Sync every (minutes)</span>
+            <div id="onEvery" class="seg seg-sm" role="group" data-i18n-aria="onEvery" aria-label="Sync every (minutes)">
+              <button type="button" data-every="60">1</button><button type="button" data-every="300">5</button><button type="button" data-every="900">15</button><button type="button" data-every="1800">30</button><button type="button" data-every="3600">60</button>
+            </div></div>
+        </details>
+        <details class="on-details">
+          <summary data-i18n="onSends">Exactly what is sent</summary>
+          <pre id="onSends"></pre>
+          <p class="note" data-i18n="onSendsNote">The install code is random, made on this PC and not tied to you; the service keeps only a scrambled form of it. Your row is replaced at every sync and deleted within hours. No IP address is stored.</p>
+        </details>
+        <div id="onLive" hidden>
+          <h3 class="live-h" data-i18n="onNow">Online now</h3>
+          <div id="onStats"></div>
+          <h3 class="live-h" data-i18n="onMapH">On the map</h3>
+          <div class="live-switches">
+            <label class="check" data-i18n-title="tip_onShow" title="The other players who share, on the world map and the area maps"><input type="checkbox" id="onShow" checked> <span data-i18n="onShow">Real players</span></label>
+            <label class="check" data-i18n-title="tip_onBots" title="The bots of your own world on the world map, in grey"><input type="checkbox" id="onBots"> <span data-i18n="onBots">Bots in my world</span></label>
+          </div>
+          <div id="onActs" class="on-acts" role="group" data-i18n-aria="onActs" aria-label="Show players who are"></div>
+          <label class="on-field on-icons" id="onIconRow"><span data-i18n="onIcons">Job icons</span> <select id="onIcons"></select></label>
+          <h3 class="live-h" data-i18n="onListH">Players</h3>
+          <div id="onCard" class="on-card" hidden></div>
+          <div class="on-tools">
+            <input type="search" id="onQuery" data-i18n-ph="onFind" placeholder="Name or area" data-i18n-aria="onFind" aria-label="Name or area">
+            <select id="onJob" data-i18n-aria="onJobs" aria-label="Job"></select>
+            <select id="onSort" data-i18n-aria="onSort" aria-label="Order">
+              <option value="lv" data-i18n="onSortLv">Level</option>
+              <option value="name" data-i18n="onSortName">Name</option>
+              <option value="area" data-i18n="onSortArea">Area</option>
+              <option value="age" data-i18n="onSortAge">Latest news</option>
+            </select>
+          </div>
+          <ul id="onList" class="on-list"></ul>
         </div>
       </section>
       </div>

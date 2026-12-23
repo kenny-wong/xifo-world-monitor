@@ -97,7 +97,7 @@ let live = null; // the live layers (live-ui.js), only when the World monitor se
 // else Live in the World monitor (its Live and Travels pages show "Connecting..." until the first answer, and go if
 // the monitor says no), else Map. Before, the panel opened on Map and jumped to Live a few seconds later.
 const monitored = servedByMonitor(location.pathname);
-const liveTabBtns = ["live", "travel"].map((t) => document.querySelector(`#ptabs [data-ptab="${t}"]`));
+const liveTabBtns = ["live", "travel", "online"].map((t) => document.querySelector(`#ptabs [data-ptab="${t}"]`));
 function firstPanelPage() {
   if (monitored) {
     for (const b of liveTabBtns) b.hidden = false;
@@ -926,6 +926,7 @@ async function main() {
       lib.kpClick(kp, ev.target.closest(".kp"));
       return;
     }
+    if (live?.playerClick?.(ev.target)) return; // (2.91.0) another player's mark, or a region's count of them
     const badge = lib.ok ? lib.badgeAt(ev.target) : null; // (2.51.0) a monster's badge: its own area, not the one behind
     if (badge) {
       tip.hidden = true;
@@ -2320,6 +2321,7 @@ async function main() {
     liveTabs: () => {
       for (const id of ["liveBox", "travelBox"]) $(id).removeAttribute("data-wait");
     },
+    ptabShown: () => state.ptab,
     route: (from, to) => findRoute(graph, from, to), setRoute,
     // a world point in the middle of the free map (between the panel and the info card), at once and at this zoom
     centreAt: (wx, wy) => {
@@ -2340,7 +2342,7 @@ async function main() {
     if (api || !monitored) return;
     // no live data after all (an older monitor, or it stopped): back to the map's pages
     for (const b of liveTabBtns) b.hidden = true;
-    if (state.ptab === "live" || state.ptab === "travel") setPanelTab("map", { save: false });
+    if (["live", "travel", "online"].includes(state.ptab)) setPanelTab("map", { save: false });
   }).catch((err) => console.error(err));
 }
 

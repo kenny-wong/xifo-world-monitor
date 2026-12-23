@@ -1,0 +1,6 @@
+:root { color-scheme: dark; font: 16px/1.55 system-ui, "Segoe UI", sans-serif; }
+body { margin: 0; background: #17150f; color: #f4ede0; }
+main { max-width: 40rem; margin: 0 auto; padding: 2.5rem 1.25rem; }
+h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
+h2 { font-size: 1.05rem; margin: 1.75rem 0 .25rem; color: #f0c46a; }
+p, ul { margin: .4rem 0; }

@@ -1,0 +1,450 @@
+"""Adventurers online (2.91.0): the World map's Players page. A player who turns sharing on is seen by the others who
+share, and sees them; everyone still plays in their own world. Off until it is turned on: nothing is sent or received.
+
+This is the monitor's half: the settings (the kit's logs/online/settings.json), what you are doing (from the server
+add-on's live file), and a sync every 1 to 60 minutes with the shared service, whose code is in online-service/.
+
+What a sync sends: a random id made on this PC (the service keeps only a hash of it), the name you chose or none, job,
+support job, levels, area, position rounded to 10 yalms, what you are doing and how often you sync. The answer is
+everyone's list and how long to wait before the next sync; the service has no other way to read the list.
+
+Tested by tests/test_world_monitor_online.py with a stand-in service.
+"""
+import json
+import os
+import random
+import re
+import secrets
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import world_monitor_paths as paths
+import world_monitor_update as update_info
+
+SERVICE_URL = ""                # the shared service (https://...); "" = there is none yet, and the page says so
+EVERY = (60, 300, 900, 1800, 3600)      # how often to sync, the player's choice (seconds)
+WATCH_S = 5                     # how often the live file is looked at while sharing is on
+OUT_S = 120                     # logged out this long (longer than a change of area): off the others' maps
+STILL_S = 600                   # nothing done for this long: away
+FIGHT_S = 45                    # still fighting this long after the last fight (the walk to the next monster)
+CRAFT_S = 60                    # the same for crafting and fishing (the pause between two tries)
+MOVE_YALMS = 2                  # a step, not the rounding of a position
+SOON_S = 20                     # a changed setting is sent this long after the last sync at the earliest
+BACKOFF_S = (60, 120, 300, 600)         # after an error
+MOVE_TRIES = 5                  # failures before a new address is given up for the old one
+PLACE_AT_ONCE = 10
+MAX_REPLY = 4 * 1024 * 1024
+JOBS = ("WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN", "BLU",
+        "COR", "PUP", "DNC", "SCH", "GEO", "RUN")
+HEALING, SYNTH = 33, 44         # the game's animation numbers
+FISHING = {6, 38, 39, 40, 41, 42, 43, 50, 56, 57, 58, 59, 60, 61, 62}
+NAME = re.compile(r"[A-Za-z]{3,15}")
+ICON_THEMES = ("FFXI", "Classic", "FFXIV-1")    # XIUI's job icon sets
+
+
+def round10(v):
+    return int(round(float(v) / 10.0)) * 10
+
+
+def next_utc_midnight(now):
+    return (int(now) // 86400 + 1) * 86400
+
+
+def city_zones(here=None):
+    """The ids of the towns, from the World map's list of areas."""
+    try:
+        with open(os.path.join(here or paths.HERE, "atlas", "public", "data", "zones.json"), encoding="utf-8") as f:
+            return {int(z["id"]) for z in json.load(f)["zones"] if z.get("kind") == "city"}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def post_json(url, body, version="", timeout=20):
+    """POST body as JSON -> (HTTP status, the answer as a dict or None, its text). Network trouble raises OSError."""
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "XIFO-World-Monitor/%s" % version})
+    ctx = update_info._context() if url.startswith("https:") else None
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            code, raw = r.status, r.read(MAX_REPLY)
+    except urllib.error.HTTPError as e:
+        code, raw = e.code, e.read(20000)
+    text = raw.decode("utf-8", "replace")
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    return code, data if isinstance(data, dict) else None, text
+
+
+def good_address(url):
+    """An address the service may send monitors to: https and nothing but a host."""
+    try:
+        u = urllib.parse.urlparse(str(url))
+        ok = u.scheme == "https" and u.hostname and not u.username and u.path in ("", "/") and not u.query and not u.fragment
+    except ValueError:
+        return None
+    return "https://%s" % u.netloc if ok else None
+
+
+class Online:
+    """players(): the live file's real players now ([] when nobody is in the game). recent(): the names of the travel
+    history, the latest first. place(rows): the rows with their spot on the area maps."""
+
+    def __init__(self, folder, players, recent=lambda: [], place=lambda rows: rows, url=None, version="",
+                 post=post_json, clock=time.time, cities=None):
+        self.path = os.path.join(folder, "settings.json")
+        self.read_players, self.read_recent, self.place = players, recent, place
+        self.home = (SERVICE_URL if url is None else url).rstrip("/")
+        self.version, self.post, self.clock = version, post, clock
+        self.cities = city_zones() if cities is None else cities
+        self.lock = threading.RLock()       # the settings and the state below
+        self.net = threading.Lock()         # one request at a time
+        self.wake = threading.Event()
+        self.set = self._load()
+        self.seen = {}                      # name -> what it did lately (observe)
+        self.here = []                      # the players logged in at the last look
+        self.here_at = 0
+        self.on_map = False                 # the service has a row of ours
+        self.leave_due = False
+        self.rows, self.rows_at = [], None
+        self.spots = {}                     # (area, x, y, z) -> its place on the area's map
+        self.pace, self.you = 60, None
+        self.next_at, self.last_try, self.fails = 0, 0, 0
+        self.trouble, self.paused_until = None, 0
+
+    # ---- the settings ----
+    def _load(self):
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        name = d.get("name")
+        out = {"v": 1, "share": d.get("share") is True, "anon": d.get("anon") is True,
+               "name": name if isinstance(name, str) and NAME.fullmatch(name) else "",
+               "every": d.get("every") if d.get("every") in EVERY else EVERY[0],
+               "me": d.get("me") if isinstance(d.get("me"), str) else "",
+               "install": d.get("install") if re.fullmatch(r"[0-9a-f]{32}", str(d.get("install") or "")) else "",
+               "moved": None}
+        moved = d.get("moved")
+        # an address the service gave us counts only while this version still has the address that gave it
+        if isinstance(moved, dict) and moved.get("from") == self.home and good_address(moved.get("to")):
+            out["moved"] = {"from": self.home, "to": good_address(moved["to"])}
+        return out
+
+    def _save(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.set, f, indent=1)
+        os.replace(tmp, self.path)
+
+    def url(self):
+        return self.set["moved"]["to"] if self.set["moved"] else self.home
+
+    def change(self, body):
+        """The page's changes: any of share, name ("" = the character's), anon, every, me. ValueError on a bad one."""
+        if not isinstance(body, dict):
+            raise ValueError("bad request")
+        new = {}
+        for key in ("share", "anon"):
+            if key in body:
+                if not isinstance(body[key], bool):
+                    raise ValueError("%s must be true or false" % key)
+                new[key] = body[key]
+        if "every" in body:
+            if body["every"] not in EVERY or isinstance(body["every"], bool):
+                raise ValueError("every must be one of %s" % ", ".join(map(str, EVERY)))
+            new["every"] = body["every"]
+        for key in ("name", "me"):
+            if key in body:
+                name = str(body[key] or "").strip()
+                if name and not NAME.fullmatch(name):
+                    raise ValueError("a name is 3 to 15 letters, without spaces or numbers")
+                new[key] = name[:1].upper() + name[1:].lower()
+        with self.lock:
+            if new.get("share") and not self.home:
+                raise ValueError("the shared service is not running yet")
+            was = dict(self.set)
+            self.set.update(new)
+            if self.set["share"] and not self.set["install"]:
+                self.set["install"] = secrets.token_hex(16)     # (made only when sharing is first turned on)
+            try:
+                self._save()
+            except OSError:
+                self.set = was
+                raise
+            if self.set == was:
+                return
+            if was["share"] and not self.set["share"]:
+                self.leave_due = self.on_map
+                self.rows, self.rows_at, self.trouble = [], None, None
+            elif self.set["share"]:
+                # sent soon, not at once: a name typed in steps is one sync. A pause of the service still holds
+                self.next_at = max(self.last_try + SOON_S, self.paused_until) if was["share"] else self.paused_until
+        self.wake.set()
+
+    # ---- what you are doing ----
+    def observe(self, players, now):
+        """Remembers when each player last moved, fought and crafted or fished (one look at the live file)."""
+        for p in players:
+            s = self.seen.get(p["name"])
+            if s is None:
+                s = self.seen[p["name"]] = {"moved": now, "fight": 0, "craft": 0, "fish": 0, "at": None}
+            at, old = (p.get("zone"), p.get("x") or 0, p.get("z") or 0), s["at"]
+            if old is None or old[0] != at[0] or abs(old[1] - at[1]) + abs(old[2] - at[2]) >= MOVE_YALMS:
+                s["at"] = at
+                s["moved"] = now
+            if p.get("fight"):
+                s["fight"] = now
+            if p.get("anim") == SYNTH:
+                s["craft"] = now
+            if p.get("anim") in FISHING:
+                s["fish"] = now
+
+    def doing(self, p, now):
+        s = self.seen.get(p["name"]) or {"moved": now, "fight": 0, "craft": 0, "fish": 0}
+        if now - s["fight"] <= FIGHT_S:
+            return "fighting"
+        if p.get("anim") == HEALING:
+            return "resting"
+        if now - s["fish"] <= CRAFT_S:
+            return "fishing"
+        if now - s["craft"] <= CRAFT_S:
+            return "crafting"
+        if now - max(s["moved"], s["fight"], s["fish"], s["craft"]) > STILL_S:
+            return "away"
+        return "town" if p.get("zone") in self.cities else "travelling"
+
+    def me(self):
+        """The player who is you: the one the World map shows as you, else the last one of the travel history, else the
+        first by name (as pickMe in the atlas's live.js)."""
+        if not self.here:
+            return None
+        by = {p["name"]: p for p in self.here}
+        names = [self.set["me"]]
+        if len(by) > 1:
+            try:
+                names += list(self.read_recent())
+            except Exception:
+                pass
+        return next((by[n] for n in names if n in by), by[min(by)])
+
+    def payload(self, now):
+        """What a sync sends, or None while there is nobody to send (or a job this knows nothing of)."""
+        p = self.me()
+        if p is None or p.get("job") not in JOBS or p.get("zone") is None:
+            return None
+        name = None if self.set["anon"] else self.set["name"] or p["name"]
+        if name is not None and not NAME.fullmatch(name):
+            name = None
+        sub = p.get("sub") if p.get("sub") in JOBS else ""
+        return {"v": 1, "install": self.set["install"] or "(made when you turn sharing on)", "name": name, "job": p["job"],
+                "sub": sub, "lv": int(p.get("lvl") or 1), "slv": int(p.get("slvl") or 0) if sub else 0,
+                "zone": int(p["zone"]), "pos": [round10(p.get(k) or 0) for k in ("x", "y", "z")],
+                "doing": self.doing(p, now), "every": self.set["every"]}
+
+    # ---- the syncs ----
+    def look(self, now):
+        """One look at who is in the game."""
+        try:
+            players = [p for p in self.read_players() or [] if p.get("name")]
+        except Exception as e:
+            print("[world monitor] players online: %s" % e, file=sys.stderr)
+            players = []
+        with self.lock:
+            if players:
+                self.here, self.here_at = players, now
+                self.observe(players, now)
+            elif self.here and now - self.here_at > OUT_S:
+                self.here, self.seen = [], {}
+                self.leave_due = self.leave_due or self.on_map
+                self.rows, self.rows_at = [], None      # (only who shares sees the others, and we no longer do)
+                self.next_at = self.paused_until
+
+    def tick(self, now=None):
+        """Looks at the live file and syncs when it is time. Called every few seconds by loop()."""
+        now = self.clock() if now is None else now
+        self.look(now)
+        with self.lock:
+            leave = self.leave_due
+            due = self.set["share"] and bool(self.home) and now >= self.next_at
+            body = self.payload(now) if due else None
+        if leave:
+            self.leave()
+        elif body:
+            self.sync(body, now)
+
+    def leave(self):
+        """Takes us off the others' maps. Tried once: a row nobody renews goes by itself."""
+        with self.net:
+            with self.lock:
+                self.leave_due = self.on_map = False
+                url, install = self.url(), self.set["install"]
+            try:
+                self.post(url + "/api/leave", {"v": 1, "install": install}, self.version)
+            except (OSError, ValueError):
+                pass
+
+    def sync(self, body, now):
+        with self.net:
+            with self.lock:
+                self.last_try = now
+                url = self.url()
+            try:
+                code, data, text = self.post(url + "/api/status", body, self.version)
+            except (OSError, ValueError) as e:
+                code, data, text = 0, None, str(getattr(e, "reason", e))
+            rows = None
+            if code == 200 and data and isinstance(data.get("players"), list):
+                rows = self._read_rows(data, now)
+            with self.lock:
+                self._answer(code, data, text, rows, now)
+            if rows:
+                self._place(rows)
+
+    def _read_rows(self, data, now):
+        """The answer's list as rows, without our own, each with "t" (when it was news, on this PC's clock). A row that
+        is not as it should be is left out."""
+        cols, held, rows = data.get("cols") or [], data.get("held") or 0, []
+        for r in data["players"]:
+            try:
+                d = dict(zip(cols, r))
+                if d["id"] == data.get("you"):
+                    continue
+                name = d["name"]
+                if name is not None and not NAME.fullmatch(name) or d["job"] not in JOBS or d["sub"] and d["sub"] not in JOBS:
+                    continue
+                rows.append({"id": str(d["id"])[:16], "name": name, "job": d["job"], "sub": d["sub"] or "",
+                             "lvl": int(d["lv"]), "slvl": int(d["slv"]), "zone": int(d["zone"]), "x": int(d["x"]),
+                             "y": int(d["y"]), "z": int(d["z"]), "doing": str(d["doing"]), "every": int(d["every"]),
+                             "t": int(now - held - int(d["age"]))})
+            except (KeyError, TypeError, ValueError):
+                continue
+        return rows
+
+    def _place(self, rows):
+        """Puts the rows on their area's maps (map, c, grid). After the list is shown: the first look at an area's
+        pictures takes a while, and the world map does not need it. Spots are remembered (they are rounded, so few)."""
+        def key(r):
+            return r["zone"], r["x"], r["y"], r["z"]
+        new = [r for r in {key(r): r for r in rows}.values() if key(r) not in self.spots]
+        try:
+            for i in range(0, len(new), PLACE_AT_ONCE):     # (a few at a time: the page's own requests go in between)
+                for r in self.place(new[i:i + PLACE_AT_ONCE]):
+                    self.spots[key(r)] = {k: r[k] for k in ("map", "c", "grid") if k in r}
+                time.sleep(0.02)
+        except Exception as e:
+            print("[world monitor] placing the players online failed: %s" % e, file=sys.stderr)
+        placed = [dict(r, **self.spots.get(key(r), {})) for r in rows]
+        if len(self.spots) > 20000:
+            self.spots.clear()
+        with self.lock:
+            if self.rows is rows:       # (not turned off or logged out meanwhile)
+                self.rows = placed
+
+    def _answer(self, code, data, text, rows, now):
+        every = self.set["every"]
+        if code == 200 and data and data.get("moved"):
+            to = good_address(data["moved"])
+            if to and to != self.url():
+                # asks the new address at once; after a second move in a row a minute later, so that two addresses
+                # that point at each other are not asked without end
+                self.next_at = now + (60 if self.set["moved"] else 0)
+                self.set["moved"] = {"from": self.home, "to": to} if to != self.home else None
+                try:
+                    self._save()
+                except OSError:
+                    pass
+                return
+            code, text = 0, "the service moved"
+        if rows is not None:
+            self.fails, self.trouble, self.paused_until = 0, None, 0
+            self.on_map = True
+            if not self.set["share"]:           # turned off meanwhile: that answer is not for us any more
+                self.leave_due = True
+                return
+            self.you = str(data.get("you") or "")[:16]
+            self.pace = min(3600, max(60, int(data.get("pace") or 60)))
+            self.rows, self.rows_at = rows, now
+            self.next_at = now + min(3600, max(every, int(data.get("next") or 0)))
+            return
+        if code == 429 and data and data.get("next"):
+            self.next_at = now + min(3600, max(SOON_S, int(data["next"])))
+            return
+        # the host's daily limit: Cloudflare's own page (error 1027), or the service saying so
+        if (data or {}).get("paused") or (code in (429, 503) and "1027" in text):
+            # back a little after midnight UTC, not everyone in the same second
+            self.paused_until = self.next_at = next_utc_midnight(now) + random.randint(30, 600)
+            self.trouble = "limit"
+            return
+        self.fails += 1
+        self.trouble = "refused" if code == 400 else "error"
+        self.next_at = now + max(BACKOFF_S[min(self.fails, len(BACKOFF_S)) - 1], every if code == 400 else 0)
+        if self.set["moved"] and self.fails >= MOVE_TRIES:
+            self.set["moved"], self.fails = None, 0
+            try:
+                self._save()
+            except OSError:
+                pass
+
+    def loop(self):
+        while True:
+            try:
+                self.tick()
+            except Exception as e:
+                print("[world monitor] players online: %s" % e, file=sys.stderr)
+            self.wake.wait(WATCH_S if self.set["share"] or self.leave_due else 60)
+            self.wake.clear()
+
+    # ---- the page ----
+    def report(self, now=None):
+        """What the Players page shows (GET /api/online)."""
+        now = self.clock() if now is None else now
+        if not self.set["share"]:       # (the loop hardly looks while sharing is off, and the page shows what would go)
+            self.look(now)
+        with self.lock:
+            p, s = self.me(), self.set
+            sends = self.payload(now)
+            if sends and s["install"]:
+                sends["install"] = s["install"][:6] + "..."     # (whoever has all of it can sync in your place)
+            state = ("none" if not self.home else "off" if not s["share"] else "out" if p is None
+                     else self.trouble or ("ok" if self.rows_at else "wait"))
+            return {"v": 1, "now": int(now), "state": state, "share": s["share"], "name": s["name"], "anon": s["anon"],
+                    "every": s["every"], "pace": self.pace, "char": p["name"] if p else None,
+                    "me": {"name": p["name"], "job": p.get("job"), "sub": p.get("sub") or "", "lvl": p.get("lvl"),
+                           "slvl": p.get("slvl") or 0, "zone": p.get("zone"), "doing": self.doing(p, now)} if p else None,
+                    "you": self.you, "last": int(self.rows_at) if self.rows_at else None,
+                    "next": int(max(0, self.next_at - now)), "sends": sends,
+                    "players": self.rows if s["share"] and p else []}
+
+
+def icon_folder(ashita_dir):
+    """The job icons of the XIUI add-on in the player's own game folder, or None. The monitor carries no game art: the
+    page has plain symbols of its own for a game without XIUI."""
+    folder = os.path.join(ashita_dir or "", "addons", "xiui", "assets", "jobs")
+    return folder if ashita_dir and os.path.isdir(folder) else None
+
+
+def icon_themes(ashita_dir):
+    folder = icon_folder(ashita_dir)
+    return [t for t in ICON_THEMES if folder and os.path.isfile(os.path.join(folder, t, "war.png"))]
+
+
+def job_icon(ashita_dir, theme, job):
+    """One icon's PNG bytes, or None."""
+    folder = icon_folder(ashita_dir)
+    if folder is None or theme not in ICON_THEMES or str(job).upper() not in JOBS:
+        return None
+    try:
+        with open(os.path.join(folder, theme, "%s.png" % job.lower()), "rb") as f:
+            data = f.read(200000)
+    except OSError:
+        return None
+    return data if data.startswith(b"\x89PNG") else None

@@ -13,3 +13,7 @@ atlas/.cache/
 atlas/public/game/maps/
 atlas/public/game/items/
 *.stackdump
+
+# the shared service of the Players page (online-service/): its dev tools
+online-service/node_modules/
+online-service/.wrangler/

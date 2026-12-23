@@ -4,6 +4,7 @@
 // each NM card's history. The words and maths are in live.js; the data comes from the monitor's /api/atlas/ routes every few seconds.
 import { setupHistory } from "./live-history.js";
 import { WORDS } from "./i18n.js";
+import { setupOnline } from "./online-ui.js";
 import { popLineHtml, popTipHtml } from "./items.js";
 import { API, campsFrom, eventLine, heading, lastEvents, lastSeen, nmChip, nmKey, pickMe, RP_SPEEDS, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
 
@@ -131,7 +132,7 @@ export async function setupLive(ctx) {
       const w = svg.getBoundingClientRect().width;
       if (w) svg.style.setProperty("--u", String(512 / w));
     }
-    let html = history ? history.areaHtml(zone, map) : "";
+    let html = (history ? history.areaHtml(zone, map) : "") + (live.replay ? "" : online?.areaHtml(zone, map) || "");
     for (const p of live.replay ? [] : live.data?.players || []) {
       const mine = live.me && p.name === live.me.name;
       if ((mine ? !opts.show.me : !opts.show.players) || p.zone !== zone || p.map !== map || !p.c) continue;
@@ -559,6 +560,10 @@ export async function setupLive(ctx) {
   }, live, opts, save);
   replayMark.hidden = true;
 
+  // (monitor 2.91.0) the other people who play and share (online-ui.js): the Players page and their marks
+  const online = setupOnline({ ...ctx, refreshAreas, hidden: () => frameHidden(), me: () => (live.data?.players?.length > 1 ? live.me?.name : null) });
+  api.playerClick = (target) => online.click(target);
+
   // ---- the panel's Live section ----
   ctx.liveTabs?.();
   if (window.top !== window) $("liveBack").hidden = true; // (inside the World monitor's tab: its tabs are just above)
@@ -690,13 +695,13 @@ export async function setupLive(ctx) {
     refreshAreas();
   }
   // (1.24.0) in the World monitor's World map tab the page is a frame: it asks nothing while another tab is shown
-  const frameHidden = () => {
+  function frameHidden() {
     try {
       return !!window.frameElement && window.frameElement.offsetParent === null;
     } catch {
       return false;
     }
-  };
+  }
   async function poll() {
     if (!frameHidden()) {
       const d = await getJson(`${API}/live?since=${live.since}`);
@@ -707,6 +712,7 @@ export async function setupLive(ctx) {
 
   api.applyLanguage = () => {
     history.applyLanguage();
+    online.applyLanguage();
     renderCamps();
     renderPanel();
     drawPlayers();
@@ -715,7 +721,10 @@ export async function setupLive(ctx) {
   };
   // (2.62.0) the trophies of the NMs you beat: their hover box (app.js shows it) and their badges' declutter
   api.beatTipAt = (target) => history.tipAt(target);
-  api.declutterSoon = () => history.declutterSoon();
+  api.declutterSoon = () => {
+    history.declutterSoon();
+    online.declutterSoon();
+  };
   update(first);
   setTimeout(poll, POLL_MS);
   return api;

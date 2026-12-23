@@ -71,6 +71,7 @@ import world_monitor_items as items_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
 import world_monitor_ollama as ollama_log
+import world_monitor_online as online_info
 import world_monitor_perf as perf
 import world_monitor_stats as stats_info
 import world_monitor_update as update_info
@@ -770,7 +771,11 @@ import world_monitor_update as update_info
 #          to the World map; a button in the popup still goes there (user, 2026-12-23: "pop up the map on same page")
 #   2.90.0 Quest guide: the map popup zooms (wheel, pinch, double-click, the - and + buttons) and drags; the spot's ring
 #          and name keep their size (user, 2026-12-23: "able to zoom in out")
-VERSION = "2.90.0"
+#   2.91.0 World map > Players: turn sharing on and see the other people who play XI: Forever Offline and share too, on
+#          the map and in a list, with who is online now by area, job and level. Off until you turn it on: nothing is
+#          sent or received (user, 2026-12-21 / 23: "see who is playing online"). The add-on tells your support job
+#          and whether you rest, craft or fish. The shared service's own code is in online-service/
+VERSION = "2.91.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1318,7 +1323,7 @@ class Database:
 
 # ---------------------------------------------------------------- the web server
 class Monitor:
-    def __init__(self, cfg, perf_csv=None, atlas_dir=None, stats_dir=None):
+    def __init__(self, cfg, perf_csv=None, atlas_dir=None, stats_dir=None, online_dir=None):
         self.cfg = cfg
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
@@ -1361,6 +1366,12 @@ class Monitor:
         self.quest_local, self.mission_local, self.chapters_ja = {}, {}, {}
         self.guide_parts = None                     # (2.73.0) the quest guide: scripts, enums, client texts, wiki
         self.guide_lock = threading.Lock()
+        # (2.91.0) the World map's Players page: its settings are in the kit's logs/online/ (or a test's own folder).
+        # online_service_url in config.json, or XIFO_ONLINE_URL: another shared service (for trying one on this PC)
+        self.online = online_info.Online(online_dir or paths.kit_file("logs", "online"), self.live_players,
+                                         recent=lambda: self.atlas_store().names()[:8], place=self.placed_players,
+                                         url=os.environ.get("XIFO_ONLINE_URL") or cfg.get("online_service_url") or None,
+                                         version=VERSION)
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
 
@@ -1368,6 +1379,15 @@ class Monitor:
         """This running copy against the files on disk, for the page's Restart monitor offer."""
         return {"version": VERSION, "pid": os.getpid(), "started": int(STARTED), "files": files_state(),
                 "restart_error": self.restart_error}
+
+    def live_players(self):
+        """(2.91.0) The real players in the game now, from the live file; [] when it is old or missing."""
+        live = read_live(self.paths["live"])
+        return live.get("players") or [] if live.get("ok") and not live.get("stale") else []
+
+    def online_report(self):
+        """(2.91.0) GET /api/online: the Players page, with the job icon sets of the player's own XIUI add-on."""
+        return dict(self.online.report(), icons=online_info.icon_themes(self.cfg.get("ashita_dir")))
 
     def players_online(self):
         """Real players logged in now: the live file when it is fresh, else the database's sessions; None unknown."""
@@ -1934,6 +1954,12 @@ def make_handler(monitor):
                     return self.send(200, monitor.me(cid or None))
                 if url.path.startswith("/api/atlas/"):        # (2.31.0) the World map's live data and history
                     return self.atlas_get(url)
+                if url.path == "/api/online":                 # (2.91.0) the World map's Players page
+                    return self.send(200, monitor.online_report())
+                if url.path == "/api/online/job":
+                    q = parse_qs(url.query)
+                    png = online_info.job_icon(monitor.cfg.get("ashita_dir"), (q.get("set") or [""])[0], (q.get("job") or [""])[0])
+                    return self.send(200, png, "image/png", "max-age=86400") if png else self.send(404, {"error": "no such icon"})
                 if url.path == "/api/update":
                     return self.send(200, monitor.updater.status())
                 if url.path == "/api/program":
@@ -2163,6 +2189,16 @@ def make_handler(monitor):
                 if gone is False:
                     return self.send(409, {"error": "another World monitor on this PC keeps the history: forget it there"})
                 return self.send(200, {"ok": True, "points": gone})
+            if url.path == "/api/online":           # (2.91.0) the Players page's settings: {share, name, anon, every, me}
+                if not page_allowed(self.headers, self.server.server_address[1], "online"):
+                    return self.send(403, {"error": "only the World map on this PC can change what is shared"})
+                try:
+                    monitor.online.change(json.loads(raw.decode("utf-8") or "null"))
+                except ValueError as e:         # (also bad JSON)
+                    return self.send(400, {"error": str(e)})
+                except OSError as e:
+                    return self.send(500, {"error": "the settings could not be saved: %s" % e})
+                return self.send(200, monitor.online_report())
             if url.path == "/api/nms/checklist":
                 if not page_allowed(self.headers, self.server.server_address[1], "checklist"):
                     return self.send(403, {"error": "only the World monitor page on this PC can change the checklist"})
@@ -2261,6 +2297,12 @@ def make_handler(monitor):
     return Handler
 
 
+class PageServer(ThreadingHTTPServer):
+    # (2.91.0) the World map asks for dozens of files at once; with the usual queue of 5 a busy moment (reading map
+    # pictures) refused some of them and the map stayed empty until a reload
+    request_queue_size = 128
+
+
 def _stop_on_restart(monitor, httpd):
     monitor.restart_wanted.wait()
     time.sleep(0.3)             # the page gets its answer first
@@ -2337,6 +2379,7 @@ def main(argv=None):
     threading.Thread(target=monitor.warm_nms, daemon=True).start()         # (2.10.8) and the NMs tab
     threading.Thread(target=monitor.warm_atlas, daemon=True).start()       # (2.31.0) the travel log's backlog
     threading.Thread(target=monitor.stats_loop, daemon=True).start()       # (2.70.0) kills and dates for My stats
+    threading.Thread(target=monitor.online.loop, daemon=True).start()      # (2.91.0) sharing with other players, if on
     url = "http://127.0.0.1:%d/" % args.port
     print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
     if not args.no_browser:
@@ -2344,7 +2387,7 @@ def main(argv=None):
     while True:
         # (2026-12-03) Restart monitor on the page: this copy lets go of the port, a fresh copy takes it, and this
         # one ends; if the fresh copy does not come up, this one takes the port back and the page says why
-        httpd = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(monitor))
+        httpd = PageServer(("127.0.0.1", args.port), make_handler(monitor))
         threading.Thread(target=_stop_on_restart, args=(monitor, httpd), daemon=True).start()
         try:
             httpd.serve_forever()

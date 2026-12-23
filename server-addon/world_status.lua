@@ -4,7 +4,7 @@
 -- Every 5 s it writes log/world_status.json:
 --   * each online bot player: its area and position, level, jobs, HP/MP, gil, linkshell, party leader, what it is doing
 --   * the real players who are logged in, with their position (the height too: the World monitor's NM maps pick
---     the player's floor with it)
+--     the player's floor with it), support job, whether they fight and their animation (resting, crafting, fishing)
 --   * the town crowds and field parties of each area, when the server publishes them (xi.crowds.status)
 --
 -- What a bot is doing is what the game shows (knocked out, in your party, fighting, resting, in town or out in the
@@ -239,7 +239,7 @@ function xi.worldStatus.status(now)
         for _, p in pairs(okPlayers and players or {}) do
             if p:getID() < botIdBase then
                 local pos = p:getPos()
-                table.insert(people,
+                local row =
                 {
                     name = p:getName(),
                     lvl  = p:getMainLvl(),
@@ -249,7 +249,16 @@ function xi.worldStatus.status(now)
                     x    = math.floor(pos.x + 0.5),
                     y    = math.floor(pos.y + 0.5),
                     z    = math.floor(pos.z + 0.5),
-                })
+                }
+
+                pcall(function()
+                    row.sub   = jobNames[p:getSubJob()] or ''
+                    row.slvl  = p:getSubLvl()
+                    row.fight = p:isEngaged()
+                    row.anim  = p:getAnimation()
+                end)
+
+                table.insert(people, row)
             end
         end
     end

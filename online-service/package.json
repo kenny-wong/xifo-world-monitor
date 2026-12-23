@@ -1,0 +1,17 @@
+{
+  "name": "xifo-online-service",
+  "private": true,
+  "type": "module",
+  "description": "The shared service behind the World monitor's Players page: who is playing now, among those who share.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "dev": "wrangler pages dev --port 8871",
+    "deploy": "wrangler pages deploy --branch main",
+    "db:migrate:local": "wrangler d1 migrations apply xifo-online-db --local",
+    "db:migrate": "wrangler d1 migrations apply xifo-online-db --remote",
+    "traffic": "wrangler d1 execute xifo-online-db --remote --command \"SELECT day, visits, syncs FROM days ORDER BY day DESC LIMIT 30\""
+  },
+  "devDependencies": {
+    "wrangler": "^4.159.0"
+  }
+}
