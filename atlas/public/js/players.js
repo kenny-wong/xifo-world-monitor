@@ -1,0 +1,441 @@
+// The Live Players tab (monitor 2.92.0; a page of the World map in 2.91.0): the other people who play and share, on a
+// plain dimmed map and in a list. Nothing is sent or received until sharing is turned on here; the monitor
+// (world_monitor_online.py) does the syncs, this page only asks the monitor on this PC. The sums are in online.js.
+// players.html?example shows only the map, with made-up players (players-example.js).
+import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
+import { shortTime, worldSpot } from "./live.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, ageOf, codeOf, countPlayers, doingOf, fanOut, isStale, jobText, listPlayers, present, regionCounts } from "./online.js";
+import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
+import { bbox } from "./catalog.js";
+import { declutter } from "./labels.js";
+import { MapViewer } from "./viewer.js";
+import { START_BOX, viewForBox, worldToScreen } from "./view.js";
+
+const SETTINGS_KEY = "xifo:wm:players:v1";
+const API = "/api/online";
+const POLL_MS = 5000;
+const EXAMPLE = new URLSearchParams(location.search).has("example");
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const now = () => Date.now() / 1000;
+const time = (s) => shortTime(s, WORDS);
+
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {};
+  } catch {
+    return {}; // storage blocked: the defaults
+  }
+}
+const saved = load();
+const opts = {
+  bots: saved.bots === true && !EXAMPLE,
+  hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d))),
+  icons: typeof saved.icons === "string" ? saved.icons : null,
+  sort: ["lv", "name", "area", "age"].includes(saved.sort) ? saved.sort : "lv",
+};
+function save() {
+  if (EXAMPLE) return;
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...opts, hide: [...opts.hide] }));
+  } catch {
+    // storage blocked: settings just won't persist
+  }
+}
+let shared = null;
+try {
+  shared = localStorage.getItem(LANG_KEY);
+} catch {
+  // storage blocked: the monitor's message tells
+}
+let lang = startLang(shared, null, [], true);
+const tr = (key, vars) => words(key, wordsFor(key, lang), vars);
+
+async function main() {
+  document.body.classList.toggle("example", EXAMPLE);
+  $("made").hidden = !EXAMPLE;
+  const [info, zonesData, names, mobs] = await Promise.all([getJson("tiles/info.json"), getJson("data/zones.json"), getJson("game/names.json"), getJson("game/mobs.json")]);
+  const byId = new Map(zonesData.zones.map((z) => [z.id, z]));
+  const boxOf = (id) => mobs?.zones?.[id]?.ext || null; // an area's size in game coordinates
+  const spotOf = (r) => worldSpot(byId.get(r.zone), r.x, r.z, boxOf(r.zone));
+
+  let data = null, bots = [], sel = null, fail = "", nextAt = 0, noAnswer = false;
+
+  // ---- names, icons ----
+  const areaOf = (r) => (byId.get(r.zone) ? areaName(byId.get(r.zone), names, lang) : "?");
+  const regionOf = (r) => byId.get(r.zone)?.region || areaOf(r);
+  const nameOf = (r) => r.name || tr("onAnonName", { c: codeOf(r) });
+  const iconSet = () => (data?.icons?.includes(opts.icons) || opts.icons === "simple" ? opts.icons : data?.icons?.[0] || "simple");
+  function iconHtml(job, doing = "", cls = "") {
+    const set = iconSet();
+    const img = !JOBS.includes(job) ? "" : set === "simple" ? `<svg viewBox="-12 -12 24 24" aria-hidden="true"><use href="img/jobs.svg#j-${job}" x="-12" y="-12" width="24" height="24"/></svg>`
+      : `<img src="${API}/job?set=${set}&job=${job}" alt="" draggable="false">`;
+    return `<span class="ico${set === "Classic" ? " px" : ""}${cls}"${doing ? ` data-do="${doing}"` : ""}>${img}</span>`;
+  }
+  const tagHtml = (r) => `<span class="tag" data-do="${doingOf(r)}">${esc(tr(`act_${doingOf(r)}`))}</span>`;
+  const shown = () => (data?.share ? present(data.players, now()) : []);
+  const onMap = () => shown().filter((r) => !opts.hide.has(doingOf(r)));
+
+  // ---- the map ----
+  const marks = new Map(); // key -> element
+  const drawn = new WeakMap(); // element -> its contents
+  let raf = 0; // (nameSoon)
+  const viewer = new MapViewer($("map"), info, { onView: () => drawMarks() });
+  const shade = document.createElement("div");
+  shade.className = "shade";
+  viewer.tileLayer.after(shade);
+  const home = () => viewForBox(EXAMPLE ? EXAMPLE_BOX : START_BOX, viewer.screen, 0.98);
+  viewer.onHome = () => viewer.flyTo(home());
+  viewer.setView(home());
+  $("zin").addEventListener("click", () => viewer.zoomBy(1.6));
+  $("zout").addEventListener("click", () => viewer.zoomBy(1 / 1.6));
+  $("zfit").addEventListener("click", () => viewer.onHome());
+
+  function put(key, cls, at, html, seen) {
+    seen.add(key);
+    let el = marks.get(key);
+    if (!el) {
+      el = document.createElement("div");
+      el.dataset.key = key;
+      marks.set(key, el);
+      viewer.markers.append(el);
+    }
+    if (el.className.replace(" named", "") !== cls) el.className = cls;
+    if (drawn.get(el) !== html) { // (an icon drawn anew every few seconds would flicker)
+      drawn.set(el, html);
+      el.innerHTML = html;
+    }
+    el.style.left = `${at[0]}px`;
+    el.style.top = `${at[1]}px`;
+    return el;
+  }
+  function drawMarks() {
+    const seen = new Set(), t = now();
+    const spots = onMap().map((r) => ({ r, s: spotOf(r) })).filter((x) => x.s).map(({ r, s }) => ({ r, at: s.at, region: regionOf(r) }));
+    // far out and crowded: a count for each region in place of its players
+    const counts = !EXAMPLE && viewer.view.s < FAR_S && spots.length >= COUNT_FROM;
+    const offs = fanOut(spots, 18);
+    for (const { r, at } of spots) {
+      if (counts && r.id !== sel) continue;
+      const el = put(`p:${r.id}`, `mark${isStale(r, t) ? " stale" : ""}${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job, doingOf(r))}<span class="name">${esc(nameOf(r))}</span>`, seen);
+      const [dx, dy] = offs.get(r.id) || [0, 0];
+      el.style.setProperty("--dx", `${dx}px`);
+      el.style.setProperty("--dy", `${dy}px`);
+    }
+    for (const g of counts ? regionCounts(spots) : []) put(`r:${g.region}`, "region", g.at, `<button type="button">${g.n}</button>`, seen);
+    for (const b of opts.bots ? bots : []) {
+      const s = spotOf(b);
+      if (s) put(`b:${b.id}`, "mark bot", s.at, iconHtml(b.job), seen);
+    }
+    const me = data?.me, mine = me && me.zone != null ? spotOf(me) : null;
+    if (mine) put("me", "mark me", mine.at, `${iconHtml(me.job, doingOf(me))}<span class="you">${esc(tr("plYou"))}</span>`, seen);
+    for (const [key, el] of marks) {
+      if (seen.has(key)) continue;
+      el.remove();
+      marks.delete(key);
+    }
+    nameSoon();
+  }
+  // the name tags that have room show (the picked player's first); the others show when pointed at
+  function nameSoon() {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const icons = [], tags = [];
+      for (const [key, el] of marks) {
+        if (key[0] === "r") continue;
+        const p = worldToScreen(viewer.view, parseFloat(el.style.left), parseFloat(el.style.top));
+        const x = p.x + (parseFloat(el.style.getPropertyValue("--dx")) || 0), y = p.y + (parseFloat(el.style.getPropertyValue("--dy")) || 0);
+        if (x < -80 || y < -40 || x > viewer.screen.w + 80 || y > viewer.screen.h + 40) continue;
+        icons.push({ key, x: x - 15, y: y - 15, w: 30, h: 30 }); // (a tag never covers an icon)
+        if (key[0] !== "p") continue;
+        const w = el.querySelector(".name").textContent.length * 7.6 + 16;
+        tags.push({ el, key, x: x - w / 2, y: y + 18, w, h: 20, prio: key === `p:${sel}` ? 999 : 1 });
+      }
+      const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      const free = declutter(tags.filter((tag) => tag.prio > 1 || !icons.some((i) => i.key !== tag.key && over(tag, i))));
+      for (const tag of tags) tag.el.classList.toggle("named", free.has(tag.key));
+    });
+  }
+  function pick(id, fly) {
+    sel = id;
+    const r = shown().find((x) => x.id === id), s = r && spotOf(r);
+    if (fly && s) viewer.flyTo(viewForBox({ x: s.at[0], y: s.at[1], w: 0, h: 0 }, viewer.screen, 0.6, Math.max(viewer.view.s, 0.32)));
+    drawMarks();
+    drawCard();
+    drawList();
+  }
+  const markAt = (target) => {
+    const key = target.closest?.(".mark, .region")?.dataset.key;
+    return key ? { kind: key === "me" ? "me" : key[0], id: key.slice(2) } : null;
+  };
+  $("map").addEventListener("click", (ev) => {
+    if (viewer.wasDrag()) return;
+    const m = markAt(ev.target);
+    if (EXAMPLE && m?.kind !== "r") return;
+    if (m?.kind === "p") pick(m.id === sel ? null : m.id, false);
+    else if (m?.kind === "r") {
+      const pts = onMap().filter((r) => regionOf(r) === m.id).map(spotOf).filter(Boolean).map((s) => s.at);
+      const b = pts.length ? bbox([pts]) : null;
+      if (b) viewer.flyTo(viewForBox({ x: b.x - 150, y: b.y - 150, w: b.w + 300, h: b.h + 300 }, viewer.screen, 0.75, 0.6));
+    } else if (sel) pick(null, false);
+  });
+
+  // ---- the hover box ----
+  const tip = $("tip");
+  function tipHtml(m) {
+    const line = (r) => `<div>${esc(jobText(r))} ${tagHtml(r)}</div><div>${esc(areaOf(r))}${r.grid ? ` (${esc(r.grid)})` : ""}</div>`;
+    if (m.kind === "me") return data?.me ? `<b>${esc(data.me.name || tr("plYou"))}</b>${line(data.me)}` : "";
+    if (m.kind === "b") {
+      const b = bots.find((x) => String(x.id) === m.id);
+      return b ? `<b>${esc(b.name)}</b><div>${esc(jobText(b))} · ${esc(tr("onBot"))}</div><div>${esc(areaOf(b))}</div>` : "";
+    }
+    if (m.kind === "r") {
+      const rows = onMap().filter((r) => regionOf(r) === m.id), areas = countPlayers(rows).areas;
+      return `<b>${esc(rows.length === 1 ? tr("onRegion1") : tr("onRegion", { n: rows.length }))}</b><div>${areas.slice(0, 6).map(([z, n]) => `${esc(areaOf({ zone: z }))} ${n}`).join("<br>")}</div><div>${esc(tr("onZoom"))}</div>`;
+    }
+    const r = shown().find((x) => x.id === m.id);
+    return r ? `<b>${esc(nameOf(r))}</b>${line(r)}<div>${esc(tr("onAgo", { t: time(ageOf(r, now())) }))}</div>` : "";
+  }
+  $("map").addEventListener("pointermove", (ev) => {
+    const m = ev.buttons ? null : markAt(ev.target), html = m ? tipHtml(m) : "";
+    tip.hidden = !html;
+    if (!html) return;
+    tip.innerHTML = html;
+    const box = $("map").getBoundingClientRect(), x = ev.clientX - box.left, y = ev.clientY - box.top;
+    tip.style.left = `${Math.max(4, Math.min(x + 16, box.width - tip.offsetWidth - 6))}px`;
+    tip.style.top = `${y + 18 + tip.offsetHeight > box.height ? Math.max(4, y - tip.offsetHeight - 14) : y + 18}px`;
+  });
+  $("map").addEventListener("pointerleave", () => {
+    tip.hidden = true;
+  });
+
+  // ---- the sides ----
+  const bar = (n, max) => `<span class="bar"><i data-w="${Math.round((n / Math.max(1, max)) * 100)}"></i></span>`;
+  function drawState() {
+    const d = data, el = $("onState");
+    const line = noAnswer ? tr("plNoMonitor") : fail ? tr("onSaveFail", { x: fail }) : !d ? "" : {
+      none: tr("onNone"), out: tr("onOutState"), wait: tr("onWait"), limit: tr("onLimit", { t: time(d.next) }),
+      error: tr("onError", { t: time(d.next) }), refused: tr("onRefused"), off: "",
+      ok: tr("onOk", { t: time(now() - d.last), n: time(Math.max(0, nextAt - now())) }) + (d.pace > d.every ? ` ${tr("onSlow", { n: time(d.pace) })}` : ""),
+    }[d.state] || "";
+    el.hidden = !line;
+    if (el.textContent !== line) el.textContent = line;
+    el.dataset.s = noAnswer || fail ? "error" : d?.state || "";
+  }
+  function drawSettings() {
+    const d = data;
+    for (const b of $("onShare").children) b.setAttribute("aria-pressed", String((b.dataset.share === "on") === d.share));
+    for (const b of document.querySelectorAll('[data-share="on"]')) b.disabled = d.state === "none";
+    $("onHint").textContent = tr(d.share ? "onHintOn" : "onHintOff");
+    $("offCard").hidden = d.share || EXAMPLE;
+    const input = $("onName");
+    if (document.activeElement !== input) input.value = d.name || d.char || "";
+    input.disabled = d.anon;
+    $("onNameNote").textContent = d.anon ? tr("tip_onAnon") : d.name ? tr("onNameOwn", { n: d.char || "-" }) : tr("onNameChar");
+    $("onAnon").checked = d.anon;
+    // more than one of your characters in the game: which one the others see
+    const here = d.here || [];
+    $("onWhoRow").hidden = here.length < 2;
+    if (document.activeElement !== $("onWho")) $("onWho").innerHTML = here.map((n) => `<option${n === d.char ? " selected" : ""}>${esc(n)}</option>`).join("");
+    for (const b of $("onEvery").children) b.setAttribute("aria-pressed", String(Number(b.dataset.every) === d.every));
+    $("onSends").textContent = d.sends ? `${d.share ? "" : `${tr("onSendsOff")}\n`}${JSON.stringify(d.sends, null, 1).replace(/\[\s+([^\]]+?)\s+\]/g, (m, x) => `[${x.replace(/\s+/g, " ")}]`)}` : tr("onSendsNone");
+    const sets = [...(d.icons || []), "simple"];
+    $("onIconRow").hidden = sets.length < 2;
+    if (document.activeElement !== $("onIcons")) $("onIcons").innerHTML = sets.map((x) => `<option value="${x}"${x === iconSet() ? " selected" : ""}>${x === "simple" ? esc(tr("onIconSimple")) : `XIUI ${x}`}</option>`).join("");
+  }
+  function drawStats(live) {
+    const rows = shown(), all = [...rows, ...(data.me ? [data.me] : [])], c = countPlayers(all);
+    $("onNow").hidden = !live;
+    if (live) {
+      const most = Math.max(1, ...c.jobs.map((x) => x[1])), mostLv = Math.max(1, ...c.bands.map((x) => x[1]));
+      $("onStats").innerHTML = `<p class="total"><b>${all.length}</b> <span>${esc(tr("onTotal"))}</span></p>${rows.length ? `
+        <h3>${esc(tr("onAreas"))}</h3><ul class="areas">${c.areas.slice(0, 6).map(([z, n]) => `<li><span>${esc(areaOf({ zone: z }))}</span><b>${n}</b></li>`).join("")}</ul>
+        <h3>${esc(tr("onJobs"))}</h3><div class="bars two">${c.jobs.map(([j, n]) => `<div>${iconHtml(j)}<span>${esc(j)}</span>${bar(n, most)}<b>${n}</b></div>`).join("")}</div>
+        <h3>${esc(tr("onLevels"))}</h3><div class="bars">${c.bands.map(([[lo, hi], n]) => `<div><span>${lo >= 75 ? "75+" : `${lo}-${hi}`}</span>${bar(n, mostLv)}<b>${n}</b></div>`).join("")}</div>` : `<p class="note">${esc(tr("onAlone"))}</p>`}`;
+      for (const i of $("onStats").querySelectorAll("[data-w]")) i.style.width = `${i.dataset.w}%`;
+    }
+    const doing = countPlayers(rows).doing, held = $("onActs").contains(document.activeElement) ? document.activeElement.dataset.act : null;
+    $("onActs").innerHTML = DOING.map((k) => `<button type="button" data-act="${k}" aria-pressed="${!opts.hide.has(k)}"><i class="dot" data-do="${k}"></i>${esc(tr(`act_${k}`))}<b>${doing[k]}</b></button>`).join("");
+    if (held) $("onActs").querySelector(`[data-act="${held}"]`)?.focus({ preventScroll: true });
+  }
+  function drawCard() {
+    const r = shown().find((x) => x.id === sel), el = $("onCard");
+    el.hidden = !r;
+    if (r) {
+      el.innerHTML = `${iconHtml(r.job, doingOf(r), " big")}<div><b>${esc(nameOf(r))}</b> <span>${esc(jobText(r))}</span>
+        <p>${tagHtml(r)} ${esc(areaOf(r))}${r.grid ? ` (${esc(r.grid)})` : ""}</p><p class="note">${esc(tr("onNews", { t: time(ageOf(r, now())), n: time(r.every) }))}</p></div>`;
+    }
+  }
+  function drawList() {
+    const held = $("onList").contains(document.activeElement) ? document.activeElement.dataset.player : null;
+    const t = now(), jobs = $("onJob"), had = jobs.value;
+    if (document.activeElement !== jobs) {
+      const there = JOBS.filter((j) => shown().some((r) => r.job === j) || j === had);
+      jobs.innerHTML = `<option value="">${esc(tr("onAllJobs"))}</option>${there.map((j) => `<option${j === had ? " selected" : ""}>${j}</option>`).join("")}`;
+    }
+    const rows = listPlayers(onMap(), { q: $("onQuery").value, job: had, sort: opts.sort }, nameOf, areaOf);
+    $("onShown").textContent = data?.share ? rows.length : "";
+    $("onList").innerHTML = rows.map((r) => `<li><button type="button" data-player="${esc(r.id)}" class="${isStale(r, t) ? "stale" : ""}" aria-pressed="${r.id === sel}">${iconHtml(r.job, doingOf(r))}
+      <span class="who"><b>${esc(nameOf(r))}</b><small>${tagHtml(r)} ${esc(areaOf(r))}</small></span><span class="lv">${esc(jobText(r))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`).join("")
+      || `<li class="empty">${esc(tr(!data?.share ? "onHintOff" : shown().length ? "onNoMatch" : "onAlone"))}</li>`;
+    if (held) $("onList").querySelector(`[data-player="${CSS.escape(held)}"]`)?.focus({ preventScroll: true }); // (the keyboard stays where it was)
+  }
+  function draw() {
+    drawState();
+    if (!data) return;
+    drawSettings();
+    drawStats(data.share && ["ok", "limit", "error", "refused"].includes(data.state) && data.last != null);
+    drawCard();
+    drawList();
+    drawMarks();
+  }
+
+  // ---- language: the monitor's EN | JP changes the areas' names ----
+  function applyLanguage() {
+    for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = tr(el.dataset.i18n);
+    for (const el of document.querySelectorAll("[data-i18n-ph]")) el.placeholder = tr(el.dataset.i18nPh);
+    for (const el of document.querySelectorAll("[data-i18n-title]")) el.title = tr(el.dataset.i18nTitle);
+    for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", tr(el.dataset.i18nAria));
+    draw();
+  }
+  function setLanguage(value) {
+    if ((value !== "en" && value !== "ja") || value === lang) return;
+    lang = value;
+    applyLanguage();
+  }
+  window.addEventListener("message", (ev) => {
+    if (ev.origin === location.origin && ev.source === window.parent && ev.data?.wmLang) setLanguage(ev.data.wmLang);
+  });
+  window.addEventListener("storage", (ev) => {
+    if (ev.key === LANG_KEY) setLanguage(ev.newValue);
+  });
+  applyLanguage();
+
+  // ---- the example: made-up players, nothing asked of the shared service ----
+  if (EXAMPLE) {
+    const world = exampleWorld(boxOf, now());
+    data = { share: true, state: "off", players: world.rows, me: world.me, icons: (await getJson(API))?.icons || [] };
+    const show = () => {
+      drawStats(false);
+      drawMarks();
+    };
+    show();
+    setInterval(() => {
+      world.step(now());
+      show();
+    }, 2000);
+    return;
+  }
+
+  // ---- asking the monitor, and changing what is shared ----
+  function take(d) {
+    if (!d || d.v !== 1) return;
+    data = d;
+    noAnswer = false;
+    nextAt = now() + d.next;
+    draw();
+  }
+  async function ask() {
+    const d = await fetch(API, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (d) take(d);
+    else {
+      noAnswer = true;
+      drawState();
+    }
+    if (!opts.bots) return;
+    const w = await fetch("/api/world", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    bots = (w?.bots || []).filter((b) => b.online && b.x != null && b.z != null);
+    drawMarks();
+  }
+  async function change(body) {
+    fail = "";
+    const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json", "X-World-Monitor": "online" }, body: JSON.stringify(body) }).catch(() => null);
+    const d = await r?.json().catch(() => null);
+    if (r?.ok) return take(d);
+    fail = d?.error || "?";
+    draw();
+    return null;
+  }
+  // asks while the tab is open, and at once when it is opened again
+  const hidden = () => {
+    try {
+      return !!window.frameElement && window.frameElement.offsetParent === null;
+    } catch {
+      return false;
+    }
+  };
+  let askAt = 0, busy = false;
+  async function tick() {
+    if (hidden()) askAt = 0;
+    else if (!busy && Date.now() >= askAt) {
+      busy = true;
+      await ask();
+      busy = false;
+      askAt = Date.now() + POLL_MS;
+    }
+  }
+  setInterval(tick, 500);
+  tick();
+
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-share]");
+    if (b && data) change({ share: b.dataset.share === "on" });
+  });
+  // the popup with the example is the monitor's page's; on its own this page opens the example itself
+  $("example").addEventListener("click", () => {
+    if (window.top !== window) window.parent.postMessage({ wmNews: "live-players" }, location.origin);
+    else location.search = "example";
+  });
+  $("onEvery").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-every]");
+    if (b) change({ every: Number(b.dataset.every) });
+  });
+  $("onAnon").addEventListener("change", (ev) => change({ anon: ev.target.checked }));
+  $("onWho").addEventListener("change", (ev) => {
+    ev.target.blur();
+    change({ me: ev.target.value });
+  });
+  $("onName").addEventListener("change", (ev) => {
+    const v = ev.target.value.trim();
+    if (v && !/^[A-Za-z]{3,15}$/.test(v)) {
+      $("onNameNote").textContent = tr("onNameBad");
+      return;
+    }
+    change({ name: v.toLowerCase() === (data?.char || "").toLowerCase() ? "" : v });
+  });
+  $("onBots").checked = opts.bots;
+  $("onBots").addEventListener("change", (ev) => {
+    opts.bots = ev.target.checked;
+    save();
+    askAt = 0;
+    drawMarks();
+  });
+  $("onIcons").addEventListener("change", (ev) => {
+    opts.icons = ev.target.value;
+    save();
+    draw();
+  });
+  $("onActs").addEventListener("click", (ev) => {
+    const k = ev.target.closest("[data-act]")?.dataset.act;
+    if (!k) return;
+    if (!opts.hide.delete(k)) opts.hide.add(k);
+    save();
+    draw();
+  });
+  $("onQuery").addEventListener("input", drawList);
+  $("onJob").addEventListener("change", drawList);
+  $("onSort").value = opts.sort;
+  $("onSort").addEventListener("change", (ev) => {
+    opts.sort = ev.target.value;
+    save();
+    drawList();
+  });
+  $("onList").addEventListener("click", (ev) => {
+    const id = ev.target.closest("[data-player]")?.dataset.player;
+    if (id) pick(id === sel ? null : id, true);
+  });
+}
+
+main().catch((err) => console.error(err));

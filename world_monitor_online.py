@@ -1,4 +1,4 @@
-"""Adventurers online (2.91.0): the World map's Players page. A player who turns sharing on is seen by the others who
+"""Adventurers online (2.91.0): the Live Players tab (a page of the World map until 2.92.0). A player who turns sharing on is seen by the others who
 share, and sees them; everyone still plays in their own world. Off until it is turned on: nothing is sent or received.
 
 This is the monitor's half: the settings (the kit's logs/online/settings.json), what you are doing (from the server
@@ -405,7 +405,7 @@ class Online:
 
     # ---- the page ----
     def report(self, now=None):
-        """What the Players page shows (GET /api/online)."""
+        """What the Live Players tab shows (GET /api/online). "me" and "here" (everyone logged in here) stay on this PC."""
         now = self.clock() if now is None else now
         if not self.set["share"]:       # (the loop hardly looks while sharing is off, and the page shows what would go)
             self.look(now)
@@ -419,7 +419,9 @@ class Online:
             return {"v": 1, "now": int(now), "state": state, "share": s["share"], "name": s["name"], "anon": s["anon"],
                     "every": s["every"], "pace": self.pace, "char": p["name"] if p else None,
                     "me": {"name": p["name"], "job": p.get("job"), "sub": p.get("sub") or "", "lvl": p.get("lvl"),
-                           "slvl": p.get("slvl") or 0, "zone": p.get("zone"), "doing": self.doing(p, now)} if p else None,
+                           "slvl": p.get("slvl") or 0, "zone": p.get("zone"), "x": p.get("x"), "y": p.get("y"), "z": p.get("z"),
+                           "doing": self.doing(p, now)} if p else None,
+                    "here": sorted(q["name"] for q in self.here),
                     "you": self.you, "last": int(self.rows_at) if self.rows_at else None,
                     "next": int(max(0, self.next_at - now)), "sends": sends,
                     "players": self.rows if s["share"] and p else []}

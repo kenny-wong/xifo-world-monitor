@@ -8,6 +8,7 @@ or you log out, the waits (the service's pace, errors, its daily limit), moving 
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -327,15 +328,27 @@ mine = {"X-World-Monitor": "online"}
 code, raw = ask("/api/online")
 d = json.loads(raw)
 check(code == 200 and d["state"] == "off" and d["icons"] == ["FFXI"] and d["char"] == "Naruto", "GET /api/online (%s)" % raw[:200])
+check(d["me"]["x"] == -109 and d["me"]["z"] == -35 and d["here"] == ["Naruto"], "your own spot and characters, for your own map (%s)" % d["me"])
 check(ask("/api/online", {"share": True})[0] == 403 and not mon.online.set["share"], "another page cannot turn sharing on (no header)")
 check(ask("/api/online", {"share": True}, dict(mine, Origin="https://evil.example"))[0] == 403, "nor with a foreign Origin")
 check(ask("/api/online", {"every": 7}, mine)[0] == 400, "a bad setting: 400")
 code, raw = ask("/api/online", {"share": True}, mine)
-check(code == 200 and json.loads(raw)["share"], "the World map can")
+check(code == 200 and json.loads(raw)["share"], "the Live Players tab can")
 mon.online.tick()
 d = json.loads(ask("/api/online")[1])
 check(d["state"] == "ok" and len(d["players"]) == 2, "and then the others show (%s)" % d["state"])
 check(ask("/api/online/job?set=FFXI&job=WAR") == (200, b"\x89PNG-war") and ask("/api/online/job?set=FFXI&job=XXX")[0] == 404, "a job icon")
+
+print("== the tab and the popup about it")
+html = ask("/")[1].decode("utf-8")
+check(0 < html.index('data-tab="players"') < html.index('data-tab="world"') and 'data-src="/atlas/players.html"' in html, "Live Players is the tab before Bots")
+check(ask("/atlas/players.html")[0] == 200 and ask("/atlas/js/players.js")[0] == 200 and ask("/atlas/players.css")[0] == 200, "its page is served")
+if shutil.which("node"):
+    news = "file:///" + os.path.abspath(os.path.join(HERE, "..", "world_monitor", "whats-new.js")).replace(os.sep, "/")
+    out = subprocess.run(["node", "--input-type=module", "-e",
+                          "const {shouldShow: s, NEWS_ID: n} = await import(%s); console.log(JSON.stringify([s([], true), s([n], true), s(['x'], true), "
+                          "s([], false), s([], null), s(null, true)]))" % json.dumps(news)], capture_output=True, text=True, timeout=30)
+    check(out.stdout.strip() == "[true,false,true,false,false,false]", "the popup: once, only when the program has the feature (%s)" % (out.stdout + out.stderr)[:300])
 httpd.shutdown()
 
 shutil.rmtree(tmp, ignore_errors=True)

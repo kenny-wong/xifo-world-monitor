@@ -63,7 +63,7 @@ test("players on one spot stand beside each other, always the same way", () => {
 
 test("every job has a symbol, every activity a colour and words", async () => {
   const { STRINGS } = await import("../public/js/i18n.js");
-  const svg = read("img/jobs.svg"), css = read("style.css");
+  const svg = read("img/jobs.svg"), css = read("players.css");
   for (const j of JOBS) assert.ok(svg.includes(`<symbol id="j-${j}"`), j);
   assert.doesNotMatch(svg, /class=|style=|<style/, "a strict CSP blocks styles in it");
   for (const d of DOING) assert.ok(css.includes(`[data-do="${d}"] { --do:`) && STRINGS[`act_${d}`], d);
@@ -78,6 +78,40 @@ test("the page, the monitor and the service know the same jobs and activities", 
   assert.deepEqual(py.match(/^EVERY = \(([^)]*)\)/m)[1].split(",").map(Number), service.EVERY);
 });
 
-test("sharing starts off on the page", () => {
-  assert.match(read("index.html"), /data-share="off" aria-pressed="true"/);
+test("sharing starts off on the page, and the World map has no players page", () => {
+  assert.match(read("players.html"), /data-share="off" aria-pressed="true"/);
+  assert.doesNotMatch(read("index.html"), /data-share|data-ptab="online"/);
+});
+
+test("the Live Players page: known words, tooltips, nothing the CSP would block", async () => {
+  const { STRINGS } = await import("../public/js/i18n.js");
+  const html = read("players.html");
+  const keys = [...html.matchAll(/data-i18n(?:-ph|-title|-aria)?="(\w+)"/g)].map((m) => m[1]);
+  assert.ok(keys.length > 20);
+  for (const k of keys) assert.ok(STRINGS[k], `unknown key ${k}`);
+  for (const k of [...read("js/players.js").matchAll(/\btr\("(\w+)"/g)].map((m) => m[1])) assert.ok(STRINGS[k], `unknown key ${k}`);
+  for (const [, attrs] of html.matchAll(/<label([^>]*)>\s*<input type="checkbox"/g)) assert.match(attrs, /data-i18n-title="\w+"/);
+  assert.doesNotMatch(html, /\sstyle="|<script(?![^>]*\bsrc=)/);
+  assert.doesNotMatch(read("js/players.js"), /style="/);
+  // every element the script asks for is on the page
+  for (const id of new Set([...read("js/players.js").matchAll(/\$\("(\w+)"\)/g)].map((m) => m[1]))) assert.ok(html.includes(`id="${id}"`), id);
+});
+
+test("the example: made-up players on real areas, the same each time, moving inside their area", async () => {
+  const { exampleWorld } = await import("../public/js/players-example.js");
+  const zones = JSON.parse(read("game/mobs.json")).zones, byId = new Set(JSON.parse(read("data/zones.json")).zones.map((z) => z.id));
+  const boxOf = (id) => zones[id]?.ext || null;
+  const w = exampleWorld(boxOf, T);
+  assert.equal(w.rows.length, 46);
+  assert.deepEqual(exampleWorld(boxOf, T).rows, w.rows);
+  assert.equal(new Set(w.rows.map((r) => r.id)).size, 46);
+  const before = JSON.stringify(w.rows.map((r) => [r.x, r.z]));
+  for (let i = 1; i <= 200; i++) w.step(T + i * 2);
+  assert.notEqual(JSON.stringify(w.rows.map((r) => [r.x, r.z])), before, "they move");
+  for (const r of [...w.rows, w.me]) {
+    const [x0, z0, x1, z1] = boxOf(r.zone);
+    assert.ok(byId.has(r.zone) && JOBS.includes(r.job) && DOING.includes(r.doing));
+    assert.ok(r.x >= Math.min(x0, x1) && r.x <= Math.max(x0, x1) && r.z >= Math.min(z0, z1) && r.z <= Math.max(z0, z1), `${r.zone} inside`);
+  }
+  assert.equal(present(w.rows, T + 400).length, 46, "nobody goes stale");
 });

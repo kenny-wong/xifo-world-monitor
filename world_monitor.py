@@ -775,7 +775,11 @@ import world_monitor_update as update_info
 #          the map and in a list, with who is online now by area, job and level. Off until you turn it on: nothing is
 #          sent or received (user, 2026-12-23: "see who is playing online"). The add-on tells your support job
 #          and whether you rest, craft or fish. The shared service's own code is in online-service/
-VERSION = "2.91.0"
+#   2.92.0 Live Players: the people who play and share have a tab of their own, before Bots, with a dimmed map on which
+#          they stand out, their names, what they are doing and the list beside it (user, 2026-12-23: "put this new
+#          feature on separate tab"); the World map is as it was before 2.91.0. After the update a popup shows what it
+#          looks like, with made-up players, and how to turn it on
+VERSION = "2.92.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1366,7 +1370,7 @@ class Monitor:
         self.quest_local, self.mission_local, self.chapters_ja = {}, {}, {}
         self.guide_parts = None                     # (2.73.0) the quest guide: scripts, enums, client texts, wiki
         self.guide_lock = threading.Lock()
-        # (2.91.0) the World map's Players page: its settings are in the kit's logs/online/ (or a test's own folder).
+        # (2.91.0) the Live Players tab: its settings are in the kit's logs/online/ (or a test's own folder).
         # online_service_url in config.json, or XIFO_ONLINE_URL: another shared service (for trying one on this PC)
         self.online = online_info.Online(online_dir or paths.kit_file("logs", "online"), self.live_players,
                                          recent=lambda: self.atlas_store().names()[:8], place=self.placed_players,
@@ -1386,7 +1390,7 @@ class Monitor:
         return live.get("players") or [] if live.get("ok") and not live.get("stale") else []
 
     def online_report(self):
-        """(2.91.0) GET /api/online: the Players page, with the job icon sets of the player's own XIUI add-on."""
+        """(2.91.0) GET /api/online: the Live Players tab, with the job icon sets of the player's own XIUI add-on."""
         return dict(self.online.report(), icons=online_info.icon_themes(self.cfg.get("ashita_dir")))
 
     def players_online(self):
@@ -1954,7 +1958,7 @@ def make_handler(monitor):
                     return self.send(200, monitor.me(cid or None))
                 if url.path.startswith("/api/atlas/"):        # (2.31.0) the World map's live data and history
                     return self.atlas_get(url)
-                if url.path == "/api/online":                 # (2.91.0) the World map's Players page
+                if url.path == "/api/online":                 # (2.91.0) the Live Players tab
                     return self.send(200, monitor.online_report())
                 if url.path == "/api/online/job":
                     q = parse_qs(url.query)
@@ -2189,7 +2193,7 @@ def make_handler(monitor):
                 if gone is False:
                     return self.send(409, {"error": "another World monitor on this PC keeps the history: forget it there"})
                 return self.send(200, {"ok": True, "points": gone})
-            if url.path == "/api/online":           # (2.91.0) the Players page's settings: {share, name, anon, every, me}
+            if url.path == "/api/online":           # (2.91.0) the Live Players tab's settings: {share, name, anon, every, me}
                 if not page_allowed(self.headers, self.server.server_address[1], "online"):
                     return self.send(403, {"error": "only the World map on this PC can change what is shared"})
                 try:

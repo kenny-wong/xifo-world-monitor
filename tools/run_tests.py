@@ -1,5 +1,5 @@
 """Runs every test in tests/ one file at a time and sums them up, then the Vana'diel Atlas's own tests (atlas/tests,
-Node's test runner) and the Players page's shared service's (online-service/tests) when Node is installed.
+Node's test runner) and the Live Players tab's shared service's (online-service/tests) when Node is installed.
 
     python tools/run_tests.py [<game server folder>]     (also XIFO_SERVER)
 """

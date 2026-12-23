@@ -13,6 +13,27 @@ open it.
 
 ## What you can see
 
+### Live Players
+
+![Live Players tab: other players on a dimmed map of Vana'diel with their job icons, names and what they are doing, who is online now by area, job and level, and the list of players](docs/screenshots/players.png)
+
+The first tab: see the other people who are playing XI: Forever Offline, and let them see you. **It is off until you turn
+it on**: choose **On, show me**. Everyone stays in their own world: you can't meet, party or trade. After the update a
+popup shows what it looks like, with made-up players; **See an example** on the tab opens it again.
+
+- **The map**: each player's job icon with a coloured dot for what they are doing (fighting, resting, travelling, in
+  town, crafting, fishing, away), names where there is room, and you in gold. Drag to move, scroll to zoom, point at a
+  player for more. Zoomed far out, crowded regions show a count. A player fades when their news is late and goes soon
+  after. The job icons are your own XIUI add-on's when you have it, else plain symbols. The bots of your own world can
+  show too, in grey.
+- **Online now**: how many play, the busiest areas, the jobs and levels, and a list to search and sort.
+- **What is sent**, only while sharing is on and you are in the game: a name (your character's, one you type, or
+  none), job, levels, area, your position rounded to 10 yalms, what you are doing, and a random code made on your PC.
+  The tab shows it word for word. Turning sharing off or logging out takes you off the map.
+- **How often**: every 1, 5, 15, 30 or 60 minutes, as you like; less often for everyone while many people play.
+- **The shared service** is a small program in this project ([online-service/](online-service/README.md)). It keeps one
+  row for each player, deleted within hours, and no IP addresses.
+
 ### Bots
 
 Who is online, by nation, region and area, on a map of Vana'diel. San d'Oria, Bastok, Windurst and Jeuno each tint
@@ -127,26 +148,6 @@ On the **Items** page:
 
 The atlas's area maps and item icons come from your game client through the monitor, as on the NMs tab.
 
-#### Players: who else is playing
-
-![Players page: other players on the world map with their job icons and what they are doing, and who is online now by area, job and level](docs/screenshots/players.png)
-
-Off until you turn it on. On the World map's **Players** page choose **On, show me**, and you see the other people who
-play XI: Forever Offline and share too, and they see you. Everyone stays in their own world: you can't meet, party or
-trade.
-
-- **On the map**: each player's job icon with a coloured dot for what they are doing (fighting, resting, travelling, in
-  town, crafting, fishing, away), on the world map and on the area maps. Zoomed out, a count for each region; click it
-  to zoom in. A player fades when their news is late and goes soon after. The job icons are your own XIUI add-on's when
-  you have it, else plain symbols.
-- **Online now**: how many play, the busiest areas, the jobs and levels, and a list to search and sort.
-- **What is sent**, only while sharing is on and you are in the game: a name (your character's, one you type, or
-  none), job, levels, area, your position rounded to 10 yalms, what you are doing, and a random code made on your PC.
-  The page shows it word for word. Turning sharing off or logging out takes you off the map.
-- **How often**: every 1, 5, 15, 30 or 60 minutes, as you like; less often for everyone while many people play.
-- **The shared service** is a small program in this project ([online-service/](online-service/README.md)). It keeps one
-  row for each player, deleted within hours, and no IP addresses.
-
 ### My stats
 
 Your character's own record, one of your characters at a time, on three pages: **Overview**, **Missions** and
@@ -201,7 +202,7 @@ The monitor works with a plain XI: Forever Offline server. Its live data comes f
 | Live bots: positions on the map, HP/MP, level, party, what each is doing | no | yes |
 | World map: the atlas with its NMs, areas, routes and monster library | yes | yes |
 | World map: you on the map, live NMs, your travel history and heatmap | no | yes |
-| World map: Players (other people who share) | no | yes |
+| Live Players (other people who share) | no | yes |
 | My stats: totals, limit breaks, quests, missions, areas visited | yes | yes |
 | My stats: each monster you defeat, time on the move, knockouts, first visits and dates | no | yes |
 
@@ -273,7 +274,7 @@ only when it starts). The page says so until you do.
 | `world_monitor.py` | the web server and the World tab's data |
 | `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
-| `online-service/` | the shared service of the World map's Players page ([its README](online-service/README.md)); not needed on your PC |
+| `online-service/` | the shared service of the Live Players tab ([its README](online-service/README.md)); not needed on your PC |
 | `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |
 | `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `player_trail.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |

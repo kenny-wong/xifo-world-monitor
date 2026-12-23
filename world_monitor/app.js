@@ -1,4 +1,4 @@
-// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Tabs (Bots, NMs, World map, My stats, Local AI with
+// World monitor page: asks world_monitor.py for the world every 5 s and draws it. Tabs (Live Players, Bots, NMs, World map, My stats, Local AI with
 // the Party chat feed at its bottom, Server); only the open tab's data is asked for, besides /api/world, which the header needs.
 import { refreshPerf, setupPerf } from './perf.js';
 import { refreshAi } from './ai.js';
@@ -12,9 +12,10 @@ import { refreshControl, setupControl } from './server-control.js';
 import { setupCommands, showCommands } from './commands.js';
 import { areaJa, dual, dualText, lang } from './lang.js';
 import { refreshMe, setupMe } from './me.js';
+import { setupNews } from './whats-new.js';
 
 const REFRESH_MS = 5000;
-const TABS = ['world', 'nms', 'map', 'me', 'ai', 'server', 'commands'];
+const TABS = ['players', 'world', 'nms', 'map', 'me', 'ai', 'server', 'commands'];
 const tabOf = (t) => (t === 'chat' ? 'ai' : t); // (2026-12-03) Party chat is now at the bottom of Local AI
 
 const KINDS = {
@@ -303,7 +304,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.91.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.92.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -362,15 +363,16 @@ async function refresh() {
 // ------------------------------------------------------------------ tabs
 function showTab(tab) {
   view.tab = tab;
-  // (2.34.0) the World map: the atlas in a frame, loaded the first time the tab opens (it measures its size then)
-  const frame = $('#atlas-frame');
-  if (tab === 'map' && frame && !frame.getAttribute('src')) frame.setAttribute('src', frame.dataset.src);
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.dataset.view !== tab; });
+  // (2.34.0) the World map and (2.92.0) Live Players: a page in a frame, loaded the first time its tab opens (it
+  // measures its size then)
+  const frame = document.querySelector(`.view[data-view="${tab}"] > iframe[data-src]`);
+  if (frame && !frame.getAttribute('src')) frame.setAttribute('src', frame.dataset.src);
   document.querySelectorAll('.tabs a[data-tab]').forEach((a) => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  const names = { world: 'Bots', nms: 'NMs', map: 'World map', me: 'My stats', ai: 'Local AI', server: 'Server', commands: 'Commands' };
+  const names = { players: 'Live Players', world: 'Bots', nms: 'NMs', map: 'World map', me: 'My stats', ai: 'Local AI', server: 'Server', commands: 'Commands' };
   document.title = `${names[tab]} - World monitor - XI: Forever Offline`;
   drawDetail();
 }
@@ -425,9 +427,10 @@ document.addEventListener('keydown', (e) => {
 // (2.10.0) EN / JP, or the area names arriving: the Bots tab draws again.
 // (2.43.0) The World map's atlas follows the top bar's switch: told when its frame loads and at each change (it also
 // reads the same storage key, but storage can be blocked).
-const tellAtlas = () => $('#atlas-frame')?.contentWindow?.postMessage({ wmLang: lang() }, location.origin);
-$('#atlas-frame')?.addEventListener('load', tellAtlas);
-window.addEventListener('wm-lang', () => { drawAll(); tellAtlas(); });
+const frames = [$('#atlas-frame'), $('#players-frame')];
+const tellFrame = (f) => { if (f.getAttribute('src')) f.contentWindow?.postMessage({ wmLang: lang() }, location.origin); };
+for (const f of frames) f.addEventListener('load', () => tellFrame(f));
+window.addEventListener('wm-lang', () => { drawAll(); frames.forEach(tellFrame); });
 
 // a quest guide's map square: the World map opens the area with the spot marked (the atlas says when it is ready)
 let atlasReady = false;
@@ -458,6 +461,11 @@ window.addEventListener('hashchange', () => {
 });
 
 showTab(view.tab);
+// (2.92.0) the popup about Live Players, once after the update; the tab's "See an example" opens it again
+const showNews = setupNews(() => { showTab('players'); saveView(); });
+window.addEventListener('message', (e) => {
+  if (e.origin === location.origin && e.source === $('#players-frame').contentWindow && e.data?.wmNews) showNews();
+});
 setupPerf();
 setupMe();
 setupControl();

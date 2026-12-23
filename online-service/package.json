@@ -2,7 +2,7 @@
   "name": "xifo-online-service",
   "private": true,
   "type": "module",
-  "description": "The shared service behind the World monitor's Players page: who is playing now, among those who share.",
+  "description": "The shared service behind the World monitor's Live Players tab: who is playing now, among those who share.",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",
     "dev": "wrangler pages dev --port 8871",

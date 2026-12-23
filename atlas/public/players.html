@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Live Players: who else is playing XI: Forever Offline</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="players.css">
+  <script type="module" src="js/players.js"></script>
+</head>
+<body>
+  <!-- (monitor 2.92.0) the Live Players tab, a page of its own in a frame. players.html?example: only the map, with
+       made-up players (the popup that tells about this tab) -->
+  <aside class="left">
+    <section id="shareBox" class="card">
+      <h1 data-i18n="onH">Adventurers online</h1>
+      <p class="note" data-i18n="onLead">See the other people playing XI: Forever Offline, and let them see you. Everyone stays in their own world: you can't meet, party or trade.</p>
+      <div id="onShare" class="seg" role="group" data-i18n-aria="onShare" aria-label="Share with other players">
+        <button type="button" data-share="off" aria-pressed="true" data-i18n="onOff">Off</button>
+        <button type="button" data-share="on" aria-pressed="false" data-i18n="onOn">On, show me</button>
+      </div>
+      <p id="onHint" class="note"></p>
+      <p id="onState" class="state" role="status" hidden></p>
+      <details id="onSettings">
+        <summary data-i18n="onSettings">Your name, and how often to sync</summary>
+        <label class="field" id="onWhoRow" hidden><span data-i18n="plWho">Character to show</span> <select id="onWho"></select></label>
+        <label class="field"><span data-i18n="onName">Name others see</span>
+          <input type="text" id="onName" maxlength="15" spellcheck="false" autocomplete="off"></label>
+        <p id="onNameNote" class="note"></p>
+        <label class="check" data-i18n-title="tip_onAnon" title="Others see Anonymous and a short code instead of a name"><input type="checkbox" id="onAnon"> <span data-i18n="onAnon">Show me as Anonymous</span></label>
+        <div class="field"><span data-i18n="onEvery">Sync every (minutes)</span>
+          <div id="onEvery" class="seg small" role="group" data-i18n-aria="onEvery" aria-label="Sync every (minutes)">
+            <button type="button" data-every="60">1</button><button type="button" data-every="300">5</button><button type="button" data-every="900">15</button><button type="button" data-every="1800">30</button><button type="button" data-every="3600">60</button>
+          </div></div>
+      </details>
+      <details>
+        <summary data-i18n="onSends">Exactly what is sent</summary>
+        <pre id="onSends"></pre>
+        <p class="note" data-i18n="onSendsNote">The install code is random, made on this PC and not tied to you; the service keeps only a scrambled form of it. Your row is replaced at every sync and deleted within hours. No IP address is stored.</p>
+      </details>
+    </section>
+    <section id="onNow" class="card" hidden>
+      <h2 data-i18n="onNow">Online now</h2>
+      <div id="onStats"></div>
+    </section>
+  </aside>
+
+  <main class="mapbox">
+    <div class="mapview">
+    <div id="map" data-i18n-aria="plMap" aria-label="Map of Vana'diel with the players online. Drag to move, scroll or pinch to zoom." tabindex="0"></div>
+    <p id="made" class="made" data-i18n="plMade" hidden>Example: these players are made up</p>
+    <div id="offCard" class="off-card" hidden>
+      <h2 data-i18n="plOffH">Sharing is off</h2>
+      <p data-i18n="plOff">Turn it on to see who else is playing, and to let them see you. Nothing is sent or received until then.</p>
+      <p><button type="button" class="main" data-share="on" data-i18n="onOn">On, show me</button> <button type="button" id="example" data-i18n="plExample">See an example</button></p>
+    </div>
+    <div class="zoombar">
+      <button type="button" id="zin" data-i18n-title="plZoomIn" title="Zoom in" data-i18n-aria="plZoomIn" aria-label="Zoom in">+</button>
+      <button type="button" id="zout" data-i18n-title="plZoomOut" title="Zoom out" data-i18n-aria="plZoomOut" aria-label="Zoom out">&minus;</button>
+      <button type="button" id="zfit" data-i18n-title="plWhole" title="Show the lands" data-i18n-aria="plWhole" aria-label="Show the lands"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div id="tip" class="tip" hidden></div>
+    </div>
+    <div id="legend" class="legend">
+      <p class="note" data-i18n="plLegend">Icon = job. Dot = what they are doing.</p>
+      <div id="onActs" role="group" data-i18n-aria="onActs" aria-label="Show players who are"></div>
+      <div class="legend-more">
+        <label class="check" data-i18n-title="tip_onBots" title="The bots of your own world on this map, in grey"><input type="checkbox" id="onBots"> <span data-i18n="onBots">Bots in my world</span></label>
+        <label class="icons" id="onIconRow"><span data-i18n="onIcons">Job icons</span> <select id="onIcons"></select></label>
+        <p class="note" data-i18n="plFaded">Faded: no news from them for a while</p>
+      </div>
+    </div>
+  </main>
+
+  <aside class="right">
+    <h2><span data-i18n="onListH">Players</span> <span id="onShown" class="count"></span></h2>
+    <div id="onCard" class="picked" hidden></div>
+    <div class="tools">
+      <input type="search" id="onQuery" data-i18n-ph="onFind" placeholder="Name or area" data-i18n-aria="onFind" aria-label="Name or area">
+      <select id="onJob" data-i18n-aria="onJobs" aria-label="Job"></select>
+      <select id="onSort" data-i18n-aria="onSort" aria-label="Order">
+        <option value="lv" data-i18n="onSortLv">Level</option>
+        <option value="name" data-i18n="onSortName">Name</option>
+        <option value="area" data-i18n="onSortArea">Area</option>
+        <option value="age" data-i18n="onSortAge">Latest news</option>
+      </select>
+    </div>
+    <ul id="onList" class="list"></ul>
+  </aside>
+</body>
+</html>

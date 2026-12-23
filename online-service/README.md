@@ -1,4 +1,4 @@
-# The shared service of the World monitor's Players page
+# The shared service of the World monitor's Live Players tab
 
 Monitors whose player turned sharing on send their status here and get everyone else's back. Cloudflare Pages Functions
 and one small D1 table; the free plan is enough. The rules are in `lib/status.js`, tested by `npm test`.

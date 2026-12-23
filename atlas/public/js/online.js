@@ -1,9 +1,13 @@
-// The Players page (monitor 2.91.0), free of the DOM so it can be tested: which players still show and how, the list's
+// The Live Players tab (monitor 2.91.0), free of the DOM so it can be tested: which players still show and how, the list's
 // filter and order, and the "Online now" counts. A player is a row of the monitor's /api/online:
 // { id, name (null = anonymous), job, sub, lvl, slvl, zone, x, y, z, doing, every, t, map?, c?, grid? }.
 export const JOBS = ["WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN", "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"];
 export const DOING = ["fighting", "resting", "travelling", "town", "crafting", "fishing", "away"];
 export const BANDS = [[1, 29], [30, 49], [50, 64], [65, 74], [75, 99]];
+
+// zoomed out past FAR_S with COUNT_FROM players or more: a count for each region in place of its players
+export const FAR_S = 0.07;
+export const COUNT_FROM = 25;
 
 // A player fades when a sync is late and goes when two were missed.
 export const ageOf = (r, now) => Math.max(0, now - r.t);
