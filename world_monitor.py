@@ -70,6 +70,7 @@ import world_monitor_control as control_info
 import world_monitor_features as features_info
 import world_monitor_guide as guide_info
 import world_monitor_items as items_info
+import world_monitor_magic_maps as magic_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
 import world_monitor_ollama as ollama_log
@@ -797,7 +798,11 @@ import world_monitor_update as update_info
 #          zoom in; a bot no longer hides a player's name. Untick "Bots in my world" to hide them (user, 2026-12-23)
 #   2.95.1 Live Players: the list shows as soon as it is there after a start of the monitor; the page looked again only
 #          after 5 seconds and said "Connecting..." until then (user, 2026-12-23)
-VERSION = "2.95.1"
+#   2.96.0 My stats: a Maps page shows which magical maps you hold, by region, and where to get the others: which town's
+#          map shop sells each and for how much, the quest, the treasure chest or coffer, or the trader. Read from your
+#          server's own scripts, so it fits the server and the expansions you play with (user, 2026-12-23: "show which
+#          map I have and where can I buy them or get them? group those map with region")
+VERSION = "2.96.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1389,6 +1394,9 @@ class Monitor:
         self.quest_local, self.mission_local, self.chapters_ja = {}, {}, {}
         self.guide_parts = None                     # (2.73.0) the quest guide: scripts, enums, client texts, wiki
         self.guide_lock = threading.Lock()
+        self.magic_parts = None                     # (2.96.0) the Maps page: (the server's switches, MagicMaps)
+        self.magic_sources = None
+        self.magic_lock = threading.Lock()
         # (2.91.0) the Live Players tab: its settings are in the kit's logs/online/ (or a test's own folder).
         # online_service_url in config.json, or XIFO_ONLINE_URL: another shared service (for trying one on this PC)
         self.online = online_info.Online(online_dir or paths.kit_file("logs", "online"), self.live_players,
@@ -1806,6 +1814,30 @@ class Monitor:
                 }
             return self.guide_parts
 
+    def magic_maps(self, char_id=None):
+        """(2.96.0) GET /api/me/maps: the magical maps by region, which ones a character of yours holds, and where to get
+        each on this server (world_monitor_magic_maps.py). Apart from /api/me, since its first look reads the server's
+        scripts (a few seconds)."""
+        ids = [p["id"] for p in self.db.players()]
+        if not ids:
+            return {"char": None}
+        char_id = char_id if char_id in ids else ids[0]
+        g = self.guide_data()
+        settings = nms_info.read_settings(self.paths["server"])
+        switches = sorted((k, v) for k, v in settings.items() if k == "RESTRICT_CONTENT" or k.startswith("ENABLE_"))
+        with self.magic_lock:
+            if self.magic_sources is None:
+                self.magic_sources = magic_info.Sources(self.paths["server"], g["index"],
+                                                        commands_info.loaded_module_files(self.paths["server"]))
+            if self.magic_parts is None or self.magic_parts[0] != switches:
+                self.magic_parts = (switches, magic_info.MagicMaps(
+                    self.magic_sources, g["ki_names"], g["enums"]["ki"], g["enums"]["zone"], self.maps.region_names(),
+                    self.db.zones(), g["index"].npc_at, self.spot_on_map, self.story_name,
+                    lambda tag: nms_info.content_on(tag, settings)))
+            magic = self.magic_parts[1]
+        gil, keys = self.db.gil_and_keys(char_id)
+        return dict(magic.of(lambda ki: guide_info.has_key_item(keys, ki)), char=char_id, gil=gil)
+
     def story_name(self, kind, log, qid):
         """(English, Japanese) of a quest or mission."""
         self.stats()
@@ -1970,12 +2002,12 @@ def make_handler(monitor):
                     return self.send(200, monitor.world())
                 if url.path.startswith("/api/guide"):         # (2.73.0) the My stats tab's quest guide
                     return self.guide_get(url)
-                if url.path == "/api/me":                     # (2.70.0) the My stats tab
+                if url.path in ("/api/me", "/api/me/maps"):   # (2.70.0) the My stats tab, (2.96.0) its Maps page
                     try:
                         cid = int((parse_qs(url.query).get("char") or ["0"])[0])
                     except ValueError:
                         cid = 0
-                    return self.send(200, monitor.me(cid or None))
+                    return self.send(200, (monitor.me if url.path == "/api/me" else monitor.magic_maps)(cid or None))
                 if url.path.startswith("/api/atlas/"):        # (2.31.0) the World map's live data and history
                     return self.atlas_get(url)
                 if url.path == "/api/online":                 # (2.91.0) the Live Players tab

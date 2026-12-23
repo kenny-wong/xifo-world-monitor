@@ -5,11 +5,12 @@
 import { regionOf } from './areas.js';
 import { areaJa, dual, regionJa } from './lang.js';
 import { openGuide, setupGuide } from './guide.js';
+import { drawMaps, refreshMaps, setupMaps } from './magic-maps.js';
 
 const ASK_EVERY_MS = 30000;
 const KEY = 'xifo:wm:me-char:v1';
 const PAGE_KEY = 'xifo:wm:me-page:v1';
-const PAGES = ['overview', 'missions', 'quests'];
+const PAGES = ['overview', 'maps', 'missions', 'quests'];
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -307,6 +308,7 @@ export async function refreshMe(force = false) {
     data = body;
     askedAt = Date.now();
     drawMe();
+    if (data.char) refreshMaps(data.char.id, data.char.zone); // (2.96.0) on its own: nothing here waits for it
   } catch (e) {
     const empty = $('#me-empty');
     empty.textContent = `Could not read your stats: ${e.message || e}`;
@@ -338,13 +340,14 @@ export function setupMe() {
     $(sel).addEventListener('keydown', pick);
   }
   setupGuide(() => data?.char?.id);
+  setupMaps(() => data?.char?.id);
   $('#me-head').addEventListener('change', (e) => {
     if (e.target.id !== 'me-char') return;
     charId = Number(e.target.value) || null;
     try { localStorage.setItem(KEY, String(charId)); } catch { /* storage blocked */ }
     refreshMe(true);
   });
-  window.addEventListener('wm-lang', drawMe);
+  window.addEventListener('wm-lang', () => { drawMe(); drawMaps(); });
   // a quest log or a nation's story opened or closed by hand stays so when the tab draws again (not what a find opens)
   for (const [sel, kept] of [['#me-quests', questOpen], ['#me-missions', nationOpen]]) {
     $(sel).addEventListener('toggle', (e) => {

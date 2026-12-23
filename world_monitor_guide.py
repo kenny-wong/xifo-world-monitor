@@ -52,6 +52,7 @@ INSTANCED = {37, 38, 39, 40, 41, 42, 55, 56, 63, 66, 69, 77, 134, 135, 185, 186,
 KEY_ITEM_BITS, KEY_TABLE_BYTES = 512, 128   # chars.keyitems: tables of 512 (64 bytes owned + 64 bytes seen)
 
 KI_REF = r"xi\.(?:keyItem|ki)\.([A-Z0-9_]+)"
+MAPS_IN_SCRIPT = re.compile(r"\.MAP_OF_|xi\.maps\.onTrigger|xi\.besieged\.onTrigger|hourglassAndCurrencyExchangeNPCOnTrigger")
 ITEM_REF = r"xi\.item\.([A-Z0-9_]+)"
 
 
@@ -294,6 +295,12 @@ class ScriptIndex:
         self.ki_sources = {}    # KI name -> [{"kind": "q" | "m" | "npc" | "mob", ...}]
         self.shops = {}         # ITEM name -> [{"zone": folder, "npc", "price"}]
         self.npc_at = {}        # (zone id, NPC script name) -> {"name", "pos"} (data/zones/*/npcs.yaml)
+        self.map_texts = {}     # (2.96.0) path -> text of the scripts that name a magical map or sell some, kept for
+        #                         world_monitor_magic_maps.py
+
+    def _keep_for_maps(self, path, text):
+        if MAPS_IN_SCRIPT.search(text):
+            self.map_texts[os.path.relpath(path, self.server).replace("\\", "/")] = text
 
     def build(self):
         with self.lock:
@@ -313,6 +320,7 @@ class ScriptIndex:
                             continue
                         rec = read_script(text)
                         rec["file"] = os.path.relpath(path, self.server).replace("\\", "/")
+                        self._keep_for_maps(path, text)
                         self.scripts.setdefault(owner, rec)
                         for ki, wheres in rec["ki_given"].items():
                             for where in wheres:
@@ -330,6 +338,8 @@ class ScriptIndex:
                     if not f.endswith(".lua"):
                         continue
                     text = stats_info._read(os.path.join(dirpath, f))
+                    if part[1] == "npcs":
+                        self._keep_for_maps(os.path.join(dirpath, f), text)
                     who = f[:-4]
                     if part[1] == "npcs" and "xi.shop." in text:
                         for item, price in re.findall(r"\{\s*" + ITEM_REF + r"\s*,\s*(\d+)", text):

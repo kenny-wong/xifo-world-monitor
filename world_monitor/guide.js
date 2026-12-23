@@ -294,6 +294,20 @@ export function closeGuide() {
   document.body.classList.remove('g-open');
 }
 
+// (2.96.0) A click on a map square (pops up the map) or on a quest's or mission's name (opens its guide): true when it
+// was one. The guide panel's own, and the Maps page's
+export function followLink(e, currentChar) {
+  const spot = e.target.closest('.g-map');
+  const link = e.target.closest('.g-link');
+  if (!spot && !link) return false;
+  e.preventDefault();
+  if (spot) {
+    const d = spot.dataset;
+    showMapPop({ zone: Number(d.zone), map: Number(d.map), x: Number(d.x), y: Number(d.y), grid: d.grid, name: d.name, area: d.area });
+  } else openGuide(link.dataset.gKind, link.dataset.gLog, link.dataset.gId, currentChar());
+  return true;
+}
+
 export function setupGuide(currentChar) {
   const panel = $('#me-guide');
   setupSize();
@@ -312,18 +326,7 @@ export function setupGuide(currentChar) {
       keep(ZOOM_KEY, zoom);
       return undefined;
     }
-    const spot = e.target.closest('.g-map');
-    if (spot) {
-      e.preventDefault();
-      const d = spot.dataset;
-      showMapPop({ zone: Number(d.zone), map: Number(d.map), x: Number(d.x), y: Number(d.y), grid: d.grid, name: d.name, area: d.area });
-      return undefined;
-    }
-    const link = e.target.closest('.g-link');
-    if (link) {
-      e.preventDefault();
-      return openGuide(link.dataset.gKind, link.dataset.gLog, link.dataset.gId, currentChar());
-    }
+    if (followLink(e, currentChar)) return undefined;
     const again = e.target.closest('.g-refresh');
     if (again) askWiki(again.dataset.lang, true);
     return undefined;
