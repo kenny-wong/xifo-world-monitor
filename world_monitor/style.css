@@ -963,7 +963,8 @@ svg .s-up, svg .s-soon, svg .s-ready, svg .s-wait, svg .s-none { fill: var(--c);
 svg .mark .dot, svg .dot { fill: var(--c); }
 .swatch.s-up, .swatch.s-soon, .swatch.s-ready, .swatch.s-wait, .swatch.s-none { background: var(--c); }
 
-#nm-table td.wrap { white-space: normal; min-width: 160px; color: var(--muted); }
+/* (2.85.1) one line an NM: a long rule is cut with "..." and shown in full on hover */
+#nm-table td.rule { color: var(--muted); max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 #nm-table td.yours.changed { color: var(--text); }
 .nm-detail { padding: 10px 14px 14px; }
 .nm-dname { text-transform: none; letter-spacing: 0; color: var(--text); font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }

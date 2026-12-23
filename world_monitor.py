@@ -756,7 +756,9 @@ import world_monitor_update as update_info
 #   2.85.0 NMs: click a column heading to sort "NMs here", Up now and the NMs found by name; click it again for the
 #          other way round and a third time for the usual order. Your choice is kept (user, 2026-12-22: "Add sorting
 #          function on the NM tab")
-VERSION = "2.85.0"
+#   2.85.1 NMs: "NMs here" keeps one line for each NM; a long rule under Era default or Yours is cut with "..." and
+#          shows in full when you point at it (user, 2026-12-23: "not wrap and single line for each NMs")
+VERSION = "2.85.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

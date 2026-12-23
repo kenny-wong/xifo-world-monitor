@@ -1101,8 +1101,8 @@ async function drawArea(list) {
     const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
     return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td>`
       + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="ph" title="${esc(phText(n))}">${esc(phText(n, true))}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
-      + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="wrap">${esc(n.retail)}</td>`
-      + `<td class="wrap yours${n.yours !== n.retail ? ' changed' : ''}">${n.yours !== n.retail ? esc(n.yours) : '<span class="muted">same</span>'}</td></tr>`;
+      + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="rule" title="${esc(n.retail)}">${esc(n.retail)}</td>`
+      + `<td class="rule yours${n.yours !== n.retail ? ' changed' : ''}" title="${esc(n.yours)}">${n.yours !== n.retail ? esc(n.yours) : '<span class="muted">same</span>'}</td></tr>`;
   }).join('') || '<tr><td colspan="10" class="empty">No NMs here with these filters.</td></tr>';
 
   // the map
