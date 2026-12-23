@@ -87,7 +87,7 @@ export const STRINGS = {
   onJobs: { en: "Jobs", ja: "ジョブ" },
   onLevels: { en: "Levels", ja: "レベル" },
   onBots: { en: "Bots in my world", ja: "自分の世界のボット" },
-  tip_onBots: { en: "The bots of your own world on this map, in grey", ja: "自分の世界のボットを世界地図に灰色で表示" },
+  tip_onBots: { en: "The bots of your own world on this map: small and see-through, larger as you zoom in", ja: "自分の世界のボットをこの地図に小さく半透明で表示（拡大すると大きくなります）" },
   onActs: { en: "Show players who are", ja: "表示する行動" },
   act_fighting: { en: "Fighting", ja: "戦闘中" },
   act_resting: { en: "Resting", ja: "休憩中" },

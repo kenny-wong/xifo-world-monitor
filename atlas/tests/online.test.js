@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, codeOf, countPlayers, fanOut, isGone, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, botLook, codeOf, countPlayers, fanOut, isGone, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -13,6 +13,17 @@ test("a player fades when a sync is late and goes when two were missed", () => {
   assert.ok(!isStale(row("a", { every: 3600 }), T + 5000), "judged by their own interval");
   assert.deepEqual(present([row("a"), row("b", { t: T - 500 })], T).map((r) => r.id), ["a"]);
   assert.deepEqual(present(undefined, T), []);
+});
+
+test("your own bots: small and faint far out, larger as you zoom in, never as large as a player", () => {
+  assert.deepEqual([0.05, 0.21, 0.5, 2].map(botLook), [{ px: 12, o: 0.6 }, { px: 12, o: 0.6 }, { px: 20, o: 0.75 }, { px: 20, o: 0.75 }]);
+  let last = 0;
+  for (let s = 0.2; s < 0.6; s += 0.02) {
+    const { px, o } = botLook(s);
+    assert.ok(px >= last && px < 26 && o < 1);
+    last = px;
+  }
+  assert.match(read("js/players.js"), /showBots: saved\.showBots !== false && !EXAMPLE/, "on until turned off");
 });
 
 test("offline: a day from when they were last active, the latest first", () => {

@@ -103,9 +103,11 @@ input[type="text"], input[type="search"], select { min-width: 0; height: 32px; p
 .mark.off .ico img, .mark.off .ico svg { filter: grayscale(1) brightness(1.5) contrast(.7) drop-shadow(1px 0 0 #a3a9b6) drop-shadow(-1px 0 0 #a3a9b6) drop-shadow(0 1px 0 #a3a9b6) drop-shadow(0 -1px 0 #a3a9b6) drop-shadow(0 1px 3px #000); }
 .mark.off .name { top: 14px; font-weight: 400; color: #c3c9d6; }
 .mark.off:hover, .mark.off.sel { opacity: 1; z-index: 8; }
-.mark.bot { z-index: 3; cursor: default; opacity: .75; }
-.mark.bot .ico { left: -10px; top: -10px; width: 20px; height: 20px; color: #cdd3dd; }
-.mark.bot .ico img, .mark.bot .ico svg { filter: grayscale(1) brightness(1.3); }
+/* your own bots: in colour, see-through, without the players' white outline; botLook() sizes them by the zoom */
+.mark.bot { z-index: 3; cursor: default; opacity: var(--bot-o, .6); }
+.mark.bot:hover { opacity: 1; }
+.mark.bot .ico { left: calc(var(--bot, 12px) / -2); top: calc(var(--bot, 12px) / -2); width: var(--bot, 12px); height: var(--bot, 12px); }
+.mark.bot .ico img, .mark.bot .ico svg { filter: brightness(1.4); } /* (one light filter: a shadow on 500 of them made dragging slow) */
 .mark.me { z-index: 7; cursor: default; }
 .mark.me .ico { left: -17px; top: -17px; width: 34px; height: 34px; }
 .mark.me .ico img, .mark.me .ico svg { filter: brightness(1.6) drop-shadow(1.5px 0 0 #ffcf4d) drop-shadow(-1.5px 0 0 #ffcf4d) drop-shadow(0 1.5px 0 #ffcf4d) drop-shadow(0 -1.5px 0 #ffcf4d) drop-shadow(0 1px 4px #000); }

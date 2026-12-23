@@ -10,6 +10,14 @@ export const BANDS = [[1, 29], [30, 49], [50, 64], [65, 74], [75, 99]];
 export const FAR_S = 0.07;
 export const COUNT_FROM = 25;
 
+// The bots of your own world: small and faint zoomed out, where hundreds share the map, growing as you zoom in
+// (px and opacity at map scale s). Always smaller than a player's icon, and without its white outline.
+const BOT_FROM = { s: 0.21, px: 12, o: 0.6 }, BOT_TO = { s: 0.5, px: 20, o: 0.75 };
+export function botLook(s) {
+  const k = Math.min(1, Math.max(0, (s - BOT_FROM.s) / (BOT_TO.s - BOT_FROM.s)));
+  return { px: Math.round((BOT_FROM.px + k * (BOT_TO.px - BOT_FROM.px)) * 10) / 10, o: Math.round((BOT_FROM.o + k * (BOT_TO.o - BOT_FROM.o)) * 100) / 100 };
+}
+
 // A player fades when a sync is late and goes when two were missed.
 export const ageOf = (r, now) => Math.max(0, now - r.t);
 export const isStale = (r, now) => ageOf(r, now) > r.every * 1.5 + 5;

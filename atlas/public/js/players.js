@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, ageOf, codeOf, countPlayers, doingOf, fanOut, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, ageOf, botLook, codeOf, countPlayers, doingOf, fanOut, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { declutter } from "./labels.js";
@@ -30,7 +30,8 @@ function load() {
 }
 const saved = load();
 const opts = {
-  bots: saved.bots === true && !EXAMPLE,
+  // on unless you turn it off (since 2.95.0; before, "bots" was saved as off by any other choice made here)
+  showBots: saved.showBots !== false && !EXAMPLE,
   hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d) || d === "offline")),
   icons: typeof saved.icons === "string" ? saved.icons : null,
   sort: ["lv", "name", "area", "age"].includes(saved.sort) ? saved.sort : "lv",
@@ -88,7 +89,15 @@ async function main() {
   const marks = new Map(); // key -> element
   const drawn = new WeakMap(); // element -> its contents
   let raf = 0; // (nameSoon)
-  const viewer = new MapViewer($("map"), info, { onView: () => drawMarks() });
+  const viewer = new MapViewer($("map"), info, { onView: () => {
+    sizeBots();
+    drawMarks();
+  } });
+  function sizeBots() {
+    const look = botLook(viewer.view.s);
+    $("map").style.setProperty("--bot", `${look.px}px`);
+    $("map").style.setProperty("--bot-o", look.o);
+  }
   const shade = document.createElement("div");
   shade.className = "shade";
   viewer.tileLayer.after(shade);
@@ -141,18 +150,26 @@ async function main() {
       el.style.setProperty("--dy", `${dy}px`);
     }
     for (const g of counts ? regionCounts(spots) : []) put(`r:${g.region}`, "region", g.at, `<button type="button">${g.n}</button>`, seen);
-    for (const b of opts.bots ? bots : []) {
+    const me = data?.me, mine = me && me.zone != null ? spotOf(me) : null;
+    if (mine) put("me", "mark me", mine.at, `${iconHtml(me.job, doingOf(me))}<span class="you">${esc(tr("plYou"))}</span>`, seen);
+    drop(seen, false);
+    nameSoon();
+  }
+  // hundreds of them: drawn when they are read, not at every step of a drag
+  function drawBots() {
+    const seen = new Set();
+    for (const b of opts.showBots ? bots : []) {
       const s = spotOf(b);
       if (s) put(`b:${b.id}`, "mark bot", s.at, iconHtml(b.job), seen);
     }
-    const me = data?.me, mine = me && me.zone != null ? spotOf(me) : null;
-    if (mine) put("me", "mark me", mine.at, `${iconHtml(me.job, doingOf(me))}<span class="you">${esc(tr("plYou"))}</span>`, seen);
+    drop(seen, true);
+  }
+  function drop(seen, ofBots) {
     for (const [key, el] of marks) {
-      if (seen.has(key)) continue;
+      if (seen.has(key) || (key[0] === "b") !== ofBots) continue;
       el.remove();
       marks.delete(key);
     }
-    nameSoon();
   }
   // the name tags that have room show (the picked player's first); the others show when pointed at
   function nameSoon() {
@@ -161,7 +178,7 @@ async function main() {
       raf = 0;
       const icons = [], tags = [];
       for (const [key, el] of marks) {
-        if (key[0] === "r") continue;
+        if (key[0] === "r" || key[0] === "b") continue; // (a bot never costs a player the name)
         const p = worldToScreen(viewer.view, parseFloat(el.style.left), parseFloat(el.style.top));
         const x = p.x + (parseFloat(el.style.getPropertyValue("--dx")) || 0), y = p.y + (parseFloat(el.style.getPropertyValue("--dy")) || 0);
         if (x < -80 || y < -40 || x > viewer.screen.w + 80 || y > viewer.screen.h + 40) continue;
@@ -378,10 +395,10 @@ async function main() {
       noAnswer = true;
       drawState();
     }
-    if (!opts.bots) return;
+    if (!opts.showBots) return;
     const w = await fetch("/api/world", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     bots = (w?.bots || []).filter((b) => b.online && b.x != null && b.z != null);
-    drawMarks();
+    drawBots();
   }
   async function change(body) {
     fail = "";
@@ -442,17 +459,18 @@ async function main() {
     }
     change({ name: v.toLowerCase() === (data?.char || "").toLowerCase() ? "" : v });
   });
-  $("onBots").checked = opts.bots;
+  $("onBots").checked = opts.showBots;
   $("onBots").addEventListener("change", (ev) => {
-    opts.bots = ev.target.checked;
+    opts.showBots = ev.target.checked;
     save();
     askAt = 0;
-    drawMarks();
+    drawBots();
   });
   $("onIcons").addEventListener("change", (ev) => {
     opts.icons = ev.target.value;
     save();
     draw();
+    drawBots();
   });
   $("onActs").addEventListener("click", (ev) => {
     const k = ev.target.closest("[data-act]")?.dataset.act;

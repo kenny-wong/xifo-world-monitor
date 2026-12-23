@@ -28,8 +28,8 @@ sharing, on every tab, and turns it on or off.
 - **The map**: each player's job icon with a coloured dot for what they are doing (fighting, resting, travelling, in
   town, crafting, fishing, away), names where there is room, and you in gold. Drag to move, scroll to zoom, point at a
   player for more. Zoomed far out, crowded regions show a count. A player fades when their news is late and goes soon
-  after. The job icons are your own XIUI add-on's when you have it, else plain symbols. The bots of your own world can
-  show too, in grey.
+  after. The job icons are your own XIUI add-on's when you have it, else plain symbols. The bots of your own world
+  show too, small and see-through, and grow as you zoom in; untick **Bots in my world** to hide them.
 - **Offline now**: who logged out within the last day, in a list of their own with when they were last active, and grey
   on the map at their last place. After a day without playing they are gone.
 - **Online now**: how many play, the busiest areas, the jobs and levels, and a list to search and sort.
