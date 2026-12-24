@@ -8,6 +8,7 @@ import {
 import { WORDS, abyssiteName, expName } from "./i18n.js";
 import { bbox } from "./catalog.js";
 import { declutter, spreadBoxes } from "./labels.js";
+import { edgePictures } from "./pic-edge.js";
 import { nmKindName, span, spawnLines } from "./points.js";
 import { dropRows, dropsHtml, itemTipHtml } from "./items.js";
 
@@ -249,8 +250,15 @@ export function setupMonsters(ctx) {
     b.innerHTML = isBig(p) ? `${face}<span class="kp-name"><b>${esc(tr(p.lesser ? "kpTag_lesser" : `kpTag_${p.kind}`))}</b>${esc(p.name)}</span>` : icon(kpIcon(p), "kp-ico");
     if (isBig(p)) b.setAttribute("aria-label", `${tr(kindKey(p))}: ${p.name}`);
     kpLayer.append(b);
-    kpEls.push({ p, el: b });
+    kpEls.push({ p, el: b, pic });
   });
+  // (monitor 2.99.1) the outlines are drawn into the cut-out pictures (pic-edge.js), for the cards that are shown
+  api.edgeSoon = edgePictures({
+    size: () => state.kpSize,
+    cards: () => kpEls.filter(({ el, pic }) => pic?.cut && !el.classList.contains("off") && !el.classList.contains("live-hide"))
+      .map(({ p, el, pic }) => ({ el, src: pic.src, top: isTop(p), lesser: !!p.lesser, voidwalker: p.kind === "void", killed: el.classList.contains("live-killed") })),
+  });
+  window.addEventListener("resize", () => api.edgeSoon(300)); // (a browser zoom changes the screen's pixels)
 
   // (1.22.0) the cards, for the live layer (live-ui.js): what is up, its timer, its kills
   api.kpList = () => kpEls;
@@ -263,6 +271,7 @@ export function setupMonsters(ctx) {
     $("kpSize").value = String(px);
     $("kpSizeOut").textContent = `${px} px`;
     if (kpEls.length) layoutRings();
+    api.edgeSoon(150);
     api.declutterSoon?.();
     if (save) ctx.saveSettings();
   }
@@ -299,6 +308,7 @@ export function setupMonsters(ctx) {
       el.classList.toggle("kp-top", isTop(p));
     }
     layoutRings();
+    api.edgeSoon();
     api.declutterSoon?.();
     if (api.focus || api.focusFam || api.focusItem) drawFocus();
   };

@@ -325,6 +325,7 @@ export async function setupLive(ctx) {
         delete el.dataset.t0;
       }
     }
+    L.edgeSoon?.();
   }
   // the other NMs that are up (not one of the big ones on the map): a red mark where each stands
   const nmLayer = document.createElement("div");

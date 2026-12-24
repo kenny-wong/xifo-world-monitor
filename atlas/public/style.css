@@ -43,6 +43,7 @@ h1, h2, h3 { margin: 0; }
 #map.dragging { cursor: grabbing; }
 
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#map.panning .world { will-change: transform; } /* (2.99.1) only while it is moved (viewer.js panning): zooming would blur it */
 .tiles, .shapes, .markers { position: absolute; left: 0; top: 0; }
 .tiles img { position: absolute; display: block; max-width: none; image-rendering: auto; pointer-events: none; }
 .backdrop img { filter: saturate(0.95); }
@@ -981,6 +982,11 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .kp-card .kp-pic { display: block; width: var(--sz); height: var(--sz); object-fit: contain; object-position: 50% 100%; pointer-events: none; user-select: none; transition: transform .12s; transform-origin: 50% 100%; }
 /* cut out of its backdrop: the monster itself, outlined so it stands off the map */
 .pic-cut .kp-pic { filter: drop-shadow(0 0 .8px #1b140b) drop-shadow(0 0 .8px #1b140b) drop-shadow(0 0 1.5px rgba(255, 236, 190, .95)) drop-shadow(0 2px 2px rgba(0, 0, 0, .5)); }
+/* (2.99.1) the same outline drawn into the picture (js/pic-edge.js), --edge times the size for the shadow's room:
+   the filter above is worked out for every picture in every frame, so it only stands in until the drawn one is ready */
+.kp-card.edged:not(.live-killed) .kp-pic {
+  width: calc(var(--sz) * var(--edge)); height: calc(var(--sz) * var(--edge)); margin: calc(var(--sz) * (1 - var(--edge)) / 2);
+  transform-origin: 50% calc(100% * (var(--edge) + 1) / (2 * var(--edge))); filter: none; }
 /* a screenshot: a thin frame in the kind's colour */
 .pic-box .kp-pic { object-fit: cover; border-radius: 4px; border: 1.5px solid var(--k); box-shadow: 0 2px 5px rgba(0, 0, 0, .55); }
 .pic-none .kp-face { display: grid; place-items: center; width: calc(var(--sz) * .8); height: calc(var(--sz) * .8); border-radius: 50%; border: 2px solid var(--k); background: rgba(24, 21, 17, .92); box-shadow: 0 2px 6px rgba(0, 0, 0, .55); }

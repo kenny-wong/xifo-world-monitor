@@ -829,7 +829,9 @@ import world_monitor_walk as walk_info
 #   2.99.0 World map: your travel lines and replay go round walls, along the walkable ground of the server's navmeshes,
 #          where a straight line between two recorded spots would cross one; old travels too. Between two spots the way
 #          is a good guess, not a record (user, 2026-12-24: "draw the travel lines along walkable paths, around walls")
-VERSION = "2.99.0"
+#   2.99.1 World map: dragging is smooth with many HNMs shown: their outlines are drawn into the pictures once instead of
+#          in every frame, and the map is moved as one layer (user, 2026-12-24: "a little bit lag when drag around")
+VERSION = "2.99.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

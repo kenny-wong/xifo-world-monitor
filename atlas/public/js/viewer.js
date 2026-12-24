@@ -86,9 +86,20 @@ export class MapViewer {
   render() {
     const { x, y, s } = this.view;
     this.layer.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
-    this.layer.style.setProperty("--inv", String(1 / s));
-    this.el.dataset.zoom = zoomBand(s);
+    // only when the zoom changed: every mark's size hangs on --inv, so writing it made each drag step restyle them all
+    if (s !== this.drawnScale) {
+      this.drawnScale = s;
+      this.panning(false); // a kept layer is not drawn again at the new size: it would be blurry
+      this.layer.style.setProperty("--inv", String(1 / s));
+      this.el.dataset.zoom = zoomBand(s);
+    }
     this.updateTiles();
+  }
+
+  // While the map is only moved, the browser keeps it as one drawn layer and slides that (style.css, .panning),
+  // instead of drawing every shape, picture and name again in each frame.
+  panning(on) {
+    this.el.classList.toggle("panning", on);
   }
 
   updateTiles() {
@@ -120,6 +131,7 @@ export class MapViewer {
     const to = clampView(target, this.world, this.screen);
     const t0 = performance.now();
     cancelAnimationFrame(this.anim);
+    this.panning(false);
     const ease = (t) => 1 - Math.pow(1 - t, 3);
     const step = (now) => {
       const t = Math.min(1, (now - t0) / ms);
@@ -179,6 +191,7 @@ export class MapViewer {
         this.moved += Math.abs(dx) + Math.abs(dy);
         // capture only once it is a drag, so a plain click still reaches the area under it
         if (this.moved > 3 && !el.hasPointerCapture?.(e.pointerId)) el.setPointerCapture?.(e.pointerId);
+        if (this.moved > 3) this.panning(true);
         const now = performance.now();
         const dt = Math.max(1, now - this.velocity.t);
         this.velocity = { x: dx / dt, y: dy / dt, t: now };
@@ -204,6 +217,7 @@ export class MapViewer {
         // a short glide after a flick
         const v = this.velocity;
         if (v && performance.now() - v.t < 60 && Math.hypot(v.x, v.y) > 0.3) this.glide(v.x * 16, v.y * 16);
+        else this.panning(false);
       }
     };
     el.addEventListener("pointerup", end);
@@ -242,6 +256,7 @@ export class MapViewer {
       vy *= Math.pow(0.9, dt);
       this.setView({ ...this.view, x: this.view.x + vx * dt, y: this.view.y + vy * dt });
       if (Math.hypot(vx, vy) > 0.4) this.anim = requestAnimationFrame(step);
+      else this.panning(false);
     };
     this.anim = requestAnimationFrame(step);
   }
