@@ -1,7 +1,7 @@
 """(2.98.0) What the World map's "Suggest route" may use for one of your characters: the home points, survival
 guides, outposts and Runic Portals it has unlocked, crag teleports, Warp to its home point, the airship and boat
-passes, a mount, and the kit's /teleport. Places come from the server's own scripts, what the character has from the
-database. It only reads.
+passes and a mount. Only the game's own ways, never an add-on's or a server command. Places come from the server's own
+scripts, what the character has from the database. It only reads.
 
 For each character (times and ways are the page's job, atlas/public/js/travel.js):
   points  [{zone, kind, name, x, z}]   kind home | guide | crag (where a crag teleport lands)
@@ -9,7 +9,7 @@ For each character (times and ways are the page's job, atlas/public/js/travel.js
   warp    {name, by, to} | None        to = the home point set in the game
   crags   {zone: {name, by}}
   keys    {airship, kazham, boarding, adoulin}
-  mount, anywhere, places, off, seen
+  mount, off, seen
 """
 import os
 import re
@@ -193,7 +193,6 @@ class Travel:
                 "profiles": parse_hardcore(_read(s, "modules", "custom", "lua", "hardcore_profiles.lua")),
                 "settings": settings,
                 "off": [key for key, _, _, setting, _ in nms_info.EXPANSIONS if setting and nm.get(setting, 1) == 0],
-                "warp_command": bool(re.search(r"^\s*custom/lua/warp\.lua\b", _read(s, "modules", "init.txt"), re.M)),
             }
         return self._static
 
@@ -313,7 +312,6 @@ class Travel:
                     links.append({"way": "runic", "name": label, "from": place(*gate), "to": there})
                     links.append({"way": "runic", "name": "Whitegate", "from": there, "to": place(*gate)})
 
-        anywhere = st["warp_command"] and mode == 0
         return {
             "seen": True,
             "points": points,
@@ -322,8 +320,5 @@ class Travel:
             "warp": warp,
             "keys": {key: has_key(keys, ki) for key, ki in PASSES.items()},
             "mount": mlvl >= 20 and has_key(keys, CHOCOBO_LICENSE) and any(has_key(keys, ki) for ki in MOUNT_KEYS),
-            "anywhere": anywhere,
-            # the areas' Home Point crystals: where /teleport puts you (with the entrances, which the page knows)
-            "places": [place(p["zone"], p["x"], p["z"]) for p in st["home"].values()] if anywhere else [],
             "off": st["off"],
         }

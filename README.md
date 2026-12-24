@@ -152,9 +152,9 @@ On the **Live** and **Travels** pages:
 there from where you are, the quickest and simplest first, with the one you pick drawn on the map. **Start from here**
 plans from another spot. It uses what your character really has, read from the game's database: the Home Points and
 Survival Guides you unlocked, teleport crags you can cast to or have a ring for, outposts and Runic Portals, Warp to the
-home point you set, airship and boat passes, a mount, the kit's `/teleport`, and on foot. Hardcore characters get only
-what their mode allows. Times are estimates from straight-line distances, so a winding dungeon takes longer than it
-says.
+home point you set, airship and boat passes, a mount, and on foot. Only the game's own ways, never an add-on's or a
+server command. Hardcore characters get only what their mode allows. Times are estimates from straight-line
+distances, so a winding dungeon takes longer than it says.
 
 On the **Items** page:
 

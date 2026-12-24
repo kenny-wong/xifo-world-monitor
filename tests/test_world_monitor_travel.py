@@ -83,7 +83,6 @@ local outpostDestinations =
     [2] = { ['map.EXP_RATE'] = 2, ['main.HOMEPOINT_TELEPORT'] = 0, ['main.ENABLE_SURVIVAL_GUIDE'] = 0 },
 }
 """,
-    "modules/init.txt": "custom/lua/warp.lua\n",
     "settings/main.lua": "xi.settings.main =\n{\n    HOMEPOINT_TELEPORT = 1,\n    ENABLE_SURVIVAL_GUIDE = 1,\n"
                          "    ENABLE_WOTG = 0,\n}\n",
 }
@@ -184,10 +183,8 @@ class TravelTests(unittest.TestCase):
 
     def test_hardcore_characters(self):
         have = dict(hp=bits(0), guides=bits(0), items=[(28540, 0)])
-        self.assertTrue(self.of(**have)["anywhere"])
         iron = self.of(vars={"[HC]Mode": 1}, **have)
         self.assertEqual(len(iron["points"]), 2)
-        self.assertFalse(iron["anywhere"])                                              # no /teleport in any mode
         steel = self.of(vars={"[HC]Mode": 2}, **have)
         self.assertEqual(steel["points"], [])
         self.assertEqual(steel["warp"]["by"], "ring")

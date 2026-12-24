@@ -120,7 +120,7 @@ export function setupTrip(ctx) {
   // one step that is not walking, in a few words (the route's name is made of these)
   function actName(leg) {
     if (leg.type === "tp") return netName(leg.way);
-    if (leg.type === "crag" || leg.type === "warp" || leg.way === "anywhere") return leg.name;
+    if (leg.type === "crag" || leg.type === "warp") return leg.name;
     return wayName(leg.way);
   }
   const routeName = (r) => [...new Set(r.legs.filter((l) => l.type !== "walk" && l.way !== "entry").map(actName))].join(" + ") || tr("tripOnFoot");
@@ -150,7 +150,7 @@ export function setupTrip(ctx) {
   function walkTitle(next) {
     if (!next) return tr("tripWalkDest");
     if (next.at) return tr("tripWalkTo", { p: next.at.name, a: zoneName(next.at.zone) });
-    if (next.type === "link" && next.way !== "anywhere") return tr("tripWalkTo", { p: tr(`tripAt_${next.way}`), a: zoneName(next.from.zone) });
+    if (next.type === "link") return tr("tripWalkTo", { p: tr(`tripAt_${next.way}`), a: zoneName(next.from.zone) });
     if (next.type === "way" && next.way !== "entry") return tr("tripWalkTo", { p: wayName(next.way), a: zoneName(next.from.zone) });
     return tr("tripWalkDest");
   }
@@ -166,7 +166,7 @@ export function setupTrip(ctx) {
     if (leg.type === "tp") return [tr("tripTp", { k: netName(leg.way), a: zoneName(leg.point.zone) }), `${pointName(leg.point)} · ${time}`];
     if (leg.type === "warp") return [tr(leg.by === "spell" ? "tripCast" : "tripUse", { n: leg.name }), `${tr("tripWarpHome", { a: zoneName(leg.to.zone) })} · ${time}`];
     if (leg.type === "link") {
-      const title = { outpost: "tripOutpost", outpost_home: "tripOutpost_home", runic: "tripRunic", anywhere: "tripAnywhere" }[leg.way];
+      const title = { outpost: "tripOutpost", outpost_home: "tripOutpost_home", runic: "tripRunic" }[leg.way];
       return [tr(title, { a: zoneName(leg.to.zone) }), time];
     }
     if (leg.type === "crag") return [tr(leg.by === "spell" ? "tripCast" : "tripUse", { n: leg.name }), `${tr("tripCragTo", { a: zoneName(leg.point.zone) })} · ${time}`];

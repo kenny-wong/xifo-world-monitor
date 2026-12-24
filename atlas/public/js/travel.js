@@ -1,6 +1,7 @@
 // Ways to a spot on the map from where you are, with the teleports you have unlocked: walking through zone lines,
-// ships and airships, home points, survival guides, waypoints, crag teleports, outposts, Runic Portals, Warp and the
-// kit's /teleport. DOM-free. What the character has comes from the monitor (world_monitor_travel.py).
+// ships and airships, home points, survival guides, waypoints, crag teleports, outposts, Runic Portals and Warp.
+// Only the game's own ways, never an add-on's or a server command. DOM-free. What the character has comes from the
+// monitor (world_monitor_travel.py).
 // Places are { zone, x, z } in game coordinates (x east, z north); x null = somewhere in that area.
 // Times are estimates in seconds: distances are straight lines made a little longer, not the real paths.
 
@@ -10,7 +11,7 @@ export const DETOUR = 1.35; // a path against the straight line
 export const ACROSS = 120; // a walk whose ends are not known
 export const TIMES = {
   zone: 8, tp: 15, airship: 600, boat: 1200, maw: 20, door: 20, device: 20, portal: 20, vortex: 20, waypoint: 20,
-  entry: 30, spell: 35, ring: 45, scroll: 25, outpost: 20, outpost_home: 20, runic: 20, command: 15,
+  entry: 30, spell: 35, ring: 45, scroll: 25, outpost: 20, outpost_home: 20, runic: 20,
 };
 export const NETWORKS = ["home", "guide", "waypoint"]; // from any point of one you can go to any other you unlocked
 export const METHODS = [...NETWORKS, "crag", "warp", "outpost", "runic"];
@@ -167,17 +168,6 @@ function build({ zones, graph, points, can, from, to, allow, ban, open }) {
   if (warp?.to && allow.has("warp")) {
     ride(null, warp.to, TIMES[warp.by === "spell" || warp.by === "scroll" ? warp.by : "ring"], { type: "warp", way: "warp", name: warp.name, by: warp.by });
   }
-  // the kit's /teleport goes to an area's Home Point crystals and entrances
-  if (can?.anywhere && allow.has("anywhere")) {
-    const places = [
-      ...(can.places || []).filter((p) => p.zone === to.zone),
-      ...(inZone.get(to.zone) || []).filter((n) => n.role === "arrive" && n.came >= 0),
-    ].map((p) => ({ zone: p.zone, x: p.x, z: p.z }));
-    const walkedIn = [...graph.values()].some((ways) => ways.some((w) => w.to === to.zone && w.kind !== "entry"));
-    if (!places.length && walkedIn) places.push({ zone: to.zone, x: null, z: null });
-    for (const p of places) ride(null, p, TIMES.command, { type: "link", way: "anywhere", name: "/teleport" });
-  }
-
   // walking between everything in one area
   for (const [zone, list] of inZone) {
     const speed = can?.mount && zones.get(zone)?.kind === "field" ? MOUNT_SPEED : WALK_SPEED;
@@ -283,16 +273,15 @@ export function planRoutes(q, most = 5) {
   const keep = (r) => {
     if (r && (!found.has(r.sig) || found.get(r.sig).time > r.time)) found.set(r.sig, r);
   };
-  // the ways a plain player has, then /teleport on its own (it goes straight there, so nothing goes with it)
+  // all the ways, on foot only, each way alone and all but each
   const sets = [METHODS, [], ...METHODS.map((m) => [m]), ["warp", "home"], ...METHODS.map((m) => METHODS.filter((x) => x !== m))];
-  if (q.can?.anywhere) sets.push(["anywhere"]);
   for (const allow of sets) {
     const r = run(allow);
     keep(r);
     if (!r) continue;
     // another way in: without the area this one teleports to
     const last = [...r.legs].reverse().find(arrives);
-    if (last && last.way !== "anywhere") keep(run(allow, new Set([`${last.point ? last.point.kind : last.way}:${(last.point || last.to).zone}`])));
+    if (last) keep(run(allow, new Set([`${last.point ? last.point.kind : last.way}:${(last.point || last.to).zone}`])));
   }
   if (!found.size) keep(run(METHODS, new Set(), true)); // only with a pass you don't have: say which
   const hops = (r) => r.legs.filter((l) => l.type !== "walk").length;
@@ -306,9 +295,6 @@ export function planRoutes(q, most = 5) {
   // the same arrival with a teleport more and nothing saved is not another way
   const all = sorted.filter((r) => !sorted.some((s) => s !== r && lastPoint(r) && lastPoint(s) === lastPoint(r) && hops(s) < hops(r) && s.time <= r.time + 60));
   if (!all.length) return [];
-  // how far behind a way may be is measured against the best one without /teleport, which would hide them all
-  const direct = (r) => r.legs.some((l) => l.way === "anywhere");
-  const plain = all.filter((r) => !direct(r));
-  const limit = (plain[0] || all[0]).time * 2.5 + 180;
-  return all.filter((r) => direct(r) || plain.indexOf(r) < 3 || r.time <= limit).slice(0, most);
+  const limit = all[0].time * 2.5 + 180;
+  return all.filter((r, i) => i < 3 || r.time <= limit).slice(0, most);
 }

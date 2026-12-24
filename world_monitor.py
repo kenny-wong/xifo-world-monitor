@@ -842,7 +842,9 @@ import world_monitor_walk as walk_info
 #          ones you have unlocked. The World map marks them too (user, 2026-12-24)
 #   2.100.1 My stats, Character: the bag list has every bag you have open, empty ones too, in the game's order and with how
 #          full each is (user, 2026-12-24: "Missing some wardrobe that is shown in game")
-VERSION = "2.100.1"
+#   2.100.2 World map: Suggest route no longer offers the launcher's /teleport or !warp, only the game's own ways
+#          (user, 2026-12-24: "we use route mean we want to play like normal to get there")
+VERSION = "2.100.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -646,7 +646,6 @@ export const STRINGS = {
   tripOutpost: { en: "Outpost warp to {a}", ja: "アウトポストテレポで{a}へ" },
   tripOutpost_home: { en: "Return home from the outpost to {a}", ja: "アウトポストから{a}へ帰国" },
   tripRunic: { en: "Runic Portal to {a}", ja: "移送の幻灯で{a}へ" },
-  tripAnywhere: { en: "Use /teleport (or !warp) to {a}", ja: "/teleport（!warp）で{a}へ" },
   tripTake: { en: "Take the {w} to {a}", ja: "{w}で{a}へ" },
   tripEnter: { en: "Enter {a}", ja: "{a}に入る" },
   tripMawNote: { en: "needs access through the maws", ja: "Mawの通行条件が必要" },

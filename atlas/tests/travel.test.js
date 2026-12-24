@@ -80,11 +80,11 @@ test("a Runic Portal takes you one way", () => {
   assert.deepEqual(types(ask({ can: { links }, from: { zone: 4, x: 0, z: 0 }, to: { zone: 1, x: 0, z: 0 } })[0]), ["walk"]);
 });
 
-test("/teleport goes straight to the area, and the other ways are still listed", () => {
-  const can = { anywhere: true, places: [{ zone: 4, x: 30, z: 0 }, { zone: 2, x: 0, z: 0 }] };
+test("only the game's own ways: an add-on's warp is never suggested", () => {
+  // a program from before 2.100.2 still says the character may /teleport
+  const can = { anywhere: true, places: [{ zone: 4, x: 30, z: 0 }] };
   const routes = ask({ points: [home(1), home(4, 100)], can });
-  assert.equal(routes[0].legs[0].way, "anywhere");
-  assert.equal(routes[0].legs[0].to.zone, 4);
+  assert.ok(routes.every((r) => r.legs.every((l) => l.way !== "anywhere")));
   assert.ok(routes.some((r) => r.legs.some((l) => l.type === "tp")));
   assert.ok(routes.some((r) => r.legs.every((l) => l.type === "walk")));
 });
