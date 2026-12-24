@@ -46,5 +46,7 @@ test("dragging does no work that only a zoom needs", () => {
   for (const sheet of [css, ...others]) {
     assert.match(sheet, /#map\.dragging\.panning, #map\.dragging\.panning::after \{ cursor: grabbing; \}/);
     assert.match(sheet, /\n\.world \{ cursor: grab; \}/);
+    // the cover stays for the glide after a drag, or the marks passing under the pointer flash
+    assert.match(sheet, /\n#map\.panning::after \{ content: ""; position: absolute; inset: 0;/);
   }
 });

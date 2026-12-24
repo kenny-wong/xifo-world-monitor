@@ -179,7 +179,8 @@ export class MapViewer {
       this.measure();
       this.pointers.set(e.pointerId, this.local(e));
       this.moved = 0;
-      this.panning(false); // (a press during a glide: the drag's cover must not take a plain click)
+      this.coverPress = el.classList.contains("panning"); // (pressed during a glide: the click below)
+      this.panning(false);
       this.velocity = { x: 0, y: 0, t: performance.now() };
       el.classList.add("dragging");
     });
@@ -223,6 +224,15 @@ export class MapViewer {
     };
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
+    // a press during a glide lands on the cover over the marks (style.css), so its click goes to the mark under it
+    el.addEventListener("click", (e) => {
+      if (!this.coverPress || e.target !== el) return;
+      this.coverPress = false;
+      const at = this.wasDrag() ? null : document.elementFromPoint(e.clientX, e.clientY);
+      if (!at || at === el || !el.contains(at)) return;
+      e.stopImmediatePropagation();
+      at.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }));
+    }, true);
     el.addEventListener("dblclick", (e) => {
       const p = this.local(e);
       this.zoomBy(e.shiftKey ? 0.5 : 2, p.x, p.y);

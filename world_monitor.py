@@ -905,7 +905,9 @@ import world_monitor_walk as walk_info
 #   2.112.0 World map: a trophy that stands for several NMs shows their number, and its list opens only when it is pointed
 #          at; the switch is called "Trophies: NMs you beat" (user, 2026-12-24: "how to turn the long NMs list off?").
 #          Phones: the title and an NM's card fit the width
-VERSION = "2.112.0"
+#   2.112.1 World map and Live Players: after a quick drag the marks passing under the pointer no longer flash and open their
+#          boxes while the map glides on (user, 2026-12-24: "When I drag the world and hover the mobs, the mob and menu is flashing")
+VERSION = "2.112.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -901,7 +901,7 @@ async function main() {
     return el && mapEl.contains(el) ? byId.get(Number(el.dataset.id)) : null;
   };
   mapEl.addEventListener("pointermove", (ev) => {
-    if (viewer.pointers.size) {
+    if (viewer.pointers.size || mapEl.classList.contains("panning")) { // (dragged, or gliding on after a drag)
       tip.hidden = true;
       return;
     }
