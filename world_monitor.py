@@ -898,7 +898,9 @@ import world_monitor_walk as walk_info
 #          one ("To Map 2"); a click opens that map where you come out (user, 2026-12-24)
 #   2.111.0 World map: a suggested route's walks are measured along the area's walkable ground, round walls and
 #          between floors, not in a straight line: a mine or a tower counts as far as it is (user, 2026-12-24)
-VERSION = "2.111.0"
+#   2.111.1 World map: a route's area names follow the EN / JP switch at once, not only when the route is next
+#         worked out (user, 2026-12-24)
+VERSION = "2.111.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

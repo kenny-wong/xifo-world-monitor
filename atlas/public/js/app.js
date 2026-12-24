@@ -590,6 +590,7 @@ async function main() {
     if (lib.ok) lib.applyLanguage();
     items?.applyLanguage();
     live?.applyLanguage();
+    trip?.applyLanguage();
     applyFilters();
     if (state.selected != null) renderInfo(byId.get(state.selected));
     if (lb.zone) openLightbox(lb.zone, lb.idx);

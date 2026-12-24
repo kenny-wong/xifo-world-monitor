@@ -330,6 +330,12 @@ export function setupTrip(ctx) {
 
   return {
     clear,
+    // the card's area names are written when it is drawn: draw it again in the other language
+    applyLanguage() {
+      if (card.hidden) return;
+      if (st.to) render();
+      else renderStartOnly();
+    },
     // the map's expansion buttons changed: Adoulin's waypoints go with Seekers of Adoulin's
     shownChanged() {
       if (st.to && st.adoulin !== ctx.shown().has("soa")) plan({ keep: true });
