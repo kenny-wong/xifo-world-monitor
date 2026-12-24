@@ -873,7 +873,9 @@ import world_monitor_walk as walk_info
 #   2.106.3 No new functions: the World map's files were tidied; the NM hover box changes language at once
 #   2.106.4 No new functions: the files of My stats, the quest guide and the travel history were tidied
 #   2.106.5 No new functions: the files of the NMs tab and the region map were tidied
-VERSION = "2.106.5"
+#   2.106.6 NMs: the notes on a lottery NM's card are short, and no longer repeat what the rows above them say
+#          (user, 2026-12-24)
+VERSION = "2.106.6"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

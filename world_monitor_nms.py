@@ -437,19 +437,17 @@ def describe(nm, settings):
                 respawn += [w for w in ("%s after a placeholder's kill" % ph_wait if ph_wait else None,
                                         "%s after the NM's kill" % nm_wait if nm_wait else None) if w]
             if ph_wait:
-                notes.append("after you kill a placeholder, the spot rolls for the NM when it respawns")
+                notes.append("after you kill a placeholder, the NM can come in its place")
             if again:
-                # (2026-12-14, user: "explain this in clearer way") what you do first, then what happens; retail
-                # chance and cooldown only ("dont include something modified by own config": that is the yours line)
-                if sl["chance"] >= 100 and cd <= again:
-                    why = "its %s cooldown is over by then" % dur(cd) if cd else "it has no cooldown"
-                    notes.append("after you kill the NM, it pops again when the spot respawns, every time (100%%"
-                                 " chance, and %s)" % why)
-                elif cd > again:
-                    notes.append("after you kill the NM, a placeholder respawns in its place; the NM can pop again"
-                                 " only after its %s cooldown" % dur(cd))
+                # (2026-12-14, user: "explain this in clearer way") what you do first, then what happens
+                # (2026-12-24, user: "repeat the same word") short, one line a fact: chance, cooldown and waits have
+                # rows of their own on the card, so the note does not say them again
+                if cd > again:
+                    notes.append("once beaten, it stays away until its cooldown is over")
+                elif sl["chance"] >= 100:
+                    notes.append("once beaten, it is back at every respawn")
                 else:
-                    notes.append("after you kill the NM, the spot rolls for it again when it respawns")
+                    notes.append("once beaten, it can be back at the next respawn")
         for c in t.get("calls", []):
             ch, cd = c.get("chance"), c.get("cooldown")
             parts_r.append("%s a kill, cooldown %s" % ("%g%%" % ch[0] if ch else "?%", span(cd) if cd else "?"))
