@@ -275,6 +275,28 @@ xi.mission.id =
     check(len(g) == 9 and [n for n, _ in g[1][1]] == ["2-1", "2-2", "2-3", None, None, None, None] and g[3][1] == [("4-1", 13)],
           "the nation layout: rank 2's journey legs, rank 4 one mission (%s)" % (g[1],))
 
+    full = {log: {i: "M%d" % i for i in range(24)} for log in (0, 1, 2)}
+
+    def rank2(missions, log=0):
+        story = next(x for x in st.mission_lists(missions, full, None, nation=log) if x["log"] == log)
+        return story["done_n"], story["of"], [(i["id"], i["no"], i["route"], i["done"], i["current"])
+                                              for i in story["groups"][1]["items"] if i["leg"]]
+
+    both = [(6, "1st", "Bastok"), (9, "2nd", "Bastok"), (7, "1st", "Windurst"), (8, "2nd", "Windurst")]
+    n, of, legs = rank2({0: {"current": 5, "flags": [0, 1, 2, 3, 4]}})
+    check((n, of) == (5, 22) and [x[:3] for x in legs] == both, "2-3 before you pick: both routes, named (%s)" % legs)
+    check([x[2] for x in rank2({}, 1)[2]] == ["San d'Oria"] * 2 + ["Windurst"] * 2
+          and [x[2] for x in rank2({}, 2)[2]] == ["San d'Oria"] * 2 + ["Bastok"] * 2, "the other nations' routes")
+    n, of, legs = rank2({0: {"current": 5, "flags": [0, 1, 2, 3, 4, 6]}})
+    check((n, of) == (6, 22) and legs == [(6, "1st", None, True, False), (9, "2nd", None, False, False)],
+          "Bastok first: only that route (%s)" % legs)
+    legs = rank2({0: {"current": 7, "flags": [0, 1, 2, 3, 4]}})[2]
+    check(legs == [(7, "1st", None, False, True), (8, "2nd", None, False, False)], "Windurst first, on its way (%s)" % legs)
+    n, of, legs = rank2({0: {"current": 65535, "flags": [i for i in range(24) if i not in (7, 8)]}})
+    check(n == of == 22 and all(x[3] for x in legs), "a finished story counts full (%d / %d)" % (n, of))
+    n, of, legs = rank2({0: {"current": 5, "flags": [6, 7]}})
+    check(of == 24 and len(legs) == 4, "both routes begun: all four stay")
+
     lv = [[500, 50, "WAR"], [900, 51, "WAR"], [950, 52, "WAR"]]
     lb = st.limit_breaks({3: {"done": [128], "current": [129]}}, {"q": {"3:128": 0}}, lv, 55)
     check(len(lb) == 5 and lb[0]["done"] and lb[0]["at"] is None and lb[0]["by"] == 900, "LB1 done before: by the first level above 50")

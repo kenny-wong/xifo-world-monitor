@@ -581,12 +581,31 @@ def nation_groups(ids):
     return out
 
 
+# 2-3 sends you to the two other nations in the order you like, and each order has missions of its own in the log:
+# (the nation visited first: which of the pair, [its missions in order]). The same ids in all three nations.
+JOURNEY_ROUTES = [(0, [6, 9]), (1, [7, 8])]
+JOURNEY_NATIONS = {0: ("Bastok", "Windurst"), 1: ("San d'Oria", "Windurst"), 2: ("San d'Oria", "Bastok")}
+
+
+def journey_rows(log, ids, begun):
+    """The missions under a nation's 2-3 to show: [(id, "1st" / "2nd", route)]. Once you began one of the two routes
+    (begun: the ids done or current) only that one, route None; before that both, each with route = the nation it
+    visits first. Both too in the odd case that both were begun."""
+    routes = [(JOURNEY_NATIONS[log][first], [m for m in members if m in ids]) for first, members in JOURNEY_ROUTES]
+    routes = [r for r in routes if r[1]]
+    mine = [r for r in routes if any(m in begun for m in r[1])]
+    if len(mine) == 1:
+        return [(m, step, None) for m, step in zip(mine[0][1], ("1st", "2nd"))]
+    return [(m, step, name) for name, members in routes for m, step in zip(members, ("1st", "2nd"))]
+
+
 def mission_lists(missions, names, progress, nation=None, enabled=lambda key: True, chapters=None, local=None,
                   chapters_ja=None):
     """(2.71.0, user 2026-12-14: "Show all missions within my expansion and with tick when it is done") Every mission
     of the three nations' stories and of each expansion that is on, by rank (nations), chapter (Promathia) or in order:
     [{"log", "name", "exp", "other", "done_n", "of", "groups": [{"name", "items": [{"id", "no", "name", "done",
-    "current", "leg", "at"}]}]}]. (2.87.0) Your nation comes first, then the other two ("other": True)."""
+    "current", "leg", "route", "at"}]}]}]. (2.87.0) Your nation comes first, then the other two ("other": True).
+    The missions under 2-3 ("leg") are your route's only, see journey_rows; "of" counts one route, as you need one."""
     seen = (progress or {}).get("m") or {}
     out = []
     mine_first = sorted(MISSION_LOGS, key=lambda m: 0 if m[0] == nation else 1 if m[0] in NATION_LOGS else 2)
@@ -604,16 +623,25 @@ def mission_lists(missions, names, progress, nation=None, enabled=lambda key: Tr
 
         loc = (local or {}).get(log) or {}
 
-        def item(mid, no=None, leg=False):
+        def item(mid, no=None, leg=False, route=None):
             en, ja = loc.get(mid) or (ln[mid], "")
-            return {"id": mid, "no": no, "name": en, "ja": ja, "done": mid in done, "leg": leg,
+            return {"id": mid, "no": no, "name": en, "ja": ja, "done": mid in done, "leg": leg, "route": route,
                     "current": started and mid == current and mid not in done,
                     "at": seen.get("%d:%d" % (log, mid)) or None}
 
+        of = len(ln)
         if log in NATION_LOGS:
-            groups = [{"name": "Rank %d" % rank if rank else "Other", "ja": "",
-                       "items": [item(mid, no, no is None and rank == 2) for no, mid in rows]}
-                      for rank, rows in nation_groups(list(ln))]
+            begun = done | ({current} if started else set())
+            groups = []
+            for rank, rows in nation_groups(list(ln)):
+                items = [item(mid, no) for no, mid in rows if no or rank != 2]
+                if rank == 2:
+                    legs = [mid for no, mid in rows if no is None]
+                    shown = journey_rows(log, legs, begun)
+                    items += [item(mid, step, True, route) for mid, step, route in shown]
+                    both = all(any(m in begun for m in members) for _, members in JOURNEY_ROUTES)
+                    of -= 0 if both else len(legs) // 2
+                groups.append({"name": "Rank %d" % rank if rank else "Other", "ja": "", "items": items})
         else:
             marks = (chapters or {}).get(log) or {}
             marks_ja = (chapters_ja or {}).get(log) or {}
@@ -625,7 +653,7 @@ def mission_lists(missions, names, progress, nation=None, enabled=lambda key: Tr
                 n += 1
                 groups[-1]["items"].append(item(mid, None if marks else str(n)))
         out.append({"log": log, "name": log_name, "exp": exp, "other": log in NATION_LOGS and log != nation,
-                    "done_n": len(done), "of": len(ln), "groups": groups})
+                    "done_n": len(done), "of": of, "groups": groups})
     return out
 
 

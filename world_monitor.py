@@ -831,7 +831,10 @@ import world_monitor_walk as walk_info
 #          is a good guess, not a record (user, 2026-12-24: "draw the travel lines along walkable paths, around walls")
 #   2.99.1 World map: dragging is smooth with many HNMs shown: their outlines are drawn into the pictures once instead of
 #          in every frame, and the map is moved as one layer (user, 2026-12-24: "a little bit lag when drag around")
-VERSION = "2.99.1"
+#   2.99.2 My stats, Missions: under 2-3 only the two missions of the route you picked, marked 1st and 2nd; before you
+#          pick, both routes with the nation each visits first; the count needs one route (user, 2026-12-24: "Why the
+#          mission in 2-3 has 4 under it is duplicated?")
+VERSION = "2.99.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -1300,6 +1300,7 @@ td.added { white-space: nowrap; }
 .me-ticks li.done { color: var(--text); }
 .me-ticks li.now { color: var(--accent); font-weight: 600; }
 .me-ticks li.leg { padding-left: 16px; font-size: 11px; }
+.me-ticks li.leg-route { display: block; padding: 4px 0 0 16px; font-size: 11px; }
 .me-tick { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); display: inline-grid; place-items: center; font-size: 10px; line-height: 1; }
 .me-tick.done { background: rgba(79, 195, 138, .18); border-color: rgba(79, 195, 138, .6); color: var(--on); }
 .me-tick.now { border-color: var(--accent); color: var(--accent); font-size: 8px; }

@@ -203,6 +203,18 @@ function tickRow(it, before, guide = '') {
     + `<span class="me-name">${dual(it.name, it.ja)}</span><span class="me-at">${date}</span></li>`;
 }
 
+// the rows of one group; under 2-3, before you picked a route, a line above each of the two says which nation it
+// visits first (it.route)
+export function groupRows(items, row) {
+  let route = null;
+  return items.map((it) => {
+    const head = it.route && it.route !== route
+      ? `<li class="leg-route" data-find="${esc(items.filter((x) => x.route === it.route).map((x) => `${x.name} ${x.ja || ''}`).join(' ').toLowerCase())}">Start with ${logName(it.route)}</li>` : '';
+    route = it.route || null;
+    return head + row(it);
+  }).join('');
+}
+
 function bar(done, of) {
   return `<div class="me-sum"><span class="me-prog" title="${done} of ${of}"><i style="width:${of ? (100 * done) / of : 0}%"></i></span>`
     + `<span class="me-count">${done} / ${of}</span></div>`;
@@ -219,7 +231,7 @@ function isOpen(box) {
 }
 
 function missionStory(l, before) {
-  const body = l.groups.map((g) => `${g.name ? `<h4>${dual(g.name, g.ja)}</h4>` : ''}<ol class="me-ticks">${g.items.map((it) => tickRow(it, before, `m|${l.log}`)).join('')}</ol>`).join('');
+  const body = l.groups.map((g) => `${g.name ? `<h4>${dual(g.name, g.ja)}</h4>` : ''}<ol class="me-ticks">${groupRows(g.items, (it) => tickRow(it, before, `m|${l.log}`))}</ol>`).join('');
   if (!l.other) return `<div class="me-story"><h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}${body}</div>`;
   const begun = l.done_n || l.groups.some((g) => g.items.some((it) => it.current));
   return `<details class="me-story" data-log="${l.log}" data-other="${begun ? 'begun' : ''}">`
