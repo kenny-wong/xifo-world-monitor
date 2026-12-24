@@ -123,6 +123,29 @@ export async function setupLive(ctx) {
 
   // ---- the area maps (the info card's and the large one): the players standing on the floor shown ----
   const SVGNS = "http://www.w3.org/2000/svg";
+  // your own mark: bigger than the others', with the way you walk and your name, as on the world map
+  function myMark(p, text, title, cls = "") {
+    const h = heading(live.prev.get(p.name), p);
+    const way = h == null ? "" : `<g class="lp-way"><path transform="rotate(${h})" d="M0 -3.1L1.05 -1.55A1.9 1.9 0 0 0 -1.05 -1.55Z"/></g>`;
+    return `<g class="lp me${cls}" transform="translate(${p.c[0]} ${p.c[1]})"><circle class="lp-ring" r="1.9"/>${way}<circle class="lp-edge" r="1.35"/><circle class="lp-dot" r="1"/>`
+      + `<g class="lp-tag"><rect rx="6" height="18"/><text>${esc(text)}</text></g><title>${esc(title)}</title></g>`;
+  }
+  // the name's box as wide as the name, under the dot (over it at the map's foot), inside the map's sides
+  function placeTag(svg, c) {
+    const tag = svg.querySelector(".live-pts .lp-tag");
+    if (!tag) return;
+    const text = tag.querySelector("text"), box = tag.querySelector("rect");
+    const u = parseFloat(svg.style.getPropertyValue("--u")) || 1;
+    const w = (text.getComputedTextLength() || text.textContent.length * 7) + 14;
+    const half = (w / 2) * u;
+    const x = half * 2 > 512 ? 0 : (Math.min(512 - half, Math.max(half, c[0])) - c[0]) / u;
+    const y = c[1] + 36 * u > 512 ? -34 : 16;
+    box.setAttribute("width", w);
+    box.setAttribute("x", x - w / 2);
+    box.setAttribute("y", y);
+    text.setAttribute("x", x);
+    text.setAttribute("y", y + 13);
+  }
   api.drawArea = (svg, zone, map) => {
     if (!svg) return;
     let g = svg.querySelector(":scope > .live-pts");
@@ -136,22 +159,26 @@ export async function setupLive(ctx) {
       if (w) svg.style.setProperty("--u", String(512 / w));
     }
     let html = history ? history.areaHtml(zone, map) : "";
+    let me = ""; // drawn last: a party on your spot, or an NM, must not cover you
     for (const p of live.replay ? [] : live.data?.players || []) {
       const mine = live.me && p.name === live.me.name;
       if ((mine ? !opts.show.me : !opts.show.players) || p.zone !== zone || p.map !== map || !p.c) continue;
-      html += `<g class="lp${mine ? " me" : ""}" transform="translate(${p.c[0]} ${p.c[1]})"><circle class="lp-ring" r="1.9"/><circle class="lp-dot" r="1"/><title>${esc(p.name)}${p.grid ? ` (${p.grid})` : ""}</title></g>`;
+      const title = `${p.name}${p.grid ? ` (${p.grid})` : ""}`;
+      if (mine) me = myMark(p, p.name, title);
+      else html += `<g class="lp" transform="translate(${p.c[0]} ${p.c[1]})"><circle class="lp-ring" r="1.9"/><circle class="lp-dot" r="1"/><title>${esc(title)}</title></g>`;
     }
     const away = live.replay ? null : live.away; // (monitor 2.83.0) logged out: where you were last
     if (away && opts.show.me && away.zone === zone && away.map === map && away.c) {
-      html += `<g class="lp me away" transform="translate(${away.c[0]} ${away.c[1]})"><circle class="lp-ring" r="1.9"/><circle class="lp-dot" r="1"/><title>${esc(lastText(away))}</title></g>`;
+      me = myMark(away, tr("liveLastTag", { n: away.name, t: shortTime(Date.now() / 1000 - away.seen, WORDS) }), lastText(away), " away");
     }
     if (!live.replay) html += part.areaHtml?.(zone, map) || "";
-    g.innerHTML = html;
+    g.innerHTML = html + me;
     // (monitor 2.83.1) Find me's rings, in a group of their own; drawn again after the card's redraws, carried on
     // from where they were (a negative delay) instead of starting over
-    const me = meOrLast();
+    const mine = meOrLast();
+    if (me) placeTag(svg, mine.c);
     let ping = svg.querySelector(":scope > .lp-ping");
-    if (!found() || !me || me.zone !== zone || me.map !== map || !me.c) {
+    if (!found() || !mine || mine.zone !== zone || mine.map !== map || !mine.c) {
       ping?.remove();
       return;
     }
@@ -162,7 +189,7 @@ export async function setupLive(ctx) {
       ping.style.setProperty("--pt", `${-(Date.now() - live.foundAt) / 1000}s`);
       svg.append(ping);
     }
-    ping.setAttribute("transform", `translate(${me.c[0]} ${me.c[1]})`);
+    ping.setAttribute("transform", `translate(${mine.c[0]} ${mine.c[1]})`);
   };
   function refreshAreas() {
     for (const t of ctx.areaTargets()) api.drawArea(t.svg, t.zone, t.map);

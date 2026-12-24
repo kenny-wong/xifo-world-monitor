@@ -882,7 +882,9 @@ import world_monitor_walk as walk_info
 #          wrong for one NM spot in eight in areas with several maps (user, 2026-12-24)
 #   2.106.9 World map: the monsters, NMs, NPCs, teleports and exits on an area's map are on the floor they stand on,
 #          from the collision meshes (about 2,600 marks were on another floor's picture; user, 2026-12-24)
-VERSION = "2.106.9"
+#   2.106.10 World map: on an area's map you are drawn on top, bigger, with your name and the way you walk; a party on
+#          the same spot covered you (user, 2026-12-24)
+VERSION = "2.106.10"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
