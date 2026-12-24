@@ -30,12 +30,12 @@ print("== headers")
 html = read("world_monitor", "index.html")
 table = html[html.index('<table id="nm-table"'):]
 table = table[:table.index("</thead>")]
-nms = read("world_monitor", "nms.js")
+nms, own = read("world_monitor", "nms.js"), read("world_monitor", "nms-own.js")
 keys = re.findall(r'data-sort="(\w+)"', table)
 check(len(keys) == len(re.findall(r"<th[ >]", table)) >= 9, "every column of NMs here sorts: %s" % keys)
-keys += re.findall(r'data-sort="(\w+)"', nms)
-cases = set(re.findall(r"case '(\w+)':", nms[nms.index("function sortValue("):nms.index("// saves one NM's checklist")]))
-check(set(keys) == cases, "each header's key has its value in sortValue, and no more: %s" % sorted(set(keys) ^ cases))
+keys += re.findall(r'data-sort="(\w+)"', nms + own) + re.findall(r"STATE_COL = \{ key: '(\w+)'", own)
+cases = {key for text in (nms, own) for key in re.findall(r"case '(\w+)':", re.search(r"function sortValue\(.*?\n\}", text, re.S).group())}
+check(set(keys) == cases, "each header's key has its value in a sortValue (nms.js, nms-own.js), and no more: %s" % sorted(set(keys) ^ cases))
 
 print("== nm-sort.js")
 node = shutil.which("node")

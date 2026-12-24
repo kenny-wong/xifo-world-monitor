@@ -872,7 +872,8 @@ import world_monitor_walk as walk_info
 #          (user, 2026-12-24: "difficult to click onto, and it is not obvious")
 #   2.106.3 No new functions: the World map's files were tidied; the NM hover box changes language at once
 #   2.106.4 No new functions: the files of My stats, the quest guide and the travel history were tidied
-VERSION = "2.106.4"
+#   2.106.5 No new functions: the files of the NMs tab and the region map were tidied
+VERSION = "2.106.5"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

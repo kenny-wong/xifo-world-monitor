@@ -1,7 +1,7 @@
 """World monitor's NMs tab (2026-12-03): world_monitor_maps.py (the game's area maps from the client's DAT files, the
 position formula, which floor a spawn area is on, the expansions' logos) and world_monitor_nms.py (settings, how an NM spawns in words, the
 live file from nm_status.lua, the timers nm_timers.lua saves, each NM's state), the /api/nms routes, and the page's
-helpers in world_monitor/nms.js (run in Node when it is installed), and the NM checklist (nm_checklist.json, kept in
+helpers in world_monitor/nms.js, nms-own.js and nm-state.js (run in Node when it is installed), and the NM checklist (nm_checklist.json, kept in
 the temporary folder here). No server, database, game or screen needed: the
 game folder is a small one made in a temporary folder.
 
@@ -1196,6 +1196,8 @@ _, _, body = get("/api/nms/photo?i=1")
 check(json.loads(body)["src"] is None, "/api/nms/photo: no photo")
 status, _, _ = get("/nms.js")
 check(status == 200, "the page's nms.js is served")
+for name in ("nms-own.js", "nm-state.js", "nm-text.js"):
+    check(get("/" + name)[0] == 200, "the page's %s is served" % name)
 
 host = "127.0.0.1:%d" % httpd.server_address[1]
 
@@ -1240,7 +1242,7 @@ if not node:
 else:
     script = r"""
 globalThis.location = { hash: '' };
-const page = await import(process.argv[2]);
+const page = Object.assign({}, ...await Promise.all(process.argv.slice(2).map((url) => import(url))));
 const out = {
   clock: [page.clock(42), page.clock(600), page.clock(3900), page.clock(200000)],
   lvl: [page.levelText([9, 10]), page.levelText([75, 75]), page.levelText(null)],
@@ -1252,10 +1254,13 @@ const out = {
   readyUntil: page.stateText({ s: 'ready', closes: 1440, hours: [18, 6] }, 'lottery'),
   vclock: [page.vanaClock(1797188973).text, page.vanaClock(1009810800 + 3456 * 1000 + 144 * 23).text],
   keep: [
-    page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', species: 'bat', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: 'arg' }, {}),
-    page.keepNm({ exp: 'wotg', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }, {}),
-    page.keepNm({ exp: 'orig', kind: 'quest', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }, {}),
-    page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', upOnly: true }, { 0: { s: 'respawn' } }),
+    page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', species: 'bat', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: 'arg' }),
+    page.keepNm({ exp: 'wotg', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }),
+    page.keepNm({ exp: 'orig', kind: 'quest', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }),
+    (() => { Object.assign(page.S, { upOnly: true, live: { states: { 0: { s: 'respawn' }, 1: { s: 'up' } } } });
+      const shown = [page.shows({ i: 0 }), page.shows({ i: 1 })];
+      Object.assign(page.S, { upOnly: false, live: null });
+      return !shown[1] || shown[0] || !page.shows({ i: 0 }); })(),
   ],
   rates: [page.rateText(24), page.rateText(1.5), page.rateText(0.1), page.rateText(0.25)],
   rolls: [page.rollsMark({ rolls: [{}, {}] }), page.rollsMark({}), Math.round(page.atLeastOnce([10, 10]) * 10) / 10, page.atLeastOnce([25, 2.5]),
@@ -1286,12 +1291,12 @@ const out = {
   pixel: page.mapPixel({ scale: 2, offX: 10, offY: -20 }, 100, 50),
   phLabel: [page.phLabel({ name: 'Rampaging Ram', ph: [{ name: 'Tremor Ram' }] }, 'Tremor Ram'), page.phLabel({ name: 'Rampaging Ram', ph: [{ name: 'Tremor Ram' }] }, ''),
     page.phLabel({ name: 'Leaping Lizzy', ph: [{ name: 'Rock Lizard' }, { name: 'Ice Lizard' }] }, '')],
-  bubble: [page.bubbleText(4, 45, 18, 9.5), page.bubbleText(0, 45, 18, 9.5), page.bubbleText(1, 61, 8, 9.5)],
+  bubble: [page.bubbleText(page.countText(4, 45), 18, 9.5), page.bubbleText(page.countText(0, 45), 18, 9.5), page.bubbleText(page.countText(1, 61), 8, 9.5)],
   next: [page.nextEntry(null, 'toggle'), page.nextEntry({ kills: 2, drops: ['a'] }, 'toggle'), page.nextEntry({ kills: 2, drops: ['a'] }, 'more'),
     page.nextEntry({ kills: 1, drops: [] }, 'less'), page.nextEntry(null, 'drop', 'a'), page.nextEntry({ kills: 3, drops: ['a', 'b'] }, 'drop', 'a')],
   doneText: [page.doneText(null), page.doneText({ kills: 1, first: '2026-12-01', last: '2026-12-01' }), page.doneText({ kills: 4, first: '2026-12-01', last: '2026-12-03' })],
   doneKeep: ['all', 'todo', 'beaten'].map((done) => [{ key: 'a', exp: 'orig', kind: 'timed', name: 'A', i: 0 }, { key: 'b', exp: 'orig', kind: 'timed', name: 'B', i: 1 }]
-    .filter((n) => page.keepNm(n, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', done }, {}, { a: { kills: 1 } })).map((n) => n.key).join('')),
+    .filter((n) => page.keepNm(n, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '', done }, { a: { kills: 1 } })).map((n) => n.key).join('')),
   addedWhen: [page.addedWhen({ added: { date: '7 Oct 2004', update: 'the three wyrms', source: 's' } }, { date: '16 May 2002' }),
     page.addedWhen({}, { date: '16 May 2002' }), page.addedWhen({}, undefined)],
   beaten: page.beatenCount([{ key: 'a' }, { key: 'b' }, { key: 'c' }], { a: { kills: 2 }, c: { kills: 0 } }),
@@ -1364,8 +1369,9 @@ console.log(JSON.stringify(out));
     js = os.path.join(tmp, "check_nms.mjs")
     with open(js, "w") as f:
         f.write(script)
-    url = "file:///" + os.path.join(ROOT, "world_monitor", "nms.js").replace(os.sep, "/").lstrip("/")
-    res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
+    urls = ["file:///" + os.path.join(ROOT, "world_monitor", name).replace(os.sep, "/").lstrip("/")
+            for name in ("nms.js", "nms-own.js", "nm-state.js", "nm-text.js")]
+    res = subprocess.run([node, js] + urls, capture_output=True, text=True, timeout=30)
     if res.returncode != 0:
         check(False, "nms.js loads in Node: %s" % res.stderr.strip()[-300:])
     else:

@@ -4,8 +4,10 @@ import { refreshPerf, setupPerf } from './perf.js';
 import { refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
-import { clock, refreshNms, setNmPlayers, setupNms } from './nms.js';
-import { drawAreas as drawAreaPanel, inPlace, placeLabel, rateOf, youOrLast } from './areas.js';
+import { clock } from './nm-text.js';
+import { refreshNms, setNmPlayers, setupNms } from './nms.js';
+import { drawAreas as drawAreaPanel, inPlace, placeLabel, rateOf } from './area-panel.js';
+import { youOrLast } from './areas.js';
 import { featureMissing, worldAsker } from './monitor-state.js';
 import { drawHeader, setupHeader } from './header.js';
 import { refreshControl, setupControl } from './server-control.js';
@@ -150,7 +152,7 @@ function drawTiles(t, now) {
     `<div class="tile has-icon"><svg class="t-icon ic-${icon}" viewBox="0 0 24 24" aria-hidden="true">${TILE_ICONS[icon]}</svg><span class="t-label">${esc(label)}</span><span class="t-value">${html ?? esc(value)}</span><span class="t-note">${esc(note)}</span></div>`).join('');
 }
 
-// ------------------------------------------------------------------ areas (mini map and the grouped table: areas.js)
+// ------------------------------------------------------------------ areas (mini map and the grouped table: area-panel.js)
 function drawAreas(zones) {
   drawAreaPanel(zones, view,
     (place) => { view.place = place; view.zone = null; saveView(); drawAll(); },
@@ -305,7 +307,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.106.4';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.106.5';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {

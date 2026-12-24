@@ -264,18 +264,18 @@ check("\"230\": \"San d'Oria\"" in regions and '"100": "Ronfaure"' in regions an
       "areas know their region (San d'Oria city, Ronfaure, Zulkheim)")
 check("\"Ronfaure\": \"San d'Oria\"" in regions and '"Gustaberg": "Bastok"' in regions and '"Sarutabaruta": "Windurst"' in regions,
       "each nation's starting region belongs to it")
-for name in ("perf.js", "areas.js", "ai.js"):
+for name in ("perf.js", "areas.js", "area-panel.js", "ai.js"):
     check(get("/" + name)[0] == 200, "the page's %s is served" % name)
 check(get("/../world_monitor.py")[0] == 404 and get("/%2e%2e/config.json")[0] == 404, "nothing outside the page folder")
 
-print("== areas.js helpers (Node)")
+print("== areas.js and area-panel.js helpers (Node)")
 node = shutil.which("node")
 if not node:
-    print("(Node is not installed: areas.js helpers not checked)")
+    print("(Node is not installed: areas.js and area-panel.js helpers not checked)")
 else:
     js = os.path.join(tmp, "check_areas.mjs")
     with open(js, "w", encoding="utf-8") as f:
-        f.write("""const page = await import(process.argv[2]);
+        f.write("""const page = { ...await import(process.argv[2]), ...await import(process.argv[3]) };
 const s = [{ t: 100, v: 300 }, { t: 130, v: 320 }, { t: 160, v: 390 }];
 console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430), one: page.rateOf([{ t: 1, v: 5 }], 1),
   down: page.rateOf([{ t: 0, v: 50 }, { t: 60, v: 45 }, { t: 120, v: 40 }], 120), brief: page.rateOf([{ t: 10, v: 50 }, { t: 15, v: 40 }], 15),
@@ -313,10 +313,10 @@ console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430
   who: [page.whoIsHere([{ lvl: 10, job: 'WAR' }, { lvl: 12, job: 'BLM' }, { lvl: 12, job: 'WAR' }, { lvl: 13, job: 'THF' }]),
     page.whoIsHere([{ lvl: 1, job: 'WAR' }, { lvl: 30, job: 'WAR' }]), page.whoIsHere([])] }));
 """)
-    url = "file:///" + os.path.join(ROOT, "world_monitor", "areas.js").replace(os.sep, "/").lstrip("/")
-    res = subprocess.run([node, js, url], capture_output=True, text=True, timeout=30)
+    urls = ["file:///" + os.path.join(ROOT, "world_monitor", name).replace(os.sep, "/").lstrip("/") for name in ("areas.js", "area-panel.js")]
+    res = subprocess.run([node, js] + urls, capture_output=True, text=True, timeout=30)
     if res.returncode != 0:
-        check(False, "areas.js loads in Node: %s" % res.stderr.strip()[-300:])
+        check(False, "areas.js and area-panel.js load in Node: %s" % res.stderr.strip()[-300:])
     else:
         o = json.loads(res.stdout)
         check(o["up"] == {"rate": 90, "span": 60} and o["window"] == {"rate": 140, "span": 30}
