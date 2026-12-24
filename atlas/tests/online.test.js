@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, fanOut, isGone, isToday, jobText, listAt, listPlayers, offlineNow, placeNames, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, offlineNow, placeNames, present, regionCounts } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -105,6 +105,27 @@ test("every online name shows; an offline one only where it covers nothing", () 
   assert.deepEqual(names([tag("o:b", 0, 33)], [box("p:a", 10, 35)]), {});
   assert.deepEqual(names([tag("p:a", 0, 33), tag("o:b", 20, 33)], []), { "p:a": 0 }, "nor over an online name");
   assert.deepEqual(names([tag("o:b", 0, 33, 999)], [box("p:a", 10, 35)]), { "o:b": 0 }, "the picked one");
+});
+
+test("who is out of view gets a tag at the edge, towards them", () => {
+  const view = { w: 1000, h: 600 };
+  const who = (key, px, py, prio = 1) => ({ key, px, py, w: 100, prio });
+  assert.deepEqual(edgePins([who("in", 500, 300), who("corner", 2, 2)], view), [], "who is in view has none");
+  const [right] = edgePins([who("r", 3000, 300)], view);
+  assert.deepEqual([right.x, right.y, right.angle, right.more], [944, 300, 0, []]);
+  const [up] = edgePins([who("u", 500, -900)], view);
+  assert.ok(up.y < 40 && Math.abs(up.angle + 90) < 1);
+  const box = (p) => ({ x: p.x - 50, y: p.y - 13 });
+  const apart = (pins) => pins.every((a, i) => pins.slice(i + 1).every((b) => Math.abs(box(a).x - box(b).x) >= 100 || Math.abs(box(a).y - box(b).y) >= 26));
+  const five = edgePins(["a", "b", "c", "d", "e"].map((k) => who(k, 3000, 300)), view);
+  assert.equal(five.length, 5);
+  assert.ok(apart(five), "clear of each other");
+  const crowd = edgePins(Array.from({ length: 200 }, (_, i) => who(`p${i}`, 3000, 300)), view);
+  assert.ok(apart(crowd));
+  assert.equal(crowd.reduce((n, p) => n + 1 + p.more.length, 0), 200, "all counted when there is no room");
+  const [kept] = edgePins([who("z", 3000, 300)], view, [{ x: 880, y: 280, w: 120, h: 40 }]);
+  assert.ok(Math.abs(kept.y - 300) > 25, "clear of the buttons");
+  assert.deepEqual(edgePins([who("x", 3000, 300)], { w: 0, h: 0 }), []);
 });
 
 test("region counts sit in the middle of their players", () => {

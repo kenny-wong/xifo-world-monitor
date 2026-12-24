@@ -2,7 +2,7 @@
 // filter and order, and the "Online now" counts. A player is a row of the monitor's /api/online:
 // { id, name (null = anonymous), job, sub, lvl, slvl, zone, x, y, z, doing, every, t, map?, c?, grid? }.
 // Those who logged out come as rows too, in a list of their own ("offline"): where they were last, t = last active.
-import { declutter } from "./labels.js";
+import { declutter, edgePointer } from "./labels.js";
 
 export const JOBS = ["WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN", "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"];
 export const DOING = ["fighting", "resting", "travelling", "town", "crafting", "fishing", "away"];
@@ -100,6 +100,48 @@ export function placeNames(tags, icons) {
     || !taken.some((b) => over(t, b)) && !icons.some((i) => i.key !== t.key && over(t, i))));
   for (const key of declutter(rest)) out.set(key, 0);
   return out;
+}
+
+// Who is online but outside the part of the map in view (2.105.0): a tag each at the edge, towards them. items:
+// [{key, px, py (screen px), w (the tag's width), prio}]; view: {w, h}; blocked: boxes {x, y, w, h} to leave free. The
+// higher prio and then the nearer go first; a tag slides along its edge to find room, and one that finds none is
+// counted on the nearest tag. Returns [{key, x, y (its middle), angle (degrees, towards them), more: [keys]}].
+export const PIN_H = 26;
+const SLIDES = [0, ...Array.from({ length: 12 }, (_, k) => [k + 1, -k - 1]).flat()];
+const PIN_EDGE = 6, PIN_INSET = 28;
+export function edgePins(items, view, blocked = []) {
+  if (view.w < 160 || view.h < 100) return []; // (the tab is not on screen)
+  const off = [];
+  for (const it of items) {
+    const e = edgePointer(it.px, it.py, view.w, view.h, { inset: PIN_INSET });
+    if (e) off.push({ it, e, far: Math.hypot(it.px - view.w / 2, it.py - view.h / 2) });
+  }
+  off.sort((a, b) => b.it.prio - a.it.prio || a.far - b.far);
+  const taken = [...blocked], pins = [], full = new Set(); // full: places that had no room (hundreds may ask)
+  const within = (v, half, size) => Math.min(Math.max(v, PIN_EDGE + half), size - PIN_EDGE - half);
+  for (const { it, e } of off) {
+    const side = e.x <= PIN_INSET + 0.5 || e.x >= view.w - PIN_INSET - 0.5; // on the left or right edge: slides up and down
+    const asked = `${Math.round(e.x / 32)},${Math.round(e.y / 32)},${Math.round(it.w / 32)}`;
+    let spot = null;
+    for (const k of full.has(asked) ? [] : SLIDES) {
+      const x = within(e.x + (side ? 0 : k * 32), it.w / 2, view.w), y = within(e.y + (side ? k * (PIN_H + 4) : 0), PIN_H / 2, view.h);
+      const box = { x: x - it.w / 2, y: y - PIN_H / 2, w: it.w, h: PIN_H };
+      if (!taken.some((b) => over(box, b))) {
+        spot = { x, y, box };
+        break;
+      }
+    }
+    if (!spot) full.add(asked);
+    if (!spot && pins.length) {
+      const gap = (p) => Math.hypot(p.x - e.x, p.y - e.y);
+      pins.reduce((a, b) => (gap(b) < gap(a) ? b : a)).more.push(it.key);
+      continue;
+    }
+    const x = spot ? spot.x : within(e.x, it.w / 2, view.w), y = spot ? spot.y : within(e.y, PIN_H / 2, view.h);
+    if (spot) taken.push(spot.box);
+    pins.push({ key: it.key, x, y, angle: (Math.atan2(it.py - y, it.px - x) * 180) / Math.PI, more: [] });
+  }
+  return pins;
 }
 
 // Zoomed far out: one count per region, in the middle of its players. spots: [{ r, at: [x, y], region }].

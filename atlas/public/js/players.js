@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, fanOut, isToday, jobText, listAt, listPlayers, offlineNow, placeNames, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, edgePins, fanOut, isToday, jobText, listAt, listPlayers, offlineNow, placeNames, present, regionCounts } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { MapViewer } from "./viewer.js";
@@ -108,6 +108,9 @@ async function main() {
   // ---- the map ----
   const marks = new Map(); // key -> element
   const drawn = new WeakMap(); // element -> its contents
+  const pins = new Map(); // key -> {el, at, more: [{key, r, at}]}: the tags at the edge (drawEdges)
+  const edges = document.createElement("div");
+  edges.className = "edges";
   let raf = 0; // (nameSoon)
   const viewer = new MapViewer($("map"), info, { onView: () => {
     sizeBots();
@@ -119,6 +122,7 @@ async function main() {
   const shade = document.createElement("div");
   shade.className = "shade";
   viewer.tileLayer.after(shade);
+  $("map").append(edges);
   const home = () => viewForBox(EXAMPLE ? EXAMPLE_BOX : START_BOX, viewer.screen, 0.98);
   viewer.onHome = () => viewer.flyTo(home());
   viewer.setView(home());
@@ -172,6 +176,65 @@ async function main() {
     if (mine) put("me", "mark me", mine.at, `${iconHtml(me.job, doingOf(me))}<span class="you">${esc(tr("plYou"))}</span>`, seen);
     drop(seen, false);
     nameSoon();
+    drawEdges(spots, counts, mine);
+  }
+  // ---- who is out of view (2.105.0): a tag at the map's edge, with their icon and name, pointing their way ----
+  function drawEdges(spots, counts, mine) {
+    const who = new Map(), items = [];
+    const add = (key, r, at, name, prio) => {
+      const p = worldToScreen(viewer.view, at[0], at[1]);
+      who.set(key, { key, r, at, name });
+      items.push({ key, px: p.x, py: p.y, w: name.length * 7.6 + 84, prio }); // (with room for a "+2")
+    };
+    if (mine) add("me", data.me, mine.at, tr("plYou"), 2);
+    for (const { r, at } of spots) if (!counts || r.id === sel) add(`p:${r.id}`, r, at, nameOf(r), r.id === sel ? 3 : 1);
+    const { w, h } = viewer.screen;
+    const blocked = [{ x: w - 56, y: h - 140, w: 56, h: 140 }, ...(EXAMPLE ? [{ x: w / 2 - 130, y: 0, w: 260, h: 40 }] : [])]; // (the zoom buttons)
+    for (const { at } of counts ? [] : [...spots, ...(mine ? [mine] : [])]) { // (nor over an icon that is in view)
+      const p = worldToScreen(viewer.view, at[0], at[1]);
+      if (p.x >= 0 && p.y >= 0 && p.x <= w && p.y <= h) blocked.push({ x: p.x - 15, y: p.y - 15, w: 30, h: 30 });
+    }
+    const seen = new Set();
+    for (const pin of edgePins(items, viewer.screen, blocked)) {
+      const { r, name, at } = who.get(pin.key);
+      seen.add(pin.key);
+      let p = pins.get(pin.key);
+      if (!p) {
+        p = { el: document.createElement("button") };
+        p.el.type = "button";
+        p.el.dataset.key = pin.key;
+        pins.set(pin.key, p);
+        edges.append(p.el);
+      }
+      p.at = at;
+      p.box = { x: pin.x - (name.length * 7.6 + 70) / 2, y: pin.y - 13, w: name.length * 7.6 + 70, h: 26 };
+      p.more = pin.more.map((k) => who.get(k));
+      p.el.className = `edge${pin.key === "me" ? " me" : ""}${r.id && r.id === sel ? " sel" : ""}`;
+      const html = `<i class="arrow"></i>${iconHtml(r.job, doingOf(r))}<span>${esc(name)}</span>${pin.more.length ? `<b>+${pin.more.length}</b>` : ""}`;
+      if (drawn.get(p.el) !== html) {
+        drawn.set(p.el, html);
+        p.el.innerHTML = html;
+      }
+      p.el.style.left = `${pin.x}px`;
+      p.el.style.top = `${pin.y}px`;
+      p.el.style.setProperty("--a", `${pin.angle}deg`);
+    }
+    for (const [key, p] of pins) {
+      if (seen.has(key)) continue;
+      p.el.remove();
+      pins.delete(key);
+    }
+  }
+  const flyToSpot = (at) => viewer.flyTo(viewForBox({ x: at[0], y: at[1], w: 0, h: 0 }, viewer.screen, 0.6, Math.max(viewer.view.s, 0.32)));
+  // a click on an edge tag goes there; on one that counts others too, out to where all of them are in view
+  function goTo(key) {
+    const p = pins.get(key);
+    if (!p) return;
+    if (p.more.length) {
+      const b = bbox([[p.at, ...p.more.map((m) => m.at)]]);
+      viewer.flyTo(viewForBox({ x: b.x - 150, y: b.y - 150, w: b.w + 300, h: b.h + 300 }, viewer.screen, 0.75, Math.max(viewer.view.s, 0.32)));
+    } else if (key === "me" || EXAMPLE) flyToSpot(p.at);
+    else pick(key.slice(2), true);
   }
   // hundreds of them: drawn when they are read, not at every step of a drag
   function drawBots() {
@@ -199,12 +262,16 @@ async function main() {
         if (key[0] === "r" || key[0] === "b") continue; // (a bot never costs a player the name)
         const p = worldToScreen(viewer.view, parseFloat(el.style.left), parseFloat(el.style.top));
         const x = p.x + (parseFloat(el.style.getPropertyValue("--dx")) || 0), y = p.y + (parseFloat(el.style.getPropertyValue("--dy")) || 0);
-        if (x < -80 || y < -40 || x > viewer.screen.w + 80 || y > viewer.screen.h + 40) continue;
+        if (x < 0 || y < 0 || x > viewer.screen.w || y > viewer.screen.h) {
+          el.classList.remove("named"); // (out of view: the tag at the edge names who is online)
+          continue;
+        }
         icons.push(key === "me" ? { key, x: x - 22, y: y - 40, w: 44, h: 55 } : { key, x: x - 15, y: y - 15, w: 30, h: 30 }); // (yours with the YOU tag over it)
         if (key[0] !== "p" && key[0] !== "o") continue;
         const w = el.querySelector(".name").textContent.length * 7.6 + 16;
         tags.push({ el, key, x: x - w / 2, y: y + 18, w, h: 21, prio: key.slice(2) === sel ? 999 : key[0] === "p" ? 1 : 0 });
       }
+      for (const p of pins.values()) icons.push({ key: "edge", ...p.box });
       const names = placeNames(tags, icons);
       for (const tag of tags) {
         tag.el.classList.toggle("named", names.has(tag.key));
@@ -221,11 +288,16 @@ async function main() {
     drawList();
   }
   const markAt = (target) => {
-    const key = target.closest?.(".mark, .region")?.dataset.key;
+    const key = target.closest?.(".mark, .region, .edge")?.dataset.key;
     return key ? { kind: key === "me" ? "me" : key[0], id: key.slice(2) } : null;
   };
   $("map").addEventListener("click", (ev) => {
     if (viewer.wasDrag()) return;
+    const pin = ev.target.closest(".edge");
+    if (pin) {
+      tip.hidden = true;
+      return goTo(pin.dataset.key);
+    }
     const m = markAt(ev.target);
     if (EXAMPLE && m?.kind !== "r") return;
     if (m?.kind === "p" || m?.kind === "o") pick(m.id === sel ? null : m.id, false);
@@ -254,7 +326,9 @@ async function main() {
     return r ? `<b>${esc(nameOf(r))}</b>${line(r)}<div>${esc(tr("onAgo", { t: time(ageOf(r, now())) }))}</div>` : "";
   }
   $("map").addEventListener("pointermove", (ev) => {
-    const m = ev.buttons ? null : markAt(ev.target), html = m ? tipHtml(m) : "";
+    const m = ev.buttons ? null : markAt(ev.target);
+    const more = m ? pins.get(ev.target.closest(".edge")?.dataset.key)?.more : null; // (those a tag at the edge counts)
+    const html = (m ? tipHtml(m) : "") + (more?.length ? `<div>${esc(tr("edgeMore", { n: `${more.slice(0, 12).map((x) => x.name).join(", ")}${more.length > 12 ? " ..." : ""}` }))}</div>` : "");
     tip.hidden = !html;
     if (!html) return;
     tip.innerHTML = html;

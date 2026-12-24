@@ -860,7 +860,9 @@ import world_monitor_walk as walk_info
 #          hidden and only the offline name showed (user, 2026-12-24: "Online name should show on top")
 #   2.104.3 Live Players: the name of everyone online always shows; names that would cover each other move above the
 #          icon or a line away (user, 2026-12-24: "should always show online players name")
-VERSION = "2.104.3"
+#   2.105.0 Live Players: who is online outside the part of the map you look at has a tag with their job icon and name
+#          at its edge, pointing their way; click it to go there (user, 2026-12-24)
+VERSION = "2.105.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -44,6 +44,7 @@ export const STRINGS = {
   plExample: { en: "See an example", ja: "例を見る" },
   plNoMonitor: { en: "The World monitor does not answer. Trying again...", ja: "ワールドモニターが応答しません。再試行中..." },
   plYou: { en: "YOU", ja: "自分" },
+  edgeMore: { en: "Also that way: {n}", ja: "同じ方向にほかに：{n}" },
   plWho: { en: "Character to show", ja: "表示するキャラクター" },
   plLegend: { en: "Icon = job. Dot = what they are doing.", ja: "アイコン＝ジョブ、点＝行動" },
   plMade: { en: "Example: these players are made up", ja: "例：架空のプレイヤーです" },
