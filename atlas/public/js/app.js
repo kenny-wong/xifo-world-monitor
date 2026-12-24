@@ -417,9 +417,9 @@ async function main() {
 
   function updateLabels() {
     if (state.names === "off") return;
-    const v = viewer.view, scr = viewer.screen, band = zoomBand(v.s);
+    const v = viewer.view, band = zoomBand(v.s);
     const items = [];
-    for (const lb of labels) {
+    for (const lb of labels) { // (those off the screen too: else which names fit would change as the map is moved)
       let prio;
       if (lb.zone) {
         if (!isShown(lb.zone, band)) continue;
@@ -432,7 +432,6 @@ async function main() {
       if (!prio) continue;
       const p = worldToScreen(v, lb.at[0], lb.at[1]);
       const x = p.x - lb.w / 2, y = lb.below ? p.y + lb.below : p.y - lb.h / 2;
-      if (x > scr.w || y > scr.h || x + lb.w < 0 || y + lb.h < 0) continue;
       items.push({ key: lb.key, x, y, w: lb.w, h: lb.h, prio });
     }
     const shown = declutter(items);
@@ -469,8 +468,9 @@ async function main() {
     }
   }
 
-  // names, lines and the hover pointer follow the view, at most once a frame
-  let overlayRaf = 0, lastBand = null;
+  // names, lines and the hover pointer follow the view, at most once a frame. What fits beside what hangs on the zoom
+  // alone, so moving the map lays nothing out again: pictures jumped and names blinked at every pause of a drag
+  let overlayRaf = 0, lastBand = null, laidScale = null;
   function scheduleOverlay() {
     if (overlayRaf) return;
     overlayRaf = requestAnimationFrame(() => {
@@ -480,8 +480,10 @@ async function main() {
         lastBand = band;
         updateLinks();
       }
-      updateLabels();
       placePointer();
+      if (viewer.view.s === laidScale) return;
+      laidScale = viewer.view.s;
+      updateLabels();
       if (lib.ok) lib.declutterSoon();
       live?.declutterSoon?.();
     });

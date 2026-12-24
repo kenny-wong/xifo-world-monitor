@@ -907,7 +907,9 @@ import world_monitor_walk as walk_info
 #          Phones: the title and an NM's card fit the width
 #   2.112.1 World map and Live Players: after a quick drag the marks passing under the pointer no longer flash and open their
 #          boxes while the map glides on (user, 2026-12-24: "When I drag the world and hover the mobs, the mob and menu is flashing")
-VERSION = "2.112.1"
+#   2.112.2 World map: monster pictures no longer jump and names no longer blink when the map is moved; they are laid out
+#          again only when you zoom or switch something on or off (user, 2026-12-24: "still have flashing issue")
+VERSION = "2.112.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

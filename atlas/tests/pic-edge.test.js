@@ -50,3 +50,14 @@ test("dragging does no work that only a zoom needs", () => {
     assert.match(sheet, /\n#map\.panning::after \{ content: ""; position: absolute; inset: 0;/);
   }
 });
+
+test("moving the map lays no names or pictures out again", () => {
+  const app = read("js/app.js"), lib = read("js/library.js");
+  assert.match(app, /if \(viewer\.view\.s === laidScale\) return;\s*laidScale = viewer\.view\.s;\s*updateLabels\(\);/);
+  // what is on the screen must not decide: it changes with every step of a drag
+  const part = (s, from, to) => s.slice(s.indexOf(from), s.indexOf(to, s.indexOf(from)));
+  for (const code of [part(app, "function updateLabels()", "function updateLinks()"), part(lib, "function avoidRings()", "// ======== "), part(lib, "api.declutter = ", "api.declutterSoon = ")]) {
+    assert.ok(code.length > 200);
+    assert.doesNotMatch(code, /innerWidth|innerHeight|scr\.w|viewer\.screen/);
+  }
+});

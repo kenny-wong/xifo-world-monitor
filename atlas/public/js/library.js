@@ -151,24 +151,23 @@ export function setupMonsters(ctx) {
   }
   // a ring of pictures that lands on a card fixed on the map (an HNM at its exact spot beside the marker) is turned
   // to its clearest side; run with the names' declutter, after the view settles
-  function avoidRings() {
-    const onScreen = (r) => r.width && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+  function avoidRings() { // (cards off the screen count too: else a ring turns as the map is moved)
     const box = (r) => ({ x: r.left, y: r.top, w: r.width, h: r.height });
     const fixed = [];
     for (const k of kpEls) {
       if (!isBig(k.p) || k.p.ring != null || k.el.classList.contains("off") || k.el.classList.contains("live-hide")) continue;
       const r = k.el.getBoundingClientRect();
-      if (onScreen(r)) fixed.push(box(r));
+      if (r.width) fixed.push(box(r));
     }
     for (const m of viewer.markers.querySelectorAll(":scope > .marker.k-dungeon:not(.off)")) { // a card on a dungeon's badge hides what it says
       const r = m.getBoundingClientRect();
-      if (onScreen(r)) fixed.push(box(r));
+      if (r.width) fixed.push(box(r));
     }
     for (const g of ringNow.values()) {
       if (!g.big) continue;
       const shown = g.list.filter((k) => !k.el.classList.contains("off"));
       const rects = g.list.map((k) => k.el.getBoundingClientRect());
-      if (!shown.length || !rects.some(onScreen)) continue;
+      if (!shown.length || !rects.some((r) => r.width)) continue;
       const cards = rects.map((r, i) => {
         const [ox, oy] = turned(g.offs[i], g.turn);
         return { cx: r.left + r.width / 2 - ox, cy: r.top + r.height / 2 - oy, w: r.width, h: r.height };
@@ -273,7 +272,10 @@ export function setupMonsters(ctx) {
     cards: () => kpEls.filter(({ el, pic }) => pic?.cut && !el.classList.contains("off") && !el.classList.contains("live-hide"))
       .map(({ p, el, pic }) => ({ el, src: pic.src, top: isTop(p), lesser: !!p.lesser, voidwalker: p.kind === "void", killed: el.classList.contains("live-killed") })),
   });
-  window.addEventListener("resize", () => api.edgeSoon(300)); // (a browser zoom changes the screen's pixels)
+  window.addEventListener("resize", () => { // (a browser zoom changes the screen's pixels; a hidden map had no sizes to lay out)
+    api.edgeSoon(300);
+    api.declutterSoon?.();
+  });
 
   api.paintUnlocks(); // (the list may have come before the marks)
 
@@ -343,7 +345,7 @@ export function setupMonsters(ctx) {
     const items = [];
     cards.forEach(({ p, el }, i) => {
       const r = el.getBoundingClientRect();
-      if (!r.width || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return;
+      if (!r.width) return;
       items.push({ key: i, x: r.left, y: r.top, w: r.width, h: r.height, prio: (p.lesser ? 0.3 : p.kind === "hnm" ? 2 : p.kind === "void" ? 0.8 : 1) + (p.exact ? 0.5 : 0) + (isTop(p) ? 3 : 0) + Math.min(0.4, (p.hp || 0) / 1e6) });
     });
     const shown = declutter(items, 2);
