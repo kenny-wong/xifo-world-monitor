@@ -158,7 +158,13 @@ Survival Guides you unlocked, teleport crags you can cast to or have a ring for,
 home point you set, airship and boat passes, a mount, and on foot. Adoulin's waypoints and your warp runes are used
 while the map's Seekers of Adoulin button is on, by the game's rules for which waypoint reaches which. Only the game's own ways, never an add-on's or a
 server command. Hardcore characters get only what their mode allows. Times are estimates from straight-line
-distances, so a winding dungeon takes longer than it says.
+distances, so a winding dungeon takes longer than it says. The route is a bright yellow line with a dark edge, and the
+rest of the map (other areas, NMs, travel lines) fades until you close it; **Fade the rest while a route is shown**
+turns that off. A hint at the bottom of the map tells of the right click until you close it.
+
+**Map background** (Map page): **Original**, the map's own colours; **Soft**, calmer and a little darker, so lines and
+marks stand out (the usual one); **Night**, dark land and sea with light names. NMs that are not up and have no timer
+about to end are paler than the ones that are up, and your travels before the last day are thinner than that day's.
 
 On the **Items** page:
 

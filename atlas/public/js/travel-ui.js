@@ -1,7 +1,8 @@
 // "Suggest route": right-click a spot (world map or area map) for the ways there from where you are, with the
 // teleports you have unlocked. The planner is travel.js; this is the menu, the card of routes and the line on the map.
-import { linkPath, smoothPath } from "./curves.js";
+import { linkPath, routeLines, smoothPath } from "./curves.js";
 import { worldSpot } from "./live.js";
+import { wayZones } from "./look.js";
 import { exitsTowards } from "./routes.js";
 import { fromPicture, mapTable, planRoutes, toPicture } from "./travel.js";
 
@@ -16,7 +17,7 @@ function gridOf(px, py) {
 }
 
 // ctx: viewer, mapEl, byId, graph, exits, tr, esc, nameOf, extOf, spotAt(ev), flyToBox, showPin, clearAreaRoute,
-// closeInfo
+// closeInfo, look (look.js: the areas on the way stand out)
 export function setupTrip(ctx) {
   const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
   let table = {}; // the area maps' scale and offsets, from the World monitor
@@ -63,6 +64,7 @@ export function setupTrip(ctx) {
       return;
     }
     ev.preventDefault();
+    const mark = ev.target.closest(".kp"); // an NM or key place: it stays bright on the way there
     $("tip").hidden = true; // the hover's words would show round the menu
     menu.innerHTML = `<p>${esc(spotName({ ...spot, grid: spot.grid || (spot.px != null ? gridOf(spot.px, spot.py) : "") }))}</p>`
       + `<button type="button" role="menuitem" data-act="to">${esc(tr("tripSuggest"))}</button>`
@@ -82,6 +84,7 @@ export function setupTrip(ctx) {
         else renderStartOnly();
       } else {
         st.to = at;
+        setGoal(mark);
         ctx.clearAreaRoute();
         ctx.showPin(at.px != null ? { zone: at.zone, map: at.map, x: at.px, y: at.py, name: at.name || tr("tripDest"), grid: at.grid } : null);
         if (at.px == null) ctx.closeInfo(); // picked on the world map: the map is needed for the line
@@ -98,6 +101,11 @@ export function setupTrip(ctx) {
     closeMenu();
   }, true);
   mapEl.addEventListener("wheel", closeMenu, { passive: true });
+
+  function setGoal(el) {
+    for (const old of mapEl.querySelectorAll(".trip-goal")) old.classList.remove("trip-goal");
+    el?.classList.add("trip-goal");
+  }
 
   // ---- working out the ways ----
   async function plan({ fly = false, keep = false } = {}) {
@@ -209,6 +217,7 @@ export function setupTrip(ctx) {
     card.hidden = false;
     card.innerHTML = head(tr("tripTo", { a: spotName(st.to) })) + startLine()
       + (rows ? `<ol class="trip-ways">${rows}</ol>` : `<p class="note">${esc(tr(origin() ? "tripNone" : "tripNowhereHint"))}</p>`)
+      + (rows ? `<label class="check trip-fade" title="${esc(tr("tip_routeFade"))}"><input type="checkbox" data-trip="fade"${ctx.look.fade ? " checked" : ""}> <span>${esc(tr("routeFade"))}</span></label>` : "")
       + notes.map((n) => `<p class="note">${esc(n)}</p>`).join("");
     place();
   }
@@ -224,6 +233,13 @@ export function setupTrip(ctx) {
   new ResizeObserver(place).observe($("info"));
   new MutationObserver(place).observe($("lightbox"), { attributes: true, attributeFilter: ["hidden"] });
 
+  card.addEventListener("change", (ev) => {
+    if (ev.target.dataset.trip === "fade") ctx.look.setFade(ev.target.checked);
+  });
+  $("routeFade").addEventListener("change", (ev) => { // the same choice on the Map page
+    const box = card.querySelector("[data-trip='fade']");
+    if (box) box.checked = ev.target.checked;
+  });
   card.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-trip]");
     if (b?.dataset.trip === "close") return clear();
@@ -259,12 +275,14 @@ export function setupTrip(ctx) {
     mapEl.classList.toggle("has-trip", !!st.to && !!route);
     const start = st.to ? spot(origin()) : null;
     const end = st.to ? spot(st.to) : null;
-    let at = start, paths = "";
+    ctx.look.way("trip", st.to && route ? wayZones(route.legs, origin()?.zone, st.to.zone) : null);
+    let at = start;
+    const paths = [];
     const marks = [];
     for (const [i, leg] of (route?.legs || []).entries()) {
       if (leg.type === "walk") {
         const pts = [at, ...leg.path.map(spot)].filter(Boolean).filter((p, j, a) => !j || p[0] !== a[j - 1][0] || p[1] !== a[j - 1][1]);
-        if (pts.length > 1) paths += `<path class="route-seg" d="${smoothPath(pts)}"/>`;
+        if (pts.length > 1) paths.push(["", smoothPath(pts)]);
         at = pts.at(-1) || at;
         continue;
       }
@@ -272,11 +290,11 @@ export function setupTrip(ctx) {
       if (!to) continue; // Warp: where your home point is, is not known; the teleport after it draws the whole hop
       const from = spot(leg.from) || at;
       const cls = leg.way === "boat" || leg.way === "airship" ? "k-boat" : "k-portal";
-      if (from) paths += `<path class="route-seg ${cls}" d="${linkPath(from, to, null, 0.18)}"/>`;
+      if (from) paths.push([cls, linkPath(from, to, null, 0.18)]);
       marks.push([to, i + 1]);
       at = to;
     }
-    line.innerHTML = paths;
+    line.innerHTML = routeLines(paths);
     const stop = (p, cls, text) => `<span class="route-stop ${cls}" data-left="${p[0]}" data-top="${p[1]}">${text}</span>`;
     stops.innerHTML = (start ? stop(start, "start", "") : "") + marks.map(([p, n]) => stop(p, "", n)).join("") + (end ? stop(end, "end", "★") : "");
     for (const el of stops.children) {
@@ -297,6 +315,7 @@ export function setupTrip(ctx) {
     st.from = null;
     st.routes = [];
     card.hidden = true;
+    setGoal(null);
     ctx.showPin(null);
     draw();
   }

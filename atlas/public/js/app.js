@@ -11,11 +11,12 @@ import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, o
 import { iconHtml, mergeDrops } from "./items.js";
 import { POINT_KINDS, TP_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, tpShown, voidSpots } from "./points.js";
 import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
-import { linkPath, routeChain, smoothPath } from "./curves.js";
+import { linkPath, routeChain, smoothPath, routeLines } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
 import { setupMonsters } from "./library.js";
 import { setupItems } from "./items-page.js";
 import { gamePoint } from "./travel.js";
+import { setupLook } from "./look.js";
 import { setupTrip } from "./travel-ui.js";
 import { askLive, setupLive } from "./live-ui.js";
 import { servedByMonitor } from "./live.js";
@@ -329,6 +330,7 @@ async function main() {
   // ---- names on the map: one per placed area, one per region with drawn areas ----
   const labels = []; // { key, el, kind, drawn, at, zone?, region?, offset, w, h }
   const lfrag = document.createDocumentFragment();
+  const areaNames = new Map(); // area id -> its name on the map
   for (const z of zones) {
     if (!z.at) continue;
     const el = document.createElement("span");
@@ -336,6 +338,7 @@ async function main() {
     el.style.left = `${z.at[0]}px`;
     el.style.top = `${z.at[1]}px`;
     lfrag.append(el);
+    areaNames.set(z.id, el);
     labels.push({ key: `z${z.id}`, el, kind: z.kind, drawn: !!z.shape, at: z.at, zone: z, below: !z.shape });
   }
   for (const [region, at] of regionAnchors(zones)) {
@@ -348,6 +351,7 @@ async function main() {
     labels.push({ key: `r${region}`, el, kind: "region", drawn: false, at, region, below: false });
   }
   viewer.labels.append(lfrag);
+  const look = setupLook({ mapEl, elsOf: (id) => [...(els.get(id) || []), areaNames.get(id)].filter(Boolean) });
   const regionZones = new Map();
   for (const z of zones) if (z.region) (regionZones.get(z.region) || regionZones.set(z.region, []).get(z.region)).push(z);
 
@@ -1296,6 +1300,7 @@ async function main() {
   function drawRoute() {
     const steps = state.route?.steps || [];
     mapEl.classList.toggle("has-route", steps.length > 1);
+    look.way("area", steps.length > 1 ? steps.map((s) => s.id) : null);
     for (const el of document.querySelectorAll(".on-route")) el.classList.remove("on-route");
     let stops = "";
     // one smooth chain through the areas, crossing each border where the two areas meet
@@ -1304,7 +1309,7 @@ async function main() {
       via: i ? routeVia(steps[i - 1].id, s.id) : null,
       bend: s.kind === "boat" || s.kind === "airship" ? 0.2 : 0.1,
     })));
-    const lines = chain.map(({ step, d }) => `<path class="route-seg k-${steps[step].kind}" d="${d}"/>`).join("");
+    const lines = routeLines(chain.map(({ step, d }) => [`k-${steps[step].kind}`, d]));
     steps.forEach((s, i) => {
       const z = byId.get(s.id);
       for (const el of els.get(s.id) || []) el.classList.add("on-route");
@@ -2362,7 +2367,7 @@ async function main() {
   drawMinimap();
 
   trip = setupTrip({
-    viewer, mapEl, byId, graph, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox,
+    viewer, mapEl, byId, graph, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox, look,
     shown: () => state.exps,
     showPin: (p) => {
       tripPin = p;

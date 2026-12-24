@@ -72,3 +72,10 @@ export function routeChain(stops) {
   });
   return [...byStep].map(([step, list]) => ({ step, d: segmentsPath(list) }));
 }
+
+// A route's lines ([[class, path], ...]) as SVG: a dark edge under every one of them first, then the bright lines, so
+// the route reads on any background and no line is cut by the next one's edge.
+export function routeLines(paths) {
+  const all = (cls) => paths.map(([k, d]) => `<path class="${[cls, k].filter(Boolean).join(" ")}" d="${d}"/>`).join("");
+  return all("route-case") + all("route-seg");
+}

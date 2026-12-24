@@ -8,7 +8,7 @@ import { WORDS } from "./i18n.js";
 import {
   API, beatGroups, dropZoningPoints, eventLine, levelText, nmJourneys, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
   playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
-  dayStarts, replayDays, skipStep, stepSpeed, stillSpans, RP_SPEEDS,
+  dayStarts, replayDays, skipStep, splitLastDay, stepSpeed, stillSpans, RP_SPEEDS,
 } from "./live.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -182,10 +182,14 @@ export function setupHistory(ctx, live, opts, save) {
     const beatOn = !rp && !heatOn && opts.show.beat;
     const pick = beatOn ? picked() : null;
     if (segs) {
-      const t = trailOnWorld(segs, byId, ctx.extOf);
-      const faint = rp || pick ? " faint" : "";
-      for (const l of t.lines) draw(`tl${faint}`, polyPath(l));
-      for (const [a, b] of t.jumps) draw(`tj${faint}`, polyPath([a, b]));
+      // the days before the last one a shade thinner and paler, so that where you went last stands out
+      const { old, last } = rp ? { old: [], last: segs } : splitLastDay(segs);
+      for (const [part, age] of [[old, " old"], [last, ""]]) {
+        const t = trailOnWorld(part, byId, ctx.extOf);
+        const cls = rp || pick ? " faint" : age;
+        for (const l of t.lines) draw(`tl${cls}`, polyPath(l));
+        for (const [a, b] of t.jumps) draw(`tj${cls}`, polyPath([a, b]));
+      }
     }
     // (2.61.0) the journey picked in "NMs you beat", in gold over the rest
     if (pick) {

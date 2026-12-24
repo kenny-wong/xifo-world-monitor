@@ -292,6 +292,7 @@ export async function setupLive(ctx) {
       el.classList.toggle("live-up", up);
       el.classList.toggle("live-soon", chip?.cls === "soon");
       el.classList.toggle("live-killed", !!killed && !up);
+      el.classList.toggle("live-quiet", !!chip && !["up", "soon", "ready"].includes(chip.cls)); // nothing to do there now
       let tag = el.querySelector(":scope > .kp-live");
       const text = chip && chip.cls !== "down" ? chipText(chip, row) : killed ? tr("chipKilled") : "";
       if (!text) tag?.remove();

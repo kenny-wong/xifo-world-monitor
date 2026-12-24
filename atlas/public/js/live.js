@@ -422,6 +422,22 @@ export function dayStarts(pts, dayOf = localDay) {
   }
   return out;
 }
+// Trail segments cut where the last day starts: { old: before it, last: that day }. The step over midnight belongs to
+// the last day, so the line has no gap.
+export function splitLastDay(segs, dayOf = localDay) {
+  const newest = (segs || []).flat().reduce((t, p) => Math.max(t, p[0]), 0);
+  const day = dayOf(newest);
+  const old = [], last = [];
+  for (const seg of segs || []) {
+    const at = seg.findIndex((p) => dayOf(p[0]) === day);
+    if (at < 0) old.push(seg);
+    else {
+      if (at > 1) old.push(seg.slice(0, at));
+      last.push(seg.slice(Math.max(0, at - 1)));
+    }
+  }
+  return { old, last };
+}
 export function localDay(t) {
   const d = new Date(t * 1000);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

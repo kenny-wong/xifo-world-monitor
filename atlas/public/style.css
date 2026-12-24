@@ -1699,3 +1699,58 @@ body.heat-mode .live-heat-marks { display: block; }
 .it-here ul { max-height: none; }
 .it-here li .iicon { margin-right: 6px; }
 .it-here li .meta { margin-left: 6px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- the map's look, and a route that stands out (js/look.js) ---------- */
+/* the background: calmer than the marks and lines on it. Night turns the picture's light over, colours kept */
+#map[data-look="soft"] { background: #938f8d; }
+#map[data-look="soft"] .tiles { filter: saturate(.5) brightness(.82); }
+#map[data-look="night"] { background: #46484c; }
+#map[data-look="night"] .tiles { filter: invert(1) hue-rotate(180deg) saturate(.45) contrast(.72) brightness(.82); }
+.minimap[data-look="soft"] { filter: saturate(.75) brightness(.9); }
+.minimap[data-look="night"] { filter: saturate(.75) brightness(.7); }
+/* the thin white ways between areas are the map's own detail: quieter than your lines */
+#map:not(.links-hot) .gate:not(.hot):not(.near-hot) .gate-line:not(.under) { stroke-opacity: .5; }
+#map:not(.links-hot) .link { stroke-opacity: .55; }
+/* an NM with nothing to do for now (not up, no timer about to end) steps back behind the ones that are up */
+.kp-card.live-quiet:not(:hover):not(:focus-visible):not(.pinned):not(.trip-goal) { opacity: .62; }
+/* your travels before the last day */
+.live-trail .tl.old { stroke-width: calc(2.5px * var(--inv)); stroke-opacity: .6; }
+.live-trail .tj.old { stroke-width: calc(1.8px * var(--inv)); stroke-opacity: .5; }
+.live-trail .case.tl.old { stroke-width: calc(4.5px * var(--inv)); stroke-opacity: .45; }
+.live-trail .case.tj.old { stroke-width: calc(3.4px * var(--inv)); stroke-opacity: .35; }
+
+/* the route: bright yellow on a dark edge, over any background */
+#map { --route: #ffd60a; }
+.route-seg { stroke: var(--route); stroke-width: calc(5.5px * var(--inv)); stroke-linejoin: round; }
+.route-case { fill: none; stroke: #17120a; stroke-width: calc(10.5px * var(--inv)); stroke-linecap: round; stroke-linejoin: round; }
+.route-seg.k-boat, .route-seg.k-airship { stroke: #7ddcff; }
+.route-seg:is(.k-entry, .k-waypoint, .k-portal, .k-device, .k-door) { stroke: #f5b8ff; }
+.route-seg:is(.k-boat, .k-airship, .k-entry, .k-waypoint, .k-portal, .k-device, .k-door) { stroke-width: calc(4.5px * var(--inv)); stroke-dasharray: calc(9px * var(--inv)) calc(9px * var(--inv)); }
+.route-stop { color: var(--route); border-color: var(--route); }
+.route-stop.start { border-color: #fff; }
+.route-stop.end { min-width: 28px; height: 28px; border-radius: 14px; font-size: 15px; line-height: 23px; background: var(--route); color: #17120a; border-color: #17120a; box-shadow: 0 0 0 2.5px var(--route), 0 2px 8px rgba(0, 0, 0, .7); }
+/* while a route is shown the rest goes pale; pointing at a mark brings it back */
+#map.route-focus :is(.live-trail, .live-hist, .live-nms, .live-camps, .mob-badges) { opacity: .16; }
+#map.route-focus .kp:not(:hover):not(:focus-visible):not(.pinned):not(.trip-goal) { opacity: .24; }
+#map.route-focus :is(.gate, .link) { opacity: .3; }
+#map.route-focus .zone:not(.on-way):not(:hover):not(.sel) { fill-opacity: calc(var(--fill) * .3); stroke-opacity: .3; }
+#map.route-focus .marker:not(.on-way):not(:hover):not(:focus-visible):not(.sel) { opacity: .4; }
+#map.route-focus .lbl:not(.on-way) { opacity: .5; }
+.trip-fade { margin-top: 8px; }
+
+/* the hint under the map: a right click suggests a route */
+.map-hint {
+  position: fixed; left: 50%; bottom: 66px; transform: translateX(-50%); z-index: 9; max-width: calc(100vw - 24px); margin: 0; padding: 5px 5px 5px 12px;
+  display: flex; align-items: center; gap: 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--panel-line); box-shadow: var(--shadow); color: var(--ink); font-size: 13px; white-space: nowrap;
+}
+.map-hint[hidden], body.heat-mode .map-hint, body:has(#map.replaying) .map-hint { display: none; }
+.map-hint svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.map-hint .rmb { fill: #ffd60a; stroke: none; }
+.map-hint button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-2); font-size: 17px; line-height: 1; cursor: pointer; }
+.map-hint button:hover { background: rgba(255, 255, 255, .12); color: var(--ink); }
+.map-hint .hint-touch { display: none; }
+@media (max-width: 720px) { .map-hint { left: 8px; right: 64px; width: fit-content; max-width: none; transform: none; white-space: normal; } } /* (clear of the zoom buttons) */
+@media (hover: none) and (pointer: coarse) {
+  .map-hint .hint-mouse, .map-hint svg { display: none; }
+  .map-hint .hint-touch { display: inline; }
+}

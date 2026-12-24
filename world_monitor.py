@@ -862,7 +862,10 @@ import world_monitor_walk as walk_info
 #          icon or a line away (user, 2026-12-24: "should always show online players name")
 #   2.105.0 Live Players: who is online outside the part of the map you look at has a tag with their job icon and name
 #          at its edge, pointing their way; click it to go there (user, 2026-12-24)
-VERSION = "2.105.0"
+#   2.106.0 World map: a route is a bright yellow line with a dark edge, and the rest of the map fades while it is
+#          shown; a calmer map background (Map page: Original, Soft or Night); NMs that are not up and older travel
+#          lines step back; a hint on the map that a right click gives a route (user, 2026-12-24)
+VERSION = "2.106.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
