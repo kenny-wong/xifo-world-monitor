@@ -184,6 +184,17 @@ class CharacterTests(unittest.TestCase):
         db.query = lambda sql, params=(): []
         self.assertEqual((db.all_jobs(7), db.rank_points(7)), ({}, None))
 
+    def test_every_open_bag_is_listed(self):
+        db = wm.Database.__new__(wm.Database)
+        db.query = lambda sql, params=(): [(0, 42), (8, 2), (2, 3)] if "char_inventory" in sql else \
+            [(80, 70, 0, 80, 80, 80, 80, 80, 0, 0, 0, 0, 0, 0)]
+        bags = guide.open_bags(*db.bag_slots(7))
+        self.assertEqual([(b["bag"], b["used"], b["size"]) for b in bags],
+                         [("Inventory", 42, 80), ("Mog Safe", 0, 70), ("Mog Safe 2", 0, 70), ("Storage", 3, None), ("Mog Satchel", 0, 80),
+                          ("Mog Sack", 0, 80), ("Mog Case", 0, 80), ("Mog Wardrobe", 2, 80), ("Mog Wardrobe 2", 0, 80)])
+        self.assertEqual(guide.open_bags({3: 1}, {3: 50, 17: 10}), [{"bag": "Temporary", "used": 1, "size": 50}])
+        self.assertEqual(sorted(guide.BAG_ORDER), sorted(guide.BAGS))
+
     def test_the_answer(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
@@ -199,6 +210,7 @@ class CharacterTests(unittest.TestCase):
             char_stats = lambda self, cid: {"rank": 2}
             gil_and_keys = lambda self, cid: (541, keyitems(8))
             bags = lambda self, cid: [(4096, 0, 3), (4096, 5, 9)]
+            bag_slots = lambda self, cid: ({0: 1, 5: 1}, {0: 80, 5: 80, 10: 80, 11: 0})
             all_jobs = lambda self, cid: {"WAR": 60}
             rank_points = lambda self, cid: 4000
             zones = lambda self: {234: "Bastok Mines"}
@@ -209,6 +221,8 @@ class CharacterTests(unittest.TestCase):
         self.assertEqual([k["id"] for k in out["keyitems"]], [8])
         self.assertEqual([(i["id"], i["count"], i["bags"]) for i in out["items"]],
                          [(4096, 12, [{"bag": "Inventory", "n": 3}, {"bag": "Mog Satchel", "n": 9}])])
+        self.assertEqual(out["bags"], [{"bag": "Inventory", "used": 1, "size": 80}, {"bag": "Mog Satchel", "used": 1, "size": 80},
+                                       {"bag": "Mog Wardrobe 2", "used": 0, "size": 80}])
         self.assertTrue(out["teleports"]["lands"])
         json.dumps(out)
         self.assertEqual(mon.teleport_marks([{"name": "Tester"}])["Tester"]["234:home:0"], 1)
@@ -240,9 +254,9 @@ class PageTests(unittest.TestCase):
     def test_character(self):
         items = [{"id": 1, "en": "Fire Crystal", "ja": "FC", "count": 12, "bags": [{"bag": "Mog Sack", "n": 9}, {"bag": "Inventory", "n": 3}]},
                  {"id": 2, "en": "Potion", "ja": "", "count": 1, "bags": [{"bag": "Mog Case", "n": 1}]}]
-        out = self.node("character.js", "[m.bagNames(A[0]), m.inBag(A[0], '').length, m.inBag(A[0], 'Mog Sack').map((i) => [i.id, i.count]), "
+        out = self.node("character.js", "[m.bagLabel({ bag: 'Mog Sack', used: 0, size: 80 }), m.bagLabel({ bag: 'Storage', used: 3, size: null }), m.inBag(A[0], '').length, m.inBag(A[0], 'Mog Sack').map((i) => [i.id, i.count]), "
                         "m.findRows(A[0], 'crys fire').map((i) => i.id), m.findRows(A[0], 'fc').length, m.findRows(A[0], '').length]", items)
-        self.assertEqual(out, [["Inventory", "Mog Case", "Mog Sack"], 2, [[1, 9]], [1], 1, 2])
+        self.assertEqual(out, ["Mog Sack (0 / 80)", "Storage (3)", 2, [[1, 9]], [1], 1, 2])
 
 
 @unittest.skipUnless(SERVER, "no server folder given")

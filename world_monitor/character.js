@@ -24,12 +24,8 @@ export function findRows(rows, text) {
   return words.length ? rows.filter((r) => words.every((w) => `${r.en} ${r.ja || ''}`.toLowerCase().includes(w))) : rows;
 }
 
-// the bags that hold something, in the order the items list them first: ["Inventory", "Mog Safe", ...]
-export function bagNames(items) {
-  const names = [];
-  for (const it of items) for (const b of it.bags) if (!names.includes(b.bag)) names.push(b.bag);
-  return names.sort((a, b) => (b === 'Inventory') - (a === 'Inventory') || a.localeCompare(b));
-}
+// a bag in the list, with how full it is: "Mog Wardrobe 2 (0 / 80)"
+export const bagLabel = (b) => `${b.bag} (${b.size ? `${fmt(b.used)} / ${fmt(b.size)}` : fmt(b.used)})`;
 
 // the items in one bag ('' = every bag), each with its count there
 export function inBag(items, name) {
@@ -74,20 +70,21 @@ function drawKeys() {
 }
 
 function drawItems() {
-  const names = bagNames(data.items);
+  const bags = data.bags || []; // every bag you have open, empty ones too, in the game's order
   const pick = $('#ch-bag');
-  if (bag && !names.includes(bag)) bag = '';
-  const options = `<option value="">Every bag</option>${names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`;
+  if (bag && !bags.some((b) => b.bag === bag)) bag = '';
+  const options = `<option value="">Every bag</option>${bags.map((b) => `<option value="${esc(b.bag)}">${esc(bagLabel(b))}</option>`).join('')}`;
   if (pick.dataset.drawn !== options) {
     pick.innerHTML = options;
     pick.dataset.drawn = options;
   }
   pick.value = bag;
-  const rows = findRows(inBag(data.items, bag), $('#ch-items-q').value);
+  const there = inBag(data.items, bag);
+  const rows = findRows(there, $('#ch-items-q').value);
   $('#ch-items-count').textContent = `${fmt(rows.length)}`;
   $('#ch-items tbody').innerHTML = rows.map((it) => `<tr><td><img class="ch-icon" src="/api/item/icon?id=${it.id}" alt="" width="24" height="24" loading="lazy">${dual(it.en, it.ja)}</td>`
     + `<td class="num">${fmt(it.count)}</td><td class="muted">${it.bags.map((b) => `${esc(b.bag)}${it.bags.length > 1 ? ` ${fmt(b.n)}` : ''}`).join(', ')}</td></tr>`).join('')
-    || `<tr><td colspan="3" class="muted">${data.items.length ? 'No item by that name here' : 'No items yet'}</td></tr>`;
+    || `<tr><td colspan="3" class="muted">${there.length ? 'No item by that name here' : bag ? 'This bag is empty' : 'No items yet'}</td></tr>`;
 }
 
 // character: the answer of /api/me/character; job, support: your jobs now. Drawn again only when something changed.

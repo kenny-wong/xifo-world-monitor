@@ -840,7 +840,9 @@ import world_monitor_walk as walk_info
 #   2.100.0 My stats: a Character page (every job's level, gil, rank, key items and what is in each bag) and a Teleports
 #          page: every Home Point, Survival Guide, outpost, crag, Runic Portal, maw and waypoint by region, and which
 #          ones you have unlocked. The World map marks them too (user, 2026-12-24)
-VERSION = "2.100.0"
+#   2.100.1 My stats, Character: the bag list has every bag you have open, empty ones too, in the game's order and with how
+#          full each is (user, 2026-12-24: "Missing some wardrobe that is shown in game")
+VERSION = "2.100.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1316,6 +1318,19 @@ class Database:
         return [(int(i), int(b), int(n or 0)) for i, b, n in self.query(
             "SELECT itemId, location, SUM(quantity) FROM char_inventory WHERE charid = ? AND itemId <> 65535 "
             "GROUP BY itemId, location", (char_id,))]
+
+    def bag_slots(self, char_id):
+        """(2.100.1) ({bag: slots taken}, {bag: its size, 0 while it is not open}) of a character's bags. The size of
+        Storage hangs on the furniture placed, so it is not known here."""
+        used = {int(b): int(n) for b, n in self.query("SELECT location, COUNT(*) FROM char_inventory WHERE charid = ? "
+                                                      "AND itemId <> 65535 GROUP BY location", (char_id,))}
+        cols = {"inventory": 0, "safe": 1, "locker": 4, "satchel": 5, "sack": 6, "case": 7, "wardrobe": 8, "wardrobe2": 10,
+                "wardrobe3": 11, "wardrobe4": 12, "wardrobe5": 13, "wardrobe6": 14, "wardrobe7": 15, "wardrobe8": 16}
+        rows = self.query("SELECT %s FROM char_storage WHERE charid = ?" % ", ".join("`%s`" % c for c in cols), (char_id,))
+        sizes = {bag: int(n or 0) for bag, n in zip(cols.values(), rows[0])} if rows else {}
+        if sizes:
+            sizes[9] = sizes[1]                     # the server gives Mog Safe 2 the Mog Safe's size
+        return used, sizes
 
     def all_jobs(self, char_id):
         """(2.100.0) {job: level} of the jobs a character has unlocked, as the job menu shows them."""
@@ -1931,7 +1946,7 @@ class Monitor:
         by_name = lambda r: r["en"].lower()
         return {"char": char_id, "jobs": self.db.all_jobs(char_id), "gil": gil, "rank": c["rank"],
                 "rankpoints": self.db.rank_points(char_id), "keyitems": sorted(keys, key=by_name),
-                "items": sorted(items.values(), key=by_name),
+                "items": sorted(items.values(), key=by_name), "bags": guide_info.open_bags(*self.db.bag_slots(char_id)),
                 "teleports": self.teleports.of(char_id, self.zone_open(), self.db.zones(), self.maps.region_names())}
 
     def zone_open(self):

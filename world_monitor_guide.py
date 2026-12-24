@@ -44,6 +44,9 @@ BAGS = {0: "Inventory", 1: "Mog Safe", 2: "Storage", 3: "Temporary", 4: "Mog Loc
         6: "Mog Sack", 7: "Mog Case", 8: "Mog Wardrobe", 9: "Mog Safe 2", 10: "Mog Wardrobe 2",
         11: "Mog Wardrobe 3", 12: "Mog Wardrobe 4", 13: "Mog Wardrobe 5", 14: "Mog Wardrobe 6",
         15: "Mog Wardrobe 7", 16: "Mog Wardrobe 8", 17: "Recycle Bin"}
+# the bags in the order the game lists them; the last two are listed only while they hold something
+BAG_ORDER = (0, 1, 9, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 3, 17)
+BAGS_WHEN_USED = (3, 17)
 GIL = 65535
 CRAFTS = ["Woodworking", "Smithing", "Goldsmithing", "Clothcraft", "Leathercraft", "Bonecraft", "Alchemy", "Cooking"]
 DROP_KINDS = {0: "drop", 1: "drop", 2: "steal", 4: "despoil"}
@@ -393,6 +396,17 @@ def key_item_names(game, dat_path=maps_info.dat_path):
             name_ja = ""
         out[kid] = {"en": name_en, "ja": name_ja, "desc_en": e[-1].strip() if len(e) > 1 else "",
                     "desc_ja": j[-1].strip() if len(j) > 1 else ""}
+    return out
+
+
+def open_bags(used, sizes):
+    """(2.100.1) The bags a character has, empty ones too: [{"bag", "used", "size" (None: not known)}] in the game's order.
+    used: {bag: slots taken}; sizes: {bag: its slots}, 0 for a bag that is not open."""
+    out = []
+    for bag in BAG_ORDER:
+        n, size = used.get(bag, 0), sizes.get(bag, 0)
+        if n or (size and bag not in BAGS_WHEN_USED):
+            out.append({"bag": BAGS[bag], "used": n, "size": size or None})
     return out
 
 

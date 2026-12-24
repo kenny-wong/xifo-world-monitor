@@ -183,7 +183,8 @@ Your character's own record, one of your characters at a time, on six pages: **O
 - **NMs beaten**, **knockouts** (when, where, by what and at which level), **areas visited** (time spent and first
   visit), and **levels reached** for each job.
 - **Character**: your gil, rank and rank points, the level of every job you have unlocked, every key item you hold, and
-  every item you own with its count and which bags it is in; pick one bag to see only that.
+  every item you own with its count and which bags it is in; pick one bag to see only that, and how
+  full it is.
 - **Maps**: the magical maps (the key items that show an area's map in the game) by region, with a tick on each one you
   hold. For the others it says where to get them on your server: which towns' map shops sell it and for how much, the
   quest or mission (click it for its guide), the treasure chest or coffer, or the trader, with map squares that pop up
