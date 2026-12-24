@@ -145,7 +145,7 @@ export function setupMonsters(ctx) {
     for (const [zone, list] of byRing) {
       list.sort((a, b) => a.p.ring - b.p.ring); // (monitor 2.64.0) in slot order: the stronger big NM first (ringSlots)
       const big = list.some((k) => isBig(k.p));
-      const g = { list, big, offs: ringOffsets(list.length, big ? ringRadius(list.length, state.kpSize) : 20), turn: 0 };
+      const g = { list, big, offs: ringOffsets(list.length, (big ? ringRadius(list.length, state.kpSize) : 20) + (byId.get(zone)?.kind === "dungeon" ? 8 : 0)), turn: 0 };
       ringNow.set(zone, g);
       setRing(g);
     }
@@ -159,6 +159,10 @@ export function setupMonsters(ctx) {
     for (const k of kpEls) {
       if (!isBig(k.p) || k.p.ring != null || k.el.classList.contains("off") || k.el.classList.contains("live-hide")) continue;
       const r = k.el.getBoundingClientRect();
+      if (onScreen(r)) fixed.push(box(r));
+    }
+    for (const m of viewer.markers.querySelectorAll(":scope > .marker.k-dungeon:not(.off)")) { // a card on a dungeon's badge hides what it says
+      const r = m.getBoundingClientRect();
       if (onScreen(r)) fixed.push(box(r));
     }
     for (const g of ringNow.values()) {

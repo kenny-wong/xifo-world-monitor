@@ -104,3 +104,20 @@ test("marks in an area shown only as a dot stand beside the dot", () => {
   }
   assert.ok((js.match(/marker \? " at-dot"/g) || []).length >= 5, "the marks are not told they are on a dot");
 });
+
+// Garlaige Citadel was a 12 px dot under a route's start and the NMs' cards: hard to see and to click
+test("a dungeon stands out, stays above the NMs' cards and opens from its name", () => {
+  const css = read("public/style.css"), app = read("public/js/app.js");
+  const z = (re) => Number(css.match(re)?.[1]);
+  const dungeon = z(/#map \.marker\.k-dungeon \{ z-index: (\d+)/);
+  assert.ok(dungeon > z(/\.kp\.kp-card:hover[^{]*\{[^}]*z-index: (\d+)/), "a card pointed at covers the dungeon");
+  assert.ok(dungeon > z(/\.live-nms \.live-nm \{[^}]*z-index: (\d+)/), "an NM's name covers the dungeon");
+  assert.match(read("public/img/icons.svg"), /id="k-cave"/);
+  assert.match(app, /icons\.svg#k-cave/);
+  // the name and its plate are placed by the same numbers, in the script and in the stylesheet
+  const [, cave, other] = app.match(/below: z\.shape \? 0 : z\.kind === "dungeon" \? (\d+) : (\d+)/);
+  for (const [sel, px] of [["\\.lbl\\.on-cave", cave], ["\\.name-hit\\.on-cave", cave], ["\\.name-hit", other], ["\\.lbl", other]]) {
+    assert.match(css, new RegExp(`^${sel} \\{[^}]*translate\\(-50%, ${px}px\\)`, "m"), sel);
+  }
+  for (const c of ["route-stop", "route-stop.start", "route-stop.end"]) assert.ok(css.includes(`.${c}.at-dot {`), `${c} hides the mark`);
+});

@@ -187,12 +187,17 @@ async function main() {
       m.style.left = `${z.at[0]}px`;
       m.style.top = `${z.at[1]}px`;
       m.dataset.exp = z.exp;
+      if (z.kind === "dungeon") m.innerHTML = '<svg aria-hidden="true"><use href="img/icons.svg#k-cave"/></svg>';
       frag.append(m);
       list.push(m);
     }
     els.set(z.id, list);
   }
-  viewer.markers.append(frag);
+  // an area shown only as a mark opens from its name too: a see-through plate on the name, under every mark, so that a
+  // mark standing on the name still gets its own click
+  const nameHits = document.createElement("div");
+  nameHits.className = "name-hits";
+  viewer.markers.append(nameHits, frag);
 
   // ---- colours by group (expansion colours come from the stylesheet; other groups are set here) ----
   const regionPalette = regionColors(regionOrder(zones));
@@ -334,12 +339,22 @@ async function main() {
   for (const z of zones) {
     if (!z.at) continue;
     const el = document.createElement("span");
-    el.className = `lbl${z.shape ? " on-shape" : ""}`;
+    el.className = `lbl${z.shape ? " on-shape" : z.kind === "dungeon" ? " on-cave" : ""}`;
     el.style.left = `${z.at[0]}px`;
     el.style.top = `${z.at[1]}px`;
     lfrag.append(el);
     areaNames.set(z.id, el);
-    labels.push({ key: `z${z.id}`, el, kind: z.kind, drawn: !!z.shape, at: z.at, zone: z, below: !z.shape });
+    let hit = null;
+    if (!z.shape) {
+      hit = document.createElement("span");
+      hit.className = el.className.replace("lbl", "name-hit");
+      hit.dataset.id = z.id;
+      hit.style.left = el.style.left;
+      hit.style.top = el.style.top;
+      nameHits.append(hit);
+    }
+    // below: how far under the spot the name starts (screen px; the same numbers as .lbl in style.css)
+    labels.push({ key: `z${z.id}`, el, hit, kind: z.kind, drawn: !!z.shape, at: z.at, zone: z, below: z.shape ? 0 : z.kind === "dungeon" ? 15 : 8 });
   }
   for (const [region, at] of regionAnchors(zones)) {
     const el = document.createElement("span");
@@ -348,7 +363,7 @@ async function main() {
     el.style.left = `${at[0]}px`;
     el.style.top = `${at[1]}px`;
     lfrag.append(el);
-    labels.push({ key: `r${region}`, el, kind: "region", drawn: false, at, region, below: false });
+    labels.push({ key: `r${region}`, el, kind: "region", drawn: false, at, region, below: 0 });
   }
   viewer.labels.append(lfrag);
   const look = setupLook({ mapEl, elsOf: (id) => [...(els.get(id) || []), areaNames.get(id)].filter(Boolean) });
@@ -370,6 +385,9 @@ async function main() {
     for (const lb of labels) {
       lb.w = lb.el.offsetWidth;
       lb.h = lb.el.offsetHeight;
+      if (!lb.hit) continue;
+      lb.hit.style.width = `${lb.w}px`;
+      lb.hit.style.height = `${lb.h}px`;
     }
     updateLabels();
   }
@@ -407,12 +425,15 @@ async function main() {
       }
       if (!prio) continue;
       const p = worldToScreen(v, lb.at[0], lb.at[1]);
-      const x = p.x - lb.w / 2, y = lb.below ? p.y + 8 : p.y - lb.h / 2;
+      const x = p.x - lb.w / 2, y = lb.below ? p.y + lb.below : p.y - lb.h / 2;
       if (x > scr.w || y > scr.h || x + lb.w < 0 || y + lb.h < 0) continue;
       items.push({ key: lb.key, x, y, w: lb.w, h: lb.h, prio });
     }
     const shown = declutter(items);
-    for (const lb of labels) lb.el.classList.toggle("show", shown.has(lb.key));
+    for (const lb of labels) {
+      lb.el.classList.toggle("show", shown.has(lb.key));
+      lb.hit?.classList.toggle("show", shown.has(lb.key));
+    }
   }
 
   // lines show when both ends are on the map; those of the selected or pointed-at area stand out
@@ -833,9 +854,14 @@ async function main() {
 
   // ---- tooltip ----
   const tip = $("tip");
-  // the area under the pointer on the map lights up its connections
+  // the area under the pointer on the map lights up its connections, and its mark and name (from either of them)
   function setMapHot(z) {
     if (mapHot === z) return;
+    const light = (o, on) => {
+      for (const el of o ? [...(els.get(o.id) || []), areaNames.get(o.id)] : []) el?.classList.toggle("hot", on);
+    };
+    light(mapHot, false);
+    light(z, true);
     mapHot = z;
     updateLinks();
   }
@@ -1314,7 +1340,7 @@ async function main() {
       const z = byId.get(s.id);
       for (const el of els.get(s.id) || []) el.classList.add("on-route");
       if (!z?.at) return;
-      const cls = i === 0 ? "start" : i === steps.length - 1 ? "end" : "";
+      const cls = `${i === 0 ? "start" : i === steps.length - 1 ? "end" : ""}${z.shape ? "" : " at-dot"}`;
       stops += `<span class="route-stop ${cls}" data-rstep="${i}" data-left="${z.at[0]}" data-top="${z.at[1]}">${i === 0 ? "" : i}</span>`;
     });
     routeG.innerHTML = lines;

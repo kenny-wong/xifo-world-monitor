@@ -85,8 +85,19 @@ h1, h2, h3 { margin: 0; }
 .marker::after { content: ""; position: absolute; inset: -9px; } /* bigger touch target */
 .marker.k-city { width: 16px; height: 16px; border-radius: 4px; border-width: 2.5px; }
 .marker.k-other, .marker.k-field { border-radius: 2px; width: 10px; height: 10px; transform: translate(-50%, -50%) scale(var(--inv)) rotate(45deg); }
+/* a dungeon: a cave on a round badge, easy to see and to click (a plain 12 px dot was lost on the map) */
+.marker.k-dungeon { width: 26px; height: 26px; color: #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .75), 0 2px 6px rgba(0, 0, 0, .6); }
+.marker.k-dungeon svg { display: block; width: 18px; height: 18px; margin: 2px; pointer-events: none; }
+.marker.k-dungeon::after { inset: -4px; z-index: -1; } /* (dungeons side by side: neither takes the other's clicks) */
+/* above the NMs' cards and names, pointed at or not (.kp-card:hover is 8): they covered a third of the dungeons */
+#map .marker.k-dungeon { z-index: 9; }
+#map .marker.k-dungeon:is(:hover, .hot, .sel, .hl) { z-index: 10; }
+#map[data-zoom="mid"] .marker.k-dungeon:not(.on-way):not(.sel):not(.hot):not(.hl) { width: 20px; height: 20px; }
+#map[data-zoom="mid"] .marker.k-dungeon:not(.on-way):not(.sel):not(.hot):not(.hl) svg { width: 14px; height: 14px; margin: 1px; }
 .marker.near { opacity: 0.88; border-style: dashed; }
-.marker:hover, .marker:focus-visible { outline: 2px solid #111; z-index: 2; }
+.marker.k-dungeon.near { opacity: 1; }
+.marker:hover, .marker.hot, .marker:focus-visible { outline: 2px solid #111; z-index: 2; }
+.marker.k-dungeon:is(:hover, .hot, :focus-visible) { outline: 3px solid #ffd60a; }
 .marker.sel { outline: 3px solid #fff; box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.35); z-index: 3; }
 .marker.old { opacity: 0.25; }
 .marker.off,
@@ -486,6 +497,14 @@ html[lang="en"] .list .dot { align-self: flex-start; margin-top: 6px; }
   visibility: hidden;
 }
 .lbl.on-shape, .lbl.region { transform: scale(var(--inv)) translate(-50%, -50%); }
+.lbl.on-cave { transform: scale(var(--inv)) translate(-50%, 15px); }
+.lbl.hot:not(.on-shape) b { background: #17120a; box-shadow: 0 0 0 3px #17120a; border-radius: 2px; color: #ffd60a; }
+/* the plates that make a mark's name clickable (app.js nameHits): the same place as the name */
+.name-hits { position: absolute; left: 0; top: 0; }
+.name-hit { position: absolute; display: none; transform-origin: 0 0; transform: scale(var(--inv)) translate(-50%, 8px); cursor: pointer; }
+.name-hit.on-cave { transform: scale(var(--inv)) translate(-50%, 15px); }
+.name-hit.show { display: block; }
+#map.hide-names .name-hits { display: none; }
 .lbl b { font-weight: 600; }
 .lbl small { font-size: 10.5px; color: #e9dfcc; }
 .lbl.show { visibility: visible; }
@@ -655,7 +674,7 @@ body.lb-open .pt-tip { display: flex; }
 }
 .route-stop.start { background: #16a34a; border-color: #fff; min-width: 16px; height: 16px; }
 .route-stop.end { background: var(--accent); color: #1c1a16; border-color: #fff; }
-#map.picking, #map.picking .world, #map.picking .zone, #map.picking .marker { cursor: crosshair; }
+#map.picking, #map.picking .world, #map.picking .zone, #map.picking .marker, #map.picking .name-hit { cursor: crosshair; }
 
 .route-form { display: flex; gap: 6px; align-items: center; }
 .route-form input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--panel-line); background: rgba(0, 0, 0, .3); color: var(--ink); font: inherit; }
@@ -1511,11 +1530,16 @@ body.heat-mode .live-heat-marks { display: block; }
 
 /* an area shown only as a dot (Palborough Mines): what happened there stands beside the dot, never on it, so the dot
    stays in sight and a click on it opens the area (screen px, after the counter-scale) */
-.live-beat.at-dot { transform: scale(var(--inv)) translate(26px, 0); }
-.live-mark.at-dot, .live-ping.at-dot { transform: scale(var(--inv)) translate(-26px, 0); }
-.live-ko.at-dot { transform: scale(var(--inv)) translate(-22px, -22px); }
-.live-day.at-dot { transform: scale(var(--inv)) translate(0, -22px); }
-.live-nms .live-nm.at-dot { transform: scale(var(--inv)) translate(22px, 22px); }
+.live-beat.at-dot { transform: scale(var(--inv)) translate(29px, 0); }
+.live-mark.at-dot, .live-ping.at-dot { transform: scale(var(--inv)) translate(-34px, 0); }
+.live-mark.at-dot .lm-name { left: -15px; top: -8px; transform: translateX(-100%); } /* beside you, not on the area's name */
+.live-ko.at-dot { transform: scale(var(--inv)) translate(-24px, -24px); }
+.live-day.at-dot { transform: scale(var(--inv)) translate(0, -26px); }
+.live-nms .live-nm.at-dot { transform: scale(var(--inv)) translate(24px, 24px); }
+/* a route's start is a ring round the mark; its numbers and its star stand above it */
+.route-stop.at-dot { transform: translate(-50%, -50%) scale(var(--inv)) translate(0, -27px); }
+.route-stop.end.at-dot { transform: translate(-50%, -50%) scale(var(--inv)) translate(0, -31px); }
+.route-stop.start.at-dot { width: 36px; height: 36px; padding: 0; border: 4px solid #22c55e; border-radius: 50%; background: none; box-shadow: 0 0 0 1.5px #17120a, inset 0 0 0 1.5px #17120a; transform: translate(-50%, -50%) scale(var(--inv)); }
 
 #map.replaying .live-mark:not(.replay), #map.replaying .live-nms { display: none; }
 .live-mark.replay[hidden] { display: none; }

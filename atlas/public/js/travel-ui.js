@@ -266,6 +266,7 @@ export function setupTrip(ctx) {
 
   // ---- the line on the world map ----
   const spot = (p) => (p && p.zone != null ? worldSpot(byId.get(p.zone), p.x, p.z, ctx.extOf(p.zone))?.at : null);
+  const isMark = ([x, y]) => [...byId.values()].some((z) => !z.shape && z.at && z.at[0] === x && z.at[1] === y); // an area shown as a mark: it stays in sight
   let drawn = [];
   function draw() {
     const route = st.routes[st.pick];
@@ -295,7 +296,7 @@ export function setupTrip(ctx) {
       at = to;
     }
     line.innerHTML = routeLines(paths);
-    const stop = (p, cls, text) => `<span class="route-stop ${cls}" data-left="${p[0]}" data-top="${p[1]}">${text}</span>`;
+    const stop = (p, cls, text) => `<span class="route-stop ${cls}${isMark(p) ? " at-dot" : ""}" data-left="${p[0]}" data-top="${p[1]}">${text}</span>`;
     stops.innerHTML = (start ? stop(start, "start", "") : "") + marks.map(([p, n]) => stop(p, "", n)).join("") + (end ? stop(end, "end", "★") : "");
     for (const el of stops.children) {
       el.style.left = `${el.dataset.left}px`;
