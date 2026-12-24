@@ -3,7 +3,8 @@
 // (guide.js). DOM-free (tested in Node).
 const PIC = /<img src="\/api\/guide\/img\?u=([^"]*)" alt="([^"]*)" loading="lazy"(?: width="(\d+)")?(?: height="(\d+)")?>/g;
 const ICON = 60;            // a picture lower or narrower than this is an icon in the text: left as it is
-const STRIP = 3;            // so is one this many times as wide as high: an item's description
+const STRIP = 3;            // so is one this many times as wide as high, up to STRIP_MOST wide: an item's description
+const STRIP_MOST = 400;
 const MAP_LEAST = 90;       // a map's thumbnail is at least this wide or high
 const SQUARE_LEAST = 100;   // a square picture this wide is an area map, whatever its file is called
 export const MAP_WIDTH = 560;
@@ -46,7 +47,7 @@ export function bigPictures(html) {
   return String(html || '').replace(PIC, (tag, u, alt, width, height, at, whole) => {
     const w = Number(width) || 0;
     const h = Number(height) || 0;
-    if (w && h && (w < ICON || h < ICON || w >= h * STRIP)) return tag;
+    if (w && h && (w < ICON || h < ICON || (w >= h * STRIP && w <= STRIP_MOST))) return tag;
     let small;
     try { small = decodeURIComponent(u); } catch { return tag; }
     const full = fullSize(small);
