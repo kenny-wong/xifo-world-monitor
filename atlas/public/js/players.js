@@ -33,6 +33,8 @@ const saved = load();
 const opts = {
   // on unless you turn it off (since 2.95.0; before, "bots" was saved as off by any other choice made here)
   showBots: saved.showBots !== false && !EXAMPLE,
+  // off until ticked (2.104.0): leaves out who is offline, on the map and in the lists
+  onlineOnly: saved.onlineOnly === true && !EXAMPLE,
   hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d) || d === "offline")),
   icons: typeof saved.icons === "string" ? saved.icons : null,
   sort: ["lv", "name", "area", "age"].includes(saved.sort) ? saved.sort : "lv",
@@ -92,8 +94,10 @@ async function main() {
   const tagHtml = (r) => `<span class="tag" data-do="${doingOf(r)}">${esc(tr(`act_${doingOf(r)}`))}</span>`;
   const shown = () => (data?.share ? present(data.players, now()) : []);
   const offline = () => (data?.share ? offlineNow(data.players, data.offline, now(), EXAMPLE || data.state === "ok") : []);
+  // the offline players to draw: none with "Online only" ticked (offline() still tells who logged out)
+  const awayRows = () => (opts.onlineOnly ? [] : offline());
   const isOff = (r) => !shown().includes(r);
-  const rowOf = (id) => shown().find((r) => r.id === id) || offline().find((r) => r.id === id);
+  const rowOf = (id) => shown().find((r) => r.id === id) || awayRows().find((r) => r.id === id);
   // "today 14:05": when someone offline was last active, on this PC's clock
   const clock = (t) => tr(isToday(t, now()) ? "offToday" : "offYesterday", { c: new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
   const activeText = (r) => tr("offActive", { c: clock(r.t), t: time(ageOf(r, now())) });
@@ -147,7 +151,7 @@ async function main() {
     // far out and crowded: a count for each region in place of its players
     const counts = !EXAMPLE && viewer.view.s < FAR_S && spots.length >= COUNT_FROM;
     // offline: far out on a crowded map only the picked one
-    const away = (opts.hide.has("offline") ? offline().filter((r) => r.id === sel) : offline()).map((r) => ({ r, s: spotOf(r) })).filter((x) => x.s).map(({ r, s }) => ({ r, at: s.at }));
+    const away = (opts.hide.has("offline") ? awayRows().filter((r) => r.id === sel) : awayRows()).map((r) => ({ r, s: spotOf(r) })).filter((x) => x.s).map(({ r, s }) => ({ r, at: s.at }));
     const crowded = !EXAMPLE && viewer.view.s < FAR_S && spots.length + away.length >= COUNT_FROM;
     const offs = fanOut([...spots, ...away], 18);
     for (const { r, at } of away) {
@@ -387,7 +391,8 @@ async function main() {
     }
     const doing = countPlayers(rows).doing, held = $("onActs").contains(document.activeElement) ? document.activeElement.dataset.act : null;
     $("onActs").innerHTML = DOING.map((k) => `<button type="button" data-act="${k}" aria-pressed="${!opts.hide.has(k)}"><i class="dot" data-do="${k}"></i>${esc(tr(`act_${k}`))}<b>${doing[k]}</b></button>`).join("")
-      + `<button type="button" data-act="offline" aria-pressed="${!opts.hide.has("offline")}"><i class="dot" data-do="offline"></i>${esc(tr("act_offline"))}<b>${offline().length}</b></button>`;
+      + `<button type="button" data-act="offline" class="${opts.onlineOnly ? "gone" : ""}" aria-pressed="${!opts.hide.has("offline")}"><i class="dot" data-do="offline"></i>${esc(tr("act_offline"))}<b>${offline().length}</b></button>`;
+    $("greyNote").classList.toggle("gone", opts.onlineOnly);
     if (held) $("onActs").querySelector(`[data-act="${held}"]`)?.focus({ preventScroll: true });
   }
   function drawCard() {
@@ -403,7 +408,7 @@ async function main() {
     }
   }
   function drawList() {
-    const held = document.activeElement.closest?.(".lists") ? document.activeElement.dataset.player : null, away = offline();
+    const held = document.activeElement.closest?.(".lists") ? document.activeElement.dataset.player : null, away = awayRows();
     const t = now(), jobs = $("onJob"), had = jobs.value, me = myRow();
     if (document.activeElement !== jobs) {
       const there = JOBS.filter((j) => [...shown(), ...away, ...(me ? [me] : [])].some((r) => r.job === j) || j === had);
@@ -419,7 +424,7 @@ async function main() {
       <span class="who"><b>${esc(nameOf(r))}</b><small>${tagHtml(r)} ${esc(areaOf(r))}</small></span><span class="lv">${esc(jobText(r))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`).join("")
       || (mine && shown().length ? "" : `<li class="empty">${esc(tr(!data?.share ? "onHintOff" : shown().length ? "onNoMatch" : "onAlone"))}</li>`));
     // who logged out within the last day: a list of their own, the latest first
-    $("offBox").hidden = !data?.share || !data.me || data.last == null; // (shown when empty too, once there is a list)
+    $("offBox").hidden = opts.onlineOnly || !data?.share || !data.me || data.last == null; // (shown when empty too, once there is a list)
     const gone = listPlayers(away, { q: $("onQuery").value, job: had, sort: "age" }, nameOf, areaOf);
     $("offShown").textContent = gone.length;
     $("offList").innerHTML = gone.map((r) => `<li><button type="button" data-player="${esc(r.id)}" title="${esc(activeText(r))}" aria-pressed="${r.id === sel}">${iconHtml(r.job)}
@@ -570,6 +575,12 @@ async function main() {
     save();
     askAt = botsAt = 0;
     drawBots();
+  });
+  $("onOnly").checked = opts.onlineOnly;
+  $("onOnly").addEventListener("change", (ev) => {
+    opts.onlineOnly = ev.target.checked;
+    save();
+    draw();
   });
   $("onIcons").addEventListener("change", (ev) => {
     opts.icons = ev.target.value;

@@ -31,6 +31,11 @@ test("your own bots: small far out, larger as you zoom in, never as large as a p
   assert.match(read("js/players.js"), /showBots: saved\.showBots !== false && !EXAMPLE/, "on until turned off");
 });
 
+test("Online only is off until you tick it", () => {
+  assert.match(read("js/players.js"), /onlineOnly: saved\.onlineOnly === true && !EXAMPLE/);
+  assert.doesNotMatch(read("players.html").match(/<input[^>]*id="onOnly"[^>]*>/)[0], /checked/);
+});
+
 test("offline: a day from when they were last active, the latest first", () => {
   const ids = (...a) => offlineNow(...a).map((r) => r.id).join("");
   const off = [row("a", { t: T - 9000 }), row("b", { t: T - 86400 }), row("c", { t: T - 300 })];

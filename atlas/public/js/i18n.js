@@ -92,6 +92,8 @@ export const STRINGS = {
   onLevels: { en: "Levels", ja: "レベル" },
   onBots: { en: "Bots in my world", ja: "自分の世界のボット" },
   tip_onBots: { en: "The bots of your own world on this map: smaller than players, larger as you zoom in", ja: "自分の世界のボットをこの地図に小さく表示（拡大すると大きくなります）" },
+  onOnly: { en: "Online only", ja: "オンラインのみ" },
+  tip_onOnly: { en: "Hide who is offline: no grey icons on the map and no Offline now list", ja: "オフラインの人を隠します（地図の灰色のアイコンと「オフライン」の一覧）" },
   onActs: { en: "Show players who are", ja: "表示する行動" },
   act_fighting: { en: "Fighting", ja: "戦闘中" },
   act_resting: { en: "Resting", ja: "休憩中" },

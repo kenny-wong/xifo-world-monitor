@@ -29,7 +29,8 @@ sharing, on every tab, and turns it on or off.
   town, crafting, fishing, away), names where there is room, and you in gold. Drag to move, scroll to zoom, point at a
   player for more. Zoomed far out, crowded regions show a count. A player fades when their news is late and goes soon
   after. The job icons are your own XIUI add-on's when you have it, else plain symbols. The bots of your own world
-  show too, smaller than players, and grow as you zoom in; untick **Bots in my world** to hide them.
+  show too, smaller than players, and grow as you zoom in; untick **Bots in my world** to hide them. Tick **Online only** to leave out who is offline, on the map and in the
+  list.
 - **Arriving and leaving**: the map shows who comes and goes. Players get a magic circle and a short tag, blue
   arriving and orange leaving; your bots a small warp light. It plays on logging in or out, sharing off, and turning
   up in an area that does not connect to the last one (a Warp or Teleport). Walking or riding into the next area, or a

@@ -66,8 +66,9 @@
       <div id="onActs" role="group" data-i18n-aria="onActs" aria-label="Show players who are"></div>
       <div class="legend-more">
         <label class="check" data-i18n-title="tip_onBots" title="The bots of your own world on this map: smaller than players, larger as you zoom in"><input type="checkbox" id="onBots"> <span data-i18n="onBots">Bots in my world</span></label>
+        <label class="check" data-i18n-title="tip_onOnly" title="Hide who is offline: no grey icons on the map and no Offline now list"><input type="checkbox" id="onOnly"> <span data-i18n="onOnly">Online only</span></label>
         <label class="icons" id="onIconRow"><span data-i18n="onIcons">Job icons</span> <select id="onIcons"></select></label>
-        <p class="note" data-i18n="plGrey">Grey: offline, at the last place</p>
+        <p class="note" id="greyNote" data-i18n="plGrey">Grey: offline, at the last place</p>
         <p class="note" data-i18n="plFaded">Faded: no news from them for a while</p>
       </div>
     </div>

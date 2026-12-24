@@ -180,6 +180,8 @@ body.example .mark { transition: left 1.8s linear, top 1.8s linear; }
 #onActs button[aria-pressed="false"] { opacity: .4; }
 #onActs b { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .legend-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+/* what "Online only" leaves out of the legend keeps its place, so that the boxes do not move */
+.legend .gone { visibility: hidden; }
 .icons { display: flex; align-items: center; gap: 8px; }
 .icons select { height: 28px; }
 .zoombar { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; }

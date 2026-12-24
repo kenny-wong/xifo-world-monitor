@@ -852,7 +852,9 @@ import world_monitor_walk as walk_info
 #          use its links (user, 2026-12-24: "hover on the item in bags should show the detail")
 #   2.103.0 World map: Suggest route uses your Adoulin waypoints and warp runes, by the game's rules for which waypoint
 #          reaches which; only while the map shows Seekers of Adoulin (user, 2026-12-24)
-VERSION = "2.103.0"
+#   2.104.0 Live Players: an "Online only" box beside "Bots in my world" leaves out who is offline, on the map and in
+#          the list; off until you tick it (user, 2026-12-24)
+VERSION = "2.104.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
