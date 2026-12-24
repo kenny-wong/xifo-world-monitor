@@ -489,7 +489,10 @@ def describe(nm, settings):
         else:
             retail = yours = "respawns like a normal monster"
         if isinstance(t.get("first"), list):
-            notes.append("first spawn after a fresh start: %s" % span(t["first"]))
+            # (2026-12-24, user: "repeat the same word") the wait of the row above is not written out again
+            same = t["first"] == t.get("timer") and not nm.get("how")
+            notes.append("same wait after a fresh start" if same else
+                         "first spawn after a fresh start: %s" % span(t["first"]))
     elif k == "forcepop":
         pops = t.get("pops") or []
         if pops:
@@ -548,7 +551,7 @@ def describe(nm, settings):
     if era.get("timer"):
         yours = "back %s after its death" % span(scaled_timer(era["timer"], settings))
         # (2026-12-14) one note at retail's wait: the first spawn after a fresh start is the same window
-        notes = [n for n in notes if not n.startswith("first spawn after a fresh start")]
+        notes = [n for n in notes if "after a fresh start" not in n]
         notes.append("era timers: %s after its death and after a fresh start, as before the November 2013 update"
                      % span(era["timer"]))
     # (2026-12-03) how it really comes out, read from its scripts by hand (tools/nm_how.json); a
@@ -565,8 +568,8 @@ def describe(nm, settings):
     # opens no roll
     ph_hours = [h for h in nm.get("ph_hours") or [] if h != nm.get("hours")]
     if ph_hours:
-        notes.append("its placeholders are out only Vana'diel %s; one sent away at the end of its hours is not killed,"
-                     " so it opens no roll" % " or ".join("%02d:00-%02d:00" % tuple(h) for h in ph_hours))
+        notes.append("its placeholders are out only Vana'diel %s; one that leaves at the end of its hours"
+                     " does not count as a kill" % " or ".join("%02d:00-%02d:00" % tuple(h) for h in ph_hours))
     if len(nm.get("ids") or []) > 1:
         notes.append("%d spawn points" % len(nm["ids"]))
     # (2.66.1) an NM with two spawn points in one shared slot (Black Triple Stars) lists that slot once per id, which

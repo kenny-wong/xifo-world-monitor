@@ -875,7 +875,9 @@ import world_monitor_walk as walk_info
 #   2.106.5 No new functions: the files of the NMs tab and the region map were tidied
 #   2.106.6 NMs: the notes on a lottery NM's card are short, and no longer repeat what the rows above them say
 #          (user, 2026-12-24)
-VERSION = "2.106.6"
+#   2.106.7 NMs: a timed NM's note no longer repeats its wait when the first spawn after a fresh start takes as long
+#          (user, 2026-12-24)
+VERSION = "2.106.7"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

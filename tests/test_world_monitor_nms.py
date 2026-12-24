@@ -490,6 +490,13 @@ timed = {"kind": "timed", "name": "Argus", "ids": [1, 2], "cond": [], "time": {"
 d = nms.describe(timed, st)
 check(d["retail"] == "18 h to 21 h" and d["yours"] == "54 min to 1 h 3 min", "timed: scaled by Timed NM wait: %s" % d["yours"])
 check("2 spawn points" in d["notes"], "several spawn points noted")
+# (2026-12-24) the first spawn after a fresh start: its time only when it is not the wait the card already shows
+def first_note(first, **more):
+    return nms.describe(dict(timed, ids=[1], time={"timer": [64800, 75600], "first": first}, **more), st)["notes"]
+check(first_note([64800, 75600]) == ["same wait after a fresh start"], "timed: the same first wait is not written out again")
+check(first_note([900, 10800]) == ["first spawn after a fresh start: 15 min to 3 h"], "timed: another first wait is given")
+check(first_note([64800, 75600], how="comes in a storm") == ["first spawn after a fresh start: 18 h to 21 h"],
+      "timed with words of its own: the first wait is given")
 check(nms.describe({"kind": "timed", "name": "x", "ids": [1], "time": {"timer": [600, 600]}}, st)["yours"] == "1 min",
       "a scaled wait is never under a minute")
 void = {"kind": "voidwalker", "name": "Yilbegan", "ids": [1], "time": {}}
