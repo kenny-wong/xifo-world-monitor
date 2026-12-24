@@ -850,7 +850,9 @@ import world_monitor_walk as walk_info
 #   2.102.0 My stats, Character: point at an item in your bags to see it as the game shows it, what it is used for (NMs,
 #          quests, missions, trades, crafts, guild points) and where you have it or wear it; click it to keep that open and
 #          use its links (user, 2026-12-24: "hover on the item in bags should show the detail")
-VERSION = "2.102.0"
+#   2.103.0 World map: Suggest route uses your Adoulin waypoints and warp runes, by the game's rules for which waypoint
+#          reaches which; only while the map shows Seekers of Adoulin (user, 2026-12-24)
+VERSION = "2.103.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

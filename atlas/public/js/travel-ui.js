@@ -106,7 +106,8 @@ export function setupTrip(ctx) {
     const was = keep ? st.routes[st.pick]?.sig : null;
     st.at = from;
     const can = st.info?.can;
-    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: can?.points || [], can, from, to: st.to }) : [];
+    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: can?.points || [], can, from, to: st.to, shown: ctx.shown() }) : [];
+    st.adoulin = ctx.shown().has("soa");
     st.pick = Math.max(0, st.routes.findIndex((r) => r.sig === was));
     render();
     draw();
@@ -302,6 +303,10 @@ export function setupTrip(ctx) {
 
   return {
     clear,
+    // the map's expansion buttons changed: Adoulin's waypoints go with Seekers of Adoulin's
+    shownChanged() {
+      if (st.to && st.adoulin !== ctx.shown().has("soa")) plan({ keep: true });
+    },
     // from the live layer every few seconds: { me, away, can }
     update(info) {
       const changed = JSON.stringify(st.info?.can) !== JSON.stringify(info.can);

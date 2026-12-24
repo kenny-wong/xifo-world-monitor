@@ -93,8 +93,9 @@ class Heap {
 
 // The whole world as nodes and timed steps for one question.
 // { zones: Map id -> area, graph: routes.js buildGraph, points: can.points, can, from, to,
-//   allow: Set of METHODS, ban: Set "kind:zone" of arrivals left out, open: ignore missing passes }
-function build({ zones, graph, points, can, from, to, allow, ban, open }) {
+//   allow: Set of METHODS, ban: Set "kind:zone" of arrivals left out, open: ignore missing passes,
+//   shown: Set of the expansions the map shows (none given: all) }
+function build({ zones, graph, points, can, from, to, allow, ban, open, shown }) {
   const nodes = [];
   const inZone = new Map();
   const add = (zone, x, z, extra) => {
@@ -117,11 +118,16 @@ function build({ zones, graph, points, can, from, to, allow, ban, open }) {
   }
   const off = new Set(can?.off || []); // expansions this world has switched off
   const shut = (id) => id !== from.zone && id !== to.zone && off.has(zones.get(id)?.exp);
+  // Adoulin's waypoints only while the map shows Seekers of Adoulin and the world has it
+  const adoulin = (!shown || shown.has("soa")) && !off.has("soa");
+  const attuned = points.some((p) => p.kind === "waypoint");
   for (const [a, ways] of graph) {
     for (const way of ways) {
       const b = way.to, kind = way.kind;
       if (shut(a) || shut(b)) continue;
       if (kind === "maw" && !pastOk) continue;
+      // with your own waypoints known, they say where Jeuno's can take you
+      if (kind === "waypoint" && (!adoulin || (attuned && zones.get(b)?.exp === "soa"))) continue;
       if (kind === "entry" && !(zones.get(a)?.parent === b ? inside.has(a) : inside.has(b))) continue;
       const need = needs(kind, a, b, can);
       if (need && !open) continue;
@@ -139,7 +145,22 @@ function build({ zones, graph, points, can, from, to, allow, ban, open }) {
   // your teleports
   const hubs = new Map();
   const hub = (kind) => hubs.get(kind) || hubs.set(kind, add(null, null, null, { role: "hub" })).get(kind);
+  // who may go where (scripts/globals/waypoint.lua): Adoulin's city to every waypoint, Lower Jeuno and the warp
+  // runes' towns; its field areas to all of those but not to another field waypoint; Lower Jeuno to the city only
+  const waypoint = (p) => {
+    const node = add(p.zone, p.x, p.z, { role: "point", point: p });
+    if (p.wp === "city") step(node, hub("wp-field"), 0, null);
+    if (p.wp === "city" || p.wp === "field") step(node, hub("wp-adoulin"), 0, null);
+    if (p.wp === "jeuno") step(node, hub("wp-jeuno"), 0, null);
+    if (ban.has(`${p.kind}:${p.zone}`)) return;
+    const reached = p.wp === "field" ? ["wp-field"] : p.wp === "city" ? ["wp-adoulin", "wp-jeuno"] : ["wp-adoulin"];
+    for (const h of reached) step(hub(h), node, TIMES.tp, { type: "tp", way: "waypoint" });
+  };
   for (const p of points) {
+    if (p.kind === "waypoint" || p.kind === "rune") {
+      if (adoulin && allow.has("waypoint")) waypoint(p);
+      continue;
+    }
     const crag = p.kind === "crag" ? can?.crags?.[p.zone] : null;
     const net = NETWORKS.includes(p.kind) && allow.has(p.kind);
     if (!net && !(crag && allow.has("crag"))) continue;
@@ -257,7 +278,7 @@ function signature(legs) {
 const arrives = (l) => !!l.point || l.type === "warp" || l.type === "link";
 
 // Every worthwhile way, the quickest and most straightforward first: [{ time, legs, sig, needs: [passes] }].
-// q: { zones, graph, points, can, from, to }. [] when there is none.
+// q: { zones, graph, points, can, from, to, shown }. [] when there is none.
 export function planRoutes(q, most = 5) {
   const run = (allow, ban = new Set(), open = false) => {
     const steps = quickest(build({ ...q, allow: new Set(allow), ban, open }));

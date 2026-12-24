@@ -4,7 +4,8 @@ passes and a mount. Only the game's own ways, never an add-on's or a server comm
 scripts, what the character has from the database. It only reads.
 
 For each character (times and ways are the page's job, atlas/public/js/travel.js):
-  points  [{zone, kind, name, x, z}]   kind home | guide | crag (where a crag teleport lands)
+  points  [{zone, kind, name, x, z}]   kind home | guide | crag (where a crag teleport lands) | waypoint (with
+                                      wp city | field | jeuno: where it may take you) | rune (a warp rune's town)
   links   [{way, name, from, to}]      one way only: outpost, outpost_home, runic
   warp    {name, by, to} | None        to = the home point set in the game
   crags   {zone: {name, by}}
@@ -26,6 +27,7 @@ PASSES = {"airship": 8, "kazham": 9, "boarding": 781, "adoulin": 2156}
 CHOCOBO_LICENSE = 138
 MOUNT_KEYS = range(3072, 3123)
 RUNIC_ACCESS = (782, 909)   # the Runic Portal use permit, the captain's badge
+ADOULIN_CITY = (1, 2)       # waypoint.lua's groups of Western and Eastern Adoulin; 3 to 9 are the field areas
 
 WHM, BLM = 3, 4
 WARP_SPELL, WARP_SPELL_LEVEL = 261, 17
@@ -120,6 +122,38 @@ def parse_outposts(conquest, teleports, regions):
     return out
 
 
+def parse_waypoints(text, zones):
+    """scripts/globals/waypoint.lua -> [{zone, group, bit, name, x, z}]: Adoulin's own waypoints."""
+    out = []
+    for group, x, z, zone, bit, name in re.findall(
+            r"\{\s*\d+,\s*(\d+),\s*\d+,\s*\{\s*(-?[\d.]+),\s*-?[\d.]+,\s*(-?[\d.]+),\s*\d+,\s*"
+            r"xi\.zone\.(\w+)\s*\},\s*(\d+)\s*\},\s*--\s*(.+)", text):
+        if zone in zones:
+            out.append({"zone": zones[zone], "group": int(group), "bit": int(bit), "name": name.strip(),
+                        "x": float(x), "z": float(z)})
+    return out
+
+
+def parse_jeuno_waypoint(text, zones):
+    """(zone, x, z) of the Lower Jeuno waypoint ([100] in waypoint.lua), or None."""
+    m = re.search(r"\[100\]\s*=\s*\{[^{\n]*\{\s*(-?[\d.]+),\s*-?[\d.]+,\s*(-?[\d.]+),\s*\d+,\s*xi\.zone\.(\w+)", text)
+    return (zones[m.group(3)], _num(m.group(1)), _num(m.group(2))) if m and m.group(3) in zones else None
+
+
+def parse_runes(text, zones, key_items):
+    """The warp runes of waypoint.lua: [{zone, x, z, ki}], towns an Adoulin waypoint sends you to while you hold the
+    rune. [200] + n goes with the n-th of runeKeyItems."""
+    held = re.search(r"runeKeyItems\s*=\s*\{(.*?)\}", text, re.S)
+    names = re.findall(r"xi\.keyItem\.(\w+)", held.group(1)) if held else []
+    out = []
+    for index, x, z, zone in re.findall(
+            r"\[(2\d\d)\]\s*=\s*\{[^{\n]*\{\s*(-?[\d.]+),\s*-?[\d.]+,\s*(-?[\d.]+),\s*\d+,\s*xi\.zone\.(\w+)", text):
+        n = int(index) - 200
+        if n < len(names) and names[n] in key_items and zone in zones:
+            out.append({"zone": zones[zone], "x": _num(x), "z": _num(z), "ki": key_items[names[n]]})
+    return out
+
+
 def parse_hardcore(text):
     """hardcore_profiles.lua -> {row: {"HOMEPOINT_TELEPORT": n, "ENABLE_SURVIVAL_GUIDE": n}}."""
     out = {}
@@ -163,6 +197,11 @@ def has_key(blob, ki):
     return at < len(blob) and bool(blob[at] >> (rest % 8) & 1)
 
 
+def has_bit(blob, bit):
+    """A bit of an unlock list kept as bytes (short ones are empty)."""
+    return bit // 8 < len(blob) and bool(blob[bit // 8] >> (bit % 8) & 1)
+
+
 class Travel:
     def __init__(self, server, query, clock=time.time):
         """query(sql, params) -> rows (world_monitor.Database.query)."""
@@ -184,12 +223,17 @@ class Travel:
                         settings[key] = int(m.group(1))
                         break
             nm = nms_info.read_settings(s)
+            waypoints = _read(s, "scripts", "globals", "waypoint.lua")
             self._static = {
                 "home": parse_homepoints(_read(s, "scripts", "globals", "homepoint.lua"), zones),
                 "guide": parse_guides(_read(s, "scripts", "globals", "teleports", "survival_guide_map.lua"), zones),
                 "dest": parse_destinations(teleports),
                 "outposts": parse_outposts(_read(s, "scripts", "globals", "conquest.lua"), teleports,
                                            enum_ids(_read(s, "scripts", "enum", "region.codegen.lua"))),
+                "waypoints": parse_waypoints(waypoints, zones),
+                "jeuno": parse_jeuno_waypoint(waypoints, zones),
+                "runes": parse_runes(waypoints, zones,
+                                     enum_ids(_read(s, "scripts", "enum", "key_item.codegen.lua"))),
                 "profiles": parse_hardcore(_read(s, "modules", "custom", "lua", "hardcore_profiles.lua")),
                 "settings": settings,
                 "off": [key for key, _, _, setting, _ in nms_info.EXPANSIONS if setting and nm.get(setting, 1) == 0],
@@ -228,9 +272,9 @@ class Travel:
         cid, nation, home_zone, home_x, home_z, keys, mjob, mlvl, sjob, slvl = rows[0]
         keys = bytes(keys or b"")
         nation, mlvl = int(nation or 0), int(mlvl or 0)
-        unlocks = self.query("SELECT homepoints, survivals, runic_portal, outpost_sandy, outpost_bastok, outpost_windy "
+        unlocks = self.query("SELECT homepoints, survivals, runic_portal, waypoints, outpost_sandy, outpost_bastok, outpost_windy "
                              "FROM char_unlocks WHERE charid = ?", (cid,))
-        hp, guides, runic, *outposts = unlocks[0] if unlocks else (b"", b"", 0, 0, 0, 0)
+        hp, guides, runic, ways, *outposts = unlocks[0] if unlocks else (b"", b"", 0, b"", 0, 0, 0)
         spells = {int(r[0]) for r in self.query(
             "SELECT spellid FROM char_spells WHERE charid = ? AND spellid IN (%s)"
             % ", ".join(str(i) for i in [WARP_SPELL] + [c[3] for c in CRAGS]), (cid,))}
@@ -273,6 +317,17 @@ class Travel:
                 continue
             crags[zone] = way
             points.append({"zone": zone, "kind": "crag", "name": way["name"], "x": x, "z": z})
+
+        # Adoulin's waypoints you have attuned, Lower Jeuno's with the charter permit, and the towns of your warp runes
+        ways = bytes(ways or b"")
+        points += [{"zone": w["zone"], "kind": "waypoint", "name": "%s waypoint" % w["name"], "x": w["x"], "z": w["z"],
+                    "wp": "city" if w["group"] in ADOULIN_CITY else "field"}
+                   for w in st["waypoints"] if has_bit(ways, w["bit"])]
+        if st["jeuno"] and has_key(keys, PASSES["adoulin"]):
+            zone, x, z = st["jeuno"]
+            points.append({"zone": zone, "kind": "waypoint", "name": "Waypoint", "x": x, "z": z, "wp": "jeuno"})
+        points += [{"zone": r["zone"], "kind": "rune", "name": "Warp rune", "x": r["x"], "z": r["z"]}
+                   for r in st["runes"] if has_key(keys, r["ki"])]
 
         place = lambda zone, x, z: {"zone": zone, "x": x, "z": z}
         warp = None

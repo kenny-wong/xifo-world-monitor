@@ -17,6 +17,7 @@ import world_monitor_travel as travel_info
 TTL_S = 10
 KINDS = ("home", "guide", "outpost", "crag", "runic", "maw", "waypoint")
 MARK_NEAR = 20 ** 2         # a point's mark on the World map stands within this many yalms (squared)
+parse_waypoints, has_bit = travel_info.parse_waypoints, travel_info.has_bit
 ATLAS = os.path.join(paths.HERE, "atlas", "public")
 
 # The regions in the order the page lists them, under the lands they belong to (names as the World map's)
@@ -50,17 +51,6 @@ def parse_maws(text, zones):
         if m.group(1) in zones:
             out.append({"zone": zones[m.group(1)], "bit": int(m.group(2)),
                         "to": (int(m.group(5)), float(m.group(3)), float(m.group(4)))})
-    return out
-
-
-def parse_waypoints(text, zones):
-    """scripts/globals/waypoint.lua -> [{zone, bit, name, x, z}]."""
-    out = []
-    for x, z, zone, bit, name in re.findall(
-            r"\{\s*\d+,\s*\d+,\s*\d+,\s*\{\s*(-?[\d.]+),\s*-?[\d.]+,\s*(-?[\d.]+),\s*\d+,\s*"
-            r"xi\.zone\.(\w+)\s*\},\s*(\d+)\s*\},\s*--\s*(.+)", text):
-        if zone in zones:
-            out.append({"zone": zones[zone], "bit": int(bit), "name": name.strip(), "x": float(x), "z": float(z)})
     return out
 
 
@@ -123,10 +113,6 @@ def build_points(static, maws, waypoints, keys):
 def in_world(point, zone_ok):
     """Whether the point is part of this server: its area is, and for a maw the past it leads to."""
     return zone_ok(point["zone"]) and ("past" not in point or zone_ok(point["past"]))
-
-
-def has_bit(blob, bit):
-    return bit // 8 < len(blob) and bool(blob[bit // 8] >> (bit % 8) & 1)
 
 
 class Teleports:

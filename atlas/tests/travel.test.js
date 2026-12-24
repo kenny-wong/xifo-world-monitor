@@ -104,6 +104,33 @@ test("a crag teleport needs a way to cast it", () => {
   assert.equal(r.legs[0].name, "Dem Ring");
 });
 
+// Adoulin's waypoints: 2 the city, 3 and 4 field areas, 1 Lower Jeuno; no zone lines, so only they connect
+const far = { zones: new Map([1, 2, 3, 4].map((id) => [id, zone(id, [], { exp: id === 1 ? "original" : "soa" })])), graph: new Map() };
+const wp = (zone, at) => ({ zone, kind: "waypoint", wp: at, name: `${at} waypoint`, x: 0, z: 0 });
+const waypoints = [wp(1, "jeuno"), wp(2, "city"), wp(3, "field"), wp(4, "field"), { zone: 1, kind: "rune", name: "Warp rune", x: 50, z: 0 }];
+const adoulin = (from, to, more) => planRoutes({ ...far, points: waypoints, can: {}, shown: new Set(["soa"]),
+  from: { zone: from, x: 0, z: 0 }, to: { zone: to, x: 0, z: 0 }, ...more });
+const arrivals = (r) => r.legs.filter((l) => l.type === "tp").map((l) => l.point.zone);
+
+test("waypoints: Jeuno to the city only, the city to the field, a field area back through the city", () => {
+  assert.deepEqual(arrivals(adoulin(1, 2)[0]), [2]);
+  assert.deepEqual(arrivals(adoulin(1, 3)[0]), [2, 3]);
+  assert.deepEqual(arrivals(adoulin(2, 3)[0]), [3]);
+  assert.deepEqual(arrivals(adoulin(3, 4)[0]), [2, 4]);
+  assert.deepEqual(arrivals(adoulin(3, 1)[0]), [1]);
+});
+
+test("a warp rune's town is reached from an Adoulin waypoint, never left by it", () => {
+  const [r] = adoulin(2, 1, { to: { zone: 1, x: 50, z: 0 } });
+  assert.equal(r.legs[0].point.kind, "rune");
+  assert.deepEqual(arrivals(adoulin(1, 2, { points: [waypoints[1], waypoints[4]], from: { zone: 1, x: 50, z: 0 } })[0] || { legs: [] }), []);
+});
+
+test("waypoints only while the map shows Adoulin and the world has it", () => {
+  assert.deepEqual(adoulin(1, 2, { shown: new Set(["original", "toau"]) }), []);
+  assert.deepEqual(adoulin(1, 2, { can: { off: ["soa"] } }), []);
+});
+
 test("a second teleport area is offered beside the best", () => {
   const routes = ask({ points: [home(1), home(3, 450), home(4)] });
   const arrivals = routes.flatMap((r) => r.legs).filter((l) => l.type === "tp").map((l) => l.point.zone);

@@ -598,6 +598,7 @@ async function main() {
     }
     if (lib.ok) lib.onFilters();
     items?.onFilters();
+    trip?.shownChanged();
     renderList();
     renderLegend();
     updateLinks();
@@ -2362,6 +2363,7 @@ async function main() {
 
   trip = setupTrip({
     viewer, mapEl, byId, graph, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox,
+    shown: () => state.exps,
     showPin: (p) => {
       tripPin = p;
       drawPins();

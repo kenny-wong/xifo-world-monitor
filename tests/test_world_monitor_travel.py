@@ -24,6 +24,10 @@ FILES = {
     AHT_URHGAN_WHITEGATE = 50,
     BASTOK_MINES = 234,
     PORT_BASTOK = 236,
+    BASTOK_MARKETS = 235,
+    LOWER_JEUNO = 245,
+    WESTERN_ADOULIN = 256,
+    YAHSE_HUNTING_GROUNDS = 260,
 }
 """,
     "scripts/enum/region.codegen.lua": "xi.region =\n{\n    RONFAURE = 0,\n    ZULKHEIM = 1,\n}\n",
@@ -72,6 +76,26 @@ local outpostDestinations =
     [xi.region.ZULKHEIM]              = {  148.231,  -7.975,   93.479, 154, 103 }, -- Zulkheim (R)
 }
 """,
+    "scripts/globals/waypoint.lua": """local waypointInfo =
+{
+    [1] = { 0, 1, 5000, { 4.896, 0, -4.789, 33, xi.zone.WESTERN_ADOULIN }, 0 }, -- Platea Triumphus
+    [31] = { 38, 4, 5000, { 321, 0, -199.8, 127, xi.zone.YAHSE_HUNTING_GROUNDS }, 22 }, -- Frontier Station
+    [100] = { nil, 10, 10121, { -33.550, 0, -31.840, 150, xi.zone.LOWER_JEUNO } },
+    [200] = { nil, nil, nil, { 96.642, -0.199, -4.8, 160, xi.zone.NORTHERN_SAN_DORIA } }, -- Northern San d'Oria
+    [201] = { nil, nil, nil, { -176.619, -8, -30.091, 128, xi.zone.BASTOK_MARKETS } }, -- Bastok Markets
+}
+local runeKeyItems =
+{
+    xi.keyItem.SAN_DORIA_WARP_RUNE,
+    xi.keyItem.BASTOK_WARP_RUNE,
+}
+""",
+    "scripts/enum/key_item.codegen.lua": """xi.keyItem =
+{
+    SAN_DORIA_WARP_RUNE = 2248,
+    BASTOK_WARP_RUNE = 2249,
+}
+""",
     "scripts/globals/conquest.lua": """local outposts =
 {
     [xi.region.RONFAURE]  = { zone = xi.zone.WEST_RONFAURE, ki = xi.keyItem.RONFAURE_SUPPLIES, cp = 10, lvl = 10, fee = 100 },
@@ -106,7 +130,7 @@ def bits(*ids):
 class FakeDb:
     def __init__(self, **over):
         self.c = dict(nation=1, home=(236, 39.0, 21.0), keys=keyitems(), mjob=1, mlvl=20, sjob=2, slvl=10,
-                      hp=bits(), guides=bits(), runic=0, outposts=(0, 0, 0), spells=(), items=(), vars={}, owners={})
+                      hp=bits(), guides=bits(), runic=0, ways=b"", outposts=(0, 0, 0), spells=(), items=(), vars={}, owners={})
         self.c.update(over)
         self.asked = 0
 
@@ -117,7 +141,7 @@ class FakeDb:
             return [] if params[0] != "Tester" else [(7, c["nation"], c["home"][0], c["home"][1], c["home"][2], c["keys"],
                                                     c["mjob"], c["mlvl"], c["sjob"], c["slvl"])]
         if "char_unlocks" in sql:
-            return [(c["hp"], c["guides"], c["runic"], *c["outposts"])]
+            return [(c["hp"], c["guides"], c["runic"], c["ways"], *c["outposts"])]
         if "char_spells" in sql:
             return [(i,) for i in c["spells"]]
         if "char_inventory" in sql:
@@ -180,6 +204,15 @@ class TravelTests(unittest.TestCase):
         out = self.of(keys=keyitems(782), runic=1 << 1)
         self.assertEqual(ways(out), [("runic", 79), ("runic", 50)])
         self.assertEqual(ways(self.of(runic=1 << 1)), [])                                # no permit
+
+    def test_waypoints_and_warp_runes(self):
+        self.assertEqual(self.of()["points"], [])
+        out = self.of(ways=bits(0, 22), keys=keyitems(2156, 2249))
+        self.assertEqual([(p["kind"], p["zone"], p["name"], p.get("wp")) for p in out["points"]],
+                         [("waypoint", 256, "Platea Triumphus waypoint", "city"),
+                          ("waypoint", 260, "Frontier Station waypoint", "field"),
+                          ("waypoint", 245, "Waypoint", "jeuno"),
+                          ("rune", 235, "Warp rune", None)])
 
     def test_hardcore_characters(self):
         have = dict(hp=bits(0), guides=bits(0), items=[(28540, 0)])
