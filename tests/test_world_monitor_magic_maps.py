@@ -172,8 +172,8 @@ xi.quest.id =
     write(os.path.join(server, "settings", "main.lua"), "xi.settings.main =\n{\n    RESTRICT_CONTENT = 1,\n    ENABLE_WOTG = 0,\n    ENABLE_SOA = 0,\n}\n")
 
     index = gd.ScriptIndex(server).build()
-    check(len(index.map_texts) == 9 and "scripts/quests/windurst/Smudge.lua" in index.map_texts,
-          "the index keeps the scripts about maps (%s)" % sorted(index.map_texts))
+    check(len(index.kept_texts) == 9 and "scripts/quests/windurst/Smudge.lua" in index.kept_texts,
+          "the index keeps the scripts about maps (%s)" % sorted(index.kept_texts))
     src = mm.Sources(server, index, commands_info.loaded_module_files(server))
     client = {388: {"en": "map of the Jeuno area", "ja": "ジュノ周辺地図", "desc_en": "A map of Batallia Downs and Jeuno.\n", "desc_ja": ""}}
 

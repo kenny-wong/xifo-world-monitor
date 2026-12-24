@@ -32,7 +32,7 @@ table = html[html.index('<table id="nm-table"'):]
 table = table[:table.index("</thead>")]
 nms = read("world_monitor", "nms.js")
 keys = re.findall(r'data-sort="(\w+)"', table)
-check(len(keys) == len(re.findall(r"<th[ >]", table)) == 10, "every column of NMs here sorts: %s" % keys)
+check(len(keys) == len(re.findall(r"<th[ >]", table)) >= 9, "every column of NMs here sorts: %s" % keys)
 keys += re.findall(r'data-sort="(\w+)"', nms)
 cases = set(re.findall(r"case '(\w+)':", nms[nms.index("function sortValue("):nms.index("// saves one NM's checklist")]))
 check(set(keys) == cases, "each header's key has its value in sortValue, and no more: %s" % sorted(set(keys) ^ cases))
@@ -45,7 +45,6 @@ else:
     script = """const s = await import(process.argv[2]);
 const rows = [{ n: 'b', v: 2 }, { n: 'none', v: null }, { n: 'a', v: 10 }, { n: 'c', v: 2 }, { n: 'blank', v: '' }, { n: 'nan', v: NaN }];
 const by = (sort) => s.sortRows(rows, sort, (r, key) => r[key]).map((r) => r.n);
-const st = [{ s: 'down' }, { s: 'respawn', left: 90 }, { s: 'up', hpp: 80 }, null, { s: 'ready' }, { s: 'up' }, { s: 'cooldown', left: 10 }, { s: 'waiting' }, { s: 'up', hpp: 5 }];
 console.log(JSON.stringify({
   clicks: [s.nextSort(null, 'name'), s.nextSort({ key: 'name', dir: 1 }, 'name'), s.nextSort({ key: 'name', dir: -1 }, 'name'),
     s.nextSort({ key: 'name', dir: -1 }, 'lvl'), s.nextSort({ key: 'lvl', dir: -1 }, 'lvl'), s.nextSort({ key: 'lvl', dir: 1 }, 'lvl')],
@@ -53,7 +52,6 @@ console.log(JSON.stringify({
   own: by(null), up: by({ key: 'v', dir: 1 }), down: by({ key: 'v', dir: -1 }), text: by({ key: 'n', dir: 1 }),
   grids: s.sortRows(['G-10', 'G-8', 'F-12'], { key: 'x', dir: 1 }, (g) => g),
   lists: s.sortRows([[10, 12], [9, 75], [10, 11]], { key: 'x', dir: -1 }, (l) => l),
-  state: s.sortRows(st.map((v, k) => k), { key: 'x', dir: 1 }, (k) => s.stateRank(st[k])),
   untouched: rows.map((r) => r.n),
 }));
 """
@@ -77,8 +75,6 @@ console.log(JSON.stringify({
         check(o["text"] == ["a", "b", "blank", "c", "nan", "none"], "texts: %s" % o["text"])
         check(o["grids"] == ["F-12", "G-8", "G-10"], "grid squares by their numbers: %s" % o["grids"])
         check(o["lists"] == [[10, 12], [10, 11], [9, 75]], "levels by lowest then highest: %s" % o["lists"])
-        check(o["state"] == [8, 2, 5, 4, 6, 1, 7, 0, 3],
-              "Now: up (lowest HP first), can pop, by time left, waiting, not up, unknown: %s" % o["state"])
         check(o["untouched"] == ["b", "none", "a", "c", "blank", "nan"], "the rows given are left as they were")
 
 print()

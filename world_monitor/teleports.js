@@ -1,11 +1,14 @@
-// (2.100.0, user 2026-12-24: "missing Character and teleports in My stats") The Teleports page of My stats: this server's
-// home points, survival guides, outposts, crags, Runic Portals, maws and waypoints by region, and which ones you have
-// unlocked, from the "teleports" part of /api/me/character. Names follow the EN | JP switch.
+// The Teleports page of My stats: the teleport points by region, and which ones you have unlocked, from the "teleports"
+// part of the character's data: {lands, seen}. A point's `have` is true, false or null (not known yet). The kinds of point
+// and their names are in tp-own.js. Names follow the EN | JP switch.
 import { areaJa, dual } from './lang.js';
+import { KEYS } from './site.js';
+import { KINDS, fullName, shortName, sumNote } from './tp-own.js';
 
-const KIND_KEY = 'xifo:wm:tp-kind:v1';
-const SHOW_KEY = 'xifo:wm:tp-show:v1';
-export const KINDS = { all: 'All', home: 'Home Points', guide: 'Survival Guides', outpost: 'Outposts', crag: 'Crags', runic: 'Runic Portals', maw: 'Maws', waypoint: 'Waypoints' };
+export { KINDS, shortName };
+
+const KIND_KEY = `${KEYS}tp-kind:v1`;
+const SHOW_KEY = `${KEYS}tp-show:v1`;
 const SHOWS = { all: 'All', missing: 'Missing', have: 'Unlocked' };
 
 const $ = (sel) => document.querySelector(sel);
@@ -13,7 +16,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const read = (key, of) => { try { const v = localStorage.getItem(key); return Object.hasOwn(of, v) ? v : 'all'; } catch { return 'all'; } };
 const keep = (key, v) => { try { localStorage.setItem(key, v); } catch { /* storage blocked */ } };
 
-let data = null;       // {lands}
+let data = null;       // {lands, seen}
 let zone = 0;          // where you are (or were last)
 let kind = read(KIND_KEY, KINDS);
 let show = read(SHOW_KEY, SHOWS);
@@ -22,21 +25,23 @@ const opened = new Map(); // land -> open or not, once you clicked it (else: ope
 // ------------------------------------------------------------------ the parts (DOM-free)
 export const allPoints = (lands) => lands.flatMap((l) => l.regions.flatMap((r) => r.areas.flatMap((a) => a.points)));
 
-// how many of the points are open: {have, of}
+// how many of the points are open: {have, of, known} (known: how many the game has told us about)
 export function tally(points) {
-  return { have: points.filter((p) => p.have).length, of: points.length };
+  return { have: points.filter((p) => p.have === true).length, of: points.length, known: points.filter((p) => p.have != null).length };
 }
 
-// the kinds this server has: "all" and each with a point (no waypoints or maws while their expansion is off)
+// the kinds there are: "all" and each with a point
 export function kindsOf(lands) {
   const there = new Set(allPoints(lands).map((p) => p.kind));
   return Object.keys(KINDS).filter((k) => k === 'all' || there.has(k));
 }
 
+const STATE = { true: ['done', '&#10003;', 'Unlocked'], false: ['', '', 'Not unlocked yet'], null: ['unknown', '?', 'Not known yet'] };
+const stateOf = (p) => STATE[p.have] || STATE.null;
+
 // a point in words, for its hover text: its name, whether you have it, the level it asks for and why it is shut
 export function pointTitle(p) {
-  const name = p.kind === 'runic' ? `Runic Portal: ${p.name}` : p.name;
-  return `${name}: ${p.have ? 'unlocked' : 'not unlocked yet'}${p.level ? `, from level ${p.level}` : ''}${p.note ? ` (${p.note})` : ''}`;
+  return `${fullName(p)}: ${stateOf(p)[2].toLowerCase()}${p.level ? `, from level ${p.level}` : ''}${p.note ? ` (${p.note})` : ''}`;
 }
 
 // the lands with only the points of the chosen kind ('all' or one), to show ('all', 'missing' or 'have'), whose area,
@@ -54,13 +59,11 @@ export function pickTeleports(lands, which, showing, text, jaOf = () => '') {
   })).filter((land) => land.regions.length);
 }
 
-// a point's name as short as it can be beside its area: "Home Point #2" -> "HP #2", "Survival Guide" -> "Guide"
-export const shortName = (p) => ({ home: p.name.replace(/^Home Point/, 'HP'), guide: 'Guide', runic: `Portal: ${p.name}`, maw: 'Maw' }[p.kind] || p.name);
-
 // ------------------------------------------------------------------ drawing
 function chip(p) {
-  const shut = p.have && p.note ? ' shut' : '';
-  return `<li class="tp-chip tp-${p.kind}${p.have ? ' done' : ''}${shut}" title="${esc(pointTitle(p))}"><span class="tp-mark" aria-label="${p.have ? 'Unlocked' : 'Not unlocked yet'}">${p.have ? '&#10003;' : ''}</span>${esc(shortName(p))}</li>`;
+  const [cls, mark, words] = stateOf(p);
+  const classes = ['tp-chip', `tp-${p.kind}`, cls, p.have && p.note ? 'shut' : ''].filter(Boolean).join(' ');
+  return `<li class="${classes}" title="${esc(pointTitle(p))}"><span class="tp-mark" aria-label="${words}">${mark}</span>${esc(shortName(p))}</li>`;
 }
 
 function areaRow(a) {
@@ -95,14 +98,15 @@ function drawList() {
 function drawSum() {
   const points = allPoints(data.lands);
   const all = tally(points);
-  $('#me-pg-teleports').textContent = all.of ? `${all.have} / ${all.of}` : '';
-  $('#tp-sum').innerHTML = kindsOf(data.lands).filter((k) => k !== 'all').map((k) => {
+  const kinds = kindsOf(data.lands).filter((k) => k !== 'all');
+  $('#me-pg-teleports').textContent = all.of && data.seen !== false ? `${all.have} / ${all.of}` : '';
+  $('#tp-sum').innerHTML = sumNote(data) + kinds.map((k) => {
     const t = tally(points.filter((p) => p.kind === k));
-    return `${KINDS[k]} <b>${t.have}</b> / ${t.of}`;
-  }).join(' &middot; ') || 'No teleports found in the game server\'s scripts: is its folder right?';
+    return `${KINDS[k]} <b>${t.known ? t.have : '?'}</b> / ${t.of}`;
+  }).join(' &middot; ');
 }
 
-// character: the answer of /api/me/character; at: the area you are in. Drawn again only when something changed.
+// character: the character's data, with "teleports" in it; at: the area you are in. Drawn again only when something changed.
 let drawn = '';
 export function drawTeleports(character, at = 0) {
   if (!character?.teleports) return;

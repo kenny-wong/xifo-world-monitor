@@ -1,19 +1,14 @@
-"""The Vana'diel Atlas inside the World monitor (the World map tab), and the live data it shows (tested by
-tests/test_world_monitor_atlas.py).
-
-The atlas (atlas/ in this repo, its page in atlas/public) is the same page as vanadiel-map.pages.dev. Served by the
-monitor at /atlas/, it finds the monitor's /api/atlas/ routes and turns its live layers on: you on the map, the NMs
-that are up and their timers, the NMs killed, where to camp for your level, your travel lines, where you were knocked
-out, the heatmap of where you go and stay, and the replay of a session.
+"""The World map tab (atlas/, its page in atlas/public), served at /atlas/, and the live data it shows: you on the map,
+the NMs seen, your travel lines, where you were knocked out, the heatmap of where you go and stay, and the replay of a
+session.
 
 The area maps and the item icons are not files in this repo: the monitor answers atlas/game/maps/<zone>-<map>.webp and
 atlas/game/items/<id>.png from the game client (the HD map pack the game shows, when there is one), so the download
 stays small and nothing of the game is copied into it.
 
-Travel history: the server add-on's player_trail.lua appends where each real player goes to log/player_trail.jsonl
-(a move line every few seconds while you move, one a minute while you stand still, "out" when you log out, "ko" when
-you are knocked out). The monitor copies the new lines, with the NM log's spawns, kills and drops, into its own store
-in the kit folder, logs/atlas/:
+Travel history: the game's side appends where you go to log/player_trail.jsonl (a move line every few seconds while you
+move, one a minute while you stand still, "out" when you log out, "ko" when you are knocked out). The new lines are
+copied, with the NM log's spawns or sightings, kills and drops, into a store of its own (paths.store("atlas")):
   days/<YYYY-MM-DD>.json.gz   that day's points (each placed on its area's map: floor and spot), knockouts, NM events
   thin/<YYYY-MM-DD>.json.gz   (2.42.1) the same day thinned (thin_day): a point every THIN_STEP_S at most, and only
                               the NM events near the time someone played; a long trail (everything kept, a replay of
@@ -58,7 +53,7 @@ OWN_RETRY_S = 30                # a monitor that does not write the store tries 
 READ_MOST = 4 * 1024 * 1024     # bytes read from a log at one go (a long backlog is read over several calls)
 TRAIL_MOST = 20000              # points sent for one trail request at most (longer ranges are thinned)
 FLUSH_EVERY_S = 60              # (2.42.1) the store's files are written at most this often (and when the program ends)
-THIN_STEP_S = 30                # (2.42.1) thin/<day>: a point at least this often (moving, the add-on writes one every few seconds)
+THIN_STEP_S = 30                # (2.42.1) thin/<day>: a point at least this often (moving, there is one every few seconds)
 HEAT_FILE = "heat.json.gz"      # (2.42.1) was heat.json
 FLOORS_V = 1                    # index.json "floors": the days' points have their floor from the whole walk
 MEND_S = 2.0                    # seconds of one go at putting old days' floors right (a long history takes minutes)
@@ -344,12 +339,12 @@ def _take_heat(h, d):
 
 
 class Store:
-    """The travel history and the heatmap in the kit folder's logs/atlas/ (see the module's notes)."""
+    """The travel history and the heatmap in paths.store("atlas") (see the module's notes)."""
 
     def __init__(self, server, folder=None, maps=None, floors=None, nm_index=None, keep_s=KEEP_PLAY_S, day_of=local_day,
                  flush_every=FLUSH_EVERY_S):
         self.server = server or ""
-        self.folder = folder or paths.kit_file("logs", "atlas")
+        self.folder = folder or paths.store("atlas")
         self.maps = maps                # world_monitor_maps.Maps, to put each point on its area's map
         self.floors = floors            # zone -> {map: [y, ...]} (Nms.floor_heights), for the floor
         self.walks = maps_info.Walks()  # the floor of each point from the walk it is part of
@@ -679,10 +674,12 @@ class Store:
             doc["p"].setdefault(name, []).append(p)
             if row.get("walk"):         # (earlier points of the walk may belong to another floor after all)
                 self._refit(doc["p"][name], {(wt, int(wx), int(wz)): mp for wt, wx, wz, mp in row["walk"]})
-            if _num(ev.get("l")) is not None:
-                doc.setdefault("lv", {}).setdefault(name, []).append([t, int(ev["l"]), ev.get("j") or ""])
+            # (level 0 or no job: a line written before the game had filled in the job)
+            lvl, job = (_num(ev.get("l")) or None), ev.get("j") or ""
+            if lvl and job:
+                doc.setdefault("lv", {}).setdefault(name, []).append([t, int(lvl), job])
             lastpt[name] = p
-            self._saw(name, p, _num(ev.get("l")), ev.get("j") or "")
+            self._saw(name, p, lvl, job)
             s = open_s.get(name)
             if s and t - s["end"] > SESSION_GAP_S:
                 self._close(name)
@@ -1210,10 +1207,10 @@ class Store:
                     if k[1] == who and abs(k[0] - t) <= 5 and k[9] is not None and k[10]:
                         return {"name": who, "lvl": int(k[9]), "job": k[10]}
         for key in reversed(keys[max(0, at - LEVEL_BACK_DAYS):at]):
-            lines = [r for r in (doc(key).get("lv") or {}).get(who) or [] if r[0] < t]
+            lines = [r for r in (doc(key).get("lv") or {}).get(who) or [] if r[0] < t and r[1] and r[2]]
             if lines:
                 r = max(lines, key=lambda r: r[0])
-                return {"name": who, "lvl": int(r[1]), "job": r[2] or ""} if r[2] else None
+                return {"name": who, "lvl": int(r[1]), "job": r[2]}
         return None
 
     def heat_of(self, name, zone=None):

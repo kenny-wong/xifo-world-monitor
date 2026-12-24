@@ -1,20 +1,19 @@
-"""The My stats tab's quest and mission guide (2.73.0, user 2026-12-14: "When I click on the mission/quests, it directly
-show me how to do the quest/mission with detail text (jp and english) and images. And if the key item and item I need.
-Show it as checklist that I own or not, and show how to get it."). DOM-free; tested by tests/test_world_monitor_guide.py.
+"""The My stats tab's quest and mission guide: how to do a quest or mission, with its text and pictures, and the items and
+key items it needs as a checklist of what you own and how to get the rest. DOM-free.
 
 What a guide holds, and where it comes from:
   * the game's own quest log text (who gives it, what to do), English and Japanese: the client's d_msg logs (the
     second text of each entry; world_monitor_stats.read_dmsg).
-  * the server's script of the quest or mission (scripts/quests/**, scripts/missions/**, the "interaction framework"
-    ones): the places (the "!pos" lines at its top), the NPCs in each area, the items traded and checked, the key
-    items checked and handed out (and where), what is taken back, and the reward. Read with patterns, not run.
-  * whether you have each: char_inventory (every bag) and chars.keyitems; gil.
-  * how to get each: for a key item, where this script (or any other script) hands it out; for an item, the monsters
-    that drop it (mob_droplist + mob_groups), the shops that sell it (the NPC scripts' stock tables), the recipes that
-    make it (synth_recipes), what is on the auction house now, and where this script hands it out.
-  * the walkthrough from the wikis, fetched when asked and kept in the kit (logs/stats/wiki/): BG Wiki (English, its
+  * the script of the quest or mission (ScriptIndex reads LandSandBoat's scripts/quests/** and scripts/missions/**, the
+    "interaction framework" ones): the places (the "!pos" lines at its top), the NPCs in each area, the items traded and
+    checked, the key items checked and handed out (and where), what is taken back, and the reward. Read with patterns,
+    not run.
+  * whether you have each: every bag, your key items and gil (the caller gives them).
+  * how to get each: for a key item, where a script hands it out; for an item, the monsters that drop it, the shops that
+    sell it (the NPC scripts' stock tables), the recipes that make it, and where this script hands it out.
+  * the walkthrough from the wikis, fetched when asked and kept in the folder given to Wiki: BG Wiki (English, its
     MediaWiki API) and FF11用語辞典 (Japanese, its title search). Their HTML is cut down to plain tags here and their
-    pictures are served through the monitor (/api/guide/img), so the page keeps its strict content policy.
+    pictures are served through the program (/api/guide/img), so the page keeps its strict content policy.
 """
 import hashlib
 import html
@@ -30,9 +29,9 @@ import urllib.request
 
 import world_monitor_atlas as atlas_info
 import world_monitor_maps as maps_info
+import world_monitor_site as site
 import world_monitor_stats as stats_info
 
-UA = "xifo-world-monitor (local quest guide)"
 WIKI_KEEP_S = 30 * 86400        # a wiki page kept this long before it is fetched again
 WIKI_CLEAN_V = 3                # pages kept by an older _Cleaner are fetched again (3: hover boxes' big pictures)
 WIKI_TIMEOUT_S = 12
@@ -55,7 +54,7 @@ INSTANCED = {37, 38, 39, 40, 41, 42, 55, 56, 63, 66, 69, 77, 134, 135, 185, 186,
 KEY_ITEM_BITS, KEY_TABLE_BYTES = 512, 128   # chars.keyitems: tables of 512 (64 bytes owned + 64 bytes seen)
 
 KI_REF = r"xi\.(?:keyItem|ki)\.([A-Z0-9_]+)"
-MAPS_IN_SCRIPT = re.compile(r"\.MAP_OF_|xi\.maps\.onTrigger|xi\.besieged\.onTrigger|hourglassAndCurrencyExchangeNPCOnTrigger")
+
 ITEM_REF = r"xi\.item\.([A-Z0-9_]+)"
 
 
@@ -298,12 +297,11 @@ class ScriptIndex:
         self.ki_sources = {}    # KI name -> [{"kind": "q" | "m" | "npc" | "mob", ...}]
         self.shops = {}         # ITEM name -> [{"zone": folder, "npc", "price"}]
         self.npc_at = {}        # (zone id, NPC script name) -> {"name", "pos"} (data/zones/*/npcs.yaml)
-        self.map_texts = {}     # (2.96.0) path -> text of the scripts that name a magical map or sell some, kept for
-        #                         world_monitor_magic_maps.py
+        self.kept_texts = {}    # path -> text of the scripts site.KEPT_SCRIPTS finds something in, for other readers
 
-    def _keep_for_maps(self, path, text):
-        if MAPS_IN_SCRIPT.search(text):
-            self.map_texts[os.path.relpath(path, self.server).replace("\\", "/")] = text
+    def _keep(self, path, text):
+        if site.KEPT_SCRIPTS and re.search(site.KEPT_SCRIPTS, text):
+            self.kept_texts[os.path.relpath(path, self.server).replace("\\", "/")] = text
 
     def build(self):
         with self.lock:
@@ -323,7 +321,7 @@ class ScriptIndex:
                             continue
                         rec = read_script(text)
                         rec["file"] = os.path.relpath(path, self.server).replace("\\", "/")
-                        self._keep_for_maps(path, text)
+                        self._keep(path, text)
                         self.scripts.setdefault(owner, rec)
                         for ki, wheres in rec["ki_given"].items():
                             for where in wheres:
@@ -342,7 +340,7 @@ class ScriptIndex:
                         continue
                     text = stats_info._read(os.path.join(dirpath, f))
                     if part[1] == "npcs":
-                        self._keep_for_maps(os.path.join(dirpath, f), text)
+                        self._keep(os.path.join(dirpath, f), text)
                     who = f[:-4]
                     if part[1] == "npcs" and "xi.shop." in text:
                         for item, price in re.findall(r"\{\s*" + ITEM_REF + r"\s*,\s*(\d+)", text):
@@ -400,7 +398,7 @@ def key_item_names(game, dat_path=maps_info.dat_path):
 
 
 def open_bags(used, sizes):
-    """(2.100.1) The bags a character has, empty ones too: [{"bag", "used", "size" (None: not known)}] in the game's order.
+    """The bags a character has, empty ones too: [{"bag", "used", "size" (None: not known)}] in the game's order.
     used: {bag: slots taken}; sizes: {bag: its slots}, 0 for a bag that is not open."""
     out = []
     for bag in BAG_ORDER:
@@ -414,14 +412,6 @@ def has_key_item(blob, ki):
     data = bytes(blob or b"")
     at = (ki // KEY_ITEM_BITS) * KEY_TABLE_BYTES + (ki % KEY_ITEM_BITS) // 8
     return at < len(data) and bool(data[at] >> (ki % 8) & 1)
-
-
-def key_items_held(blob):
-    """(2.100.0) Every key item id of chars.keyitems that is held."""
-    data = bytes(blob or b"")
-    return [table * KEY_ITEM_BITS + i * 8 + bit for table in range((len(data) + KEY_TABLE_BYTES - 1) // KEY_TABLE_BYTES)
-            for i, byte in enumerate(data[table * KEY_TABLE_BYTES:table * KEY_TABLE_BYTES + KEY_ITEM_BITS // 8])
-            for bit in range(8) if byte >> bit & 1]
 
 
 # ---------------------------------------------------------------- the wikis
@@ -604,7 +594,7 @@ class Wiki:
 
     @staticmethod
     def _fetch(url):
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en,ja"})
+        req = urllib.request.Request(url, headers={"User-Agent": site.GUIDE_AGENT, "Accept-Language": "en,ja"})
         with urllib.request.urlopen(req, timeout=WIKI_TIMEOUT_S) as r:
             return r.geturl(), r.read(IMG_MOST + 1), r.headers.get("Content-Type", "")
 

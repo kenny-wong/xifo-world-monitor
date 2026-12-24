@@ -172,8 +172,8 @@ class CharacterTests(unittest.TestCase):
     def test_key_items_held(self):
         blob = bytearray(keyitems(8, 511, 512, 3073))
         blob[64] = 255                                              # "seen", not held
-        self.assertEqual(guide.key_items_held(bytes(blob)), [8, 511, 512, 3073])
-        self.assertEqual(guide.key_items_held(None), [])
+        self.assertEqual(tp.key_items_held(bytes(blob)), [8, 511, 512, 3073])
+        self.assertEqual(tp.key_items_held(None), [])
 
     def test_jobs_shown_are_the_unlocked_ones(self):
         db = wm.Database.__new__(wm.Database)
@@ -266,7 +266,7 @@ class PageTests(unittest.TestCase):
         out = self.node("teleports.js", "[m.tally(m.allPoints(A[0])), m.kindsOf(A[0]), %s(m.pickTeleports(A[0], 'all', 'missing', '')), "
                         "%s(m.pickTeleports(A[0], 'home', 'have', '')), %s(m.pickTeleports(A[0], 'outpost', 'all', 'gusta ja')), "
                         "m.pickTeleports(A[0], 'all', 'all', 'nowhere').length, m.pointTitle(m.allPoints(A[0])[2])]" % (names, names, names), lands)
-        self.assertEqual(out, [{"have": 2, "of": 3}, ["all", "home", "outpost"], ["HP #2"], ["HP #1"], ["Outpost"], 0,
+        self.assertEqual(out, [{"have": 2, "of": 3, "known": 3}, ["all", "home", "outpost"], ["HP #2"], ["HP #1"], ["Outpost"], 0,
                                "Outpost: unlocked, from level 10 (closed while the region is held by Bastok)"])
 
     def test_character(self):

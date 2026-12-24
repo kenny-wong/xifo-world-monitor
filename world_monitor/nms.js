@@ -9,7 +9,8 @@ import { POS, WORLD_POS, EAST_POS, EAST_SKETCH, SHORT, NATION_TITLE, isCapital, 
 import { featureMissing } from './monitor-state.js';
 import { attachZoom, homeView, pictureTransform, project, zoomText } from './map-zoom.js';
 import { areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
-import { markHeads, nextSort, savedSort, sortRows, stateRank } from './nm-sort.js';
+import { markHeads, nextSort, savedSort, sortRows } from './nm-sort.js';
+import { stateRank } from './nm-state.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

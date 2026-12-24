@@ -1,9 +1,9 @@
-// (2.85.0, user 2026-12-22: "Add sorting function on the NM tab") the column headers of the NMs tab's tables: "NMs
-// here", Up now and the NMs found by name. A click sorts by that column, a second one the other way round, a third one
+// The column headers of the NMs tab's tables. A click sorts by that column, a second one the other way round, a third one
 // puts the table's own order back. All DOM-free (tested in Node) but markHeads.
+import { SORT_HIGH_FIRST } from './site.js';
 
-// levels and "Up for" start with the highest / longest, every other column starts from the top of its own order
-const HIGH_FIRST = new Set(['lvl', 'upfor']);
+// these start with the highest / longest, every other column starts from the top of its own order
+const HIGH_FIRST = new Set(SORT_HIGH_FIRST);
 
 // the sort after a click on column `key`: sort = { key, dir: 1 | -1 } or null (the table's own order)
 export function nextSort(sort, key) {
@@ -39,20 +39,6 @@ export function sortRows(rows, sort, valueOf) {
       return sort.dir * compare(a, b);
     })
     .map(([row]) => row);
-}
-
-// the Now column: up (lowest HP first), then can pop, then by the time left, waiting, not up; nothing known: no value
-export function stateRank(st) {
-  switch (st?.s) {
-    case 'up': return [0, st.hpp ?? 101];
-    case 'ready': return [1, 0];
-    case 'respawn':
-    case 'cooldown':
-    case 'hours': return [2, st.left ?? 0];
-    case 'waiting': return [3, 0];
-    case 'down': return [4, 0];
-    default: return null;
-  }
 }
 
 // marks the headers under `root` that can be sorted: which one is, which way, and reachable by keyboard

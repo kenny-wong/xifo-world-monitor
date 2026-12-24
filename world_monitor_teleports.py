@@ -12,6 +12,7 @@ import re
 import time
 
 import world_monitor_paths as paths
+from world_monitor_guide import KEY_ITEM_BITS, KEY_TABLE_BYTES
 import world_monitor_travel as travel_info
 
 TTL_S = 10
@@ -224,3 +225,11 @@ class Teleports:
                     out["%d:%s:%d" % (zone, p["kind"], nth)] = int(have)
         self._marks[name] = (now, out)
         return out
+
+
+def key_items_held(blob):
+    """(2.100.0) Every key item id of chars.keyitems that is held."""
+    data = bytes(blob or b"")
+    return [table * KEY_ITEM_BITS + i * 8 + bit for table in range((len(data) + KEY_TABLE_BYTES - 1) // KEY_TABLE_BYTES)
+            for i, byte in enumerate(data[table * KEY_TABLE_BYTES:table * KEY_TABLE_BYTES + KEY_ITEM_BITS // 8])
+            for bit in range(8) if byte >> bit & 1]

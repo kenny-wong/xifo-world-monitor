@@ -871,7 +871,8 @@ import world_monitor_walk as walk_info
 #          cards, and a click on the name opens the area too; a route's start is a ring round the dungeon, not a dot on it
 #          (user, 2026-12-24: "difficult to click onto, and it is not obvious")
 #   2.106.3 No new functions: the World map's files were tidied; the NM hover box changes language at once
-VERSION = "2.106.3"
+#   2.106.4 No new functions: the files of My stats, the quest guide and the travel history were tidied
+VERSION = "2.106.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1988,7 +1989,7 @@ class Monitor:
         if self.key_names is None:
             self.key_names = guide_info.key_item_names(self.cfg.get("ffxi_client_dir") or "")
         keys = []
-        for ki in guide_info.key_items_held(blob):
+        for ki in teleports_info.key_items_held(blob):
             name = self.key_names.get(ki) or {}
             keys.append({"id": ki, "en": name.get("en") or "Key item #%d" % ki, "ja": name.get("ja") or ""})
         items = {}

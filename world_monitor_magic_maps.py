@@ -200,7 +200,7 @@ def npc_quest(text, quest_names):
 
 
 class Sources:
-    """Where each map comes from on a server. index: the ScriptIndex (its map_texts hold the scripts that name a map or
+    """Where each map comes from on a server. index: the ScriptIndex (its kept_texts hold the scripts that name a map or
     are a map shop's NPC); modules: the paths of the module files the server loads."""
 
     def __init__(self, server, index, modules=()):
@@ -210,7 +210,7 @@ class Sources:
         self.npcs = {}          # map -> [(zone folder, NPC)] that give it
         self.sold = {}          # map -> [(zone folder, NPC, price, currency)] on another trader's list
         quest_names, mission_names = guide_info.log_ids(self.server)
-        for path, text in sorted(index.map_texts.items()):
+        for path, text in sorted(index.kept_texts.items()):
             part = path.split("/")
             if part[1] != "zones":
                 owner = guide_info.script_owner(text, quest_names, mission_names)
