@@ -69,6 +69,7 @@ import world_monitor_commands as commands_info
 import world_monitor_control as control_info
 import world_monitor_features as features_info
 import world_monitor_guide as guide_info
+import world_monitor_item_book as book_info
 import world_monitor_items as items_info
 import world_monitor_magic_maps as magic_info
 import world_monitor_maps as maps_info
@@ -846,7 +847,10 @@ import world_monitor_walk as walk_info
 #          (user, 2026-12-24: "we use route mean we want to play like normal to get there")
 #   2.101.0 Live Players: Online now also says the most who played at the same time, in the last 24 hours and ever
 #          (user, 2026-12-24: "show max online count at the same time")
-VERSION = "2.101.0"
+#   2.102.0 My stats, Character: point at an item in your bags to see it as the game shows it, what it is used for (NMs,
+#          quests, missions, trades, crafts, guild points) and where you have it or wear it; click it to keep that open and
+#          use its links (user, 2026-12-24: "hover on the item in bags should show the detail")
+VERSION = "2.102.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1323,6 +1327,32 @@ class Database:
             "SELECT itemId, location, SUM(quantity) FROM char_inventory WHERE charid = ? AND itemId <> 65535 "
             "GROUP BY itemId, location", (char_id,))]
 
+    def worn(self, char_id):
+        """(2.102.0) [(item id, equipment slot)] of what a character has equipped."""
+        return [(int(i), int(s)) for i, s in self.query(
+            "SELECT i.itemId, e.equipslotid FROM char_equip e JOIN char_inventory i ON i.charid = e.charid "
+            "AND i.location = e.containerid AND i.slot = e.slotid WHERE e.charid = ?", (char_id,))]
+
+    def item_facts(self, item_id):
+        """(2.102.0) What this server says of an item, for its box (world_monitor_item_book.item_box)."""
+        rows = self.query("SELECT b.type, b.aH, b.stackSize, b.flags, e.level, e.jobs, e.slot, w.skill FROM item_basic b "
+                          "LEFT JOIN item_equipment e ON e.itemId = b.itemid LEFT JOIN item_weapon w ON w.itemId = b.itemid "
+                          "WHERE b.itemid = ?", (item_id,))
+        if not rows:
+            return {}
+        kind, ah, stack, flags, level, jobs, slot, skill = (int(v or 0) for v in rows[0])
+        return {"t": kind, "c": ah, "stack": stack, "rare": bool(flags & book_info.RARE), "ex": bool(flags & book_info.EX),
+                "lv": level, "j": jobs, "s": slot, "w": skill}
+
+    def item_recipes(self, item_id, content_ok=None):
+        """(2.102.0) The recipes that use an item, and the guilds that take it for points (book_info.craft_uses)."""
+        rows = self.query(
+            "SELECT Desynth, Wood, Smith, Gold, Cloth, Leather, Bone, Alchemy, Cook, Crystal, Ingredient1, Result, content_tag "
+            "FROM synth_recipes WHERE ? IN (Crystal, Ingredient1, Ingredient2, Ingredient3, Ingredient4, Ingredient5, "
+            "Ingredient6, Ingredient7, Ingredient8)", (item_id,))
+        recipes = [r[:12] for r in rows if content_ok is None or content_ok(r[12])]
+        return recipes, self.query("SELECT guildid, `rank`, points FROM guild_item_points WHERE itemid = ?", (item_id,))
+
     def bag_slots(self, char_id):
         """(2.100.1) ({bag: slots taken}, {bag: its size, 0 while it is not open}) of a character's bags. The size of
         Storage hangs on the furniture placed, so it is not known here."""
@@ -1448,6 +1478,7 @@ class Monitor:
         self.nms.items = items_info.Items(cfg.get("ffxi_client_dir") or "")
         # (2.79.0) a trade's summary on a drop: the items' Japanese names and the quest's name from the client
         self.nms.items_ja = items_info.Items(cfg.get("ffxi_client_dir") or "", files=items_info.JA_FILES)
+        self.item_book = book_info.ItemBook(os.path.join(PAGE_DIR, "item_book.json.gz"))     # (2.102.0) what each item is for
         self.nms.quest_name = lambda log, qid: self.story_name("q", log, qid)
         # (2.84.0) your level and job at NM kills and deaths logged before the NM log carried them: travel history
         self.nms.levels_at = lambda asks: self.atlas_store().levels_at(asks)
@@ -1947,11 +1978,32 @@ class Monitor:
                                     "ja": (self.nms.items_ja.text(iid) or {}).get("name") or ""}
             rec["count"] += count
             rec["bags"].append({"bag": guide_info.BAGS.get(bag, "Bag %d" % bag), "n": count})
+        for iid, slot in sorted(self.db.worn(char_id), key=lambda r: r[1]):
+            if iid in items:
+                items[iid].setdefault("worn", []).append(slot)
         by_name = lambda r: r["en"].lower()
         return {"char": char_id, "jobs": self.db.all_jobs(char_id), "gil": gil, "rank": c["rank"],
                 "rankpoints": self.db.rank_points(char_id), "keyitems": sorted(keys, key=by_name),
                 "items": sorted(items.values(), key=by_name), "bags": guide_info.open_bags(*self.db.bag_slots(char_id)),
                 "teleports": self.teleports.of(char_id, self.zone_open(), self.db.zones(), self.maps.region_names())}
+
+    def item_box(self, iid):
+        """(2.102.0) GET /api/item/box?id=: an item as the game shows it, what it is used for and its crafts, by this
+        server's own values where the database has them (world_monitor_item_book.py)."""
+        settings = nms_info.read_settings(self.paths["server"])
+        record = self.nms.items.record(iid)
+        facts = book_info.client_facts(record) if record else {}
+        try:
+            facts.update(self.db.item_facts(iid))
+            recipes, guilds = self.db.item_recipes(iid, lambda tag: nms_info.content_on(tag, settings))
+        except Exception:               # (the database is away: what the client and the scripts say)
+            recipes, guilds = [], []
+        name = lambda i: {"en": self.nms.item_name(i), "ja": (self.nms.items_ja.text(i) or {}).get("name") or ""}
+        uses = self.item_book.uses(iid, self.zone_open(), lambda exp: settings.get("ENABLE_" + exp, 1) != 0)
+        if not (facts or uses or recipes):
+            return None
+        return book_info.item_box(iid, facts, self.nms.uses_rows(uses), book_info.craft_uses(iid, recipes, guilds, name),
+                                  (self.nms.items.text(iid), self.nms.items_ja.text(iid)), self.nms.items.icon_png(iid))
 
     def zone_open(self):
         """(2.100.0) zone -> whether the area is part of this server: open, and its expansion on."""
@@ -2249,6 +2301,10 @@ def make_handler(monitor):
                         row = monitor.nms.detail(idx)
                         return self.send(200, row) if row else self.send(404, {"error": "no such NM"})
                     return self.send(200, monitor.nms.photo(idx) or {"src": None})
+                if url.path == "/api/item/box":               # (2.102.0) an item of the Character page's bags
+                    iid = (parse_qs(url.query).get("id") or [""])[0]
+                    box = monitor.item_box(int(iid)) if iid.isdecimal() and 0 < int(iid) < 65535 else None
+                    return self.send(200, box) if box else self.send(404, {"error": "no such item"})
                 if url.path == "/api/item/icon":
                     try:
                         item_id = int((parse_qs(url.query).get("id") or [""])[0])

@@ -1,6 +1,7 @@
 // (2.100.0, user 2026-12-24: "missing Character and teleports in My stats") The Character page of My stats: every job's
 // level, gil and rank, the key items and everything in the bags, from /api/me/character (the game's database). Names
 // follow the EN | JP switch.
+import { setupItemTip } from './item-tip.js';
 import { dual } from './lang.js';
 
 export const JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG',
@@ -82,7 +83,7 @@ function drawItems() {
   const there = inBag(data.items, bag);
   const rows = findRows(there, $('#ch-items-q').value);
   $('#ch-items-count').textContent = `${fmt(rows.length)}`;
-  $('#ch-items tbody').innerHTML = rows.map((it) => `<tr><td><img class="ch-icon" src="/api/item/icon?id=${it.id}" alt="" width="24" height="24" loading="lazy">${dual(it.en, it.ja)}</td>`
+  $('#ch-items tbody').innerHTML = rows.map((it, k) => `<tr data-iid="${it.id}" tabindex="${k ? -1 : 0}"><td><img class="ch-icon" src="/api/item/icon?id=${it.id}" alt="" width="24" height="24" loading="lazy">${dual(it.en, it.ja)}</td>`
     + `<td class="num">${fmt(it.count)}</td><td class="muted">${it.bags.map((b) => `${esc(b.bag)}${it.bags.length > 1 ? ` ${fmt(b.n)}` : ''}`).join(', ')}</td></tr>`).join('')
     || `<tr><td colspan="3" class="muted">${there.length ? 'No item by that name here' : bag ? 'This bag is empty' : 'No items yet'}</td></tr>`;
 }
@@ -111,6 +112,7 @@ export function setupCharacter() {
     try { localStorage.setItem(BAG_KEY, bag); } catch { /* storage blocked */ }
     if (data) drawItems();
   });
+  setupItemTip($('#ch-items'), (id) => data?.items.find((it) => it.id === id)); // point at an item: what it is
   // an item with no icon in the client leaves no broken picture
   $('#ch-items').addEventListener('error', (e) => { if (e.target.classList.contains('ch-icon')) e.target.style.visibility = 'hidden'; }, true);
 }

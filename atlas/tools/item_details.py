@@ -75,16 +75,8 @@ def ja_strings(record):
 class JaItems(wi.Items):
     """The World monitor's reader on the Japanese item files."""
 
-    def _index(self):
-        if self.files is not None:
-            return self.files
-        saved = wi.ITEM_FILES
-        wi.ITEM_FILES = JA_FILES
-        try:
-            self.files = None
-            return super()._index()
-        finally:
-            wi.ITEM_FILES = saved
+    def __init__(self, game_dir, cache_dir=None):
+        super().__init__(game_dir, cache_dir, files=JA_FILES)
 
     def text(self, item_id):
         if item_id not in self.texts:

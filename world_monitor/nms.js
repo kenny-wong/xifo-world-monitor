@@ -1268,7 +1268,7 @@ export function chanceCells(it) {
 
 // (2026-12-07) what an item is used for (world_monitor_nms.py uses_of): one line each, the same NPC in many areas
 // on one line ("Traded to Relic in 16 areas"); a pop names the NM as a link that opens its card
-export function usesLines(uses) {
+export function usesLines(uses, link = esc) { // link: how a name to look up is written (the item box: a wiki link)
   const out = [];
   const trades = new Map();
   for (const u of uses || []) {
@@ -1287,14 +1287,14 @@ export function usesLines(uses) {
     if (u.trade) {
       const areas = trades.get(u.key);
       const where = areas.length > 1 ? `<span title="${esc(areas.join(', '))}">in ${areas.length} areas</span>` : `(${esc(areas[0])})`;
-      return `<span class="iuse-k">Trade</span> ${u.trade === '???' ? 'at a ???' : `to ${esc(u.trade)}`} ${where}${sumHtml(u.use)}`;
+      return `<span class="iuse-k">Trade</span> ${u.trade === '???' ? 'at a ???' : `to ${link(u.trade)}`} ${where}${sumHtml(u.use)}`;
     }
     if (u.k === 'pop') {
-      const nm = u.i != null ? `<a href="#" class="iuse-nm" data-goto-zone="${u.zone}" data-goto-i="${u.i}">${esc(u.nm)}</a>` : esc(u.nm);
+      const nm = u.i != null ? `<a href="#" class="iuse-nm" data-goto-zone="${u.zone}" data-goto-i="${u.i}">${esc(u.nm)}</a>` : link(u.nm);
       return `<span class="iuse-k iuse-pop">Pops</span> ${nm} at ${esc(u.npc)}${u.area ? ` (${esc(u.area)})` : ''}`;
     }
     const label = { battle: 'Opens', quest: 'Quest', mission: 'Mission' }[u.k] || esc(u.k);
-    return `<span class="iuse-k">${label}</span> ${esc(u.name)}${u.area ? ` (${esc(u.area)})` : ''}${sumHtml(u)}`;
+    return `<span class="iuse-k">${label}</span> ${link(u.name)}${u.area ? ` (${esc(u.area)})` : ''}${sumHtml(u)}`;
   });
 }
 
@@ -1676,6 +1676,7 @@ export async function refreshNms() {
       if (S.linkedNm) S.sel = S.cat.nms.find((n) => n.zone === S.zone && n.name === S.linkedNm)?.i ?? null;
       if (!S.exps.size) S.cat.expansions.filter((e) => e.on).forEach((e) => S.exps.add(e.id));
       openYourArea();
+      if (S.asked) { pickZone(S.asked.zone, S.asked.i); S.asked = null; }
     }
     if (!S.cat) return;
     if (live.status !== 'fulfilled') throw live.reason;
@@ -1914,6 +1915,8 @@ export function setupNms() {
     $('#tip').hidden = true;
     pickZone(Number(a.dataset.gotoZone), Number(a.dataset.gotoI));
   });
+  // (2.102.0) an NM named in the item box of the Character page: its card, once the list is here
+  window.addEventListener('wm-open-nm', (e) => { if (S.cat) pickZone(e.detail.zone, e.detail.i); else S.asked = e.detail; });
   // (2.20.0) closing the picked NM's column
   const closePick = () => { S.sel = null; drawAll(); };
   $('#nm-pick-close').addEventListener('click', closePick);

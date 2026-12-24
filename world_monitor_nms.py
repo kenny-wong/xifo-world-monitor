@@ -1354,10 +1354,13 @@ class Nms:
         """(2026-12-07) What an item is used for, from nm_data.json's uses (tools/nm_item_uses.py), for the card:
         [{"k": "pop", "nm", "zone", "area", "npc", "i": the NM's index or None}, {"k": "battle" / "quest" / "mission" /
         "trade", "name", "area"}]."""
-        data = self._data()
-        zones = data.get("zones") or {}
+        return self.uses_rows((self._data().get("uses") or {}).get(slug))
+
+    def uses_rows(self, uses):
+        """uses_of for a list of uses as the data files hold them (the item box of the Character page has its own)."""
+        zones = self._data().get("zones") or {}
         out = []
-        for use in (data.get("uses") or {}).get(slug) or []:
+        for use in uses or []:
             if not isinstance(use, list) or len(use) < 3:
                 continue
             if use[0] == "pop" and len(use) >= 4:

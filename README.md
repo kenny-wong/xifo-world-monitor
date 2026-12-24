@@ -185,7 +185,9 @@ Your character's own record, one of your characters at a time, on six pages: **O
   visit), and **levels reached** for each job.
 - **Character**: your gil, rank and rank points, the level of every job you have unlocked, every key item you hold, and
   every item you own with its count and which bags it is in; pick one bag to see only that, and how
-  full it is.
+  full it is. Point at an item to see it as the game shows it (slot, races, stats, level, jobs), what it is used for
+  (the NM it calls, quests, missions, battlefields, trades, crafts and guild points) and where you have it, or what you
+  wear it on. Click it to keep that open: names open their wiki page, an NM opens its card.
 - **Maps**: the magical maps (the key items that show an area's map in the game) by region, with a tick on each one you
   hold. For the others it says where to get them on your server: which towns' map shops sell it and for how much, the
   quest or mission (click it for its guide), the treasure chest or coffer, or the trader, with map squares that pop up
@@ -314,7 +316,7 @@ only when it starts). The page says so until you do.
 | `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |
 | `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `player_trail.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
-| `tools/` | data makers (`make_nm_data.py` with `nm_quest_pops.py`, `make_map_table.py`, `make_regions.py`), `nm_data_check.py` (are the NM list's mob ids the server's?), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
+| `tools/` | data makers (`make_nm_data.py` with `nm_quest_pops.py`, `make_item_book.py` (what every item is used for), `make_map_table.py`, `make_regions.py`), `nm_data_check.py` (are the NM list's mob ids the server's?), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
 | `tests/` | one script per part |
 | `docs/screenshots/` | the pictures in this README |
 

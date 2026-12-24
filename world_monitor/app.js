@@ -305,7 +305,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.101.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.102.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -453,6 +453,9 @@ window.addEventListener('wm-map-spot', (e) => {
   saveView();
   sendSpot();
 });
+
+// (2.102.0) an NM named in the item box of the Character page: the NMs tab with its card (nms.js picks it)
+window.addEventListener('wm-open-nm', () => { showTab('nms'); saveView(); refreshTab(); });
 
 // a typed address or a link with another #tab= switches tabs too
 window.addEventListener('hashchange', () => {

@@ -29,29 +29,38 @@ ELEMENT_MARKS = {0x1F: "[Fire]", 0x20: "[Ice]", 0x21: "[Wind]", 0x22: "[Earth]",
                  0x25: "[Light]", 0x26: "[Dark]"}
 
 
+JA_MARKS = dict(zip(ELEMENT_MARKS, ("【火】", "【氷】", "【風】", "【土】", "【雷】", "【水】", "【光】", "【闇】")))
+
+
 def unrotate(data):
     """Undo the item DATs' byte rotation (each byte rotated right by 5 bits)."""
     return bytes(((b >> 5) | (b << 3)) & 0xFF for b in data)
 
 
-def decode_text(raw):
-    """An item text: FFXI's element marks as words, the rest as Shift JIS (plain ASCII for the English client)."""
+def decode_text(raw, ja=False):
+    """An item text: FFXI's element marks as words, the rest as Shift JIS (plain ASCII for the English client). ja: a
+    Japanese text, where 0xEF can also be the second byte of a character."""
+    marks = JA_MARKS if ja else ELEMENT_MARKS
     out, chunk, i = [], bytearray(), 0
     while i < len(raw):
         b = raw[i]
         if b == 0xEF and i + 1 < len(raw) and raw[i + 1] in ELEMENT_MARKS:
-            out.append(chunk.decode("shift_jis", "replace"))
+            out.append(chunk.decode("cp932", "replace"))
             chunk = bytearray()
-            out.append(ELEMENT_MARKS[raw[i + 1]])
+            out.append(marks[raw[i + 1]])
+            i += 2
+            continue
+        if ja and (0x81 <= b <= 0x9F or 0xE0 <= b <= 0xFC) and i + 1 < len(raw):
+            chunk += raw[i:i + 2]
             i += 2
             continue
         chunk.append(b)
         i += 1
-    out.append(chunk.decode("shift_jis", "replace"))
+    out.append(chunk.decode("cp932", "replace"))
     return "".join(out).replace("\r", "")
 
 
-def strings(record):
+def strings(record, ja=False):
     """The record's texts (type 0 entries of its string table), or [] when no table is found."""
     for at in range(0x08, 0x100, 4):
         count = struct.unpack_from("<I", record, at)[0]
@@ -66,7 +75,7 @@ def strings(record):
             if kind == 0:
                 start = at + off + 28
                 end = record.find(b"\x00", start, ICON_AT)
-                texts.append(decode_text(record[start:end if end >= 0 else ICON_AT]))
+                texts.append(decode_text(record[start:end if end >= 0 else ICON_AT], ja))
         if ok and texts and texts[0]:
             return texts
     return []
@@ -93,6 +102,7 @@ class Items:
     def __init__(self, game_dir, cache_dir=None, files=None):
         self.game = game_dir or ""
         self.item_files = files or ITEM_FILES
+        self.ja = files is JA_FILES          # (2.102.0) a Japanese record holds the name, then the description
         self.cache_dir = cache_dir or paths.kit_file("logs", "world_monitor_items")
         self.lock = threading.Lock()
         self.files = None          # [(first id, count, record size, path)]
@@ -145,8 +155,9 @@ class Items:
         """{"name", "desc"} as the client shows them, or None."""
         if item_id not in self.texts:
             data = self.record(item_id)
-            texts = strings(data) if data else []
-            self.texts[item_id] = {"name": texts[0], "desc": texts[-1] if len(texts) >= 4 else ""} if texts else None
+            texts = strings(data, self.ja) if data else []
+            desc = texts[-1] if len(texts) >= (2 if self.ja else 4) else ""
+            self.texts[item_id] = {"name": texts[0], "desc": desc} if texts else None
         return self.texts[item_id]
 
     def icon_png(self, item_id):

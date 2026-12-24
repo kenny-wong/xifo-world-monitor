@@ -210,6 +210,7 @@ class CharacterTests(unittest.TestCase):
             char_stats = lambda self, cid: {"rank": 2}
             gil_and_keys = lambda self, cid: (541, keyitems(8))
             bags = lambda self, cid: [(4096, 0, 3), (4096, 5, 9)]
+            worn = lambda self, cid: [(4096, 12), (4096, 4), (9, 0)]
             bag_slots = lambda self, cid: ({0: 1, 5: 1}, {0: 80, 5: 80, 10: 80, 11: 0})
             all_jobs = lambda self, cid: {"WAR": 60}
             rank_points = lambda self, cid: 4000
@@ -223,9 +224,26 @@ class CharacterTests(unittest.TestCase):
                          [(4096, 12, [{"bag": "Inventory", "n": 3}, {"bag": "Mog Satchel", "n": 9}])])
         self.assertEqual(out["bags"], [{"bag": "Inventory", "used": 1, "size": 80}, {"bag": "Mog Satchel", "used": 1, "size": 80},
                                        {"bag": "Mog Wardrobe 2", "used": 0, "size": 80}])
+        self.assertEqual(out["items"][0]["worn"], [4, 12])            # by equipment slot; (9 is not in the bags)
         self.assertTrue(out["teleports"]["lands"])
         json.dumps(out)
         self.assertEqual(mon.teleport_marks([{"name": "Tester"}])["Tester"]["234:home:0"], 1)
+        # the item box: the server's own values, a recipe of content it has off left out; without a database none
+        settings = os.path.join(tmp, "server", "settings", "main.lua")
+        os.makedirs(os.path.dirname(settings), exist_ok=True)
+        with open(settings, "w", encoding="utf-8") as f:
+            f.write("xi.settings.main = {\n    RESTRICT_CONTENT = 1,\n    ENABLE_SOA = 0,\n}\n")
+        mon.db.item_facts = lambda iid: {"t": 1, "c": 38, "stack": 12, "rare": True}
+        made = lambda result, tag: (0, 0, 2, 0, 0, 0, 0, 0, 0, 4096, 640, result, tag)
+        mon.db.item_recipes = lambda iid, ok: wm.Database.item_recipes(mon.db, iid, ok)
+        mon.db.query = lambda sql, params=(): [made(649, None), made(650, "SOA")] if "synth_recipes" in sql else [(2, 0, 9)]
+        box = mon.item_box(640)
+        self.assertEqual((box["stack"], box["rare"], box["c"]), (12, True, 38))
+        self.assertEqual([(c["k"], c["name"], c.get("n")) for c in box["crafts"]], [("synth", "Smithing", 1), ("guild", "Smithing", None)])
+        json.dumps(box)
+        del mon.db.item_facts
+        self.assertEqual(mon.item_box(1187)["crafts"], [])
+        self.assertIsNone(mon.item_box(65000))
         mon.db.chars = []
         self.assertEqual(mon.character(), {"char": None})
 

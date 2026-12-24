@@ -66,7 +66,8 @@ def items_in(text, enum_ids, known_ids=None):
     (npcUtil.tradeHas(trade, { 4373, { 1187, 3 } }), trade:hasItemQty(1126, 1)); numbers under 100 are counts."""
     ids = [enum_ids[n] for n in ITEM_REF.findall(text) if n in enum_ids]
     # (2.80.1) the amount after xi.item.GIL ({ xi.item.GIL, 10000 }) is gil, not an item number
-    text = re.sub(r"xi\.item\.GIL\s*,\s*\d+", "xi.item.GIL", text)
+    # (2.102.0) and so is the one after 'gil' ({ 'gil', 5000 })
+    text = re.sub(r"(xi\.item\.GIL|['\"]gil['\"])\s*,\s*\d+", r"\1", text)
     for args in TRADE_CALL.findall(text):
         ids += [int(n) for n in NUMBER.findall(args) if known_ids is None or int(n) in known_ids]
     return list(dict.fromkeys(ids))
