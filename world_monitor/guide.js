@@ -1,31 +1,28 @@
-// (2.73.0, user 2026-12-14: "When I click on the mission/quests, it directly show me how to do the quest/mission with
-// detail text (jp and english) and images. And if the key item and item I need. Show it as checklist that I own or
-// not, and show how to get it.") The guide panel of the My stats tab: a quest's or mission's own log text in English
-// and Japanese, a checklist of the items and key items it needs (yours or not, and how to get each), where to go,
-// the reward, and the walkthroughs of BG Wiki and FF11用語辞典 side by side. /api/guide gives the first parts at once;
-// each wiki comes from /api/guide/wiki when the panel opens (the monitor keeps the pages, and serves their pictures).
+// The guide panel of the My stats tab: a quest's or mission's own log text in English and Japanese, a checklist of the
+// items and key items it needs (yours or not, and how to get each), where to go, the reward, and the walkthroughs of
+// BG Wiki and FF11用語辞典. /api/guide gives the first parts at once; each wiki comes from /api/guide/wiki when the panel
+// opens (the program keeps the pages, and serves their pictures). The ways to get things come from the game data the program has.
 import { areaJa, dual, lang } from './lang.js';
 import { closeMapPop, mapPopOpen, showMapPop } from './map-pop.js';
+import { KEYS } from './site.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString();
 const area = (zone, en) => (en ? dual(en, areaJa(zone)) : '');
 
-// (2.75.0, user 2026-12-14: "show 2/3 of page and let me adjust the width of page. Allow me to adjust the font size")
 // the panel's width (a share of the window) and text size, kept per browser
-const WIDTH_KEY = 'xifo:wm:guide-width:v1';
-const ZOOM_KEY = 'xifo:wm:guide-zoom:v1';
+const WIDTH_KEY = `${KEYS}guide-width:v1`;
+const ZOOM_KEY = `${KEYS}guide-zoom:v1`;
 const WIDTH_DEFAULT = 2 / 3;
 const ZOOMS = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
 const load = (key, fallback) => { try { const v = Number(localStorage.getItem(key)); return v || fallback; } catch { return fallback; } };
 const keep = (key, value) => { try { localStorage.setItem(key, String(value)); } catch { /* storage blocked */ } };
 let width = load(WIDTH_KEY, WIDTH_DEFAULT);
 let zoom = load(ZOOM_KEY, 1);
-// (2.77.0, user 2026-12-15: "By default only show the lang is chosen, not side by side. But user can add Lang on that
-// page to see it side by side") the log text and the walkthrough in the top bar's language only; "+ 日本語" /
+// the log text and the walkthrough in the top bar's language only; "+ 日本語" /
 // "+ English" in the panel adds the other one beside it (kept per browser, like the width)
-const BOTH_KEY = 'xifo:wm:guide-both:v1';
+const BOTH_KEY = `${KEYS}guide-both:v1`;
 let both = load(BOTH_KEY, 0) === 1;
 
 let open = null;     // {kind, log, id, char, wikis: Set of the languages asked for}
@@ -110,7 +107,7 @@ function needRow(n, done, nested = false, story = 'quest') {
   const desc = n.desc || n.desc_ja ? `<div class="g-desc" title="${esc(n.desc_ja)}">${esc(n.desc)}</div>` : '';
   const how = n.how.length && !(done && ok)
     ? `<ul class="g-how">${n.how.map((h) => `<li>${howLine(h, story)}</li>`).join('')}</ul>`
-    : (n.how.length ? '' : (n.type === 'gil' ? '' : '<ul class="g-how"><li class="muted">No source found in the server\'s data: see the walkthrough below</li></ul>'));
+    : (n.how.length ? '' : (n.type === 'gil' ? '' : '<ul class="g-how"><li class="muted">No source found: see the walkthrough below</li></ul>'));
   const parts = (n.parts || []).length ? `<ol class="g-parts">${n.parts.map((p) => `<li>${needRow(p, done, true, story)}</li>`).join('')}</ol>` : '';
   return `<div class="g-need${ok ? ' ok' : ''}${nested ? ' nested' : ''}">${box}${icon}<div class="g-need-body">`
     + `<div class="g-need-name">${dual(n.name, n.ja)}${count}<span class="g-have">${have}</span></div>${desc}${how}${parts}</div></div>`;
@@ -163,7 +160,7 @@ function drawLocal(g) {
   const needs = g.needs.length
     ? `<section class="g-sec"><h3>What you need <span class="muted">${st.done ? 'done: not needed any more' : `${ready} of ${all} ready`}</span></h3>`
       + g.needs.map((n) => needRow(n, st.done, false, g.kind === 'q' ? 'quest' : 'mission')).join('') + '</section>'
-    : (g.scripted ? '<section class="g-sec"><h3>What you need</h3><p class="muted">No items or key items in the server\'s script: talking to the people below is enough.</p></section>' : '');
+    : (g.scripted ? '<section class="g-sec"><h3>What you need</h3><p class="muted">No items or key items are needed: talking to the people below is enough.</p></section>' : '');
   const where = g.where.length
     ? `<section class="g-sec"><h3>Where to go</h3><ul class="g-where">${g.where.map((p) => `<li><b>${esc(p.name)}</b> ${area(p.zone, p.area)}${spotLink(p, p.name)}</li>`).join('')}</ul></section>`
     : '';
@@ -181,7 +178,7 @@ function drawLocal(g) {
   $('#g-head').innerHTML = `<div class="g-title"><span class="muted">${kindName}</span>${chip}${doneAt}<h2>${dual(g.name, g.ja)}</h2>`
     + `<div class="g-google-row">${google}</div></div>${controls()}`;
   $('#g-local').innerHTML = logText + needs + where + reward
-    + (g.scripted ? '' : '<p class="muted g-note">This one has no script of its own on the server (a chapter, or a quest written into its NPCs): the walkthroughs below say what to do.</p>');
+    + (g.scripted ? '' : '<p class="muted g-note">No steps found for this one: the walkthroughs below say what to do.</p>');
   drawLangs();
 }
 
@@ -294,8 +291,7 @@ export function closeGuide() {
   document.body.classList.remove('g-open');
 }
 
-// (2.96.0) A click on a map square (pops up the map) or on a quest's or mission's name (opens its guide): true when it
-// was one. The guide panel's own, and the Maps page's
+// A click on a map square (pops up the map) or on a quest's or mission's name (opens its guide): true when it was one
 export function followLink(e, currentChar) {
   const spot = e.target.closest('.g-map');
   const link = e.target.closest('.g-link');

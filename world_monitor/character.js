@@ -1,18 +1,18 @@
-// (2.100.0, user 2026-12-24: "missing Character and teleports in My stats") The Character page of My stats: every job's
-// level, gil and rank, the key items and everything in the bags, from /api/me/character (the game's database). Names
-// follow the EN | JP switch.
+// The Character page of My stats: every job's level, gil and rank, the key items and everything in the bags, from
+// the program's record of your character. Names follow the EN | JP switch.
 import { setupItemTip } from './item-tip.js';
 import { dual } from './lang.js';
+import { KEYS, NO_JOB } from './site.js';
 
 export const JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG',
   'SMN', 'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN'];
-const BAG_KEY = 'xifo:wm:bag:v1';
+const BAG_KEY = `${KEYS}bag:v1`;
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString();
 
-let data = null;      // the answer of /api/me/character
+let data = null;      // the character's record
 let main = '';        // your jobs now: "WAR", "MNK"
 let sub = '';
 let bag = '';
@@ -58,7 +58,7 @@ function drawJobs() {
   $('#ch-jobs').innerHTML = JOBS.map((job) => {
     const lvl = data.jobs?.[job] || 0;
     const mine = job === main ? ' main' : job === sub ? ' sub' : '';
-    const title = mine === ' main' ? 'Your main job' : mine === ' sub' ? 'Your support job' : lvl ? '' : 'Not unlocked';
+    const title = mine === ' main' ? 'Your main job' : mine === ' sub' ? 'Your support job' : lvl ? '' : NO_JOB;
     return `<div class="ch-job${lvl ? '' : ' none'}${mine}" title="${title}"><b>${job}</b><span>${lvl || '-'}</span></div>`;
   }).join('');
 }
@@ -88,7 +88,7 @@ function drawItems() {
     || `<tr><td colspan="3" class="muted">${there.length ? 'No item by that name here' : bag ? 'This bag is empty' : 'No items yet'}</td></tr>`;
 }
 
-// character: the answer of /api/me/character; job, support: your jobs now. Drawn again only when something changed.
+// character: the program's record; job, support: your jobs now. Drawn again only when something changed.
 let drawn = '';
 export function drawCharacter(character, job = '', support = '') {
   if (!character) return;

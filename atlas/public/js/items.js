@@ -191,7 +191,7 @@ const W = {
   trade: ["Trade", "トレード"], atQ: ["at a ???", "???に"], to: ["to {x}", "{x}に"], inAreas: ["in {n} areas", "{n}エリア"],
   at: ["at {x}", "{x}で"],
   // (1.30.0) where to get a pop item (the World monitor's /api/atlas/nm pops)
-  whereGet: ["Where to get it", "入手方法"], noSource: ["Not in the server's data: see its BG-Wiki page", "サーバーのデータにありません：BG-Wikiを参照"],
+  whereGet: ["Where to get it", "入手方法"], noSource: ["No source found: see its BG-Wiki page", "入手方法が見つかりません：BG-Wikiを参照"],
   s_drop: ["Drop", "ドロップ"], s_battle: ["Battlefield", "BF"], s_zeni: ["Zeni", "ジェン"], s_craft: ["Craft", "合成"],
   s_desynth: ["Desynth", "分解"], s_shop: ["Shop", "ショップ"], s_fish: ["Fishing", "釣り"], s_box: ["Box", "使用"],
   sanraku: ["from Sanraku (Aht Urhgan Whitegate)", "サンラク（アトルガン白門）"], zeniPrice: ["{a}-{b} zeni", "{a}～{b}ジェン"],

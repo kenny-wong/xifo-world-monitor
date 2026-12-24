@@ -1,5 +1,5 @@
 """World monitor: items as the game client shows them, for the NM card: the 32 x 32 icon, the in-game name and the
-description text (stats, effects), read from the player's own FFXI client folder. Nothing is copied into the kit.
+description text (stats, effects), read from the player's own FFXI client folder. Nothing is copied into this program.
 
 Item DATs (found by file id, see world_monitor_maps.dat_path): each holds a run of item ids, one record per item. In this
 client a record is 0x1400 bytes (older clients used 0xC00), and every byte is rotated right by 5 bits. In a record:
@@ -102,8 +102,8 @@ class Items:
     def __init__(self, game_dir, cache_dir=None, files=None):
         self.game = game_dir or ""
         self.item_files = files or ITEM_FILES
-        self.ja = files is JA_FILES          # (2.102.0) a Japanese record holds the name, then the description
-        self.cache_dir = cache_dir or paths.kit_file("logs", "world_monitor_items")
+        self.ja = files is JA_FILES          # a Japanese record holds the name, then the description
+        self.cache_dir = cache_dir or paths.store("items")
         self.lock = threading.Lock()
         self.files = None          # [(first id, count, record size, path)]
         self.texts = {}            # item id -> {"name", "desc"} or None

@@ -183,5 +183,5 @@ test("popTipHtml: names, Rare, description, where to get it, used for, the click
   assert.match(ja, /<b>麝香牛肉<\/b><span class="itip-sub">Savory Shank<\/span>/);
   assert.match(ja, /Where to get it/, "(monitor 2.43.0) the page's words stay English in JP");
   assert.match(ja, /itip-kind">レア</, "Rare is the game's tag: in the chosen language");
-  assert.match(popTipHtml({ ...shank, sources: [] }, "en", esc), /Not in the server's data: see its BG-Wiki page/);
+  assert.match(popTipHtml({ ...shank, sources: [] }, "en", esc), /No source found: see its BG-Wiki page/);
 });

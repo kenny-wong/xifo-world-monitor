@@ -1,4 +1,4 @@
-"""What an NM's drop is used for (2026-12-07), read from the server's scripts by make_nm_data.py: the ??? or NPC it is
+"""What an NM's drop is used for, read from the server's scripts by make_nm_data.py: the ??? or NPC it is
 traded to to call another NM, the quests and missions that take it, the battlefields it opens, and the other NPCs that
 take it in a trade.
 
@@ -9,7 +9,7 @@ items a script only gives out are not counted. Each use is a list:
     ["mission", mission name, label]      a mission takes it ("Zilart M2")
     ["battle", battlefield name, area]    it opens that battlefield (an orb, a seal, a chip...)
     ["trade", NPC name, area]             another NPC takes it in a trade (an old-style quest, an exchange)
-(2.79.0) A trade, quest or mission use may end with a summary of the trade, when the script shows one (trade_details):
+A trade, quest or mission use may end with a summary of the trade, when the script shows one (trade_details):
     {"q": [quest log, quest id, title], "w": [item ids traded with it], "r": [item ids given], "g": gil given (or [lowest, highest]), "ki": [key items given]}
 """
 import glob
@@ -65,8 +65,8 @@ def items_in(text, enum_ids, known_ids=None):
     """The item ids a piece of script names: xi.item.NAME (through the enum) and plain numbers inside a trade check
     (npcUtil.tradeHas(trade, { 4373, { 1187, 3 } }), trade:hasItemQty(1126, 1)); numbers under 100 are counts."""
     ids = [enum_ids[n] for n in ITEM_REF.findall(text) if n in enum_ids]
-    # (2.80.1) the amount after xi.item.GIL ({ xi.item.GIL, 10000 }) is gil, not an item number
-    # (2.102.0) and so is the one after 'gil' ({ 'gil', 5000 })
+    # the amount after xi.item.GIL ({ xi.item.GIL, 10000 }) is gil, not an item number
+    # and so is the one after 'gil' ({ 'gil', 5000 })
     text = re.sub(r"(xi\.item\.GIL|['\"]gil['\"])\s*,\s*\d+", r"\1", text)
     for args in TRADE_CALL.findall(text):
         ids += [int(n) for n in NUMBER.findall(args) if known_ids is None or int(n) in known_ids]
@@ -112,7 +112,7 @@ def add(uses, item_id, use):
         rows.append(use)
 
 
-# (2.79.0) The parts of one trade, for a short summary under the use: the if / elseif branch whose condition checks
+# The parts of one trade, for a short summary under the use: the if / elseif branch whose condition checks
 # the item, the other items that condition checks, the quest it belongs to and what the event it starts gives.
 BRANCH_TOKEN = re.compile(r"--\[(=*)\[|--[^\n]*|\[(=*)\[|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"
                           r"|\b(function|elseif|else|if|then|do|repeat|end|until)\b")
@@ -258,7 +258,7 @@ def trade_details(src, bodies, item_id, enum_ids, known_ids=None, quest_reward=F
                 gives += "\n" + table_after(src, r"quest\.reward\s*=")
             items, gil, kis = reward_of(gives, enum_ids, known_ids)
             d = merged.setdefault(None if quest_reward else quest, {"q": quest, "w": [], "r": [], "g": [], "ki": []})
-            # (2.80.1) gil traded with it (xi.item.GIL, A Moral Manifest's 10,000) is money, not an item to link
+            # gil traded with it (xi.item.GIL, A Moral Manifest's 10,000) is money, not an item to link
             d["w"] += [i for i in checked if i != item_id and i not in d["w"] and i != enum_ids.get("GIL")]
             d["r"] += [i for i in items if i not in checked and i not in d["r"]]
             d["g"] += gil
@@ -293,13 +293,13 @@ def scan(root, enum_ids, area_name, pops, known_ids=None, read=None, quests=None
         called = pops.get((folder, npc))
         for iid in ids:
             if called:
-                # (2026-12-08) an entry may carry the item ids that call that NM there (one ??? for Behemoth and
+                # an entry may carry the item ids that call that NM there (one ??? for Behemoth and
                 # King Behemoth): the item is a pop only for its own NM
                 for nm, zid, *own in called:
                     if not own or own[0] is None or iid in own[0]:
                         add(uses, iid, ["pop", nm, zid, npc_name(npc)])
             else:
-                # (2.79.0) with a short summary of each trade when the script shows one: the quest, what goes with it,
+                # with a short summary of each trade when the script shows one: the quest, what goes with it,
                 # what it gives
                 for d in trade_details(src, bodies, iid, enum_ids, known_ids, quests=quests) or [None]:
                     add(uses, iid, ["trade", npc_name(npc), area_name(folder)] + ([d] if d else []))

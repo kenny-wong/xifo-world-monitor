@@ -1,7 +1,7 @@
 """World monitor: the game's own area maps, read from the player's FFXI client folder, for the NMs tab.
 
-The pictures are never copied into the kit: each one is read from the client's DAT files the first time the page asks
-for it, turned into a PNG and kept in <kit>/logs/world_monitor_maps/ (and in memory).
+The pictures are never copied into this program: each one is read from the client's DAT files the first time the page asks
+for it, turned into a PNG and kept on disk (paths.store) and in memory.
 
 What is shipped is world_monitor/map_table.json, made by tools/make_map_table.py from the client's own map
 table (FFXiMain.dll): for each area its maps (floors), each with its picture, scale and offset. A game position (x, z,
@@ -715,7 +715,7 @@ class Maps:
         self.game = game_dir or ""
         self.overlays = list(overlays or [])   # (2.16.0) HD pack folders, first wins (pivot_overlays)
         self.making = {}     # PNG cache name -> lock, so two requests for one picture decode it once
-        self.cache_dir = cache_dir or paths.kit_file("logs", "world_monitor_maps")
+        self.cache_dir = cache_dir or paths.store("maps")
         self.table = load_table() if table is None else table
         self.lock = threading.Lock()
         self.decoded = {}    # file id -> (w, h, rgba) or None

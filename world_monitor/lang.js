@@ -1,11 +1,13 @@
-// (2.10.0) EN / JP: the language game terms come first in. The page's own words and menus stay English; items,
+// EN / JP: the language game terms come first in. The page's own words and menus stay English; items,
 // areas and the expansion logos are shown in both languages, the chosen one first, so a player who reads English but
 // plays the Japanese client (or the other way round) can match what the game shows. NM names come from the game's
 // English lists only (a client keeps them in its own language), so they stay English.
 // The choice is kept per browser (localStorage), and a change is announced as a "wm-lang" window event for the tabs to
 // draw again. Area names come from the game client (/api/areas).
 
-const KEY = 'xifo:wm:lang:v1';
+import { KEYS } from './site.js';
+
+const KEY = `${KEYS}lang:v1`;
 let current = 'en';
 try { current = localStorage.getItem(KEY) === 'ja' ? 'ja' : 'en'; } catch { /* storage blocked: English */ }
 const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('lang'); // a link: ?lang=ja
@@ -37,11 +39,15 @@ export async function loadAreas() {
   window.dispatchEvent(new CustomEvent('wm-lang', { detail: current }));
 }
 
+export function areaEn(zone) {
+  return (areas[String(zone)] || {}).en || `Area ${zone}`;
+}
+
 export function areaJa(zone) {
   return (areas[String(zone)] || {}).ja || '';
 }
 
-// (2.10.1) a region's Japanese name (the client's conquest regions), '' when unknown
+// a region's Japanese name (the client's conquest regions), '' when unknown
 export function regionJa(name) {
   return regions[name] || '';
 }
@@ -81,7 +87,7 @@ export function dualText(en, ja) {
   return second ? `${first} / ${second}` : first;
 }
 
-// The language switch in the top bar (2.43.0: two buttons, EN | JP, like the World map's; it was one EN / JA toggle).
+// The language switch in the top bar (two buttons, EN | JP, like the World map's).
 // The World map tab's atlas follows it: it reads the same storage key, and app.js tells its frame of each change.
 export function setupLangButton(group) {
   if (!group) return;

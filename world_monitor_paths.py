@@ -68,6 +68,15 @@ def kit_file(*parts):
     return os.path.join(kit_dir(), *parts)
 
 
+STORES = {"maps": ("logs", "world_monitor_maps"), "items": ("logs", "world_monitor_items"),
+          "photos.json": ("logs", "world_monitor_photos.json"), "nm_checklist.json": ("nm_checklist.json",)}
+
+
+def store(name):
+    """Where a shared module keeps a file or folder of its own, by name."""
+    return kit_file(*STORES[name])
+
+
 def server_dir():
     """The game server folder: XIFO_SERVER, else the kit's config.json server_dir, else None (tests and tools)."""
     if os.environ.get("XIFO_SERVER"):

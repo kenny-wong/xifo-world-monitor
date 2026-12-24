@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { edgeLook, fitBottom, shadowFilter } from "../public/js/pic-edge.js";
 
 const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), "utf8");
 const css = read("style.css");
+// another page that drags the same map, where there is one
+const others = ["players.css"].filter((p) => existsSync(new URL(`../public/${p}`, import.meta.url))).map(read);
 
 test("a card's picture is drawn at its size, with room for its shadow", () => {
   const plain = edgeLook({}, 50), top = edgeLook({ top: true }, 50);
@@ -41,7 +43,7 @@ test("dragging does no work that only a zoom needs", () => {
   assert.match(css, /#map\.panning \.world \{ will-change: transform; \}/);
   assert.equal((css.match(/\.world \{[^}]*will-change/g) || []).length, 1);
   // the drag's cursor stops at .world: inherited by every mark, each press would style them all again
-  for (const sheet of [css, read("players.css")]) {
+  for (const sheet of [css, ...others]) {
     assert.match(sheet, /#map\.dragging\.panning, #map\.dragging\.panning::after \{ cursor: grabbing; \}/);
     assert.match(sheet, /\n\.world \{ cursor: grab; \}/);
   }

@@ -67,7 +67,7 @@ def main(server):
             table[zones[zone_name]] = NAMES[region]
     nations = {NAMES[r]: n for r, n in NATION_OF.items()}
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write("// Made by tools/make_regions.py from the server's zoneutils::GetCurrentRegion. Do not edit.\n")
+        f.write("// Made from the server project's zoneutils::GetCurrentRegion by a tool (make_regions.py). Do not edit.\n")
         f.write("// Area (zone id) -> region, and the regions that belong to each nation on the page.\n")
         f.write("export const REGION_OF = %s;\n" % json.dumps({str(k): v for k, v in sorted(table.items())}, ensure_ascii=False))
         f.write("export const NATION_OF_REGION = %s;\n" % json.dumps(nations, ensure_ascii=False))

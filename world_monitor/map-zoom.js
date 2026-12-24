@@ -1,4 +1,4 @@
-// (2.16.0) Zooming an area map with the mouse wheel and moving it by dragging. The map box is 512 x 512 "box units"
+// Zooming an area map with the mouse wheel and moving it by dragging. The map box is 512 x 512 "box units"
 // whatever its size on screen (the units its SVG marks are drawn in). A view is { z, x, y }: the picture is drawn z
 // times bigger, with its top-left corner at (x, y) box units, so map pixel (px, py) lands at (px * z + x, py * z + y).
 // The picture is moved and scaled with a CSS transform; the marks are drawn again at their projected places, so the
@@ -6,9 +6,7 @@
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 8;
-// (2.17.3, 2.17.4) a drag moves the map this much of the way the mouse goes: 1, the map stays under the pointer.
-// (Up to 2.17.3 the drag added each move on top of the last, so the map ran away faster the longer it was dragged,
-// whatever this was: that, not this speed, was what felt too fast.)
+// a drag moves the map this much of the way the mouse goes: 1, the map stays under the pointer.
 export const DRAG_SPEED = 1;
 const BOX = 512;
 
@@ -34,7 +32,7 @@ export const panBy = (v, dx, dy) => clampView({ z: v.z, x: v.x + dx, y: v.y + dy
 // map pixels -> box units, rounded to a tenth
 export const project = (v, [px, py]) => [Math.round((px * v.z + v.x) * 10) / 10, Math.round((py * v.z + v.y) * 10) / 10];
 
-// (2.17.1-2.17.6) how much one wheel event zooms: about 23% a mouse notch (100 px), however big the event (a
+// how much one wheel event zooms: about 23% a mouse notch (100 px), however big the event (a
 // mouse that reports 240 a notch was 40% a step; 6%, 9% and 17% were too slow); deltaMode 1 counts lines, 2 pages
 export function wheelFactor(deltaY, deltaMode = 0) {
   const px = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 100 : deltaY;
@@ -69,13 +67,13 @@ export function attachZoom(holder, get, set) {
   holder.addEventListener('pointerdown', (e) => {
     const box = boxOf(e);
     if (!box || e.button !== 0 || e.target.closest('.nm-zoombar')) return;
-    e.preventDefault();   // (2.17.1) a press on the map never starts selecting the NM names (the click still comes)
+    e.preventDefault();   // a press on the map never starts selecting the NM names (the click still comes)
     if (get().z <= 1) return;
-    drag = { id: e.pointerId, box, sx: e.clientX, sy: e.clientY, start: { ...get() }, moved: false }; // (2.17.4) a copy: get() is the live view
+    drag = { id: e.pointerId, box, sx: e.clientX, sy: e.clientY, start: { ...get() }, moved: false }; // a copy: get() is the live view
   });
   holder.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    if (!(e.buttons & 1)) { end(e); return; }   // (2.17.4) the button was let go where we did not hear it
+    if (!(e.buttons & 1)) { end(e); return; }   // the button was let go where we did not hear it
     const dx = e.clientX - drag.sx;
     const dy = e.clientY - drag.sy;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;

@@ -1,22 +1,13 @@
-"""The My stats tab (2.70.0, user 2026-12-14: "a page to show my personal stats"): monsters defeated (name, level,
-area), NMs, knockouts, time online and on the move, areas visited, the limit break quests and when they were done,
-and the missions and quests finished. DOM-free; tested by tests/test_world_monitor_stats.py.
+"""The My stats tab: monsters defeated (name and area), NMs, knockouts, time online and on the move, areas visited,
+the limit break quests and when they were done, and the missions and quests finished. DOM-free.
 
 Where each figure comes from:
-  * the game database (every XIFO server): chars (play time, the quest / mission / visited-area bit fields),
-    char_history (the game's own counters: enemies defeated, knockouts, distance), char_jobs (level cap),
-    char_profile (nation rank). Quest and mission names come from the server's scripts/globals/quests.lua and
-    missions.lua (the enum names, written as titles).
-  * the server add-on's kill log (kill_log.lua -> log/kill_log.jsonl): each monster your party defeats, read into
-    the kit's logs/stats/kills.json (Kills). Only kills since the add-on was installed; the database's counter has
-    the total.
+  * your character's record (each program has its own reader): play time, nation and rank, the quest and mission logs.
+  * the add-on's kill log (log/kill_log.jsonl): each monster your party defeats, read into stats/kills.json (Kills). Only kills seen since the add-on was installed.
   * the travel history (world_monitor_atlas.Store): time on the move, first visit to each area, knockouts with where
-    and by what, level history (TrailStats keeps a summary per day in logs/stats/trail_days.json).
-  * the NM history (nm_history.json, the NMs tab's): the NMs you beat since the monitor started keeping it.
-  * Progress (logs/stats/progress.json): the database keeps no dates, so the monitor looks at the quest, mission and
-    area bits every minute and keeps the time each one first showed. What was done before it started looking has no
-    time ("before <since>"); a limit break's time is then worked out from the travel log as "by" the first time a
-    level above its old cap was seen.
+    and by what, level history (TrailStats keeps a summary per day in stats/trail_days.json).
+  * Progress (stats/progress.json): the game keeps no dates, so the program looks at the logs every minute
+    and keeps the time each quest, mission or area first showed. What was done before it started looking has no time.
 """
 import json
 import os
@@ -27,12 +18,13 @@ import time
 
 import world_monitor_atlas as atlas_info
 import world_monitor_maps as maps_info
+import world_monitor_site as site
 
 NONE_MISSION = 0xFFFF
 QUEST_AREA_BYTES = 64           # questlog_t: uint8 current[32], complete[32]
 MISSION_FLAGS = 64              # missionlog_t: uint16 current, statusUpper, statusLower; bool complete[64]
 MISSION_LOGS_N = 15
-MOVE_GAP_S = 12                 # moving, the add-on writes a line every few seconds: two lines this close apart, 3 yalms or more apart, is walking
+MOVE_GAP_S = 12                 # moving, the add-on writes a line every few seconds at most: two lines this close apart, 3 yalms or more apart, is walking
 MOVE_FAR = 3
 KILLS_RECENT = 200              # the newest kills kept one by one
 KILL_LOG = "kill_log.jsonl"
@@ -65,7 +57,7 @@ LIMIT_BREAKS = [(128, "In Defiant Challenge", 50, 55), (129, "Atop the Highest M
                 (132, "Shattering Stars", 70, 75), (133, "New Worlds Await", 75, 80),
                 (134, "Expanding Horizons", 80, 85), (135, "Beyond the Stars", 85, 90),
                 (136, "Dormant Powers Dislodged", 90, 95), (137, "Beyond Infinity", 95, 99)]
-LIMIT_SHOWN = 5                 # the era's five; later ones only once started
+LIMIT_SHOWN = site.LIMIT_SHOWN  # limit breaks always listed; later ones only once started
 
 SMALL_WORDS = {"A", "AN", "AND", "AT", "BY", "FOR", "FROM", "IN", "OF", "ON", "OR", "THE", "TO", "WITH"}
 ROMAN = re.compile(r"^[IVX]+$")
@@ -293,14 +285,15 @@ def decode_missions(blob):
 
 
 def missions_done(log, rec, ids):
-    """The missions of a log that are done, as the game's hasCompletedMission tells: Chains of Promathia and ids from
-    64 on by the current mission (every one before it), the rest by its complete flag. A log not started (current
-    0xFFFF) has none past 64."""
+    """The missions of a log that are done: Chains of Promathia and ids from 64 on by the current mission (every one
+    before it), the rest by its complete flag. flags None: the game only tells the current mission of this log, so
+    every one before it is done. A log not started (current 0xFFFF) has none past 64."""
     current = rec.get("current", NONE_MISSION)
+    by_current = rec.get("flags", []) is None
     flags = set(rec.get("flags") or [])
     out = []
     for mid in sorted(ids):
-        if log == COP_LOG or mid >= MISSION_FLAGS:
+        if by_current or log == COP_LOG or mid >= MISSION_FLAGS:
             if current != NONE_MISSION and mid < current:
                 out.append(mid)
         elif mid in flags:
@@ -503,7 +496,8 @@ class TrailStats:
                     if z not in out["first"] or t < out["first"][z]:
                         out["first"][z] = t
                 have = {(r[2], r[1]) for r in out["lv"]}
-                out["lv"] += [r for r in s["lv"] if (r[2], r[1]) not in have]
+                # (r[1], r[2]: an old day may hold level 0 with no job, read while changing areas)
+                out["lv"] += [r for r in s["lv"] if r[1] and r[2] and (r[2], r[1]) not in have]
                 out["ko"] += s["ko"]
                 if out["since"] is None and s["first"]:
                     out["since"] = min(s["first"].values())

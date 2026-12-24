@@ -1,23 +1,16 @@
-"""World monitor: the NMs tab. Every notorious monster of the server, where it spawns, its level and how it spawns,
-with its state now when the server runs.
+"""The NMs tab: every notorious monster, where it spawns, its level and how it spawns, with what was seen of it.
 
 Where the data comes from:
-  * world_monitor/nm_data.json (made by tools/make_nm_data.py from the server's zone data and scripts):
-    each NM's kind (how it spawns), level, family, jobs, mob ids, spawn areas, retail times and placeholders.
-  * <server>/settings/main.lua (the launcher's RULES), else settings/default/main.lua: Timed NM wait, lottery chance
-    and cooldown, Land Kings on a timer, NM timers between sessions, which expansions are on.
-  * <server>/log/nm_status.json, written every 10 s by the server (modules/custom/late/nm_status.lua) while this tab
-    asks for it: which NMs are up (HP, position, level), the respawn time of the others and lottery cooldowns.
-    The tab asks by writing the time into <server>/log/nm_status.want.
-  * <server>/log/nm_events.jsonl, appended by the server (modules/custom/late/nm_events.lua) whether or not the tab is
-    open: one line per NM spawn, death (and who killed it), despawn and placeholder roll. Only its end is read.
-  * the database's server variables kept by modules/custom/late/nm_timers.lua: "[NMT]<id>" (> 0 when it is due,
-    -1 waiting its turn, -2 up), "[NML]<id>" and "[NMC]<id>" (lottery cooldown ends), "[NMT]beat" (last save). They
-    say when an NM comes while the server is off.
+  * world_monitor/nm_data.json: each NM's kind (how it spawns), level, family, jobs, mob ids, spawn areas, times and
+    placeholders.
+  * <data folder>/log/nm_events.jsonl, written by the add-on: one line per NM that came, was defeated (and who by),
+    dropped something or knocked you out. Only its end is read.
+  * where the program has a game server to read: its settings, <server>/log/nm_status.json (which NMs are up, asked for
+    by writing the time into nm_status.want) and the timers it keeps in its database ("[NMT]<id>" > 0 when it is due,
+    -1 waiting its turn, -2 up; "[NML]<id>" and "[NMC]<id>" lottery cooldown ends; "[NMT]beat" last save).
 
-The NM checklist (2026-12-03) is the player's own: which NMs they have beaten, how many times, and which of each
-NM's drops they got. It is kept in <kit>/nm_checklist.json (not tracked by git, so a kit update never replaces it),
-keyed "<zone>:<name>" so it survives a new nm_data.json. The game and its database are never changed.
+The NM checklist is the player's own: which NMs they have beaten, how many times, and which of each NM's drops they
+got. It is kept in nm_checklist.json (paths.store), never replaced by an update, keyed "<zone>:<name>" so it survives a new nm_data.json.
 """
 import datetime
 import hashlib
@@ -29,12 +22,13 @@ import threading
 import time
 
 import world_monitor_paths as paths
+import world_monitor_site as site
 
 HERE = paths.HERE
 DATA_FILE = os.path.join(HERE, "world_monitor", "nm_data.json")
-CHECKLIST_NAME = "nm_checklist.json"   # in the kit folder: your own marks, kept when the monitor is updated
-# (2026-12-05) every NM kill and drop the NM log has seen, kept for good (the log itself is cut at 1 MB): in the kit
-# folder, beside the checklist
+CHECKLIST_NAME = "nm_checklist.json"   # your own marks
+# (2026-12-05) every NM kill and drop the NM log has seen, kept for good (the log itself is cut when large):
+# beside the checklist
 HISTORY_NAME = "nm_history.json"
 HISTORY_SHOWN = 200   # the newest kills / drops an NM's card is sent
 KILLS_MOST = 99999
@@ -638,7 +632,7 @@ def read_events(server, since=0, limit=200):
             f.seek(max(0, size - EVENTS_TAIL_BYTES))
             text = f.read().decode("utf-8", errors="replace")
     except OSError:
-        return [], "no NM log yet: it starts when the map server runs with nm_events.lua (restart the server once)"
+        return [], site.NO_NM_LOG
     if size > EVENTS_TAIL_BYTES:
         text = text.split("\n", 1)[-1]   # (the first line may be cut in half)
     return parse_events(text, since, limit), None
@@ -897,7 +891,7 @@ def photo_source(name, cache_file, opener=None, now=None):
     if hit is not None and (hit.get("src") or now - hit.get("at", 0) < PHOTO_KEEP_MISSING_S):
         return {"src": hit["src"], "page": hit["page"]} if hit.get("src") else None
     open_url = opener or (lambda url: urllib.request.urlopen(
-        urllib.request.Request(url, headers={"User-Agent": "XIFO-World-Monitor/1.0"}), timeout=8))
+        urllib.request.Request(url, headers={"User-Agent": site.USER_AGENT}), timeout=8))
     try:
         with open_url(PHOTO_API % urllib.parse.quote(name.replace(" ", "_"))) as res:
             pages = (json.loads(res.read()).get("query") or {}).get("pages") or {}
@@ -1144,7 +1138,7 @@ class Nms:
         self.db = db
         self.maps = maps
         self.data_path = data_path
-        self.checklist_path = checklist_path or paths.kit_file(CHECKLIST_NAME)
+        self.checklist_path = checklist_path or paths.store(CHECKLIST_NAME)
         self.checklist_lock = threading.Lock()
         # (2026-12-05) the kill and drop history beside the checklist, and the log signature it was last read at
         self.history_path = os.path.join(os.path.dirname(self.checklist_path), HISTORY_NAME)
@@ -1514,7 +1508,7 @@ class Nms:
                     if mark_from_history(entries, new, by_key.get, slugs.get, backfill):
                         save_checklist(self.checklist_path, entries)
             except OSError:
-                return self.history_stamp   # (the kit folder is not writable: try again next time)
+                return self.history_stamp   # (the folder is not writable: try again next time)
             self.history_sig = sig
             rows = sum(len(r.get("kills") or []) + len(r.get("drops") or []) + len(r.get("deaths") or [])
                        for r in hist["nms"].values())
@@ -1733,7 +1727,7 @@ class Nms:
         nms = self._data().get("nms") or []
         if not (0 <= i < len(nms)):
             return None
-        return photo_source(nms[i]["name"], paths.kit_file("logs", "world_monitor_photos.json"))
+        return photo_source(nms[i]["name"], paths.store("photos.json"))
 
     def floor_heights(self, zone):
         """(2.17.0) The heights of an area's NM spawns by the floor the pictures put them on: {map: [y, ...]}, for

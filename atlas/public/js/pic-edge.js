@@ -1,4 +1,4 @@
-// (monitor 2.99.1) The outline and shadow of the big NMs' cut-out pictures, drawn into the picture once. As a CSS
+// The outline and shadow of the big NMs' cut-out pictures, drawn into the picture once. As a CSS
 // drop-shadow the graphics card worked them out again for every picture in every frame, which made dragging slow.
 const PLAIN = [[0, 0, 0.8, "#1b140b"], [0, 0, 0.8, "#1b140b"], [0, 0, 1.5, "rgba(255, 236, 190, .95)"], [0, 2, 2, "rgba(0, 0, 0, .5)"]];
 const TOP = [[0, 0, 0.8, "#1b140b"], [0, 0, 0.8, "#1b140b"], [0, 0, 3, "#ffd76a"], [0, 0, 6, "rgba(255, 215, 106, .75)"], [0, 2, 2, "rgba(0, 0, 0, .5)"]];

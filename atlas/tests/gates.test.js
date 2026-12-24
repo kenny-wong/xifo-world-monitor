@@ -89,7 +89,7 @@ test("data/roads.json: every traced line between two fitted areas still matches 
     for (const [ax, ay, bx, by, flat] of rows) {
       assert.ok(flat.length >= 4 && flat.length % 2 === 0, `${key}: a line needs points`);
       const hit = pairs.some((p) => Math.abs(p.a.at[0] - ax) < 0.6 && Math.abs(p.a.at[1] - ay) < 0.6 && Math.abs(p.b.at[0] - bx) < 0.6 && Math.abs(p.b.at[1] - by) < 0.6);
-      assert.ok(hit, `${key}: stale line (run node tools/dump-gates.js and python tools/make_roads.py)`);
+      assert.ok(hit, `${key}: stale line: roads.json does not match the areas' ways`);
       checked++;
     }
   }
