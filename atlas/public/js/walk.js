@@ -7,7 +7,7 @@ const NEAR = 30;     // yalms: a point of the named map or height is looked for 
 const SPOT = 10;     // yalms: a place this near an exit or a crystal stands at its height
 const LEVEL = 8;     // yalms of height between two floors
 const CLOSE = 15;    // yalms: two places this near at one height are walked in a straight line
-const KEPT = 4000;   // distances kept from so many places
+const KEPT = 4000;   // distances kept from so many places, and the points near so many
 const SMOOTH = 0.88; // a way through the points' middles zigzags: this much of it is the walk
 
 // The file, unpacked and read; null when it can't be had (the routes then walk in straight lines).
@@ -25,7 +25,7 @@ export async function loadWalk(url) {
 export function readWalk(buffer) {
   const view = new DataView(buffer);
   if (view.byteLength < 6 || view.getUint32(0, false) !== 0x574c4b31) throw new Error("not a walk file");
-  const blocks = new Map(), areas = new Map(), kept = new Map();
+  const blocks = new Map(), areas = new Map(), kept = new Map(), near = new Map();
   for (let i = 0, at = 6; i < view.getUint16(4, true); i++) {
     const zone = view.getUint16(at, true), n = view.getUint32(at + 2, true), e = view.getUint32(at + 6, true), s = view.getUint32(at + 10, true);
     blocks.set(zone, { at: at + 14, n, e, s });
@@ -106,6 +106,18 @@ export function readWalk(buffer) {
     return out;
   }
 
+  // snap, once for each place: it looks at every point of the area, and one question asks about a place thousands of times
+  function snapped(zone, a, p) {
+    const key = name(zone, p);
+    let found = near.get(key);
+    if (!found) {
+      found = snap(a, p);
+      if (near.size >= KEPT) near.clear();
+      near.set(key, found);
+    }
+    return found;
+  }
+
   // yalms from a place to every point of its area
   function from(a, starts) {
     const far = new Float64Array(a.n).fill(Infinity);
@@ -156,10 +168,10 @@ export function readWalk(buffer) {
       const a = area(zone);
       if (!a || p?.x == null || q?.x == null) return null;
       const straight = Math.hypot(p.x - q.x, p.z - q.z);
-      const ends = snap(a, q);
+      const ends = snapped(zone, a, q);
       let one = kept.get(name(zone, p));
       if (!one) {
-        const starts = snap(a, p);
+        const starts = snapped(zone, a, p);
         one = { starts, far: starts.length ? from(a, starts) : null };
         if (kept.size >= KEPT) kept.clear();
         kept.set(name(zone, p), one);

@@ -74,6 +74,19 @@ test("the floor comes from the height, the map, or an exit or crystal there", ()
   assert.ok(open.yalms(7, at(1, 0), goal) < 210); // nothing to go by: the shorter floor
 });
 
+test("the area's points are looked through once for a place, however often it is asked about", () => {
+  const points = Array.from({ length: 200 }, (_, i) => [i, 0, 0]);
+  const w = readWalk(file({ 7: { points, edges: points.slice(1).map((_, i) => [i, i + 1, 1]) } }));
+  let reads = 0;
+  const goal = { get x() { return reads++, 150; }, z: 0 };
+  const first = w.yalms(7, at(0, 0), goal);
+  assert.ok(reads >= 200, String(reads));
+  reads = 0;
+  assert.equal(w.yalms(7, at(0, 0), goal), first);
+  w.yalms(7, at(20, 0), goal); // from another place too
+  assert.ok(reads < 20, String(reads));
+});
+
 test("a file that is no walk file is refused", () => {
   assert.throws(() => readWalk(new ArrayBuffer(8)));
 });

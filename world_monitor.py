@@ -900,7 +900,9 @@ import world_monitor_walk as walk_info
 #          between floors, not in a straight line: a mine or a tower counts as far as it is (user, 2026-12-24)
 #   2.111.1 World map: a route's area names follow the EN / JP switch at once, not only when the route is next
 #         worked out (user, 2026-12-24)
-VERSION = "2.111.1"
+#   2.111.2 World map: Suggest route shows its ways in under a second again, not after 7 to 13; the page stood
+#         still that long (user, 2026-12-24)
+VERSION = "2.111.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
