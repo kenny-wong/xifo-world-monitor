@@ -80,7 +80,11 @@ input[type="text"], input[type="search"], select { min-width: 0; height: 32px; p
 .mapbox { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .mapview { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 #map { position: absolute; inset: 0; overflow: hidden; background: #535258; cursor: grab; touch-action: none; user-select: none; }
-#map.dragging { cursor: grabbing; }
+/* (2.99.3) the closed hand must not be inherited by the map's marks (.world has its own cursor): each press styled
+   thousands of them again and the drag started with a jerk. A clear cover shows it over them, only while dragging */
+#map.dragging.panning, #map.dragging.panning::after { cursor: grabbing; }
+#map.dragging.panning::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.world { cursor: grab; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .tiles, .shapes, .markers, .labels, .shade { position: absolute; left: 0; top: 0; }
 .tiles img { position: absolute; display: block; max-width: none; pointer-events: none; }

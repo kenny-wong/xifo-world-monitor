@@ -40,7 +40,11 @@ h1, h2, h3 { margin: 0; }
   user-select: none;
   -webkit-user-select: none;
 }
-#map.dragging { cursor: grabbing; }
+/* (2.99.3) the closed hand must not be inherited by the map's marks (.world has its own cursor): each press styled
+   thousands of them again and the drag started with a jerk. A clear cover shows it over them, only while dragging */
+#map.dragging.panning, #map.dragging.panning::after { cursor: grabbing; }
+#map.dragging.panning::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.world { cursor: grab; }
 
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #map.panning .world { will-change: transform; } /* (2.99.1) only while it is moved (viewer.js panning): zooming would blur it */
@@ -651,7 +655,7 @@ body.lb-open .pt-tip { display: flex; }
 }
 .route-stop.start { background: #16a34a; border-color: #fff; min-width: 16px; height: 16px; }
 .route-stop.end { background: var(--accent); color: #1c1a16; border-color: #fff; }
-#map.picking, #map.picking .zone, #map.picking .marker { cursor: crosshair; }
+#map.picking, #map.picking .world, #map.picking .zone, #map.picking .marker { cursor: crosshair; }
 
 .route-form { display: flex; gap: 6px; align-items: center; }
 .route-form input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--panel-line); background: rgba(0, 0, 0, .3); color: var(--ink); font: inherit; }

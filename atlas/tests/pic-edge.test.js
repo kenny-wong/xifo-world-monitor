@@ -40,4 +40,9 @@ test("dragging does no work that only a zoom needs", () => {
   assert.match(js, /this\.drawnScale = s;\s*this\.panning\(false\)/);
   assert.match(css, /#map\.panning \.world \{ will-change: transform; \}/);
   assert.equal((css.match(/\.world \{[^}]*will-change/g) || []).length, 1);
+  // the drag's cursor stops at .world: inherited by every mark, each press would style them all again
+  for (const sheet of [css, read("players.css")]) {
+    assert.match(sheet, /#map\.dragging\.panning, #map\.dragging\.panning::after \{ cursor: grabbing; \}/);
+    assert.match(sheet, /\n\.world \{ cursor: grab; \}/);
+  }
 });

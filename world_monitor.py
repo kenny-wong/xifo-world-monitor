@@ -834,7 +834,9 @@ import world_monitor_walk as walk_info
 #   2.99.2 My stats, Missions: under 2-3 only the two missions of the route you picked, marked 1st and 2nd; before you
 #          pick, both routes with the nation each visits first; the count needs one route (user, 2026-12-24: "Why the
 #          mission in 2-3 has 4 under it is duplicated?")
-VERSION = "2.99.2"
+#   2.99.3 World map and Live Players: a drag starts without a jerk: pressing the mouse no longer styles every mark again
+#          for the closed-hand cursor (user, 2026-12-24: "still little bit lag when start dragging")
+VERSION = "2.99.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

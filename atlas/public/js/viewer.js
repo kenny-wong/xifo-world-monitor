@@ -179,6 +179,7 @@ export class MapViewer {
       this.measure();
       this.pointers.set(e.pointerId, this.local(e));
       this.moved = 0;
+      this.panning(false); // (a press during a glide: the drag's cover must not take a plain click)
       this.velocity = { x: 0, y: 0, t: performance.now() };
       el.classList.add("dragging");
     });
