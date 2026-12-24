@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, fanOut, isToday, jobText, listAt, listPlayers, offlineNow, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, clearTags, codeOf, countPlayers, doingOf, fanOut, isToday, jobText, listAt, listPlayers, offlineNow, present, regionCounts } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { declutter } from "./labels.js";
@@ -201,13 +201,12 @@ async function main() {
         const p = worldToScreen(viewer.view, parseFloat(el.style.left), parseFloat(el.style.top));
         const x = p.x + (parseFloat(el.style.getPropertyValue("--dx")) || 0), y = p.y + (parseFloat(el.style.getPropertyValue("--dy")) || 0);
         if (x < -80 || y < -40 || x > viewer.screen.w + 80 || y > viewer.screen.h + 40) continue;
-        icons.push({ key, x: x - 15, y: y - 15, w: 30, h: 30 }); // (a tag never covers an icon)
+        icons.push({ key, x: x - 15, y: y - 15, w: 30, h: 30 });
         if (key[0] !== "p" && key[0] !== "o") continue;
         const w = el.querySelector(".name").textContent.length * 7.6 + 16;
         tags.push({ el, key, x: x - w / 2, y: y + 18, w, h: 20, prio: key.slice(2) === sel ? 999 : key[0] === "p" ? 1 : 0 });
       }
-      const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-      const free = declutter(tags.filter((tag) => tag.prio > 1 || !icons.some((i) => i.key !== tag.key && over(tag, i))));
+      const free = declutter(clearTags(tags, icons));
       for (const tag of tags) tag.el.classList.toggle("named", free.has(tag.key));
     });
   }

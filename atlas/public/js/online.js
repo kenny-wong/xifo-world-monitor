@@ -77,6 +77,13 @@ export function countPlayers(rows) {
   };
 }
 
+// The name tags that may be tried. A tag never covers an icon, except that the name of a player online covers who is
+// offline (2.104.2). A picked one's (prio over 1) always shows. tags and icons: boxes {key, x, y, w, h} in screen px,
+// keys "p:..." online and "o:..." offline. declutter (labels.js) then keeps the tags off each other, by prio.
+const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+export const clearTags = (tags, icons) => tags.filter((tag) => tag.prio > 1
+  || !icons.some((i) => i.key !== tag.key && !(tag.key[0] === "p" && i.key[0] === "o") && over(tag, i)));
+
 // Zoomed far out: one count per region, in the middle of its players. spots: [{ r, at: [x, y], region }].
 export function regionCounts(spots) {
   const by = new Map();

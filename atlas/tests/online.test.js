@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, fanOut, isGone, isToday, jobText, listAt, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, askAgainMs, botLook, clearTags, codeOf, countPlayers, fanOut, isGone, isToday, jobText, listAt, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -87,6 +87,18 @@ test("online now: areas, jobs, levels and activities", () => {
   assert.equal(c.doing.fighting, 1);
   assert.equal(c.doing.travelling, 1, "an activity this page does not know");
   for (let lv = 1; lv <= 99; lv++) assert.equal(BANDS.filter(([lo, hi]) => lv >= lo && lv <= hi).length, 1, `level ${lv}`);
+});
+
+test("an online name covers an offline icon, an offline name covers nobody", () => {
+  const box = (key, x, y, w = 30, h = 30, prio = 0) => ({ key, x, y, w, h, prio });
+  const tag = (key, x, y, prio = 0) => box(key, x, y, 50, 20, prio);
+  const left = (tags, icons) => clearTags(tags, icons).map((x) => x.key);
+  assert.deepEqual(left([tag("p:a", 0, 20, 1)], [box("p:a", 10, 0), box("o:b", 10, 25)]), ["p:a"]);
+  assert.deepEqual(left([tag("p:a", 0, 20, 1)], [box("p:c", 10, 25)]), [], "not another player online");
+  assert.deepEqual(left([tag("p:a", 0, 20, 1)], [box("me", 10, 25)]), [], "nor you");
+  assert.deepEqual(left([tag("o:b", 0, 20)], [box("p:a", 10, 25)]), []);
+  assert.deepEqual(left([tag("o:b", 0, 20)], [box("o:d", 10, 25)]), []);
+  assert.deepEqual(left([tag("o:b", 0, 20, 999)], [box("p:a", 10, 25)]), ["o:b"], "the picked one");
 });
 
 test("region counts sit in the middle of their players", () => {

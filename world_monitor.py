@@ -856,7 +856,9 @@ import world_monitor_walk as walk_info
 #          the list; off until you tick it (user, 2026-12-24)
 #   2.104.1 Live Players: who syncs more often than you no longer turns grey while your own next sync is still to
 #          come, and the faded look is gone (user, 2026-12-24: "no need add faded function")
-VERSION = "2.104.1"
+#   2.104.2 Live Players: the name of a player online shows over the icon of one who is offline, where before it was
+#          hidden and only the offline name showed (user, 2026-12-24: "Online name should show on top")
+VERSION = "2.104.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
