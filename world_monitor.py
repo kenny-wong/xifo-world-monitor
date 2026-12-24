@@ -844,7 +844,9 @@ import world_monitor_walk as walk_info
 #          full each is (user, 2026-12-24: "Missing some wardrobe that is shown in game")
 #   2.100.2 World map: Suggest route no longer offers the launcher's /teleport or !warp, only the game's own ways
 #          (user, 2026-12-24: "we use route mean we want to play like normal to get there")
-VERSION = "2.100.2"
+#   2.101.0 Live Players: Online now also says the most who played at the same time, in the last 24 hours and ever
+#          (user, 2026-12-24: "show max online count at the same time")
+VERSION = "2.101.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

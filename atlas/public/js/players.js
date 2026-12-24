@@ -366,12 +366,20 @@ async function main() {
     $("onIconRow").hidden = sets.length < 2;
     if (document.activeElement !== $("onIcons")) $("onIcons").innerHTML = sets.map((x) => `<option value="${x}"${x === iconSet() ? " selected" : ""}>${x === "simple" ? esc(tr("onIconSimple")) : `XIUI ${x}`}</option>`).join("");
   }
+  // (2.101.0) the most who played at the same time, in the last 24 hours and ever: what the shared service has seen
+  function peakHtml() {
+    const p = data.peak;
+    if (!p) return "";
+    const date = (t) => (isToday(t, now()) ? clock(t) : new Date(t * 1000).toLocaleDateString(lang === "ja" ? "ja-JP" : "en-GB", { day: "numeric", month: "short" }));
+    const line = (label, one, when) => `<li><span>${esc(tr(label))} <small>${esc(when(one.t))}</small></span><b>${one.n}</b></li>`;
+    return `<h3 title="${esc(tr("tip_onPeak"))}">${esc(tr("onPeak"))}</h3><ul class="areas peaks">${line("onPeakDay", p.day, clock)}${line("onPeakEver", p.ever, date)}</ul>`;
+  }
   function drawStats(live) {
     const rows = shown(), all = [...rows, ...(data.me ? [data.me] : [])], c = countPlayers(all);
     $("onNow").hidden = !live;
     if (live) {
       const most = Math.max(1, ...c.jobs.map((x) => x[1])), mostLv = Math.max(1, ...c.bands.map((x) => x[1]));
-      $("onStats").innerHTML = `<p class="total"><b>${all.length}</b> <span>${esc(tr("onTotal"))}</span></p>${rows.length ? `
+      $("onStats").innerHTML = `<p class="total"><b>${all.length}</b> <span>${esc(tr("onTotal"))}</span></p>${peakHtml()}${rows.length ? `
         <h3>${esc(tr("onAreas"))}</h3><ul class="areas">${c.areas.slice(0, 6).map(([z, n]) => `<li><span>${esc(areaOf({ zone: z }))}</span><b>${n}</b></li>`).join("")}</ul>
         <h3>${esc(tr("onJobs"))}</h3><div class="bars two">${c.jobs.map(([j, n]) => `<div>${iconHtml(j)}<span>${esc(j)}</span>${bar(n, most)}<b>${n}</b></div>`).join("")}</div>
         <h3>${esc(tr("onLevels"))}</h3><div class="bars">${c.bands.map(([[lo, hi], n]) => `<div><span>${lo >= 75 ? "75+" : `${lo}-${hi}`}</span>${bar(n, mostLv)}<b>${n}</b></div>`).join("")}</div>` : `<p class="note">${esc(tr("onAlone"))}</p>`}`;

@@ -68,6 +68,19 @@ def city_zones(here=None):
         return set()
 
 
+def read_peak(data, now):
+    """(2.101.0) The answer's most players at once -> {"day": {"n", "t"}, "ever": {"n", "t"}} on this PC's clock, or None
+    (a service from before, or a bad one)."""
+    try:
+        held, out = data.get("held") or 0, {}
+        for key in ("day", "ever"):
+            n, age = data["peak"][key]
+            out[key] = {"n": int(n), "t": int(now - held - int(age))}
+        return out
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def post_json(url, body, version="", timeout=20):
     """POST body as JSON -> (HTTP status, the answer as a dict or None, its text). Network trouble raises OSError."""
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
@@ -120,6 +133,7 @@ class Online:
         self.rows, self.offline, self.rows_at = [], [], None
         self.spots = {}                     # (area, x, y, z) -> its place on the area's map
         self.pace, self.you = 60, None
+        self.peak = None                    # the most players at once (read_peak)
         self.next_at, self.last_try, self.fails = 0, 0, 0
         self.trouble, self.paused_until = None, 0
 
@@ -407,6 +421,7 @@ class Online:
             self.you = str(data.get("you") or "")[:16]
             self.pace = min(3600, max(60, int(data.get("pace") or 60)))
             self.rows, self.offline, self.rows_at = rows, offline, now
+            self.peak = read_peak(data, now)
             self.next_at = now + min(3600, max(every, int(data.get("next") or 0)))
             return
         if code == 429 and data and data.get("next"):
@@ -467,6 +482,7 @@ class Online:
                     "you": self.you, "last": int(self.rows_at) if self.rows_at else None,
                     "next": int(max(0, self.next_at - now)), "sends": sends,
                     "players": self.rows if s["share"] and p else [],
+                    "peak": self.peak if s["share"] and p else None,
                     "offline": [r for r in self.offline if now - r["t"] < OFFLINE_S] if s["share"] and p else []}
 
 

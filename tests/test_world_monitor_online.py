@@ -232,6 +232,20 @@ w = World("oldservice")
 w.o.change({"share": True})
 w.o.tick(T)
 check(w.o.report(T)["offline"] == [] and len(w.o.report(T)["players"]) == 2, "a service without the list")
+check(w.o.report(T)["peak"] is None, "nor the most at once")
+
+w = World("peak")
+w.o.change({"share": True})
+w.service.answer = {"held": 10, "peak": {"day": [3, 100], "ever": [9, 86400]}}
+w.o.tick(T)
+check(w.o.report(T)["peak"] == {"day": {"n": 3, "t": T - 110}, "ever": {"n": 9, "t": T - 86410}},
+      "the most at once, on this PC's clock (%s)" % w.o.report(T)["peak"])
+w.service.answer = {"peak": {"day": None, "ever": [9, 1]}}
+w.o.tick(T + 60)
+check(w.o.report(T + 60)["peak"] is None, "a bad one is left out, and the list still shows")
+check(len(w.o.report(T + 60)["players"]) == 2, "the list still shows")
+w.o.change({"share": False})
+check(w.o.report(T + 61)["peak"] is None, "nothing once sharing is off")
 
 w = World("gone")
 w.o.change({"share": True})

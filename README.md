@@ -36,6 +36,7 @@ sharing, on every tab, and turns it on or off.
   boat or airship, shows none. With animations turned off in Windows there is none either.
 - **Offline now**: who logged out within the last day, in a list of their own with when they were last active, and grey
   on the map at their last place. After a day without playing they are gone.
+- **Most online at the same time**: the highest number in the last 24 hours and ever, among those who share.
 - **Online now**: how many play, the busiest areas, the jobs and levels, and a list to search and sort.
 - **What is sent**, only while sharing is on and you are in the game: a name (your character's, one you type, or
   none), job, levels, area, your position rounded to 10 yalms, what you are doing, and a random code made on your PC.

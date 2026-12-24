@@ -59,6 +59,13 @@ export function paceFor(rows, budget = DAILY_SYNCS) {
 // A row is old news after 2.5 of its intervals. pace: the interval the service asked for, when longer.
 export const isGone = (age, every, pace = 0) => age > Math.max(every, pace) * 2.5 + 5;
 
+// (monitor 2.101.0) The most players at once as the reply tells it: { day: [n, age], ever: [n, age] }, age in seconds
+// before the list was read. day and ever are rows of the peaks table ({ n, at }) or nothing.
+export function peakOf(day, ever, nowMs) {
+  const one = (r) => (r ? [r.n, Math.max(0, Math.round((nowMs - Date.parse(r.at)) / 1000))] : null);
+  return { day: one(day), ever: one(ever) };
+}
+
 // The table's rows as the lists everyone gets: arrays in the order of COLS, the newest news first. players: who plays
 // now. offline: who logged out or went quiet within the last day, where they were last (only rows with keep; a list
 // of its own, so that older monitors do not show them as playing).
@@ -69,7 +76,8 @@ export function listOf(rows, nowMs, budget) {
   const out = (r) => r.off || isGone(r.age, r.every_s, pace);
   const list = (rows2, max) => rows2.sort((a, b) => a.age - b.age).slice(0, max)
     .map((r) => [r.id, r.name, r.job, r.sub, r.lv, r.slv, r.zone, r.x, r.y, r.z, r.doing, Math.max(r.every_s, pace), r.age, r.keep ? 1 : 0]);
-  return { pace, players: list(aged.filter((r) => !out(r)), 2000), offline: list(aged.filter((r) => out(r) && r.keep && r.age < OFFLINE_S), 1000) };
+  const playing = aged.filter((r) => !out(r));
+  return { pace, count: playing.length, players: list(playing, 2000), offline: list(aged.filter((r) => out(r) && r.keep && r.age < OFFLINE_S), 1000) };
 }
 
 // Counts requests per key in memory: allow(key) is false after max in a window. Nothing is written down.

@@ -58,6 +58,7 @@ input[type="text"], input[type="search"], select { min-width: 0; height: 32px; p
 #onStats h3 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .areas { list-style: none; margin: 0; padding: 0; }
 .areas li { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
+.peaks small { color: var(--muted); margin-left: 4px; }
 .bars { display: grid; gap: 4px 16px; font-size: 12px; }
 .bars.two { grid-template-columns: 1fr 1fr; }
 .bars > div { display: grid; grid-template-columns: 44px 1fr 22px; align-items: center; gap: 6px; }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COLS, isGone, limiter, listOf, movedTo, paceFor, publicId, readStatus } from "../lib/status.js";
+import { COLS, isGone, limiter, listOf, movedTo, paceFor, peakOf, publicId, readStatus } from "../lib/status.js";
 
 const good = { v: 1, install: "0123456789abcdef0123456789abcdef", name: "ayvel", job: "RDM", sub: "WHM", lv: 24, slv: 12, zone: 103, pos: [-14.9, 3, 226], doing: "fighting", every: 60 };
 
@@ -98,4 +98,19 @@ test("monitors are only sent to another plain https address", () => {
   assert.equal(movedTo("https://new.example/", "old.example"), "https://new.example");
   assert.equal(movedTo(" https://new.example ", "old.example"), "https://new.example");
   for (const bad of ["", undefined, "http://new.example", "https://old.example", "https://new.example/x", "https://u:p@new.example", "new.example"]) assert.equal(movedTo(bad, "old.example"), null, String(bad));
+});
+
+test("how many play is counted for the most-at-once, past what the list holds", () => {
+  const now = Date.parse("2026-12-24T12:00:00Z");
+  const row = (i, more) => ({ id: `p${i}`, every_s: 60, seen: "2026-12-24T11:59:50Z", off: 0, keep: 1, ...more });
+  const rows = Array.from({ length: 2005 }, (_, i) => row(i));
+  const all = listOf([...rows, row("off", { off: 1 }), row("old", { seen: "2026-12-24T09:00:00Z" })], now);
+  assert.equal(all.count, 2005, "not the logged out, not the gone quiet");
+  assert.equal(all.players.length, 2000);
+});
+
+test("the most at once goes out as a number and how long ago", () => {
+  const now = Date.parse("2026-12-24T12:00:00Z");
+  assert.deepEqual(peakOf({ n: 3, at: "2026-12-24T11:00:00Z" }, { n: 9, at: "2026-12-23T12:00:00Z" }, now), { day: [3, 3600], ever: [9, 86400] });
+  assert.deepEqual(peakOf(undefined, undefined, now), { day: null, ever: null });
 });

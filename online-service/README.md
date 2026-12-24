@@ -13,6 +13,9 @@ stays for a day after the last sync, in the answer's `offline` list, when their 
 2.94.0 and newer); the rows of older monitors are deleted at logout or within a few hours. IP addresses are not stored (they are counted in memory for a minute, against
 floods). The `days` table keeps the number of visits and syncs of each day, without names.
 
+The answer's `peak` is the most players sharing at the same time, in the last 24 hours and ever (monitor 2.101.0 and
+newer shows it). The `peaks` table keeps one row an hour for two days, and the row with the record.
+
 ## Try it on this PC
 
 ```sh
