@@ -881,7 +881,7 @@ import world_monitor_walk as walk_info
 #          collision mesh), and NMs on theirs (nm_floors.json); both were guessed from the map pictures, which was
 #          wrong for one NM spot in eight in areas with several maps (user, 2026-12-24)
 #   2.106.9 World map: the monsters, NMs, NPCs, teleports and exits on an area's map are on the floor they stand on,
-#          from the collision meshes (about 2,600 marks were on another floor's picture; user, 2026-12-24)
+#          from the collision meshes (about 2,600 marks were on another floor's picture) (user, 2026-12-24)
 #   2.106.10 World map: on an area's map you are drawn on top, bigger, with your name and the way you walk; a party on
 #          the same spot covered you (user, 2026-12-24)
 #   2.107.0 Quest guide: the maps in a walkthrough are big (their full-size files, side by side where there is room), each
