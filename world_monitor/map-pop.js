@@ -1,6 +1,7 @@
 // The popup a quest guide's map square opens: that area's map with the spot ringed, over the page you are on. It zooms
 // (wheel, pinch, double-click, the buttons, + - 0) and moves (drag, arrows); the ring and its name keep their size. A
-// button in it opens the same spot on the World map (app.js hears 'wm-map-spot'). zoomAt and panBy are DOM-free (tested).
+// button in it opens the same spot on the World map (app.js hears 'wm-map-spot'). A walkthrough's picture opens in it
+// too, with no ring (showPicture). zoomAt and panBy are DOM-free (tested).
 import { areaJa, dual } from './lang.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -122,11 +123,26 @@ function make() {
     e.preventDefault();
   });
   $('img').addEventListener('error', () => {
+    const img = $('img');
+    if (shown.small && img.getAttribute('src') !== shown.small) {
+      img.src = shown.small;
+      return;
+    }
     $('.mp-none').hidden = false;
     $('.mp-map').classList.add('failed');
   });
   setupMoves();
   document.body.append(box);
+}
+
+function setPicture(src, alt, plain) {
+  $('.mp-none').hidden = true;
+  $('.mp-map').classList.remove('failed');
+  $('.mp-pin').hidden = plain;
+  $('.mp-world').hidden = plain;
+  const img = $('img');
+  img.src = src;
+  img.alt = alt;
 }
 
 // spot: { zone, map, x, y (on the 512 picture), grid, name, area }
@@ -135,16 +151,22 @@ export function showMapPop(spot) {
   shown = spot;
   const grid = spot.grid ? ` (${esc(spot.grid)})` : '';
   $('.mp-title').innerHTML = `${esc(spot.name)}${grid} <span class="muted">${spot.area ? dual(spot.area, areaJa(spot.zone)) : ''}</span>`;
-  $('.mp-none').hidden = true;
-  $('.mp-map').classList.remove('failed');
-  const img = $('img');
-  img.src = `/atlas/game/maps/${spot.zone}-${spot.map}.webp`;
-  img.alt = `Map of ${spot.area || 'the area'}`;
+  setPicture(`/atlas/game/maps/${spot.zone}-${spot.map}.webp`, `Map of ${spot.area || 'the area'}`, false);
   const pin = $('.mp-pin');
   pin.className = `mp-pin${spot.y < 70 ? ' below' : ''}${spot.x < 100 ? ' left' : spot.x > 412 ? ' right' : ''}`;
   pin.style.left = `${(spot.x / 512) * 100}%`;
   pin.style.top = `${(spot.y / 512) * 100}%`;
   $('.mp-pin b').textContent = `${spot.name}${spot.grid ? ` (${spot.grid})` : ''}`;
+  set(WHOLE);
+  if (!box.open) box.showModal();
+}
+
+// pic: { src, small (shown when src cannot be read), name }
+export function showPicture(pic) {
+  if (!box) make();
+  shown = { ...pic, x: 256, y: 256 };   // the buttons zoom about its middle
+  $('.mp-title').textContent = pic.name;
+  setPicture(pic.src, pic.name, true);
   set(WHOLE);
   if (!box.open) box.showModal();
 }

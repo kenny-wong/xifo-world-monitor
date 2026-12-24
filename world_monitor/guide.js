@@ -3,7 +3,8 @@
 // BG Wiki and FF11用語辞典. /api/guide gives the first parts at once; each wiki comes from /api/guide/wiki when the panel
 // opens (the program keeps the pages, and serves their pictures). The ways to get things come from the game data the program has.
 import { areaJa, dual, lang } from './lang.js';
-import { closeMapPop, mapPopOpen, showMapPop } from './map-pop.js';
+import { bigPictures } from './guide-pics.js';
+import { closeMapPop, mapPopOpen, showMapPop, showPicture } from './map-pop.js';
 import { KEYS } from './site.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -189,7 +190,17 @@ function wikiPart(lang, w) {
   return `<div class="g-wiki-head"><a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${esc(w.title)} on ${site}</a>`
     + `${w.stale ? ' <span class="muted">(kept copy: the wiki did not answer)</span>' : ''}`
     + `<button type="button" class="btn small g-refresh" data-lang="${lang}" title="Read the page again">Refresh</button></div>`
-    + `<div class="g-wiki-body">${w.html}</div>`;
+    + `<div class="g-wiki-body">${bigPictures(w.html)}</div>`;
+}
+
+// A table row that holds only maps, two or more, flows like a gallery: side by side only as far as they stay readable
+function flowMaps(box) {
+  for (const row of box.querySelectorAll('tr:has(.g-bigmap)')) {
+    const cells = [...row.children].filter((c) => c.textContent.trim() || c.querySelector('img'));
+    if (cells.length < 2 || !cells.every((c) => c.querySelector('.g-bigmap') && !c.querySelector('table, ul'))) continue;
+    row.classList.add('g-maprow');
+    row.closest('table').classList.add('g-maptable');
+  }
 }
 
 async function askWiki(lang, refresh = false) {
@@ -203,6 +214,7 @@ async function askWiki(lang, refresh = false) {
     const w = await (await fetch(`/api/guide/wiki?${q}`, { signal: AbortSignal.timeout(30000) })).json();
     if (open !== me) return;
     box.innerHTML = wikiPart(lang, w);
+    flowMaps(box);
   } catch (e) {
     if (open === me) box.innerHTML = `<p class="muted">Could not read the wiki: ${esc(e.message || e)}</p>`;
   }
@@ -323,10 +335,23 @@ export function setupGuide(currentChar) {
       return undefined;
     }
     if (followLink(e, currentChar)) return undefined;
+    // a walkthrough's picture opens in the popup; with Ctrl, Shift or the middle button its link still opens the wiki
+    const pic = e.target.closest('.g-pic');
+    if (pic && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      showPicture({ src: pic.dataset.full, small: pic.dataset.small, name: pic.dataset.name });
+      return undefined;
+    }
     const again = e.target.closest('.g-refresh');
     if (again) askWiki(again.dataset.lang, true);
     return undefined;
   });
+  // a full-size map that cannot be read: the wiki's thumbnail instead (an image's error does not bubble)
+  panel.addEventListener('error', (e) => {
+    const small = e.target.dataset?.small;
+    if (!small || e.target.getAttribute('src') === small) return;
+    e.target.src = small;
+  }, true);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && open && !mapPopOpen()) closeGuide(); // Esc closes the map popup first
   });

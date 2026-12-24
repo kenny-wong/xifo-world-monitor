@@ -1369,6 +1369,17 @@ td.added { white-space: nowrap; }
 .g-wiki-head .btn { margin-left: auto; }
 .g-wiki-body { font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; background: var(--panel-2); border-radius: 8px; padding: 10px 12px; }
 .g-wiki-body img { max-width: 100%; height: auto; vertical-align: middle; }
+/* the walkthrough's pictures (guide-pics.js): a click opens them; maps are big, side by side where there is room */
+.g-wiki-body .g-pic { cursor: zoom-in; border-radius: 4px; }
+.g-wiki-body .g-pic:hover { filter: brightness(1.08); }
+.g-wiki-body .g-bigmap { display: block; margin: 4px 0; }
+.g-wiki-body ul:has(> li > div .g-bigmap), .g-wiki-body .g-maprow { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 12px; }
+.g-wiki-body ul:has(> li > div .g-bigmap) { list-style: none; margin: 6px 0; padding: 0; }
+.g-wiki-body .g-maptable, .g-wiki-body .g-maptable > tbody { display: block; }
+.g-wiki-body .g-maprow { margin-bottom: 12px; }
+.g-wiki-body .g-maprow > td { border: 0; padding: 0; min-width: 0; }
+.g-wiki-body .g-maprow > td:empty { display: none; }
+.g-wiki-body td:has(.g-bigmap) { min-width: min(260px, 40vw); }
 .g-wiki-body table { border-collapse: collapse; margin: 6px 0; max-width: 100%; }
 .g-wiki-body td, .g-wiki-body th { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
 .g-wiki-body th { background: rgba(255, 255, 255, .04); }
@@ -1396,10 +1407,10 @@ td.added { white-space: nowrap; }
 .mp-map.zoomed { cursor: grab; }
 .mp-map.zoomed:active { cursor: grabbing; }
 .mp-frame { position: relative; width: 100%; height: 100%; transform-origin: 0 0; }
-.mp-map img { display: block; width: 100%; height: 100%; }
+.mp-map img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .mp-map.failed img, .mp-map.failed .mp-pin { visibility: hidden; }
 .mp-none { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: #d8d2c4; }
-.mp-none[hidden] { display: none; }
+.mp-none[hidden], .mp-pin[hidden], .mp-world[hidden] { display: none; }
 .mp-pin { position: absolute; width: 0; height: 0; pointer-events: none; transform: scale(var(--inv, 1)); }
 .mp-pin::before, .mp-pin::after { content: ""; position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; box-sizing: border-box; border: 3px solid #e11d48; border-radius: 50%; }
 .mp-pin::before { box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff; }

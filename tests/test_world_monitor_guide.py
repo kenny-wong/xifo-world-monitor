@@ -14,6 +14,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
@@ -468,6 +469,36 @@ xi.mission.id =
         z = json.loads(res.stdout.strip() or "null")
         check(z == [{"s": 2, "x": -0.5, "y": -0.5}, {"s": 2, "x": 0, "y": -1}, 6, {"s": 1, "x": 0, "y": 0}],
               "the map popup's zoom: about a point, never past the map's edges, at most six times (%s %s)" % (z, res.stderr[-300:]))
+        print("== guide-pics.js: a walkthrough's maps big, its pictures ready to open (Node)")
+        pics = "file:///" + os.path.join(ROOT, "world_monitor", "guide-pics.js").replace(os.sep, "/").lstrip("/")
+        wiki = "https://www.bg-wiki.com/images/"
+
+        def img(path, w, h, alt=""):
+            return ('<img src="/api/guide/img?u=%s" alt="%s" loading="lazy" width="%d" height="%d">'
+                    % (urllib.parse.quote(wiki + path, safe=""), alt, w, h))
+        cases = [
+            "<li><a>" + img("thumb/6/63/Palborough_Mines-map1.jpg/120px-Palborough_Mines-map1.jpg", 120, 120, "Palborough Mines Map 1") + "</a></li>",
+            img("thumb/1/1f/Key_Item.png/20px-Key_Item.png", 20, 20) + img("2/22/Delkfutt_Key_description.png", 366, 88),
+            img("thumb/a/ab/Shot_1.png/180px-Shot_1.png", 180, 140) + "</a></span>\n<div>Davoi map</div>",
+            img("thumb/a/ab/Guard.jpg/180px-Guard.jpg", 180, 240) + "<br>See the map below",
+            "<td>" + img("thumb/0/00/Davoi-map.jpg/100px-Davoi-map.jpg", 100, 100) + "</a>Davoi<span><a>"
+            + img("0/00/Davoi-map.jpg", 600, 600) + "</a></span></td><td>" + img("0/00/Davoi-map.jpg", 600, 600) + "</td>",
+        ]
+        res = subprocess.run(["node", "--input-type=module", "-e", "const m = await import(%s); console.log(JSON.stringify([%s.map(m.bigPictures), "
+                              "m.pictureName('https://x/images/thumb/3/31/Fei%%27Yin-map1.jpg/99px-a.jpg')]))" % (json.dumps(pics), json.dumps(cases))],
+                             capture_output=True, text=True, timeout=30, encoding="utf-8")
+        o, name = json.loads(res.stdout.strip() or "[[], null]")
+        o = o or [""] * 5
+        full = urllib.parse.quote(wiki + "6/63/Palborough_Mines-map1.jpg", safe="")
+        check('<img src="/api/guide/img?u=%s"' % full in o[0] and 'width="560" height="560"' in o[0] and "g-bigmap" in o[0]
+              and "120px-" in o[0].split("data-small")[1] and 'data-name="Palborough Mines Map 1"' in o[0],
+              "a map's thumbnail: its full-size file, big, the thumbnail kept for when that cannot be read (%s %s)" % (o[0], res.stderr[-300:]))
+        check(o[1] == cases[1], "icons and item descriptions stay as they are")
+        check("g-bigmap" in o[2] and 'data-name="Davoi map"' in o[2] and 'width="560" height="436"' in o[2], "a map known by its caption (%s)" % o[2])
+        check("g-bigmap" not in o[3] and 'class="g-pic"' in o[3] and 'width="180" height="240"' in o[3],
+              "another picture keeps its size and opens with a click (%s)" % o[3])
+        check(o[4].count("<img") == 2, "a hover box's second copy is left out, the next cell's is not (%s)" % o[4])
+        check(name == "Fei'Yin map 1", "a name from the file's (%s)" % name)
     except FileNotFoundError:
         print("  (no Node: skipped)")
 finally:
