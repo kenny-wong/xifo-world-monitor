@@ -818,7 +818,10 @@ import world_monitor_update as update_info
 #          spread over the floors, and travels kept before are put right once. Your position is recorded every server
 #          tick (2.4 s) instead of every 5 to 7 s, so the line cuts fewer corners; the map server takes it up as soon as
 #          the monitor starts (user, 2026-12-24: "The travel is not smooth and connected? why")
-VERSION = "2.97.3"
+#   2.97.4 World map: in an area shown only as a dot (Palborough Mines) your mark, the NM trophy and the other marks stand
+#          beside the dot instead of on it, so a click on the dot opens the area (user, 2026-12-24: "the NM icon hide the
+#          small dot. I cannot view the map inside now")
+VERSION = "2.97.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

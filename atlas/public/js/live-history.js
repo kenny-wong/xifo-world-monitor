@@ -204,7 +204,7 @@ export function setupHistory(ctx, live, opts, save) {
     if (segs) {
       for (const { pt } of dayStarts(rp ? rp.pts : flatPoints(segs))) {
         const s = worldSpot(byId.get(pt[1]), pt[2], pt[3], ctx.extOf(pt[1]));
-        if (s) dots += `<span class="live-day" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(clock(pt[0]))}"><b>${esc(dayText(pt[0]))}</b></span>`;
+        if (s) dots += `<span class="live-day${s.marker ? " at-dot" : ""}" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(clock(pt[0]))}"><b>${esc(dayText(pt[0]))}</b></span>`;
       }
     }
     // knockouts
@@ -212,7 +212,7 @@ export function setupHistory(ctx, live, opts, save) {
     for (const k of kos) {
       const s = worldSpot(byId.get(k.zone), k.x, k.z, ctx.extOf(k.zone));
       if (!s) continue;
-      dots += `<span class="live-ko" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(tr("koTip", { when: clock(k.t), by: k.by || "?", lv: k.lvl ?? "?", a: byId.get(k.zone) ? nameOf(byId.get(k.zone)) : "" }))}"><i></i></span>`;
+      dots += `<span class="live-ko${s.marker ? " at-dot" : ""}" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(tr("koTip", { when: clock(k.t), by: k.by || "?", lv: k.lvl ?? "?", a: byId.get(k.zone) ? nameOf(byId.get(k.zone)) : "" }))}"><i></i></span>`;
     }
     // a trophy where you beat each NM (a click picks its journey)
     // (2.63.3) an area shown only as a marker (Gusgen Mines) puts all its NMs on one spot: one trophy for them all,
@@ -223,7 +223,7 @@ export function setupHistory(ctx, live, opts, save) {
         const s = worldSpot(byId.get(g.zone), g.last.x, g.last.z, ctx.extOf(g.zone));
         if (!s) continue;
         const key = s.marker ? `zone:${g.zone}` : g.key;
-        if (!spots.has(key)) spots.set(key, { at: s.at, zone: g.zone, groups: [] });
+        if (!spots.has(key)) spots.set(key, { at: s.at, marker: s.marker, zone: g.zone, groups: [] });
         spots.get(key).groups.push(g);
       }
       const row = (g) => {
@@ -237,7 +237,7 @@ export function setupHistory(ctx, live, opts, save) {
         const hnm = gs.some((g) => nmFacts(g.zone, g.name).hnm);
         const many = gs.length > 1;
         const attr = many ? `data-beat-zone="${sp.zone}"` : `data-beat-key="${esc(gs[0].key)}"`;
-        dots += `<button type="button" class="live-beat${on ? " on" : ""}${hnm ? " hnm" : ""}${many ? " stack" : ""}" ${attr} data-left="${sp.at[0]}" data-top="${sp.at[1]}" aria-label="${esc(gs.map((g) => g.name).join(", "))}"><i></i>`
+        dots += `<button type="button" class="live-beat${on ? " on" : ""}${hnm ? " hnm" : ""}${many ? " stack" : ""}${sp.marker ? " at-dot" : ""}" ${attr} data-left="${sp.at[0]}" data-top="${sp.at[1]}" aria-label="${esc(gs.map((g) => g.name).join(", "))}"><i></i>`
           + `<span class="beat-tag${many ? " list" : ""}">${gs.map(row).join("")}</span></button>`;
       }
     }
@@ -251,7 +251,8 @@ export function setupHistory(ctx, live, opts, save) {
   }
   // (2.63.3) every badge is shown and none overlaps: each goes beside its trophy on the right if that is free, else on
   // the left, else a row or a few up or down (on either side); never over another trophy. The picked NM's first, then
-  // HNMs, a marker area's list, then the newest kills. One with no free place stays on the right.
+  // HNMs, a marker area's list, then the newest kills. One with no free place stays on the right. A badge never covers
+  // an area's dot either (it opens the area).
   let declutterTimer = 0;
   function declutterSoon(wait = 120) {
     clearTimeout(declutterTimer);
@@ -267,6 +268,7 @@ export function setupHistory(ctx, live, opts, save) {
     const rank = new Map(hist.groups.map((g, i) => [g.key, i]));
     const gap = 2;
     const placed = [...marks.querySelectorAll(".live-beat > i")].map((i) => i.getBoundingClientRect())
+      .concat([...marks.parentElement.querySelectorAll(":scope > .marker")].map((m) => m.getBoundingClientRect()).filter((r) => r.width))
       .map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
     const items = tags.map((tag) => {
       const b = tag.parentElement, r = tag.getBoundingClientRect(), ir = b.querySelector("i").getBoundingClientRect();

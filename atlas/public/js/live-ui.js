@@ -79,7 +79,7 @@ export async function setupLive(ctx) {
         layer.append(el);
         marks.set(p.name, el);
       }
-      el.className = `live-mark${mine ? " me" : ""}${s.exact ? "" : " rough"}${mine && found() ? " found" : ""}`;
+      el.className = `live-mark${mine ? " me" : ""}${s.exact ? "" : " rough"}${s.marker ? " at-dot" : ""}${mine && found() ? " found" : ""}`;
       el.style.left = `${s.at[0]}px`;
       el.style.top = `${s.at[1]}px`;
       el.querySelector(".lm-name").textContent = mine ? p.name : `${p.name} · ${p.lvl}`;
@@ -103,7 +103,7 @@ export async function setupLive(ctx) {
         marks.set(key, el);
       }
       const ago = shortTime(Date.now() / 1000 - away.seen, WORDS);
-      el.className = `live-mark me away${s.exact ? "" : " rough"}${found() ? " found" : ""}`;
+      el.className = `live-mark me away${s.exact ? "" : " rough"}${s.marker ? " at-dot" : ""}${found() ? " found" : ""}`;
       el.style.left = `${s.at[0]}px`;
       el.style.top = `${s.at[1]}px`;
       el.querySelector(".lm-name").textContent = tr("liveLastTag", { n: away.name, t: ago });
@@ -204,7 +204,7 @@ export async function setupLive(ctx) {
     if (!s) return;
     live.foundAt = Date.now();
     pingEl = document.createElement("div");
-    pingEl.className = "live-ping";
+    pingEl.className = `live-ping${s.marker ? " at-dot" : ""}`;
     pingEl.innerHTML = "<i></i><i></i><i></i><b></b>";
     pingEl.style.left = `${s.at[0]}px`;
     pingEl.style.top = `${s.at[1]}px`;
@@ -341,7 +341,7 @@ export async function setupLive(ctx) {
         if (!z || !state.exps.has(z.exp)) continue;
         const s = worldSpot(z, r.x, r.z, ctx.extOf(r.zone));
         if (!s) continue;
-        html += `<span class="live-nm${s.exact ? "" : " rough"}" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(`${r.name} · ${nameOf(z)}${r.hpp != null ? ` · ${r.hpp}%` : ""}`)}"><i></i><b>${esc(r.name)}</b></span>`;
+        html += `<span class="live-nm${s.exact ? "" : " rough"}${s.marker ? " at-dot" : ""}" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(`${r.name} · ${nameOf(z)}${r.hpp != null ? ` · ${r.hpp}%` : ""}`)}"><i></i><b>${esc(r.name)}</b></span>`;
       }
     }
     nmLayer.innerHTML = html;
@@ -547,6 +547,7 @@ export async function setupLive(ctx) {
     drawReplayMark: (s, name) => {
       replayMark.hidden = !s;
       if (!s) return;
+      replayMark.classList.toggle("at-dot", !!s.marker);
       replayMark.style.left = `${s.at[0]}px`;
       replayMark.style.top = `${s.at[1]}px`;
       replayMark.querySelector(".lm-name").textContent = name;

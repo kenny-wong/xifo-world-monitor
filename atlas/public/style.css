@@ -1463,6 +1463,14 @@ body.heat-mode .live-heat-marks { display: block; }
 .replay-all .note { margin: 0; font-size: 12px; color: var(--ink-3); }
 .link-btn.danger { color: #fca5a5; }
 
+/* an area shown only as a dot (Palborough Mines): what happened there stands beside the dot, never on it, so the dot
+   stays in sight and a click on it opens the area (screen px, after the counter-scale) */
+.live-beat.at-dot { transform: scale(var(--inv)) translate(26px, 0); }
+.live-mark.at-dot, .live-ping.at-dot { transform: scale(var(--inv)) translate(-26px, 0); }
+.live-ko.at-dot { transform: scale(var(--inv)) translate(-22px, -22px); }
+.live-day.at-dot { transform: scale(var(--inv)) translate(0, -22px); }
+.live-nms .live-nm.at-dot { transform: scale(var(--inv)) translate(22px, 22px); }
+
 #map.replaying .live-mark:not(.replay), #map.replaying .live-nms { display: none; }
 .live-mark.replay[hidden] { display: none; }
 .rp-flash { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 7; pointer-events: none; }

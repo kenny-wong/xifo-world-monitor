@@ -94,3 +94,13 @@ test("every checkbox on the page has a tooltip in English and Japanese (1.27.0)"
   assert.ok(!html.includes('type="checkbox" id="liveShow_timers"'), "the timers switch was replaced");
   assert.match(html, /<input type="checkbox" id="liveHideDown">/, "Hide NMs that are not up starts off");
 });
+
+// Palborough Mines and other dot-only areas: a click on the dot opens the area, so no mark may stand on it
+test("marks in an area shown only as a dot stand beside the dot", () => {
+  const css = read("public/style.css"), js = read("public/js/live-history.js") + read("public/js/live-ui.js");
+  for (const c of ["live-beat", "live-mark", "live-ping", "live-ko", "live-day", "live-nm"]) {
+    assert.match(css, new RegExp(`\\.${c}\\.at-dot\\b[^{]*\\{[^}]*translate\\(`), `${c} has no offset`);
+    assert.ok(js.includes(c), `${c} is not drawn`);
+  }
+  assert.ok((js.match(/marker \? " at-dot"/g) || []).length >= 5, "the marks are not told they are on a dot");
+});
