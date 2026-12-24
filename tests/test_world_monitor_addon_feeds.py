@@ -86,6 +86,7 @@ you = entity({ id = 100, name = 'Kenny', lvl = 30, job = 7, sub = 13, slvl = 15,
 zones = {}
 local walker = entity({ id = 16000005, name = 'Walker', lvl = 9, job = 1, zoneId = 102, x = 1, z = 2 })
 zones[102] = zone(102, 'La_Theine_Plateau', 0, { you, walker })
+zones[102].getFloorId = function(self, pos) return pos.y < -20 and 3 or 0 end
 zones[235] = zone(235, 'Bastok_Markets', 1, {})
 
 bots = {
@@ -154,7 +155,7 @@ check((by["Lead"]["kind"], by["Lead"]["doing"]) == ("party hunt", "out in the fi
 check((by["Member"]["kind"], by["Member"]["leader"]) == ("party hunt", "Lead"), "in a bot party")
 check(all(b["kind"] in ("your party", "hunt", "party hunt", "town") for b in d["bots"]),
       "only kinds the page knows")
-check(d["players"] == [{"name": "Kenny", "lvl": 30, "job": "PLD", "zone": 102, "area": "La Theine Plateau", "x": 10, "y": -20, "z": 20,
+check(d["players"] == [{"name": "Kenny", "lvl": 30, "job": "PLD", "zone": 102, "area": "La Theine Plateau", "x": 10, "y": -20, "z": 20, "m": 3,
                        "sub": "NIN", "slvl": 15, "fight": False, "anim": 44}],
       "the real players, not the bots, with their height for the floor, support job and animation (%s)" % d["players"])
 

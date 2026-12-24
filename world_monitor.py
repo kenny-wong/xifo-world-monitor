@@ -877,7 +877,10 @@ import world_monitor_walk as walk_info
 #          (user, 2026-12-24)
 #   2.106.7 NMs: a timed NM's note no longer repeats its wait when the first spawn after a fresh start takes as long
 #          (user, 2026-12-24)
-VERSION = "2.106.7"
+#   2.106.8 NMs, World map: you are shown on the floor the game says you are on (the server add-on asks the area's
+#          collision mesh), and NMs on theirs (nm_floors.json); both were guessed from the map pictures, which was
+#          wrong for one NM spot in eight in areas with several maps (user, 2026-12-24)
+VERSION = "2.106.8"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

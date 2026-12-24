@@ -1029,12 +1029,12 @@ class Store:
 
     def _saw(self, name, p, lvl=None, job=""):
         """(2.83.0) A player's newest point, kept after they log out ("out" drops them from "last"): state "seen"
-        {name: {t, zone, x, y, z, lvl, job}}. Level and job carry over from the point before when this one has none."""
+        {name: {t, zone, x, y, z, m (its floor), lvl, job}}. Level and job carry over from the point before when this one has none."""
         seen = self.state.setdefault("seen", {})
         had = seen.get(name)
         if had and had["t"] > p[0]:
             return
-        seen[name] = {"t": p[0], "zone": p[1], "x": p[2], "y": p[3], "z": p[4],
+        seen[name] = {"t": p[0], "zone": p[1], "x": p[2], "y": p[3], "z": p[4], "m": p[5],
                       "lvl": int(lvl) if lvl is not None else (had or {}).get("lvl"),
                       "job": job or (had or {}).get("job") or ""}
 

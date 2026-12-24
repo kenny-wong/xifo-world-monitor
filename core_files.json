@@ -47,10 +47,11 @@
   "atlas/tests/unlocks.test.js": "30aec26eb3a663bdcd2d4ec345cec19a0f816a222b6e2d45ab8567037762cc29",
   "atlas/tests/view.test.js": "98009d324a6ae6062b3f6b8639f915e7f7e84df181e3a3fd2dbc2ad80ae68f98",
   "tests/test_core_files.py": "41af9d07f7cad27fee9111260e6eb5cfc25861cb065cc44cf98705f3b309b045",
-  "tests/test_floors.py": "e939b3dd4ac3700e6e952e0b8de70002ad97e74e8bc96ca5c252260a12ba50bb",
+  "tests/test_floors.py": "dcbf4ef95a826aed79961fb7df978bc0a1af2fbb1fbed1530ad1fbb5ebf5c1bb",
   "tests/test_world_monitor_nm_sort.py": "97718cac489b11f98cd50a05d90fc8970aec22d2f07d95c9c181507e9b9bea51",
   "tests/test_world_monitor_own_names.py": "1e80ee9eca484511564c6db273971e4a627ae34910095c08ac35cd00b018ec3f",
   "tools/make_item_book.py": "3a422cc98471ea0b25a51a4f1d4fdec6776fa65661ba6ef64eb2963839752d92",
+  "tools/make_nm_floors.py": "38a858870a07cde6c1d2f04edd5e8bb6e1f569bf02ad6ac742339edaa2e23d2d",
   "tools/nm_item_uses.py": "9ed7f0f2134e8082364aacee68b895e9ee01ad6aafe1128a0b2101a99ac7b6d3",
   "world_monitor/areas.js": "93024129e1f8d88ec9c7a00bcc9f619a8259627e2aab97c14dbb59441e0ae816",
   "world_monitor/boot.js": "74abd633ad1a1e3d45a69cd53f75dbb58e4cab22483fdded7faa1f4ede2b6c69",
@@ -67,12 +68,12 @@
   "world_monitor/nms.js": "a154f787841c8e5b4ee9adb3305e6ad66eeaa400be67e5e44dacc2099b9b2634",
   "world_monitor/regions.js": "5c4414383314cacbe1c591a6967bb91ed31f6be5797a61de760193faa0e3c7af",
   "world_monitor/teleports.js": "6b086401fd9fbfb5f9f4432bfc67669888fceb59841c5d3f3b3f4e2d14f03134",
-  "world_monitor_atlas.py": "50c168e8381b575dc4f67b4c369cf3cfdedaacb6133a255563d94422b67f78ca",
+  "world_monitor_atlas.py": "1bd540d3e2b6b5497661987fa8cd7e4550ddbac3f8f839ef2fef732200162ba4",
   "world_monitor_guide.py": "58bc23ce86ba0f4b38436dc78e0709378cace33b2e0ac7021ab4ab359f3a21a4",
   "world_monitor_item_book.py": "d81e96fd4fa2f2ee4c57a7f2a11bfa7b18e15f7862fff60dce44e0a4dcfef4be",
   "world_monitor_items.py": "ec3cef55ee1e60776bd4f8a4085e2172e4334cb444d1088ae7959b24e8a1310c",
-  "world_monitor_maps.py": "009f22ab535ab096d36a8570eed9e4c7b9ea15500c7f09e359ca608f200fcb03",
-  "world_monitor_nms.py": "0e0f3b3e9fcaf6ce550ff2c3113617619d056e48dbc285bbbb9a73c838115ab8",
+  "world_monitor_maps.py": "efd62594c1424198f7ca90c07898f9aaeb522c916359f19194bb5264abd84219",
+  "world_monitor_nms.py": "2756f8e3e3e4dcbfcc891737f3c7afaa0d1b272e74d4514f04ca5f6712d75f40",
   "world_monitor_stats.py": "3d20186fec7065dfff64860f03f774302734eff921824b038762577cc91b4f2a"
  }
 }

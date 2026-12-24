@@ -13,6 +13,7 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 import world_monitor_atlas as atlas
 import world_monitor_maps as wm
+import world_monitor_nms as nms_info
 
 ZONE, NAME, START = 143, "Mithrin", 1_700_000_000
 
@@ -61,6 +62,65 @@ class WalksTest(unittest.TestCase):
     def test_a_long_gap_starts_a_new_walk(self):
         path = self.walk([(30, 0, 0), (0, 30, 0)], step=600)
         self.assertEqual(floors(path), [2])
+
+    def test_the_floor_the_game_said_wins_over_every_guess(self):
+        walks, path = wm.Walks(), []
+        for i in range(6):
+            path = walks.add(NAME, START + i, ZONE, (i * 5, 0, 0), [1, 2], ranked(90, 0), {2: [-90] * 3}, 2)
+        self.assertEqual(floors(path), [2] * 6)
+        path = walks.add(NAME, START + 6, ZONE, (30, 0, 0), [1, 2], ranked(90, 0), {}, 1)
+        self.assertEqual(floors(path), [2] * 6 + [1])
+
+
+class SaidFloorTest(unittest.TestCase):
+    """A player's "m", the floor the game gave, in an area whose pictures would say another one."""
+
+    def setUp(self):
+        self.maps = wm.Maps("")
+        self.maps.scores = lambda zone, points: [(3, 50.0), (2, 5.0), (1, 1.0)]
+
+    def place(self, **row):
+        return wm.place_players([dict({"name": NAME, "zone": ZONE, "x": 180, "y": -16, "z": 256}, **row)], self.maps)[0]
+
+    def test_it_is_used_as_it_is(self):
+        self.assertEqual([self.place(m=m)["map"] for m in (1, 2, 3)], [1, 2, 3])
+        self.assertEqual(self.place(m=2)["c"], [280.0, 185.6])
+
+    def test_without_one_the_pictures_say(self):
+        self.assertEqual([self.place(m=m)["map"] for m in (0, None, 9)], [3, 3, 3])
+        self.assertEqual(self.place()["map"], 3)
+
+    def test_a_piece_of_a_floor_is_that_floor(self):
+        self.assertEqual(self.maps.said_floor(190, 14), 2)
+        self.assertEqual(len(self.maps.pieces), len(wm.SAME_FLOOR))
+
+
+class NmFloorsTest(unittest.TestCase):
+    """world_monitor/nm_floors.json (tools/make_nm_floors.py) fits nm_data.json and the maps."""
+
+    def test_every_spawn_in_an_area_with_several_maps_is_listed(self):
+        table = wm.load_table()
+        with open(nms_info.FLOORS_FILE, encoding="utf-8") as f:
+            zones = json.load(f)["zones"]
+        want = {}
+        for nm in nms_info.load_data(nms_info.DATA_FILE)["nms"]:
+            if len(table.get(nm["zone"]) or []) > 1 and nm.get("spawn"):
+                want.setdefault(str(nm["zone"]), set()).update(str(sp["id"]) for sp in nm["spawn"])
+        self.assertEqual({z: set(row) for z, row in zones.items()}, want,
+                         "run python tools/make_nm_floors.py <server folder>")
+        for zone, row in zones.items():
+            self.assertLessEqual(set(row.values()), {m["map"] for m in table[int(zone)]} | {0})
+        every = [m for row in zones.values() for m in row.values()]
+        self.assertLess(every.count(0), len(every) / 50)
+
+    def test_a_spawn_goes_on_its_known_floor(self):
+        maps = wm.Maps("", cache_dir=tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, maps.cache_dir, True)
+        maps.scores = lambda zone, points: [(1, 50.0), (2, 5.0), (3, 1.0)]
+        nms = nms_info.Nms("", None, maps)
+        known = nms.known_floors(ZONE)
+        self.assertEqual({sp["id"]: sp["map"] for sp in nms.area(ZONE)["spawns"]}, known)
+        self.assertEqual(set(known.values()), {2, 3})
 
 
 class Maps:

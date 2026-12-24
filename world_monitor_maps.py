@@ -157,6 +157,18 @@ def load_table(path=TABLE_FILE):
     return out
 
 
+def load_pieces(path=TABLE_FILE):
+    """{(zone id, map): the floor's map} of the pieces load_table leaves out (SAME_FLOOR): the game can name one."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            rows = json.load(f).get("maps") or []
+    except (OSError, ValueError):
+        return {}
+    at = {(int(r[0]), PICTURE_BASE.get(r[3], OTHER_BASE) + r[5]): r[1] for r in rows}
+    return {(zone, idx): at[(zone, SAME_FLOOR[file])] for (zone, file), idx in at.items()
+            if file in SAME_FLOOR and (zone, SAME_FLOOR[file]) in at}
+
+
 def to_pixel(m, x, z):
     """Where game position (x, z) lands on map m's 512 x 512 picture."""
     return x * m["scale"] / 5.0 - m["offX"], -z * m["scale"] / 5.0 - m["offY"]
@@ -556,6 +568,7 @@ def pick_floor(scores, y, heights, gap=HEIGHT_GAP):
 
 FLOOR_DRAWN = 5         # a floor's score (Maps.scores) from which something is drawn at a spot
 FLOOR_SWITCH = 3        # how many more bare spots a walk puts up with on its floor before it moves to another
+FLOOR_SAID = 1000        # what a floor costs that is not the one the game said
 LEVEL_STEP = 8          # yalms up or down: a new level, where another floor costs nothing
 WALK_GAP_S = 90         # a longer gap (the add-on writes at least every minute) starts a new walk
 WALK_JUMP = 100         # yalms between two points: a warp, a new walk
@@ -572,16 +585,19 @@ class Walks:
         self.walks = {}             # player -> its walk
         self.lock = threading.Lock()
 
-    def add(self, name, t, zone, pos, maps, ranked, heights):
+    def add(self, name, t, zone, pos, maps, ranked, heights, said=None):
         """Takes a player's next point and gives the walk's points with their floors, oldest first:
         [(t, x, z, map)]; the last one is this point, and earlier ones may have changed floor. pos: (x, y, z);
-        maps: the area's map ids; ranked: Maps.scores() of this point; heights: {map: [y, ...]} (pick_floor)."""
+        maps: the area's map ids; ranked: Maps.scores() of this point; heights: {map: [y, ...]} (pick_floor).
+        said: the floor the game itself gave for this point; nothing guessed outweighs it."""
         x, y, z = pos
         score, rank = dict(ranked), {m: i for i, (m, _) in enumerate(ranked)}
         middle = {m: sorted(ys)[len(ys) // 2] for m, ys in heights.items() if ys}
         known = {m for m, ys in heights.items() if len(ys) >= 3}
 
         def cost_of(m):
+            if said is not None:
+                return 0 if m == said else FLOOR_SAID
             # (only a height known from three spawns or more: one spawn put on the wrong floor could rule out a floor)
             if y is not None and m in known and abs(y - middle[m]) > HEIGHT_GAP:
                 return 2
@@ -624,7 +640,8 @@ def place_players(players, maps, floors=None, walks=None):
     maps: a Maps (or None without the client). (2.17.0) floors(zone): the heights of the area's NM spawns by floor,
     {map: [y, ...]} (Nms.floor_heights), so a player's height puts right a floor the picture got wrong, as for the
     spawns (pick_floor). A player it cannot place is kept as it was. walks (Walks): the floor comes from the walk
-    so far, not from this spot alone, and the row has "walk": its points with their floors."""
+    so far, not from this spot alone, and the row has "walk": its points with their floors. A player's "m" is the floor
+    the game itself gave (0 or absent: it could not say): then nothing is guessed."""
     out = []
     for p in players or []:
         row = dict(p)
@@ -632,8 +649,9 @@ def place_players(players, maps, floors=None, walks=None):
         if maps is None or p.get("zone") is None or p.get("x") is None or p.get("z") is None:
             continue
         zone = int(p["zone"])
+        said = maps.said_floor(zone, p["m"]) if p.get("m") else None
         try:
-            ranked = maps.scores(zone, [(p["x"], p["z"])])
+            ranked = [(said, 0.0)] if said is not None else maps.scores(zone, [(p["x"], p["z"])])
         except Exception:
             continue
         idx = ranked[0][0] if ranked else None
@@ -648,7 +666,7 @@ def place_players(players, maps, floors=None, walks=None):
             name = p.get("name") or p.get("n")
             if walks is not None and name and len(ids) > 1:
                 row["walk"] = walks.add(name, p.get("t") or time.time(), zone, (p["x"], p.get("y"), p["z"]),
-                                        ids, ranked, heights)
+                                        ids, ranked, heights, said)
                 idx = row["walk"][-1][3]
             elif p.get("y") is not None and heights:
                 idx = pick_floor(ranked, p["y"], heights)
@@ -717,6 +735,7 @@ class Maps:
         self.making = {}     # PNG cache name -> lock, so two requests for one picture decode it once
         self.cache_dir = cache_dir or paths.store("maps")
         self.table = load_table() if table is None else table
+        self.pieces = load_pieces() if table is None else {}
         self.lock = threading.Lock()
         self.decoded = {}    # file id -> (w, h, rgba) or None
         self.backgrounds = {}  # file id -> parchment colour
@@ -731,6 +750,13 @@ class Maps:
 
     def maps_of(self, zone):
         return self.table.get(int(zone)) or []
+
+    def said_floor(self, zone, idx):
+        """The map of an area for the floor number the game gives (a piece of a floor: that floor), None when the area
+        has no such map."""
+        zone, idx = int(zone), int(idx)
+        idx = self.pieces.get((zone, idx), idx)
+        return idx if any(m["map"] == idx for m in self.maps_of(zone)) else None
 
     def picture(self, file_id):
         """(w, h, rgba) of a map picture, or None when the client does not have it."""

@@ -26,6 +26,7 @@ import world_monitor_site as site
 
 HERE = paths.HERE
 DATA_FILE = os.path.join(HERE, "world_monitor", "nm_data.json")
+FLOORS_FILE = os.path.join(HERE, "world_monitor", "nm_floors.json")
 CHECKLIST_NAME = "nm_checklist.json"   # your own marks
 # (2026-12-05) every NM kill and drop the NM log has seen, kept for good (the log itself is cut when large):
 # beside the checklist
@@ -1147,6 +1148,7 @@ class Nms:
         self.history_stamp = ""
         self.history = None
         self.data, self.data_at = None, 0
+        self.floors = None   # nm_floors.json, once read (known_floors)
         self.places = {}     # zone -> placements (cached: they need the map pictures)
         self.places_key = None   # (2.11.1) what the kept placements were worked out from (places_signature)
         self.places_lock = threading.Lock()
@@ -1176,13 +1178,28 @@ class Nms:
 
     @staticmethod
     def floor_rules_digest():
-        """The text of world_monitor_maps.py, where the floor rules are: any change to it works the places out again."""
+        """The text of world_monitor_maps.py, where the floor rules are, and of the spawns' known floors: any change to
+        them works the places out again."""
         import world_monitor_maps as wm
-        try:
-            with open(wm.__file__, "rb") as f:
-                return hashlib.sha1(f.read().replace(b"\r\n", b"\n")).hexdigest()
-        except OSError:
-            return ""
+        h = hashlib.sha1()
+        for path in (wm.__file__, FLOORS_FILE):
+            try:
+                with open(path, "rb") as f:
+                    h.update(f.read().replace(b"\r\n", b"\n"))
+            except OSError:
+                h.update(b"-")
+        return h.hexdigest()
+
+    def known_floors(self, zone):
+        """{spawn id: map} of the NM spawns whose floor the areas' collision meshes told (nm_floors.json, made by
+        tools/make_nm_floors.py); the others go by the pictures."""
+        if self.floors is None:
+            try:
+                with open(FLOORS_FILE, "r", encoding="utf-8") as f:
+                    self.floors = json.load(f).get("zones") or {}
+            except (OSError, ValueError):
+                self.floors = {}
+        return {int(i): m for i, m in (self.floors.get(str(zone)) or {}).items() if m}
 
     def places_signature(self):
         h = hashlib.sha1(b"%d|%s|" % (self.PLACES_FORMAT, self.floor_rules_digest().encode("ascii")))
@@ -1761,7 +1778,9 @@ class Nms:
             # (the floor of each spawn area from the pictures, then put right by the heights: wm.by_height)
             spawns = [(i, sp) for i, nm in enumerate(self._data().get("nms") or []) if nm["zone"] == zone
                       for sp in nm.get("spawn") or []]
-            ranked = [{"y": sp.get("y"), "scores": self.maps.scores(zone, [tuple(p) for p in sp.get("area") or [sp["at"]]])
+            known = self.known_floors(zone) if len(maps) > 1 else {}
+            ranked = [{"y": sp.get("y"), "scores": [(known[sp["id"]], 0.0)] if sp["id"] in known
+                       else self.maps.scores(zone, [tuple(p) for p in sp.get("area") or [sp["at"]]])
                        if self.maps else []} for i, sp in spawns]
             floors = wm.by_height(ranked)
             for (i, sp), idx in zip(spawns, floors):

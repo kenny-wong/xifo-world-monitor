@@ -258,6 +258,12 @@ function xi.worldStatus.status(now)
                     row.anim  = p:getAnimation()
                 end)
 
+                -- m: the map (floor) of the area, from its collision mesh (0: the server cannot say). Asked from a
+                -- yalm above the feet, so a player standing on the ground is never under it.
+                pcall(function()
+                    row.m = zone:getFloorId({ x = pos.x, y = pos.y - 1, z = pos.z })
+                end)
+
                 table.insert(people, row)
             end
         end

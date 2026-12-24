@@ -3,10 +3,11 @@
 -- lines, the heatmap of where you stay, the replay of a session, where you were knocked out).
 --
 -- Each event is one JSON line appended to log/player_trail.jsonl, written whether the World monitor is open or not:
---   {"t":time,"e":"m","n":"Kenny","zone":100,"x":-300,"y":2,"z":150,"l":37,"j":"WAR"}
+--   {"t":time,"e":"m","n":"Kenny","zone":100,"x":-300,"y":2,"z":150,"m":1,"l":37,"j":"WAR"}
 --      m (move): checked every server tick (2.4 s) for each real player (not a bot). Written when the player moved 4 yalms or more
 --      since its last line, changed area, changed level or job, or stood still for a minute (so the monitor knows the
 --      player was there).
+--      m: the map (floor) of the area the player is on, as the game counts them; left out when the server cannot say.
 --      l, j (level, main job) only on the first line in an area and when they change.
 --      Nothing while the player is mid zone change (status DISAPPEAR): their position is already the next area's.
 --   {"t":time,"e":"out","n":"Kenny"}
@@ -85,6 +86,20 @@ function xi.playerTrail.write(fields)
     return true
 end
 
+-- The map (floor) of an area a position is on, from the area's collision mesh; nil when the server cannot say. Asked from
+-- a yalm above the feet, so a player standing on the ground is never under it.
+local function floorOf(zoneId, pos)
+    local okFloor, floor = pcall(function()
+        return GetZone(zoneId):getFloorId({ x = pos.x, y = pos.y - 1, z = pos.z })
+    end)
+
+    if okFloor and type(floor) == 'number' and floor > 0 then
+        return floor
+    end
+
+    return nil
+end
+
 -- Looks at one real player in an area; writes a move line when it is due. True when it wrote one.
 function xi.playerTrail.check(player, zoneId, now)
     -- Mid zone change (a zone line, a warp): the server has already moved the player to where they land in the next
@@ -116,6 +131,11 @@ function xi.playerTrail.check(player, zoneId, now)
 
     local fields = { { 't', now }, { 'e', 'm' }, { 'n', name }, { 'zone', zoneId }, { 'x', pos.x }, { 'y', pos.y },
         { 'z', pos.z } }
+    local floor = floorOf(zoneId, pos)
+    if floor then
+        table.insert(fields, { 'm', floor })
+    end
+
     if newArea or grown then
         table.insert(fields, { 'l', lvl })
         table.insert(fields, { 'j', job })
@@ -183,10 +203,18 @@ function xi.playerTrail.ko(player)
         end
     end
 
-    local pos = player:getPos()
-    return xi.playerTrail.write({ { 't', GetSystemTime() }, { 'e', 'ko' }, { 'n', player:getName() },
-        { 'zone', player:getZoneID() }, { 'x', pos.x }, { 'y', pos.y }, { 'z', pos.z },
-        { 'l', player:getMainLvl() }, { 'j', jobNames[player:getMainJob()] or '?' }, { 'by', by } })
+    local pos    = player:getPos()
+    local fields = { { 't', GetSystemTime() }, { 'e', 'ko' }, { 'n', player:getName() },
+        { 'zone', player:getZoneID() }, { 'x', pos.x }, { 'y', pos.y }, { 'z', pos.z } }
+    local floor = floorOf(player:getZoneID(), pos)
+    if floor then
+        table.insert(fields, { 'm', floor })
+    end
+
+    table.insert(fields, { 'l', player:getMainLvl() })
+    table.insert(fields, { 'j', jobNames[player:getMainJob()] or '?' })
+    table.insert(fields, { 'by', by })
+    return xi.playerTrail.write(fields)
 end
 
 -- (for the tests) forget the last look and everyone seen

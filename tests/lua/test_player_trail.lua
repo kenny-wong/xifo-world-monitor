@@ -46,6 +46,8 @@ end
 
 local me  = newEntity(10, { name = 'Kenny', pos = { x = -300.4, y = 2.2, z = 150.6 } })
 local bot = newEntity(77, { name = 'Botty' })
+local meshFloor = 0 -- what the area's collision mesh says (0: nothing)
+local askedAt = nil
 local inZone = { [100] = { me, bot } }
 
 function GetZone(id)
@@ -53,9 +55,15 @@ function GetZone(id)
         return nil
     end
 
-    return { getPlayers = function()
-        return inZone[id] or {}
-    end }
+    return {
+        getPlayers = function()
+            return inZone[id] or {}
+        end,
+        getFloorId = function(self, pos)
+            askedAt = pos
+            return meshFloor
+        end,
+    }
 end
 
 xi = { objType = { PC = 0x01, NPC = 0x02, MOB = 0x04, PET = 0x08, TRUST = 0x20 }, status = { NORMAL = 0, DISAPPEAR = 2 },
@@ -203,6 +211,13 @@ ok(deathSuper and #lines() == count + 1, 'the death override calls the original 
 xi.playerTrail.reset()
 inZone[100] = { me }
 ok(xi.playerTrail.tick(now) == 1, 'after reset the next look starts again')
+ok(last():find('"m":', 1, true) == nil, 'no floor in the line while the server cannot say')
+
+meshFloor = 2
+now = now + 60
+ok(xi.playerTrail.tick(now) == 1 and last():find('"m":2', 1, true) ~= nil,
+    string.format('the floor the collision mesh gives (%s)', last()))
+ok(askedAt.y == me.pos.y - 1, 'asked from a yalm above the feet')
 
 os.remove(xi.playerTrail.file)
 os.remove(string.format('%s.1', xi.playerTrail.file))
