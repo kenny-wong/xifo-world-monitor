@@ -113,6 +113,26 @@ class NmFloorsTest(unittest.TestCase):
         every = [m for row in zones.values() for m in row.values()]
         self.assertLess(every.count(0), len(every) / 50)
 
+    def test_the_world_map_has_the_nms_on_the_same_floors(self):
+        with open(nms_info.FLOORS_FILE, encoding="utf-8") as f:
+            zones = json.load(f)["zones"]
+        known, off = {}, []
+        for nm in nms_info.load_data(nms_info.DATA_FILE)["nms"]:
+            for sp in nm.get("spawn") or []:
+                floor = zones.get(str(nm["zone"]), {}).get(str(sp["id"]))
+                if floor:
+                    known.setdefault((str(nm["zone"]), nm["name"]), set()).add(floor)
+        points = os.path.join(wm.HERE, "atlas", "public", "game", "points")
+        for zone in zones:
+            path = os.path.join(points, zone + ".json")
+            if not os.path.isfile(path):
+                continue
+            with open(path, encoding="utf-8") as f:
+                rows = json.load(f)["nm"]
+            off += [(zone, r["n"], at) for r in rows for at in r.get("at") or []
+                    if (zone, r["n"]) in known and at[0] not in known[(zone, r["n"])]]
+        self.assertEqual(off, [])
+
     def test_a_spawn_goes_on_its_known_floor(self):
         maps = wm.Maps("", cache_dir=tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, maps.cache_dir, True)

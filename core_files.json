@@ -47,7 +47,7 @@
   "atlas/tests/unlocks.test.js": "30aec26eb3a663bdcd2d4ec345cec19a0f816a222b6e2d45ab8567037762cc29",
   "atlas/tests/view.test.js": "98009d324a6ae6062b3f6b8639f915e7f7e84df181e3a3fd2dbc2ad80ae68f98",
   "tests/test_core_files.py": "41af9d07f7cad27fee9111260e6eb5cfc25861cb065cc44cf98705f3b309b045",
-  "tests/test_floors.py": "dcbf4ef95a826aed79961fb7df978bc0a1af2fbb1fbed1530ad1fbb5ebf5c1bb",
+  "tests/test_floors.py": "6a03f2653c76dfd940f6d44e2f17a7d4ee9acd9062595c611792b971b4aeff58",
   "tests/test_world_monitor_nm_sort.py": "97718cac489b11f98cd50a05d90fc8970aec22d2f07d95c9c181507e9b9bea51",
   "tests/test_world_monitor_own_names.py": "1e80ee9eca484511564c6db273971e4a627ae34910095c08ac35cd00b018ec3f",
   "tools/make_item_book.py": "3a422cc98471ea0b25a51a4f1d4fdec6776fa65661ba6ef64eb2963839752d92",

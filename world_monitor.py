@@ -880,7 +880,9 @@ import world_monitor_walk as walk_info
 #   2.106.8 NMs, World map: you are shown on the floor the game says you are on (the server add-on asks the area's
 #          collision mesh), and NMs on theirs (nm_floors.json); both were guessed from the map pictures, which was
 #          wrong for one NM spot in eight in areas with several maps (user, 2026-12-24)
-VERSION = "2.106.8"
+#   2.106.9 World map: the monsters, NMs, NPCs, teleports and exits on an area's map are on the floor they stand on,
+#          from the collision meshes (about 2,600 marks were on another floor's picture; user, 2026-12-24)
+VERSION = "2.106.9"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

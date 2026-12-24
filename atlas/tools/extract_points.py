@@ -2,7 +2,8 @@
 
 Reads the World monitor's NM list (../world_monitor/nm_data.json) and tools/quest-npcs.json
 (node tools/build-quest-npcs.js), and places each spawn and NPC on the right floor of the area's map with the
-World monitor's client reader (the floor from the picture, put right by the heights, as its NMs tab does).
+World monitor's client reader (the floor from the area's collision mesh, as its NMs tab does; where the mesh has none, from
+the picture, put right by the heights).
 
 Writes into public/game/ (git-ignored, like the maps it goes with):
     points.json             {zone: [NMs, quest NPCs, mission NPCs]}   (counts, for the world map)
@@ -15,9 +16,11 @@ Each place is [map, px, py, grid] on the 512 x 512 picture (maps.json says how b
     python tools/extract_points.py [--kit <kit folder>]
 """
 import argparse
+import functools
 import json
 import os
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +32,8 @@ import world_monitor_paths as wmp  # noqa: E402  (kit folder: --kit, XIFO_KIT or
 KIT_DEFAULT = wmp.kit_dir()
 SERVER_DEFAULT = wmp.server_dir() or ""
 import world_monitor_maps as wm  # noqa: E402
+sys.path.insert(1, str(MONITOR / "tools"))
+import make_nm_floors as floors_tool  # noqa: E402  (the collision meshes: which floor the ground is on)
 
 SKIP_KINDS = {"unused"}
 SKIP_IDS = {"NONE", "UNKNOWN"}
@@ -114,11 +119,35 @@ def how_text(nm):
     return re.sub(r"\{wait:(\d+(?:-\d+)?)\}", r"\1 s", how)
 
 
+@functools.lru_cache(maxsize=1)
+def mesh_files(server):
+    return floors_tool.mesh_files(server)
+
+
+@functools.lru_cache(maxsize=4)
+def mesh_of(server, zone):
+    """The collision mesh of an area (make_nm_floors.Mesh), None when the server has none."""
+    path = mesh_files(server).get(zone)
+    return floors_tool.Mesh(zlib.decompress(Path(path).read_bytes())) if path else None
+
+
+def known_floor(maps, zone, spot):
+    """The map of the ground a spot stands on, from the area's collision mesh, or None when it cannot say."""
+    mesh = mesh_of(SERVER_DEFAULT, zone) if spot.get("y") is not None else None
+    if mesh is None:
+        return None
+    return maps.said_floor(zone, floors_tool.spawn_floor(mesh, {"area": spot["pts"], "y": spot["y"]}))
+
+
 def place(maps, zone, spots):
     """[map, px, py, grid] for each spot {"pts": [(x, z)], "y"}, or None when it is on no map of the area."""
     if not maps.maps_of(zone):
         return [None] * len(spots)
-    ranked = [{"y": s.get("y"), "scores": maps.scores(zone, s["pts"])} for s in spots]
+    several = len(maps.maps_of(zone)) > 1
+    ranked = []
+    for s in spots:
+        floor = known_floor(maps, zone, s) if several else None
+        ranked.append({"y": s.get("y"), "scores": [(floor, 0.0)] if floor is not None else maps.scores(zone, s["pts"])})
     floors = wm.by_height(ranked)
     out = []
     for s, idx in zip(spots, floors):
