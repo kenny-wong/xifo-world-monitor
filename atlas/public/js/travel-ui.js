@@ -1,0 +1,315 @@
+// "Suggest route": right-click a spot (world map or area map) for the ways there from where you are, with the
+// teleports you have unlocked. The planner is travel.js; this is the menu, the card of routes and the line on the map.
+import { linkPath, smoothPath } from "./curves.js";
+import { worldSpot } from "./live.js";
+import { exitsTowards } from "./routes.js";
+import { fromPicture, mapTable, planRoutes, toPicture } from "./travel.js";
+
+const SVGNS = "http://www.w3.org/2000/svg";
+const MOVED = 30; // yalms: you moved, so the ways are worked out again
+const $ = (id) => document.getElementById(id);
+
+// the map's grid square of a picture spot (world_monitor_maps.grid)
+function gridOf(px, py) {
+  const col = Math.floor((px - 16) / 32), row = Math.floor((py - 16) / 32) + 1;
+  return col >= 0 && col < 15 && row >= 1 && row <= 15 ? `${"ABCDEFGHIJKLMNO"[col]}-${row}` : "";
+}
+
+// ctx: viewer, mapEl, byId, graph, exits, tr, esc, nameOf, extOf, spotAt(ev), flyToBox, showPin, clearAreaRoute,
+// closeInfo
+export function setupTrip(ctx) {
+  const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
+  let table = {}; // the area maps' scale and offsets, from the World monitor
+  const tableReady = fetch("../map_table.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then((raw) => (table = mapTable(raw)));
+
+  const st = { info: null, to: null, from: null, routes: [], pick: 0, at: null }; // from: a spot chosen as the start
+  const line = document.createElementNS(SVGNS, "g");
+  line.setAttribute("class", "route trip");
+  viewer.svg.append(line);
+  const stops = document.createElement("div");
+  stops.className = "route-stops";
+  viewer.markers.append(stops);
+  const menu = $("ctxMenu"), card = $("tripCard");
+
+  const zoneName = (id) => (byId.get(id) ? nameOf(byId.get(id)) : String(id));
+  const mapOf = (zone, map) => (table[zone] || []).find((m) => m.map === map);
+  // the square of a game position, where the area has one map (more floors: which one is not known)
+  const squareOf = (p) => (p && p.x != null && table[p.zone]?.length === 1 ? gridOf(...toPicture(table[p.zone][0], p.x, p.z)) : "");
+
+  // a spot from app.js spotAt: { zone, x, z } from the world map, { zone, map, px, py } from an area map
+  async function placeOf(spot) {
+    if (spot.px == null) return { ...spot, grid: spot.grid || squareOf(spot) };
+    await tableReady;
+    const m = mapOf(spot.zone, spot.map);
+    const [x, z] = m ? fromPicture(m, spot.px, spot.py) : [null, null];
+    return { ...spot, x, z, grid: gridOf(spot.px, spot.py) };
+  }
+  const spotName = (s) => `${s.name ? `${s.name} · ` : ""}${zoneName(s.zone)}${s.grid ? ` (${s.grid})` : ""}`;
+
+  // where the ways start: the spot you chose, else you (or where you were last seen)
+  function origin() {
+    if (st.from) return st.from;
+    const me = st.info?.me;
+    return me && byId.has(me.zone) ? { zone: me.zone, x: me.x, z: me.z, grid: me.grid } : null;
+  }
+
+  // ---- the right-click menu ----
+  const closeMenu = () => (menu.hidden = true);
+  document.addEventListener("contextmenu", (ev) => {
+    const spot = ctx.spotAt(ev);
+    if (!spot) {
+      closeMenu();
+      return;
+    }
+    ev.preventDefault();
+    $("tip").hidden = true; // the hover's words would show round the menu
+    menu.innerHTML = `<p>${esc(spotName({ ...spot, grid: spot.grid || (spot.px != null ? gridOf(spot.px, spot.py) : "") }))}</p>`
+      + `<button type="button" role="menuitem" data-act="to">${esc(tr("tripSuggest"))}</button>`
+      + `<button type="button" role="menuitem" data-act="from">${esc(tr("tripStartHere"))}</button>`;
+    menu.hidden = false;
+    const r = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(6, Math.min(window.innerWidth - r.width - 6, ev.clientX))}px`;
+    menu.style.top = `${Math.max(6, Math.min(window.innerHeight - r.height - 6, ev.clientY))}px`;
+    menu.onclick = async (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (!act) return;
+      closeMenu();
+      const at = await placeOf(spot);
+      if (act === "from") {
+        st.from = at;
+        if (st.to) plan({ fly: true });
+        else renderStartOnly();
+      } else {
+        st.to = at;
+        ctx.clearAreaRoute();
+        ctx.showPin(at.px != null ? { zone: at.zone, map: at.map, x: at.px, y: at.py, name: at.name || tr("tripDest"), grid: at.grid } : null);
+        if (at.px == null) ctx.closeInfo(); // picked on the world map: the map is needed for the line
+        plan({ fly: true });
+      }
+    };
+  });
+  document.addEventListener("pointerdown", (ev) => {
+    if (!menu.hidden && !menu.contains(ev.target)) closeMenu();
+  }, true);
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" || menu.hidden) return;
+    ev.stopPropagation();
+    closeMenu();
+  }, true);
+  mapEl.addEventListener("wheel", closeMenu, { passive: true });
+
+  // ---- working out the ways ----
+  async function plan({ fly = false, keep = false } = {}) {
+    await tableReady;
+    const from = origin();
+    const was = keep ? st.routes[st.pick]?.sig : null;
+    st.at = from;
+    const can = st.info?.can;
+    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: can?.points || [], can, from, to: st.to }) : [];
+    st.pick = Math.max(0, st.routes.findIndex((r) => r.sig === was));
+    render();
+    draw();
+    if (fly) flyTo();
+  }
+
+  // ---- the words ----
+  const duration = (s) => (s < 90 ? tr("tripSeconds", { n: Math.max(5, Math.round(s / 5) * 5) }) : tr("tripMinutes", { n: Math.round(s / 60) }));
+  const wayName = (kind) => tr(`way${kind[0].toUpperCase()}${kind.slice(1)}`);
+  const netName = (kind) => tr(`k_${kind}`);
+  // one step that is not walking, in a few words (the route's name is made of these)
+  function actName(leg) {
+    if (leg.type === "tp") return netName(leg.way);
+    if (leg.type === "crag" || leg.type === "warp" || leg.way === "anywhere") return leg.name;
+    return wayName(leg.way);
+  }
+  const routeName = (r) => [...new Set(r.legs.filter((l) => l.type !== "walk" && l.way !== "entry").map(actName))].join(" + ") || tr("tripOnFoot");
+  const pointName = (p) => `${p.name}${p.grid ? ` (${p.grid})` : ""}`;
+  function routeHint(r) {
+    const last = [...r.legs].reverse().find((l) => l.point);
+    const ride = [...r.legs].reverse().find((l) => l.point || l.type === "warp" || l.type === "link");
+    if (ride && !ride.point) return tr("tripArrive", { a: zoneName(ride.to.zone) });
+    if (last) return tr("tripVia", { p: pointName(last.point), a: zoneName(last.point.zone) });
+    const zones = r.legs.flatMap((l) => l.hops || []).map((h) => zoneName(h.to));
+    return zones.length ? tr("tripThrough", { a: zones.length > 3 ? `${zones.slice(0, 3).join(", ")}…` : zones.join(", ") }) : "";
+  }
+  // the exit to take: the square of the zone line's mark nearest where it is in the game
+  function exitSquare(hop) {
+    const rows = exitsTowards(ctx.exits, hop.from, hop.to);
+    if (hop.x == null) return [...new Set(rows.map((e) => e[4]).filter(Boolean))].join(", ");
+    let best = "", near = Infinity;
+    for (const e of rows) {
+      const m = mapOf(hop.from, e[1]);
+      if (!m) continue;
+      const [x, z] = fromPicture(m, e[2], e[3]);
+      const d = Math.hypot(x - hop.x, z - hop.z);
+      if (d < near) [near, best] = [d, e[4]];
+    }
+    return best || squareOf({ zone: hop.from, x: hop.x, z: hop.z });
+  }
+  function walkTitle(next) {
+    if (!next) return tr("tripWalkDest");
+    if (next.at) return tr("tripWalkTo", { p: next.at.name, a: zoneName(next.at.zone) });
+    if (next.type === "link" && next.way !== "anywhere") return tr("tripWalkTo", { p: tr(`tripAt_${next.way}`), a: zoneName(next.from.zone) });
+    if (next.type === "way" && next.way !== "entry") return tr("tripWalkTo", { p: wayName(next.way), a: zoneName(next.from.zone) });
+    return tr("tripWalkDest");
+  }
+  function stepOf(leg, i, legs) {
+    const time = duration(leg.time);
+    if (leg.type === "walk") {
+      const way = leg.hops.map((h) => {
+        const g = exitSquare(h);
+        return `${zoneName(h.from)}${g ? ` (${tr("tripExit", { g })})` : ""} → `;
+      }).join("") + (leg.hops.length ? zoneName(leg.hops.at(-1).to) : "");
+      return [walkTitle(legs[i + 1]), [way, time].filter(Boolean).join(" · ")];
+    }
+    if (leg.type === "tp") return [tr("tripTp", { k: netName(leg.way), a: zoneName(leg.point.zone) }), `${pointName(leg.point)} · ${time}`];
+    if (leg.type === "warp") return [tr(leg.by === "spell" ? "tripCast" : "tripUse", { n: leg.name }), `${tr("tripWarpHome", { a: zoneName(leg.to.zone) })} · ${time}`];
+    if (leg.type === "link") {
+      const title = { outpost: "tripOutpost", outpost_home: "tripOutpost_home", runic: "tripRunic", anywhere: "tripAnywhere" }[leg.way];
+      return [tr(title, { a: zoneName(leg.to.zone) }), time];
+    }
+    if (leg.type === "crag") return [tr(leg.by === "spell" ? "tripCast" : "tripUse", { n: leg.name }), `${tr("tripCragTo", { a: zoneName(leg.point.zone) })} · ${time}`];
+    const dest = zoneName(leg.to.zone);
+    const note = leg.need ? tr(`tripNeed_${leg.need}`) : leg.way === "maw" ? tr("tripMawNote") : "";
+    const title = leg.way === "entry" ? tr("tripEnter", { a: dest }) : tr("tripTake", { w: wayName(leg.way), a: dest });
+    return [title, [time, note].filter(Boolean).join(" · ")];
+  }
+
+  function renderStartOnly() {
+    card.hidden = false;
+    card.innerHTML = head(tr("tripTitle")) + startLine() + `<p class="note">${esc(tr("tripPickDest"))}</p>`;
+    place();
+  }
+  const head = (title) => `<div class="trip-head"><h3>${esc(title)}</h3><button type="button" class="nm-close" data-trip="close" aria-label="${esc(tr("close"))}">×</button></div>`;
+  function startLine() {
+    const from = origin();
+    const mine = st.info?.me;
+    const text = st.from ? spotName(st.from) : from ? (st.info?.away ? tr("tripLastSeen", { a: spotName(from) }) : tr("tripYou", { a: spotName(from) })) : tr("tripNowhere");
+    return `<p class="trip-from"><span>${esc(tr("tripFrom"))}</span> ${esc(text)}${st.from && mine ? ` <button type="button" class="link-btn" data-trip="me">${esc(tr("tripUseMe"))}</button>` : ""}</p>`;
+  }
+
+  function render() {
+    if (!st.to) return;
+    const rows = st.routes.map((r, i) => {
+      const on = i === st.pick;
+      const needs = r.needs.map((n) => tr(`tripNeed_${n}`)).join(", ");
+      const steps = !on ? "" : `<ol class="route-steps">${r.legs.map((l, j) => {
+        const [title, how] = stepOf(l, j, r.legs);
+        return `<li data-leg="${j}"><span class="r-n">${j + 1}</span><span class="r-txt"><b>${esc(title)}</b><span class="r-how">${esc(how)}</span></span></li>`;
+      }).join("")}<li data-leg="end"><span class="r-n end">★</span><span class="r-txt"><b>${esc(spotName(st.to))}</b></span></li></ol>`;
+      return `<li class="trip-way${on ? " on" : ""}"><button type="button" data-trip="pick" data-i="${i}" aria-expanded="${on}">`
+        + `<span class="trip-rank">${i + 1}</span><span class="trip-name"><b>${esc(routeName(r))}</b><small>${esc(routeHint(r))}</small>${needs ? `<small class="trip-need">${esc(needs)}</small>` : ""}</span>`
+        + `<span class="trip-time">${esc(duration(r.time))}</span></button>${steps}</li>`;
+    }).join("");
+    const notes = [];
+    if (!st.info?.can) notes.push(tr("tripNoData"));
+    notes.push(tr("tripEstimate"));
+    card.hidden = false;
+    card.innerHTML = head(tr("tripTo", { a: spotName(st.to) })) + startLine()
+      + (rows ? `<ol class="trip-ways">${rows}</ol>` : `<p class="note">${esc(tr(origin() ? "tripNone" : "tripNowhereHint"))}</p>`)
+      + notes.map((n) => `<p class="note">${esc(n)}</p>`).join("");
+    place();
+  }
+
+  // beside the info card when that is open, else in the corner; over the large area map, under its buttons
+  function place() {
+    const info = $("info"), big = !$("lightbox").hidden;
+    const beside = !info.hidden && window.innerWidth > 720 && !big;
+    card.style.right = beside ? `${Math.round(window.innerWidth - info.getBoundingClientRect().left) + 8}px` : "";
+    const bar = big && window.innerWidth > 720 ? $("lbClose").parentElement.getBoundingClientRect().bottom : 0;
+    card.style.top = bar ? `${Math.round(bar) + 6}px` : "";
+  }
+  new ResizeObserver(place).observe($("info"));
+  new MutationObserver(place).observe($("lightbox"), { attributes: true, attributeFilter: ["hidden"] });
+
+  card.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-trip]");
+    if (b?.dataset.trip === "close") return clear();
+    if (b?.dataset.trip === "me") {
+      st.from = null;
+      if (st.to) plan({ fly: true });
+      else clear();
+      return;
+    }
+    if (b?.dataset.trip === "pick") {
+      st.pick = Number(b.dataset.i);
+      render();
+      draw();
+      flyTo();
+      return;
+    }
+    const li = ev.target.closest("li[data-leg]");
+    if (!li) return;
+    const leg = st.routes[st.pick]?.legs[li.dataset.leg];
+    const p = li.dataset.leg === "end" ? st.to : leg?.to || leg?.path?.at(-1);
+    const at = p && spot(p);
+    if (at) ctx.flyToBox({ x: at[0], y: at[1], w: 0, h: 0 }, 0.6, Math.max(viewer.view.s, 0.45));
+  });
+
+  // ---- the line on the world map ----
+  const spot = (p) => (p && p.zone != null ? worldSpot(byId.get(p.zone), p.x, p.z, ctx.extOf(p.zone))?.at : null);
+  let drawn = [];
+  function draw() {
+    const route = st.routes[st.pick];
+    line.innerHTML = "";
+    stops.innerHTML = "";
+    drawn = [];
+    mapEl.classList.toggle("has-trip", !!st.to && !!route);
+    const start = st.to ? spot(origin()) : null;
+    const end = st.to ? spot(st.to) : null;
+    let at = start, paths = "";
+    const marks = [];
+    for (const [i, leg] of (route?.legs || []).entries()) {
+      if (leg.type === "walk") {
+        const pts = [at, ...leg.path.map(spot)].filter(Boolean).filter((p, j, a) => !j || p[0] !== a[j - 1][0] || p[1] !== a[j - 1][1]);
+        if (pts.length > 1) paths += `<path class="route-seg" d="${smoothPath(pts)}"/>`;
+        at = pts.at(-1) || at;
+        continue;
+      }
+      const to = spot(leg.to);
+      if (!to) continue; // Warp: where your home point is, is not known; the teleport after it draws the whole hop
+      const from = spot(leg.from) || at;
+      const cls = leg.way === "boat" || leg.way === "airship" ? "k-boat" : "k-portal";
+      if (from) paths += `<path class="route-seg ${cls}" d="${linkPath(from, to, null, 0.18)}"/>`;
+      marks.push([to, i + 1]);
+      at = to;
+    }
+    line.innerHTML = paths;
+    const stop = (p, cls, text) => `<span class="route-stop ${cls}" data-left="${p[0]}" data-top="${p[1]}">${text}</span>`;
+    stops.innerHTML = (start ? stop(start, "start", "") : "") + marks.map(([p, n]) => stop(p, "", n)).join("") + (end ? stop(end, "end", "★") : "");
+    for (const el of stops.children) {
+      el.style.left = `${el.dataset.left}px`;
+      el.style.top = `${el.dataset.top}px`;
+    }
+    drawn = [start, end, ...marks.map(([p]) => p), ...(route?.legs || []).flatMap((l) => (l.path || []).map(spot))].filter(Boolean);
+  }
+  function flyTo() {
+    if (!drawn.length || !$("lightbox").hidden) return;
+    const xs = drawn.map((p) => p[0]), ys = drawn.map((p) => p[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    ctx.flyToBox({ x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, 0.72, 0.6);
+  }
+
+  function clear() {
+    st.to = null;
+    st.from = null;
+    st.routes = [];
+    card.hidden = true;
+    ctx.showPin(null);
+    draw();
+  }
+
+  return {
+    clear,
+    // from the live layer every few seconds: { me, away, can }
+    update(info) {
+      const changed = JSON.stringify(st.info?.can) !== JSON.stringify(info.can);
+      st.info = info;
+      if (!st.to) return;
+      const now = origin(), was = st.at;
+      const moved = !st.from && now && (!was || now.zone !== was.zone || Math.hypot(now.x - was.x, now.z - was.z) > MOVED);
+      if (changed || moved) plan({ keep: true });
+    },
+  };
+}

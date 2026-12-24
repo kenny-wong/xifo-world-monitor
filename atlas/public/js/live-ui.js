@@ -654,6 +654,9 @@ export async function setupLive(ctx) {
       save();
     }
     ctx.meZone?.(d.live?.ok && live.me && byId.has(live.me.zone) ? live.me.zone : null); // (2.55.0) the Areas list marks it
+    // (2.98.0) where you are and what gets you about, for the suggested routes
+    const mine = live.me || live.away;
+    ctx.travel?.({ me: mine, away: !live.me, can: d.travel?.[mine?.name] || null });
     drawPlayers();
     drawOtherNms();
     applyNms();

@@ -147,6 +147,14 @@ On the **Live** and **Travels** pages:
   (`logs/atlas/`): the last 3,000 hours of play, and the heatmap for good. **Clear my history** forgets them. It
   writes them once a minute; Replay everything and long ranges read a thinned copy of each day, so they stay quick.
 
+**Suggest route**: right-click any spot on the world map or an area map (long-press on a touch screen) for the ways
+there from where you are, the quickest and simplest first, with the one you pick drawn on the map. **Start from here**
+plans from another spot. It uses what your character really has, read from the game's database: the Home Points and
+Survival Guides you unlocked, teleport crags you can cast to or have a ring for, outposts and Runic Portals, Warp to the
+home point you set, airship and boat passes, a mount, the kit's `/teleport`, and on foot. Hardcore characters get only
+what their mode allows. Times are estimates from straight-line distances, so a winding dungeon takes longer than it
+says.
+
 On the **Items** page:
 
 - **Every item monsters drop**, about 2,900, sorted by what it is for: weapons, armour, accessories, crafting

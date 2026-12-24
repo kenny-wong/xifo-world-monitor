@@ -77,6 +77,7 @@ import world_monitor_ollama as ollama_log
 import world_monitor_online as online_info
 import world_monitor_perf as perf
 import world_monitor_stats as stats_info
+import world_monitor_travel as travel_info
 import world_monitor_update as update_info
 
 # The World monitor's own version, shown on the page (1.x.0 = a new feature, 1.0.x = a small fix):
@@ -821,7 +822,10 @@ import world_monitor_update as update_info
 #   2.97.4 World map: in an area shown only as a dot (Palborough Mines) your mark, the NM trophy and the other marks stand
 #          beside the dot instead of on it, so a click on the dot opens the area (user, 2026-12-24: "the NM icon hide the
 #          small dot. I cannot view the map inside now")
-VERSION = "2.97.4"
+#   2.98.0 World map: right-click a spot and choose Suggest route for the ways there from where you are, quickest first:
+#          your Home Points, Survival Guides, crags, outposts and Runic Portals, Warp to the home point you set, ships,
+#          airships, /teleport and on foot (user, 2026-12-24)
+VERSION = "2.98.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1374,6 +1378,7 @@ class Monitor:
         self.cfg = cfg
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
+        self.travel = travel_info.Travel(self.paths["server"], self.db.query)    # (2.98.0) Suggest route
         self.commands_cache, self.commands_at = None, 0
         self.features_cache, self.features_at = None, 0
         self.addon_result = None                    # what main() got from installing the server add-on
@@ -1962,7 +1967,21 @@ class Monitor:
                 "players": players, "last": last, "recent": recent, "nms": rows, "nm_live": nml.get("live"), "events": events["events"],
                 "history": events.get("history"),
                 "features": {k: feats.get(k) for k in ("world_status", "nm_status", "nm_events", "player_trail")},
-                "addon": {"pending": self.addon_state().get("pending")}, "maps": maps is not None}
+                "addon": {"pending": self.addon_state().get("pending")}, "maps": maps is not None,
+                "travel": self.travel_of(players or last)}
+
+    def travel_of(self, players):
+        """(2.98.0) For the World map's "Suggest route": {name: what gets that character about} (world_monitor_travel)."""
+        out = {}
+        for p in players:
+            try:
+                ways = self.travel.of(p["name"])
+            except Exception as e:      # (the database is away: the page shows walking and ships)
+                print("[world monitor] suggested routes: %s" % e, file=sys.stderr)
+                break
+            if ways:
+                out[p["name"]] = ways
+        return out
 
     def atlas_kills(self):
         """The newest kill of each NM, from the NM history (kept for ever)."""

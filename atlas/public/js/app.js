@@ -14,6 +14,8 @@ import { linkPath, routeChain, smoothPath } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
 import { setupMonsters } from "./library.js";
 import { setupItems } from "./items-page.js";
+import { gamePoint } from "./travel.js";
+import { setupTrip } from "./travel-ui.js";
 import { askLive, setupLive } from "./live-ui.js";
 import { servedByMonitor } from "./live.js";
 
@@ -92,6 +94,7 @@ function markerGroup(z) {
 let lib = { ok: false }; // the monster library (library.js), once the data is in
 let items = null; // (2.82.0) the Items page (items-page.js), with the library
 let live = null; // the live layers (live-ui.js), only when the World monitor serves the page
+let trip = null; // "Suggest route" on a right-clicked spot (travel-ui.js)
 
 // (1.29.1) The panel's first page, chosen before the map's data loads (index.html opens none): the page chosen before,
 // else Live in the World monitor (its Live and Travels pages show "Connecting..." until the first answer, and go if
@@ -975,18 +978,53 @@ async function main() {
   }
   // the pin, on the card's map and the large one while each shows the spot's floor (beside the marks' SVG, which is
   // drawn over and over)
+  let tripPin = null; // the same, for a suggested route's destination
   function drawPins() {
     for (const [box, zone, map] of [[$("miniMap"), infoCard?.z.id, infoCard?.floors[infoCard.shown]?.map], [$("lbFrame"), lb.zone?.id, lbMap()]]) {
       if (!box) continue;
-      box.querySelector(":scope > .spot-pin")?.remove();
-      if (!pin || pin.zone !== zone || pin.map !== map) continue;
-      const el = document.createElement("span");
-      el.className = `spot-pin${pin.y < 70 ? " below" : ""}${pin.x < 100 ? " left" : pin.x > 412 ? " right" : ""}`;
-      el.style.left = `${(pin.x / 512) * 100}%`;
-      el.style.top = `${(pin.y / 512) * 100}%`;
-      el.innerHTML = `<b>${esc(pin.name)}${pin.grid ? ` (${esc(pin.grid)})` : ""}</b>`;
-      box.append(el);
+      for (const old of box.querySelectorAll(":scope > .spot-pin")) old.remove();
+      for (const p of [pin, tripPin]) {
+        if (!p || p.zone !== zone || p.map !== map) continue;
+        const el = document.createElement("span");
+        el.className = `spot-pin${p.y < 70 ? " below" : ""}${p.x < 100 ? " left" : p.x > 412 ? " right" : ""}`;
+        el.style.left = `${(p.x / 512) * 100}%`;
+        el.style.top = `${(p.y / 512) * 100}%`;
+        el.innerHTML = `<b>${esc(p.name)}${p.grid ? ` (${esc(p.grid)})` : ""}</b>`;
+        box.append(el);
+      }
     }
+  }
+  // what a right click is on, for "Suggest route": a spot of an area map (its picture's 512 x 512), a key place or an
+  // area of the world map (its game position), or null
+  function spotAt(ev) {
+    const t = ev.target;
+    const onMap = t.closest?.("#miniMap") ? ["miniMapImg", infoCard?.z, infoCard?.floors[infoCard.shown], infoCard?.data]
+      : t.closest?.("#lbStage") ? ["lbImg", lb.zone, gameMaps?.[lb.zone?.id]?.[lb.idx], lb.data] : null;
+    if (onMap) {
+      const [imgId, z, floor, d] = onMap;
+      if (!z || !floor) return null;
+      const r = $(imgId).getBoundingClientRect();
+      let px = ((ev.clientX - r.left) / r.width) * 512, py = ((ev.clientY - r.top) / r.height) * 512;
+      let name = "";
+      const g = t.closest(".pt"); // on a mark: its own spot and name
+      const at = g && /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(g.getAttribute("transform") || "");
+      if (at && d) {
+        [px, py] = [Number(at[1]), Number(at[2])];
+        const i = Number(g.dataset.pi), pk = g.dataset.pk;
+        name = (pk === "nm" ? d.nm[i]?.n : pk === "npc" ? d.npc[i]?.n : pk === "tp" ? d.tp[i]?.[1] : "") || "";
+      }
+      if (!(px >= 0 && px <= 512 && py >= 0 && py <= 512)) return null;
+      return { zone: z.id, map: floor.map, px: Math.round(px * 10) / 10, py: Math.round(py * 10) / 10, name };
+    }
+    if (!mapEl.contains(t)) return null;
+    const kp = lib.ok ? lib.kpAt(t) : null;
+    if (kp) return { zone: kp.zone, x: kp.x, z: kp.z, name: kp.name, grid: kp.grid };
+    const z = zoneOf(t) || zoneOf(document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el.dataset?.id != null && mapEl.contains(el)));
+    if (!z || !state.exps.has(z.exp)) return null;
+    const r = mapEl.getBoundingClientRect();
+    const w = screenToWorld(viewer.view, ev.clientX - r.left, ev.clientY - r.top);
+    const at = z.shape ? gamePoint(z, w.x, w.y, extOf(z.id)) : null; // an area shown as a marker: the area as a whole
+    return { zone: z.id, x: at ? at[0] : null, z: at ? at[1] : null };
   }
   function select(id, { fly = true } = {}) {
     if (pin && pin.zone !== id) pin = null; // another area: the pin goes
@@ -1029,8 +1067,14 @@ async function main() {
   function flyToBox(box, pad = 0.75, maxS = 0.6) {
     const scr = viewer.screen;
     const left = panelEdge();
-    const right = scr.w > 720 && !$("info").hidden ? $("info").getBoundingClientRect().left : scr.w;
-    const free = { w: Math.max(200, right - left), h: scr.h };
+    let right = scr.w > 720 && !$("info").hidden ? $("info").getBoundingClientRect().left : scr.w;
+    let bottom = scr.h;
+    if (!$("tripCard").hidden) { // a suggested route's card: beside it (on phones it is below)
+      const card = $("tripCard").getBoundingClientRect();
+      if (scr.w > 720) right = Math.min(right, card.left);
+      else bottom = Math.max(200, card.top);
+    }
+    const free = { w: Math.max(200, right - left), h: bottom };
     const v = viewForBox(box, free, pad, maxS);
     viewer.flyTo({ ...v, x: v.x + left });
   }
@@ -1206,6 +1250,7 @@ async function main() {
   }
   function setRoute(from, to, { fly = true } = {}) {
     setPicking(false);
+    trip?.clear(); // one route on the map at a time
     state.route = { from, to, steps: findRoute(graph, from, to) };
     drawRoute();
     drawMiniPoints(); // the exit the route leaves by stands out on the area map
@@ -1962,7 +2007,7 @@ async function main() {
   }, { passive: false });
   const lbPtr = new Map();
   stage.addEventListener("pointerdown", (ev) => {
-    if (ev.target.closest?.(".pt")) return; // a mark keeps its click (an exit takes you to the next area)
+    if (ev.button !== 0 || ev.target.closest?.(".pt")) return; // a mark keeps its click (an exit takes you to the next area)
     stage.setPointerCapture(ev.pointerId);
     lbPtr.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
   });
@@ -2307,10 +2352,24 @@ async function main() {
   if (h.area != null && h.route != null && byId.has(h.area) && byId.has(h.route)) setRoute(h.area, h.route, { fly: !h.s });
   drawMinimap();
 
+  trip = setupTrip({
+    viewer, mapEl, byId, graph, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox,
+    showPin: (p) => {
+      tripPin = p;
+      drawPins();
+    },
+    clearAreaRoute: () => {
+      if (state.route) clearRoute();
+    },
+    closeInfo: () => {
+      if (state.selected != null) select(null);
+    },
+  });
+
   // the live layers, when the World monitor serves the page (nothing is asked for on the public site)
   setupLive({
     viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area, L,
-    card: () => infoCard, lib: () => lib, first: firstLive,
+    card: () => infoCard, lib: () => lib, first: firstLive, travel: (info) => trip.update(info),
     meZone: (id) => { // your area, or null when the map server is not running
       if (state.meZone === id) return;
       state.meZone = id;
