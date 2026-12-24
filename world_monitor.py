@@ -887,7 +887,10 @@ import world_monitor_walk as walk_info
 #   2.107.0 Quest guide: the maps in a walkthrough are big (their full-size files, side by side where there is room), each
 #          shown once, and a click on a picture opens it in the map popup to zoom and move (user, 2026-12-24: "check all
 #          mission and quests, show bigger map"). guide-pics.js, showPicture in map-pop.js
-VERSION = "2.107.0"
+#   2.108.0 World map: an area's map opens in a box in the middle of the page, no longer full screen: a button for each map with
+#          yours tagged, where you are in words (click: shows you), and a list of the NPCs, teleports, exits, monsters
+#          and NMs, each part with its own switch (user, 2026-12-24)
+VERSION = "2.108.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

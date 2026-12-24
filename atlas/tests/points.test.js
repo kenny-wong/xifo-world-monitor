@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { capList, dropText, duration, itemName, logName, nmKindName, placesOn, pointKinds, span, spawnLines } from "../public/js/points.js";
+import {
+  capList, dropText, duration, itemName, logName, mapLists, nmKindName, placesOn, plainName, pointKinds, span, spawnLines,
+} from "../public/js/points.js";
 
 const items = { clipeus: ["Clipeus", "クリペウス"], beetle_jaw: ["Beetle Jaw", "ビートルの顎"] };
 
@@ -82,4 +84,26 @@ test("each kind of teleport (home point, survival guide...) has its own switch o
   assert.deepEqual(marks({ tp: false, tp_guide: true }), []); // the Teleports switch of older settings still turns them all off
   assert.equal(tpShown({ tp: true }, "guide"), true);
   assert.equal(tpShown({ tp: true, tp_home: false }, "home"), false);
+});
+
+test("the big map's side list: this floor first, then the other floors, then what has no spot", () => {
+  const d = {
+    npc: [{ n: "Far", at: [2, 1, 1, "A-1"] }, { n: "Nowhere" }, { n: "Near", at: [3, 5, 6, "B-2"] }],
+    tp: [["home", "Home Point #1", 3, 7, 8, "C-3"], ["guide", "No spot", null]],
+    exits: [[107, 1, 9, 9, "D-4", "walk"]],
+    nm: [{ n: "Roams", at: [[1, 1, 1, "E-5"], [3, 2, 2, "F-6"]] }],
+  };
+  const l = mapLists(d, 3);
+  assert.deepEqual(l.npc.map((r) => [d.npc[r.i].n, r.here]), [["Near", true], ["Far", false], ["Nowhere", false]]);
+  assert.deepEqual(l.npc[0].at, [3, 5, 6, "B-2"]);
+  assert.equal(l.npc[2].at, null);
+  assert.deepEqual(l.tp, [{ i: 0, at: [3, 7, 8, "C-3"], here: true }], "a teleport with no spot is left out");
+  assert.deepEqual(l.exit, [{ i: 0, at: [1, 9, 9, "D-4"], here: false }]);
+  assert.equal(l.nm[0].at[3], "F-6", "an NM on several floors: its spot on this one");
+  assert.deepEqual(mapLists(null, 0), { npc: [], tp: [], exit: [], nm: [] });
+});
+
+test("one NM's name written two ways is the same name", () => {
+  assert.equal(plainName("Be'Hya Hundredwall"), plainName("BeHya Hundredwall"));
+  assert.notEqual(plainName("ノートリアス"), "");
 });

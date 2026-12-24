@@ -139,6 +139,24 @@ export function pointKinds(p, isNm) {
   return [p.q?.length ? "q" : null, p.m?.length ? "m" : null].filter(Boolean);
 }
 
+// The side list of the big map: the area's exits, teleports, NPCs and NMs as rows { i, at: [map, px, py, grid] | null },
+// those of the floor shown first (here), then the other floors' in floor order, then those with no fixed spot.
+export function mapLists(data, map) {
+  const rows = (list, atOf) => (list || []).map((p, i) => {
+    const at = atOf(p) || [];
+    const spot = at.find((a) => a[0] === map) || at[0] || null;
+    return { i, at: spot, here: spot?.[0] === map };
+  }).sort((a, b) => b.here - a.here || (a.at?.[0] ?? 1e9) - (b.at?.[0] ?? 1e9) || a.i - b.i);
+  return {
+    npc: rows(data?.npc, (n) => n.at && [n.at]),
+    tp: rows(data?.tp, (t) => (t[2] != null ? [[t[2], t[3], t[4], t[5]]] : null)).filter((r) => r.at),
+    exit: rows(data?.exits, (e) => [[e[1], e[2], e[3], e[4]]]),
+    nm: rows(data?.nm, (n) => n.at),
+  };
+}
+// A name without its marks and spaces: the lists write "Be'Hya Hundredwall" and "BeHya Hundredwall" for one NM.
+export const plainName = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
 // The places on one floor (map number) of the kinds that are switched on: [{ kind, i, x, y, grid, to?, n?, tk? }].
 // data.mobs: [{ p: [[map, px, py, count, grid]], a: [[map, ring]] }] per monster row, drawn first (underneath);
 // data.tp: [[kind, name, map, px, py, grid]]; data.exits: [[to, map, px, py, grid, kind], ...] (game/exits.json),

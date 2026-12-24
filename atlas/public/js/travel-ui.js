@@ -226,7 +226,8 @@ export function setupTrip(ctx) {
   function place() {
     const info = $("info"), big = !$("lightbox").hidden;
     const beside = !info.hidden && window.innerWidth > 720 && !big;
-    card.style.right = beside ? `${Math.round(window.innerWidth - info.getBoundingClientRect().left) + 8}px` : "";
+    const inBig = big && window.innerWidth > 720 ? window.innerWidth - $("lbBox").getBoundingClientRect().right : 0;
+    card.style.right = beside ? `${Math.round(window.innerWidth - info.getBoundingClientRect().left) + 8}px` : inBig ? `${Math.round(inBig) + 12}px` : "";
     const bar = big && window.innerWidth > 720 ? $("lbClose").parentElement.getBoundingClientRect().bottom : 0;
     card.style.top = bar ? `${Math.round(bar) + 6}px` : "";
   }

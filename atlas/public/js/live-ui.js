@@ -125,7 +125,7 @@ export async function setupLive(ctx) {
   const SVGNS = "http://www.w3.org/2000/svg";
   // your own mark: bigger than the others', with the way you walk and your name, as on the world map
   function myMark(p, text, title, cls = "") {
-    const h = heading(live.prev.get(p.name), p);
+    const h = cls ? null : heading(live.prev.get(p.name), p); // (logged out: nobody is walking)
     const way = h == null ? "" : `<g class="lp-way"><path transform="rotate(${h})" d="M0 -3.1L1.05 -1.55A1.9 1.9 0 0 0 -1.05 -1.55Z"/></g>`;
     return `<g class="lp me${cls}" transform="translate(${p.c[0]} ${p.c[1]})"><circle class="lp-ring" r="1.9"/>${way}<circle class="lp-edge" r="1.35"/><circle class="lp-dot" r="1"/>`
       + `<g class="lp-tag"><rect rx="6" height="18"/><text>${esc(text)}</text></g><title>${esc(title)}</title></g>`;
@@ -505,7 +505,16 @@ export async function setupLive(ctx) {
       if (opts.follow && (me.x !== before?.x || me.z !== before?.z || me.zone !== before?.zone)) flyToMe(false);
     }
     refreshAreas();
+    ctx.meMoved?.();
   }
+  // where you are, for the area maps' buttons: { zone, map, c, grid, away, ago }, or null (nobody known, a replay)
+  api.where = () => {
+    const me = live.replay ? null : meOrLast();
+    if (!me) return null;
+    const away = !live.me;
+    return { zone: me.zone, map: me.map, c: me.c, grid: me.grid, away, ago: away ? shortTime(Date.now() / 1000 - me.seen, WORDS) : "" };
+  };
+  api.pingMe = () => pingMe();
   // (1.24.0) in the World monitor's World map tab the page is a frame: it asks nothing while another tab is shown
   const frameHidden = () => {
     try {

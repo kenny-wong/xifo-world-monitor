@@ -303,23 +303,23 @@
   </aside>
 
   <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+    <div id="lbBox" class="lb-box">
     <div class="lb-bar">
       <h2 id="lbTitle"></h2>
-      <button id="lbMobsBtn" type="button" class="btn lb-toggle" aria-pressed="true" data-i18n="lbMobNames">Monster list</button>
-      <span id="lbFloor" class="lb-floor"></span>
-      <button id="lbPrev" class="icon-btn" data-i18n-title="prevNext" title="Previous / next map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <button id="lbNext" class="icon-btn" data-i18n-title="prevNext" title="Previous / next map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div id="lbFloors" class="floors lb-floors" role="group" data-i18n-aria="lbFloors" aria-label="Maps of this area"></div>
+      <button id="lbMe" type="button" class="lb-me" data-i18n-title="lbMeTip" title="Show me on the map" hidden></button>
+      <button id="lbMobsBtn" type="button" class="btn lb-toggle" aria-pressed="true" data-i18n="lbList">List</button>
       <button id="lbClose" class="icon-btn" data-i18n-title="close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="lb-main">
     <aside id="lbLegend" class="lb-legend" hidden>
-      <div class="lbl-head"><b id="lbLegendTitle"></b><button id="lbLegendClear" type="button" class="link-btn" data-i18n="lbLegendClear" hidden>Show all</button></div>
-      <p class="lbl-hint" data-i18n="lbLegendHint">Each number is a monster's spawn point. Point at a monster to see only its points and spawn areas; click to keep it.</p>
-      <ol id="lbLegendList"></ol>
+      <div class="lbl-top"><p class="lbl-hint" data-i18n="lbLegendHint">Point at a row to find it on the map. Click to go to it; a monster stays picked until you click it again.</p><button id="lbLegendClear" type="button" class="link-btn" data-i18n="lbLegendClear" hidden>Show all</button></div>
+      <div id="lbLists" class="lbl-lists"></div>
     </aside>
     <div id="lbStage" class="lb-stage"><div id="lbFrame" class="lb-frame"><img id="lbImg" alt="" draggable="false"><svg id="lbPts" class="pts" viewBox="0 0 512 512" preserveAspectRatio="none" aria-hidden="true"></svg><div id="lbMobs" class="lb-mobs" aria-hidden="true"></div></div></div>
     </div>
     <p class="lb-credit" data-i18n="mapCredit">Area maps from your FFXI client.</p>
+    </div>
   </div>
 
   <div id="replayBar" class="replay-bar" hidden role="region" data-i18n-aria="replayH" aria-label="Replay">

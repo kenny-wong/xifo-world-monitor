@@ -10,7 +10,7 @@ import { EXTRA_GROUPS, SOURCE_NOTE } from "./site.js";
 import { ordinals, unlockClass, unlockState } from "./unlocks.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
-import { POINT_KINDS, TP_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, tpShown, voidSpots } from "./points.js";
+import { capList, dropText, logName, mapLists, nmKindName, placesOn, plainName, POINT_KINDS, spawnLines, TP_KINDS, tpShown, voidSpots } from "./points.js";
 import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
 import { linkPath, routeChain, smoothPath, routeLines } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
@@ -76,6 +76,8 @@ function saveSettings() {
     pts: state.pts,
     ptab: state.ptab,
     lbMobs: state.lbMobs,
+    lbOff: state.lbOff,
+    lbFold: state.lbFold,
     ...(lib.settings?.() || {}),
   };
   try {
@@ -1127,7 +1129,7 @@ async function main() {
     const floors = gameMaps[z.id] || [];
     if (!floors.length) return `<h3>${esc(tr("areaMap"))}</h3><p class="note">${esc(tr("noMap"))}</p>`;
     const tabs = floors.length > 1
-      ? `<div class="floors" role="tablist">${floors.map((f, i) => `<button role="tab" class="floor" data-floor="${i}" aria-selected="${i === 0}">${esc(floorLabel(floors, i))}</button>`).join("")}</div>`
+      ? `<div class="floors" role="tablist">${floors.map((f, i) => `<button role="tab" class="floor" data-floor="${i}" aria-selected="${i === 0}">${esc(tr("floor", { n: floorLabel(floors, i) }))}</button>`).join("")}</div>`
       : "";
     return `<h3>${esc(tr("areaMap"))}${floors.length > 1 ? ` <span class="count">${esc(tr("floor", { n: floorCount(floors, 0) }))}</span>` : ""}</h3>${tabs}
       ${arrivalNote(z)}
@@ -1191,6 +1193,7 @@ async function main() {
       openLightbox(z, card.shown);
     });
     for (const b of $("infoBody").querySelectorAll("[data-floor]")) b.addEventListener("click", () => card.setFloor(Number(b.dataset.floor)));
+    paintWhere();
     wireRoute(z);
     live?.infoOpened?.(); // (1.27.0) "Route there" from where you are now
     const arrive = arrivalExits(z)[0];
@@ -1711,6 +1714,16 @@ async function main() {
     const pk = el.dataset.pk, i = Number(el.dataset.pi);
     if (hotPt) markHot(hotPt.pk, hotPt.i, false);
     hotPt = { pk, i };
+    if (el.closest("#lbLists")) {
+      // a row of the big map's list: its mark lights up with the box beside it, else the box is beside the list
+      markHot(pk, i, true);
+      const g = $("lbPts").querySelector(`.pt[data-pk="${pk}"][data-pi="${i}"]`);
+      const r = (g || el).getBoundingClientRect(), st = $("lbStage").getBoundingClientRect();
+      const seen = g && r.left >= st.left && r.right <= st.right && r.top >= st.top && r.bottom <= st.bottom;
+      const row = el.getBoundingClientRect();
+      showPtTip(d, pk, i, seen ? r.right : row.right, seen ? r.top + r.height / 2 : row.top);
+      return;
+    }
     if (el.tagName === "LI") {
       // a row of the list: show its floor, light up its marks, put the box beside the first mark (else the row)
       const p = pk === "nm" ? d.nm[i] : d.npc[i];
@@ -1736,7 +1749,7 @@ async function main() {
     hidePtTip();
   }
   document.addEventListener("pointerover", (ev) => {
-    const el = ev.target.closest?.(".pts .pt, #ptLists li[data-pk]");
+    const el = ev.target.closest?.(".pts .pt, #ptLists li[data-pk], #lbLists li[data-pk]");
     if (el) pointAt(el, ev.clientX, ev.clientY);
     else if (hotPt && ev.pointerType !== "touch") leavePoint();
   });
@@ -1746,30 +1759,32 @@ async function main() {
     showPtTip(dataFor(ev.target), hotPt.pk, hotPt.i, ev.clientX, ev.clientY, false, el);
   });
   document.addEventListener("focusin", (ev) => {
-    const el = ev.target.closest?.("#ptLists li[data-pk]");
+    const el = ev.target.closest?.("#ptLists li[data-pk], #lbLists li[data-pk]");
     if (el) pointAt(el, 0, 0);
   });
   // a tap on a mark (touch) shows its details; a tap elsewhere closes them
   document.addEventListener("click", (ev) => {
     const el = ev.target.closest?.(".pts .pt");
     if (el?.dataset.pk === "exit") {
-      const to = Number(el.dataset.to);
-      const inLightbox = !!el.closest("#lightbox");
-      leavePoint();
-      closeLightbox();
-      if (!byId.has(to)) return;
-      select(to);
-      // from the large map, carry on in the large map of the next area, on the floor you arrive on
-      if (inLightbox && gameMaps?.[to]?.length) {
-        const arrive = arrivalExits(byId.get(to))[0];
-        const idx = arrive ? gameMaps[to].findIndex((f) => f.map === arrive[1]) : 0;
-        openLightbox(byId.get(to), Math.max(0, idx));
-      }
+      goExit(Number(el.dataset.to), !!el.closest("#lightbox"));
       return;
     }
     if (el) pointAt(el, ev.clientX, ev.clientY);
-    else if (!ev.target.closest?.("#ptLists, #ptTip")) leavePoint();
+    else if (!ev.target.closest?.("#ptLists, #lbLists, #ptTip")) leavePoint();
   });
+  // through an exit into the next area, its big map too when you came from the big map
+  function goExit(to, inLightbox) {
+    leavePoint();
+    closeLightbox();
+    if (!byId.has(to)) return;
+    select(to);
+    // from the large map, carry on in the large map of the next area, on the floor you arrive on
+    if (inLightbox && gameMaps?.[to]?.length) {
+      const arrive = arrivalExits(byId.get(to))[0];
+      const idx = arrive ? gameMaps[to].findIndex((f) => f.map === arrive[1]) : 0;
+      openLightbox(byId.get(to), Math.max(0, idx));
+    }
+  }
 
   document.addEventListener("click", (ev) => {
     const g = ev.target.closest?.("[data-goto]");
@@ -1781,7 +1796,7 @@ async function main() {
   $("infoClose").addEventListener("click", () => select(null));
 
   // ---- the large area map (lightbox): wheel or pinch to zoom, drag to move, arrows for floors ----
-  const lb = { zone: null, idx: 0, s: 1, x: 0, y: 0, data: null, fullscreen: false }; // fullscreen: the big map put the page there (2.51.2)
+  const lb = { zone: null, idx: 0, s: 1, x: 0, y: 0, data: null };
   // (2.54.0, user: "It is so difficult to see each monster spawn points with the name. Try to enhance it with better
   // layout") the big map's monster list: every monster of the floor shown is a numbered row beside the map (picture,
   // name, levels, spawns) and its spawn points are pins with that number in the row's colour. Pointing at a row or a
@@ -1790,22 +1805,29 @@ async function main() {
   const lbPick = { sel: new Set(), hot: null, list: [], byRow: new Map() }; // names kept / pointed at; the floor's monsters
   const lbHue = (k) => Math.round((k * 137.508) % 360); // the golden angle: neighbours in the list get far-apart colours
   const lbMap = () => (gameMaps?.[lb.zone?.id] || [])[lb.idx]?.map;
+  const LB_SECS = ["npc", "tp", "exit", "mob", "nm"]; // the side list's parts, in this order (the numbers run on from mob to nm)
+  const lbRows = () => $("lbLists").querySelectorAll("li[data-k]");
   function drawLbPoints() {
-    const map = lbMap();
-    const has = lib.ok && !!lb.data?.mobs?.length && map != null;
-    const legend = has && state.lbMobs;
+    const map = lbMap(), d = map != null ? lb.data : null;
+    const lists = d ? mapLists(d, map) : null;
+    const mobs = d && lib.ok && d.mobs?.length ? lib.floorMobs(lb.zone.id, d, map) : [];
+    const has = !!lists && (mobs.length > 0 || Object.values(lists).some((l) => l.length));
+    const legend = has && state.lbMobs, off = state.lbOff;
     $("lbMobsBtn").setAttribute("aria-pressed", String(state.lbMobs));
     $("lbMobsBtn").hidden = !has;
     $("lbLegend").hidden = !legend; // (before the marks are sized: the map gets the room that is left)
-    // with the list open every monster is marked, whatever the card's "Show on the map" switches say
-    if (lb.data && map != null) drawPoints($("lbPts"), lb.data, map, legend ? { ...state.pts, mob: true } : null);
-    else $("lbPts").innerHTML = "";
-    lbPick.list = legend ? lib.floorMobs(lb.zone.id, lb.data, map) : [];
+    // with the list open its own switches say what is marked, else the card's "Show on the map"
+    if (d) {
+      drawPoints($("lbPts"), d, map, legend
+        ? { exit: !off.exit, tp: !off.tp, nm: !off.nm, vw: state.pts.vw && !off.nm, mob: !off.mob || !off.nm, q: !off.npc, m: !off.npc } : null);
+    } else $("lbPts").innerHTML = "";
+    lbPick.list = legend ? mobs : [];
     lbPick.byRow = new Map(lbPick.list.flatMap((m, k) => m.rows.map((r) => [r, k])));
-    $("lbLegendTitle").textContent = tr("lbLegendTitle", { n: lbPick.list.length });
-    $("lbLegendList").innerHTML = lbPick.list.map((m, k) => `<li data-k="${k}" tabindex="0" role="button"${m.nm ? ' class="nm"' : ""}><span class="lbl-num">${k + 1}</span>${m.icon}`
-      + `<span class="lbl-name">${esc(m.name)}</span>${m.badges}<span class="lbl-meta">Lv${esc(m.lv)} · ×${m.n}</span>${m.con}</li>`).join("");
-    for (const li of $("lbLegendList").children) li.style.setProperty("--hue", lbHue(Number(li.dataset.k)));
+    if (legend) drawLbLists(d, lists);
+    for (const g of $("lbPts").querySelectorAll('.pt[data-pk="mob"]')) {
+      const m = lbPick.list[lbPick.byRow.get(Number(g.dataset.pi))];
+      if (legend && off[m?.nm ? "nm" : "mob"]) g.remove();
+    }
     for (const g of $("lbPts").querySelectorAll('.pt[data-pk="mob"]')) {
       const k = lbPick.byRow.get(Number(g.dataset.pi));
       if (k == null) continue;
@@ -1834,6 +1856,139 @@ async function main() {
     }
     paintLbPick(true);
   }
+  // the side list: a part for each kind, with its count on this map, a fold and a switch for its marks
+  function drawLbLists(d, lists) {
+    const floors = gameMaps[lb.zone.id];
+    const place = (r) => (!r.at ? tr("noSpot") : [r.here ? "" : tr("floor", { n: floorLabel(floors, floors.findIndex((f) => f.map === r.at[0])) }), r.at[3]].filter(Boolean).join(" · "));
+    const row = (pk, r, ico, name, extra = "") => `<li data-pk="${pk}" data-pi="${r.i}" tabindex="0" role="button"${r.here ? "" : ' class="elsewhere"'}>${ico}<span class="lbl-name">${esc(name)}</span><span class="lbl-meta">${extra}${esc(place(r))}</span></li>`;
+    const ico = (cls) => `<span class="pt-ico ${cls}"></span>`;
+    const nmAt = new Map(d.nm.map((n, i) => [plainName(n.n), i]));
+    const numbered = new Set(); // the NMs that have a number: one row each
+    const mob = (m, k) => {
+      const i = m.nm ? nmAt.get(plainName(m.name)) : null;
+      if (i != null) numbered.add(i);
+      return `<li data-k="${k}" tabindex="0" role="button"${m.nm ? ' class="nm"' : ""}${i != null ? ` data-pk="nm" data-pi="${i}"` : ""}><span class="lbl-num">${k + 1}</span>${m.icon}`
+        + `<span class="lbl-name">${esc(m.name)}</span>${m.badges}<span class="lbl-meta">Lv${esc(m.lv)} · ×${m.n}</span>${m.con}</li>`;
+    };
+    const mobRows = lbPick.list.map((m, k) => [m.nm, mob(m, k)]);
+    const nmNum = mobRows.filter(([nm]) => nm), nmRest = lists.nm.filter((r) => !numbered.has(r.i));
+    const here = (l) => l.filter((r) => r.here).length;
+    const secs = {
+      npc: ["lbNpcs", here(lists.npc), lists.npc.map((r) => {
+        const n = d.npc[r.i];
+        return row("npc", r, `<span class="lbl-icos">${n.q ? ico("pt-q") : ""}${n.m ? ico("pt-m") : ""}</span>`, n.n);
+      })],
+      tp: ["ptTp", here(lists.tp), lists.tp.map((r) => row("tp", r, ico(`pt-tp tp-${d.tp[r.i][0]}`), d.tp[r.i][1], tpUnlocked(d, r.i) ? '<span class="lbl-have">✓</span> ' : ""))],
+      exit: ["ptExit", here(lists.exit), lists.exit.map((r) => {
+        const to = byId.get(d.exits[r.i][0]);
+        return row("exit", r, ico("pt-exit"), to ? nameOf(to) : String(d.exits[r.i][0]));
+      })],
+      mob: ["ptMob", mobRows.length - nmNum.length, mobRows.filter(([nm]) => !nm).map(([, h]) => h)],
+      nm: ["ptNm", nmNum.length + here(nmRest), [...nmNum.map(([, h]) => h), ...nmRest.map((r) => row("nm", r, ico(d.nm[r.i].vw ? "pt-vw" : "pt-nm"), d.nm[r.i].n))]],
+    };
+    const box = $("lbLists"), top = box.dataset.zone === String(lb.zone.id) ? box.scrollTop : 0;
+    box.dataset.zone = lb.zone.id;
+    box.innerHTML = LB_SECS.filter((s) => secs[s][2].length).map((s) => {
+      const [title, n, rows] = secs[s], open = !state.lbFold[s];
+      return `<section class="lbl-sec"><div class="lbl-head"><button type="button" class="lbl-fold" data-fold="${s}" aria-expanded="${open}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>${esc(tr(title))} <span class="count">${n}</span></button>`
+        + `<label class="lbl-show" title="${esc(tr("lbShowTip"))}"><input type="checkbox" data-lbshow="${s}"${state.lbOff[s] ? "" : " checked"}> ${esc(tr("lbShow"))}</label></div><ol${open ? "" : " hidden"}>${rows.join("")}</ol></section>`;
+    }).join("");
+    box.scrollTop = top;
+    for (const li of lbRows()) li.style.setProperty("--hue", lbHue(Number(li.dataset.k)));
+  }
+  $("lbLists").addEventListener("click", (ev) => {
+    const fold = ev.target.closest("[data-fold]");
+    if (fold) {
+      const s = fold.dataset.fold, open = fold.getAttribute("aria-expanded") !== "true";
+      state.lbFold = { ...state.lbFold, [s]: !open };
+      fold.setAttribute("aria-expanded", String(open));
+      fold.closest("section").querySelector("ol").hidden = !open;
+      saveSettings();
+      return;
+    }
+    const li = ev.target.closest("li[data-pk]:not([data-k])");
+    if (li) goLbRow(li);
+  });
+  $("lbLists").addEventListener("change", (ev) => {
+    const s = ev.target.dataset.lbshow;
+    if (!s) return;
+    state.lbOff = { ...state.lbOff, [s]: !ev.target.checked };
+    saveSettings();
+    drawLbPoints();
+    $("lbLists").querySelector(`[data-lbshow="${s}"]`)?.focus({ preventScroll: true });
+  });
+  // a row clicked: an exit takes you to the next area (as its mark does), the rest move the map to their spot
+  function goLbRow(li) {
+    const pk = li.dataset.pk, i = Number(li.dataset.pi), d = lb.data;
+    if (pk === "exit") {
+      goExit(d.exits[i][0], true);
+      return;
+    }
+    const at = mapLists(d, lbMap())[pk].find((r) => r.i === i)?.at;
+    if (!at) return;
+    leavePoint();
+    lbGoTo(at[0], [at[1], at[2]]);
+  }
+  // the big map on a floor, zoomed in on a spot of its picture
+  function lbGoTo(map, at) {
+    const idx = gameMaps[lb.zone.id].findIndex((f) => f.map === map);
+    if (idx >= 0 && idx !== lb.idx) openLightbox(lb.zone, idx);
+    lbImg.decode().catch(() => {}).then(() => {
+      if (lbMap() !== map) return;
+      const w = $("lbFrame").offsetWidth, h = $("lbFrame").offsetHeight, st = $("lbStage").getBoundingClientRect();
+      lb.s = Math.max(lb.s, 2.2);
+      const keep = (v, size, room) => { // no empty space beside the picture
+        const m = Math.max(0, (size * lb.s - room) / 2);
+        return Math.min(m, Math.max(-m, v));
+      };
+      lb.x = keep((0.5 - at[0] / 512) * w * lb.s, w, st.width);
+      lb.y = keep((0.5 - at[1] / 512) * h * lb.s, h, st.height);
+      lbApply();
+    });
+  }
+
+  // ---- where you are: a tag on that map's button (the card's and the big map's), and in words on the big map ----
+  function paintWhere() {
+    const w = live?.where?.() || null;
+    for (const [box, zone, floors] of [[$("infoBody").querySelector(".floors"), infoCard?.z.id, infoCard?.floors], [$("lbFloors"), lb.zone?.id, gameMaps?.[lb.zone?.id]]]) {
+      if (!box || !floors) continue;
+      for (const b of box.querySelectorAll("[data-floor]")) {
+        const on = !!w && w.zone === zone && floors[Number(b.dataset.floor)]?.map === w.map;
+        const text = on ? tr(w.away ? "lastTag" : "youTag") : "";
+        let tag = b.querySelector(".you");
+        if ((tag?.textContent || "") === text) continue;
+        tag?.remove();
+        if (!text) continue;
+        tag = document.createElement("span");
+        tag.className = `you${w.away ? " away" : ""}`;
+        tag.textContent = text;
+        b.append(tag);
+      }
+    }
+    const me = $("lbMe");
+    const area = w && byId.get(w.zone);
+    me.hidden = !lb.zone || !area;
+    if (me.hidden) return;
+    const floors = gameMaps?.[w.zone] || [], idx = floors.findIndex((f) => f.map === w.map);
+    const here = w.zone === lb.zone.id;
+    me.textContent = tr(here ? (w.away ? "youLastHere" : "youHere") : w.away ? "youLastIn" : "youIn", {
+      a: nameOf(area), m: idx >= 0 && floors.length > 1 ? `: ${tr("floor", { n: floorLabel(floors, idx) })}` : "", g: w.grid ? ` (${w.grid})` : "", t: w.ago,
+    });
+    me.classList.toggle("away", w.away);
+    me.disabled = idx < 0;
+  }
+  $("lbMe").addEventListener("click", () => {
+    const w = live?.where?.();
+    const idx = (gameMaps?.[w?.zone] || []).findIndex((f) => f.map === w.map);
+    if (idx < 0) return;
+    if (w.zone !== lb.zone.id) {
+      select(w.zone, { fly: false });
+      openLightbox(byId.get(w.zone), idx);
+    }
+    if (w.c) lbGoTo(w.map, w.c);
+    live.pingMe?.();
+  });
+
   // the monsters shown alone: those kept and the one pointed at (of this floor)
   function paintLbPick(labels = false) {
     const svg = $("lbPts");
@@ -1844,7 +1999,7 @@ async function main() {
     if (lbPick.hot != null && here.has(lbPick.hot)) ks.add(here.get(lbPick.hot));
     svg.classList.toggle("lb-focus", ks.size > 0);
     for (const g of svg.querySelectorAll(".pt-mob.num")) g.classList.toggle("on", ks.has(Number(g.dataset.k)));
-    for (const li of $("lbLegendList").children) {
+    for (const li of lbRows()) {
       const k = Number(li.dataset.k);
       li.classList.toggle("on", ks.has(k));
       li.classList.toggle("sel", kept.includes(k));
@@ -1913,7 +2068,7 @@ async function main() {
     if (lbPick.hot === name) return;
     lbPick.hot = name;
     paintLbPick();
-    if (scroll && name != null) $("lbLegendList").querySelector("li.on:not(.sel)")?.scrollIntoView({ block: "nearest" });
+    if (scroll && name != null) $("lbLists").querySelector("li.on:not(.sel)")?.scrollIntoView({ block: "nearest" });
   }
   function toggleLbSel(name) {
     if (name == null) return;
@@ -1922,7 +2077,7 @@ async function main() {
     paintLbPick(true);
   }
   const lbNameAt = (target) => {
-    const el = target?.closest?.("#lbLegendList li, #lbPts .pt-mob.num");
+    const el = target?.closest?.("#lbLists li[data-k], #lbPts .pt-mob.num");
     return el ? { name: lbPick.list[Number(el.dataset.k)]?.name ?? null, pin: el.tagName !== "LI" } : null;
   };
   document.addEventListener("pointerover", (ev) => {
@@ -1934,12 +2089,10 @@ async function main() {
     const at = lbNameAt(ev.target);
     if (at) toggleLbSel(at.name);
   });
-  $("lbLegendList").addEventListener("keydown", (ev) => {
-    if (ev.key !== "Enter" && ev.key !== " ") return;
-    const at = lbNameAt(ev.target);
-    if (!at) return;
+  $("lbLists").addEventListener("keydown", (ev) => {
+    if ((ev.key !== "Enter" && ev.key !== " ") || ev.target.tagName !== "LI") return;
     ev.preventDefault();
-    toggleLbSel(at.name);
+    ev.target.click();
   });
   $("lbLegendClear").addEventListener("click", () => {
     lbPick.sel.clear();
@@ -1970,8 +2123,8 @@ async function main() {
     lbImg.src = mapUrl(z.id, floors[lb.idx].map);
     lbImg.alt = nameOf(z);
     $("lbTitle").textContent = nameOf(z);
-    $("lbFloor").textContent = floors.length > 1 ? tr("floor", { n: floorCount(floors, lb.idx) }) : "";
-    $("lbPrev").hidden = $("lbNext").hidden = floors.length < 2;
+    $("lbFloors").innerHTML = floors.length > 1
+      ? floors.map((f, i) => `<button type="button" class="floor" data-floor="${i}" aria-pressed="${i === lb.idx}">${esc(tr("floor", { n: floorLabel(floors, i) }))}</button>`).join("") : "";
     $("lightbox").hidden = false;
     document.body.classList.add("lb-open");
     lb.data = null;
@@ -1987,12 +2140,8 @@ async function main() {
     }
     drawPins();
     resetLb();
+    paintWhere();
     $("lbClose").focus({ preventScroll: true });
-    // (monitor 2.51.2, user: "Click on mini map go to full screen to fit on the screen") the whole page goes full
-    // screen (not the lightbox alone: the marks' details box lives outside it) and the picture fills the screen
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().then(() => (lb.fullscreen = true)).catch(() => {});
-    }
   }
   function closeLightbox() {
     if ($("lightbox").hidden) return;
@@ -2000,18 +2149,7 @@ async function main() {
     document.body.classList.remove("lb-open");
     lb.zone = null;
     leavePoint();
-    if (lb.fullscreen) {
-      lb.fullscreen = false;
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    }
   }
-  // Esc leaves full screen before the page sees the key: that closes the big map too
-  document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement && lb.fullscreen) {
-      lb.fullscreen = false;
-      closeLightbox();
-    }
-  });
   let lbSpreadAt = null;
   const lbApply = () => {
     $("lbFrame").style.transform = `translate(${lb.x}px, ${lb.y}px) scale(${lb.s})`;
@@ -2030,12 +2168,14 @@ async function main() {
     lbApply();
   }
   $("lbClose").addEventListener("click", closeLightbox);
-  $("lbPrev").addEventListener("click", () => openLightbox(lb.zone, lb.idx - 1));
-  $("lbNext").addEventListener("click", () => openLightbox(lb.zone, lb.idx + 1));
+  $("lbFloors").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-floor]");
+    if (b) openLightbox(lb.zone, Number(b.dataset.floor));
+  });
   $("lightbox").addEventListener("click", (ev) => {
     if (ev.target === $("lightbox")) closeLightbox();
   });
-  const stage = $("lbStage");
+  const stage = $("lbStage"); // (the box round it is in the middle of the page: a click beside it closes it)
   stage.addEventListener("wheel", (ev) => {
     ev.preventDefault();
     const r = stage.getBoundingClientRect();
@@ -2379,7 +2519,9 @@ async function main() {
   state.links = saved.links ?? true;
   $("showLinks").checked = state.links;
   state.gates = saved.gates ?? true;
-  state.lbMobs = saved.lbMobs ?? true; // (2.53.0) the big map's monster list (2.54.0; labels before)
+  state.lbMobs = saved.lbMobs ?? true; // (2.53.0) the big map's side list (2.54.0; labels before)
+  state.lbOff = { ...saved.lbOff }; // its parts not marked on the map, and those folded
+  state.lbFold = { ...saved.lbFold };
   $("showGates").checked = state.gates;
   $("showGates").disabled = !state.links;
   state.names = NAME_MODES.includes(saved.names) ? saved.names : "main";
@@ -2438,6 +2580,7 @@ async function main() {
       const right = scr.w > 720 && !$("info").hidden ? $("info").getBoundingClientRect().left : scr.w;
       viewer.setView({ s, x: (left + right) / 2 - wx * s, y: scr.h / 2 - wy * s });
     },
+    meMoved: paintWhere,
     // the area maps shown now: the info card's floor, and the large map's
     areaTargets: () => [
       infoCard && infoCard.floors[infoCard.shown] ? { svg: $("miniPts"), zone: infoCard.z.id, map: infoCard.floors[infoCard.shown].map } : null,
@@ -2445,6 +2588,7 @@ async function main() {
     ].filter(Boolean),
   }).then((api) => {
     live = api;
+    paintWhere();
     // the live layer has had its first look (which opens your area): now a spot from the World monitor can show
     if (framed) window.parent.postMessage({ wmReady: true }, location.origin);
     if (api || !monitored) return;
