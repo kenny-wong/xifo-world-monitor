@@ -4,7 +4,8 @@
 const PIC = /<img src="\/api\/guide\/img\?u=([^"]*)" alt="([^"]*)" loading="lazy"(?: width="(\d+)")?(?: height="(\d+)")?>/g;
 const ICON = 60;            // a picture lower or narrower than this is an icon in the text: left as it is
 const STRIP = 3;            // so is one this many times as wide as high: an item's description
-const MAP_LEAST = 90;       // a square picture this wide is an area map, whatever its file is called
+const MAP_LEAST = 90;       // a map's thumbnail is at least this wide or high
+const SQUARE_LEAST = 100;   // a square picture this wide is an area map, whatever its file is called
 export const MAP_WIDTH = 560;
 
 const served = (url) => `/api/guide/img?u=${encodeURIComponent(url)}`;
@@ -26,7 +27,9 @@ export function pictureName(url) {
 
 export function isMap(url, words, w, h) {
   if (w < MAP_LEAST && h < MAP_LEAST) return false;
-  return /(^|[^a-z])map([^a-z]|$)/i.test(`${words} ${pictureName(url)}`) || (w >= MAP_LEAST && Math.abs(w / h - 1) <= 0.05);
+  const name = `${words} ${pictureName(url)}`;
+  return /(^|[^a-z])map([^a-z]|$)/i.test(name) || /[a-z]Map([^a-z]|$)/.test(name)     // "Davoi map", "UtsuIchiMap"
+    || (w >= SQUARE_LEAST && Math.abs(w / h - 1) <= 0.05);
 }
 
 // The words written right under or after a picture, "" when they are too long to be its caption (HTML, as it stands)

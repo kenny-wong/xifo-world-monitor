@@ -483,12 +483,15 @@ xi.mission.id =
             img("thumb/a/ab/Guard.jpg/180px-Guard.jpg", 180, 240) + "<br>See the map below",
             "<td>" + img("thumb/0/00/Davoi-map.jpg/100px-Davoi-map.jpg", 100, 100) + "</a>Davoi<span><a>"
             + img("0/00/Davoi-map.jpg", 600, 600) + "</a></span></td><td>" + img("0/00/Davoi-map.jpg", 600, 600) + "</td>",
+            img("thumb/8/86/UtsuIchiMap.jpg/300px-UtsuIchiMap.jpg", 300, 150) + "<br>",
+            img("thumb/4/4e/Crawlers_Nest_Full.png/300px-Crawlers_Nest_Full.png", 300, 300) + "<br>",
+            img("thumb/7/71/HumeMA1.jpg/90px-HumeMA1.jpg", 90, 79),
         ]
         res = subprocess.run(["node", "--input-type=module", "-e", "const m = await import(%s); console.log(JSON.stringify([%s.map(m.bigPictures), "
                               "m.pictureName('https://x/images/thumb/3/31/Fei%%27Yin-map1.jpg/99px-a.jpg')]))" % (json.dumps(pics), json.dumps(cases))],
                              capture_output=True, text=True, timeout=30, encoding="utf-8")
         o, name = json.loads(res.stdout.strip() or "[[], null]")
-        o = o or [""] * 5
+        o = o or [""] * 8
         full = urllib.parse.quote(wiki + "6/63/Palborough_Mines-map1.jpg", safe="")
         check('<img src="/api/guide/img?u=%s"' % full in o[0] and 'width="560" height="560"' in o[0] and "g-bigmap" in o[0]
               and "120px-" in o[0].split("data-small")[1] and 'data-name="Palborough Mines Map 1"' in o[0],
@@ -498,6 +501,8 @@ xi.mission.id =
         check("g-bigmap" not in o[3] and 'class="g-pic"' in o[3] and 'width="180" height="240"' in o[3],
               "another picture keeps its size and opens with a click (%s)" % o[3])
         check(o[4].count("<img") == 2, "a hover box's second copy is left out, the next cell's is not (%s)" % o[4])
+        check('width="560" height="280"' in o[5] and "g-bigmap" in o[6] and "g-bigmap" not in o[7],
+              "a map by its file's name or its square shape; a page of small portraits stays small (%s)" % o[5:])
         check(name == "Fei'Yin map 1", "a name from the file's (%s)" % name)
     except FileNotFoundError:
         print("  (no Node: skipped)")
