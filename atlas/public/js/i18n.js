@@ -46,7 +46,6 @@ export const STRINGS = {
   plYou: { en: "YOU", ja: "自分" },
   plWho: { en: "Character to show", ja: "表示するキャラクター" },
   plLegend: { en: "Icon = job. Dot = what they are doing.", ja: "アイコン＝ジョブ、点＝行動" },
-  plFaded: { en: "Faded: no news from them for a while", ja: "薄い表示：しばらく更新がありません" },
   plMade: { en: "Example: these players are made up", ja: "例：架空のプレイヤーです" },
   plZoomIn: { en: "Zoom in", ja: "拡大" },
   plZoomOut: { en: "Zoom out", ja: "縮小" },

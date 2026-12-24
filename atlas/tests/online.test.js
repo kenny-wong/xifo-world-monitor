@@ -1,18 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, fanOut, isGone, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, fanOut, isGone, isToday, jobText, listAt, listPlayers, offlineNow, present, regionCounts } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
 const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), "utf8");
 
-test("a player fades when a sync is late and goes when two were missed", () => {
-  assert.ok(!isStale(row("a"), T + 90) && isStale(row("a"), T + 100));
+test("a player goes when two syncs were missed", () => {
   assert.ok(!isGone(row("a"), T + 150) && isGone(row("a"), T + 160));
-  assert.ok(!isStale(row("a", { every: 3600 }), T + 5000), "judged by their own interval");
+  assert.ok(!isGone(row("a", { every: 3600 }), T + 5000), "judged by their own interval");
   assert.deepEqual(present([row("a"), row("b", { t: T - 500 })], T).map((r) => r.id), ["a"]);
   assert.deepEqual(present(undefined, T), []);
+});
+
+test("who is gone is judged when our list was fetched, unless our own syncs stopped", () => {
+  const mine = { last: T, every: 1800, pace: 60 }, others = [row("a", { t: T - 30, keep: true })];
+  assert.equal(listAt(mine, T + 1700), T, "our next sync is not due yet");
+  assert.equal(present(others, listAt(mine, T + 1700)).length, 1, "who syncs every minute still plays");
+  assert.equal(offlineNow(others, [], T + 1700, true, listAt(mine, T + 1700)).length, 0);
+  assert.equal(listAt(mine, T + 4600), T + 4600, "two of our own syncs missed");
+  assert.equal(listAt({ last: T, every: 60, pace: 600 }, T + 1000), T, "a slowed service counts");
+  assert.equal(listAt({ every: 60 }, T), T, "no list yet");
+  assert.match(read("js/players.js"), /present\(data\.players, listAt\(data, now\(\)\)\)/);
 });
 
 test("the page asks again soon only while the first list is on its way", () => {
@@ -147,5 +157,5 @@ test("the example: made-up players on real areas, the same each time, moving ins
     assert.ok(byId.has(r.zone) && JOBS.includes(r.job) && DOING.includes(r.doing));
     assert.ok(r.x >= Math.min(x0, x1) && r.x <= Math.max(x0, x1) && r.z >= Math.min(z0, z1) && r.z <= Math.max(z0, z1), `${r.zone} inside`);
   }
-  assert.equal(present(w.rows, T + 400).length, 46, "nobody goes stale");
+  assert.equal(present(w.rows, T + 400).length, 46, "nobody goes");
 });

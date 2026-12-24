@@ -23,17 +23,20 @@ export function botLook(s) {
   return Math.round((BOT_FROM.px + k * (BOT_TO.px - BOT_FROM.px)) * 10) / 10;
 }
 
-// A player fades when a sync is late and goes when two were missed.
+// A player goes when two syncs were missed.
 export const ageOf = (r, now) => Math.max(0, now - r.t);
-export const isStale = (r, now) => ageOf(r, now) > r.every * 1.5 + 5;
 export const isGone = (r, now) => ageOf(r, now) > r.every * 2.5 + 5;
-export const present = (rows, now) => (rows || []).filter((r) => !isGone(r, now));
+// (2.104.1) Whether someone missed them is judged at the time our list was fetched (d.last), not now: the list is
+// renewed only at our own sync, and who syncs more often than we do is not gone meanwhile. Once our own list is that
+// old too (our syncs fail), it is judged now.
+export const listAt = (d, now) => (d?.last != null && !isGone({ t: d.last, every: Math.max(d.every, d.pace || 0) }, now) ? d.last : now);
+export const present = (rows, at) => (rows || []).filter((r) => !isGone(r, at));
 
 // Who logged out or went quiet within the last day, the latest first. Someone the monitor's last answer still had as
 // playing (rows) counts once their news is too old, but only while our own syncs work (ok): with no news of anybody
 // nobody is known to be offline.
 export const OFFLINE_S = 86400;
-export const offlineNow = (rows, offline, now, ok = true) => [...(ok ? (rows || []).filter((r) => r.keep && isGone(r, now)) : []), ...(offline || [])]
+export const offlineNow = (rows, offline, now, ok = true, at = now) => [...(ok ? (rows || []).filter((r) => r.keep && isGone(r, at)) : []), ...(offline || [])]
   .filter((r) => ageOf(r, now) < OFFLINE_S).sort((a, b) => b.t - a.t);
 
 // Is t (seconds) on the same day as now, on this PC's calendar?

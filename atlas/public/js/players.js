@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, fanOut, isStale, isToday, jobText, listPlayers, offlineNow, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, fanOut, isToday, jobText, listAt, listPlayers, offlineNow, present, regionCounts } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { declutter } from "./labels.js";
@@ -92,8 +92,8 @@ async function main() {
     }));
   }
   const tagHtml = (r) => `<span class="tag" data-do="${doingOf(r)}">${esc(tr(`act_${doingOf(r)}`))}</span>`;
-  const shown = () => (data?.share ? present(data.players, now()) : []);
-  const offline = () => (data?.share ? offlineNow(data.players, data.offline, now(), EXAMPLE || data.state === "ok") : []);
+  const shown = () => (data?.share ? present(data.players, listAt(data, now())) : []);
+  const offline = () => (data?.share ? offlineNow(data.players, data.offline, now(), EXAMPLE || data.state === "ok", listAt(data, now())) : []);
   // the offline players to draw: none with "Online only" ticked (offline() still tells who logged out)
   const awayRows = () => (opts.onlineOnly ? [] : offline());
   const isOff = (r) => !shown().includes(r);
@@ -146,7 +146,7 @@ async function main() {
     return el;
   }
   function drawMarks() {
-    const seen = new Set(), t = now();
+    const seen = new Set();
     const spots = onMap().map((r) => ({ r, s: spotOf(r) })).filter((x) => x.s).map(({ r, s }) => ({ r, at: s.at, region: regionOf(r) }));
     // far out and crowded: a count for each region in place of its players
     const counts = !EXAMPLE && viewer.view.s < FAR_S && spots.length >= COUNT_FROM;
@@ -163,7 +163,7 @@ async function main() {
     }
     for (const { r, at } of spots) {
       if (counts && r.id !== sel) continue;
-      const el = put(`p:${r.id}`, `mark${isStale(r, t) ? " stale" : ""}${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job, doingOf(r))}<span class="name">${esc(nameOf(r))}</span>`, seen);
+      const el = put(`p:${r.id}`, `mark${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job, doingOf(r))}<span class="name">${esc(nameOf(r))}</span>`, seen);
       const [dx, dy] = offs.get(r.id) || [0, 0];
       el.style.setProperty("--dx", `${dx}px`);
       el.style.setProperty("--dy", `${dy}px`);
@@ -420,7 +420,7 @@ async function main() {
     const mineHtml = mine ? `<li class="me"><button type="button" data-player="me">${iconHtml(mine.job, doingOf(mine))}
       <span class="who"><b>${esc(nameOf(mine))} <span class="you">${esc(tr("plYou"))}</span></b><small>${tagHtml(mine)} ${esc(areaOf(mine))}</small></span><span class="lv">${esc(jobText(mine))}</span></button></li>` : "";
     $("onShown").textContent = data?.share ? rows.length + (mine ? 1 : 0) : "";
-    $("onList").innerHTML = mineHtml + (rows.map((r) => `<li><button type="button" data-player="${esc(r.id)}" class="${isStale(r, t) ? "stale" : ""}" aria-pressed="${r.id === sel}">${iconHtml(r.job, doingOf(r))}
+    $("onList").innerHTML = mineHtml + (rows.map((r) => `<li><button type="button" data-player="${esc(r.id)}" aria-pressed="${r.id === sel}">${iconHtml(r.job, doingOf(r))}
       <span class="who"><b>${esc(nameOf(r))}</b><small>${tagHtml(r)} ${esc(areaOf(r))}</small></span><span class="lv">${esc(jobText(r))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`).join("")
       || (mine && shown().length ? "" : `<li class="empty">${esc(tr(!data?.share ? "onHintOff" : shown().length ? "onNoMatch" : "onAlone"))}</li>`));
     // who logged out within the last day: a list of their own, the latest first

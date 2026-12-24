@@ -101,7 +101,6 @@ input[type="text"], input[type="search"], select { min-width: 0; height: 32px; p
 .mark.named .name, .mark:hover .name, .mark.sel .name { display: block; }
 .mark:hover, .mark.sel { z-index: 8; }
 .mark.sel::before { content: ""; position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border: 2px dashed #fff; border-radius: 50%; }
-.mark.stale { opacity: .5; }
 /* offline: grey, smaller and under the players, where they were last */
 .mark.off { z-index: 4; opacity: .9; }
 #map .mark.off:not(.me, .bot) .ico { left: -11px; top: -11px; width: 22px; height: 22px; }
@@ -215,7 +214,6 @@ body.example .mark { transition: left 1.8s linear, top 1.8s linear; }
 .list button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; width: 100%; padding: 6px 7px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
 .list button:hover { background: rgba(255, 255, 255, .07); }
 .list button[aria-pressed="true"] { background: rgba(95, 212, 238, .2); }
-.list button.stale { opacity: .55; }
 .list .me button { background: rgba(255, 207, 77, .1); }
 .list .me button:hover { background: rgba(255, 207, 77, .18); }
 .who .you { padding: 0 6px; border-radius: 999px; font-size: 10px; vertical-align: 1px; color: #1b1608; background: #ffcf4d; }
