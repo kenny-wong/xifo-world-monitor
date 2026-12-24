@@ -890,7 +890,8 @@ import world_monitor_walk as walk_info
 #   2.108.0 World map: an area's map opens in a box in the middle of the page, no longer full screen: a button for each map with
 #          yours tagged, where you are in words (click: shows you), and a list of the NPCs, teleports, exits, monsters
 #          and NMs, each part with its own switch (user, 2026-12-24)
-VERSION = "2.108.0"
+#   2.108.1 Quest guide: a wide route picture in a walkthrough opens with a click too
+VERSION = "2.108.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
