@@ -811,7 +811,10 @@ import world_monitor_update as update_info
 #   2.97.1 Live Players: your bots stand out from the map: full colour, with a dark edge and a thin pale rim (user,
 #          2026-12-23: "Can the icon of bot popping up in Live players has clearer edge? not filled into the
 #          background of map")
-VERSION = "2.97.1"
+#   2.97.2 Live Players: a player arriving or leaving is shown by a magic circle on the ground, which the icon rises out
+#          of or sinks into; your bots keep the small warp light (user, 2026-12-24: "use magic circle for players, keep
+#          warp light for bots")
+VERSION = "2.97.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

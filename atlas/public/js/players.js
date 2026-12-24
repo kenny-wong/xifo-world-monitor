@@ -261,7 +261,7 @@ async function main() {
     tip.hidden = true;
   });
 
-  // ---- the warp light (2.97.0): who arrived, left or jumped since the last read ----
+  // ---- arriving and leaving (2.97.0): who arrived, left or jumped since the last read ----
   const areasNext = nextAreas(zonesData);
   const still = () => EXAMPLE || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const lastRead = { players: { at: 0, rows: null }, bots: { at: 0, rows: null } };
@@ -294,6 +294,8 @@ async function main() {
     setTimeout(() => el.remove(), ms);
     return el;
   }
+  // the magic circle of a player: rings, a ring of runes and a star, turning on the ground, with a glow rising in it
+  const CIRCLE = `<i class="floor"><svg viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="32" stroke-width="3"/><circle cx="34" cy="34" r="28" stroke-width="3.5" stroke-dasharray="2 4 7 4"/><circle cx="34" cy="34" r="24" stroke-width="1.6"/><path d="M34 10L54.8 46H13.2Z M34 58L13.2 22H54.8Z" stroke-width="1.6"/><circle cx="34" cy="34" r="12" stroke-width="1.6"/></svg></i><i class="pillar"></i>`;
   const offsetOf = (el) => (el ? [parseFloat(el.style.getPropertyValue("--dx")) || 0, parseFloat(el.style.getPropertyValue("--dy")) || 0] : [0, 0]);
   const unseen = (el, ms) => el?.animate([{ opacity: 0 }, { opacity: 0 }], { duration: ms });
   const TAGS = { "in online": "warpOnline", "in moved": "warpHere", "out moved": "warpAway", "out loggedOut": "warpLoggedOut", "out left": "warpLeft" };
@@ -307,9 +309,9 @@ async function main() {
       const after = why === "moved" && dir === "in" ? 1300 : 0; // (the old spot empties first)
       const icon = () => marks.get(`p:${id}`);
       const play = () => light(`big ${dir}`, s.at, dir === "in" ? offsetOf(icon()) : was.get(`p:${id}`) || [0, 0],
-        `<i class="beam"></i>${iconHtml(row.job)}<i class="ring"></i><i class="ring two"></i>${"<i class=\"spark\"></i>".repeat(5)}<i class="tag">${esc(tr(TAGS[`${dir} ${why}`], { n: nameOf(row) }))}</i>`, 3300);
+        `${CIRCLE}${iconHtml(row.job)}<i class="tag">${esc(tr(TAGS[`${dir} ${why}`], { n: nameOf(row) }))}</i>`, 3300);
       if (dir === "in") unseen(icon(), after + 1600);
-      else if (why === "loggedOut") marks.get(`o:${id}`)?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 0.9 }], { duration: 1600 });
+      else if (why === "loggedOut") marks.get(`o:${id}`)?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.65 }, { opacity: 0.9 }], { duration: 1900 });
       if (after) setTimeout(play, after);
       else play();
     }
