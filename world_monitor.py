@@ -902,7 +902,10 @@ import world_monitor_walk as walk_info
 #         worked out (user, 2026-12-24)
 #   2.111.2 World map: Suggest route shows its ways in under a second again, not after 7 to 13; the page stood
 #         still that long (user, 2026-12-24)
-VERSION = "2.111.2"
+#   2.112.0 World map: a trophy that stands for several NMs shows their number, and its list opens only when it is pointed
+#          at; the switch is called "Trophies: NMs you beat" (user, 2026-12-24: "how to turn the long NMs list off?").
+#          Phones: the title and an NM's card fit the width
+VERSION = "2.112.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

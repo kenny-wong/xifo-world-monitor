@@ -219,8 +219,8 @@ export function setupHistory(ctx, live, opts, save) {
       dots += `<span class="live-ko${s.marker ? " at-dot" : ""}" data-left="${s.at[0]}" data-top="${s.at[1]}" title="${esc(tr("koTip", { when: clock(k.t), by: k.by || "?", lv: k.lvl ?? "?", a: byId.get(k.zone) ? nameOf(byId.get(k.zone)) : "" }))}"><i></i></span>`;
     }
     // a trophy where you beat each NM (a click picks its journey)
-    // (2.63.3) an area shown only as a marker (Gusgen Mines) puts all its NMs on one spot: one trophy for them all,
-    // its badge a list of every NM (the newest kill first)
+    // an area shown only as a marker (Gusgen Mines) puts all its NMs on one spot: one trophy for them all with their
+    // number on it; the list of every NM (the newest kill first) opens when the trophy is pointed at
     if (beatOn) {
       const spots = new Map();
       for (const g of hist.groups) {
@@ -242,7 +242,8 @@ export function setupHistory(ctx, live, opts, save) {
         const many = gs.length > 1;
         const attr = many ? `data-beat-zone="${sp.zone}"` : `data-beat-key="${esc(gs[0].key)}"`;
         dots += `<button type="button" class="live-beat${on ? " on" : ""}${hnm ? " hnm" : ""}${many ? " stack" : ""}${sp.marker ? " at-dot" : ""}" ${attr} data-left="${sp.at[0]}" data-top="${sp.at[1]}" aria-label="${esc(gs.map((g) => g.name).join(", "))}"><i></i>`
-          + `<span class="beat-tag${many ? " list" : ""}">${gs.map(row).join("")}</span></button>`;
+          + (many ? `<span class="beat-count">${gs.length}</span><span class="beat-tag list"><span class="beat-head">${esc(tr("beatStack", { n: gs.length, k: gs.reduce((n, g) => n + g.kills.length, 0) }))}</span>` : `<span class="beat-tag">`)
+          + `${gs.map(row).join("")}</span></button>`;
       }
     }
     // the replay's flashes (NM events of the last few seconds of play time)
@@ -253,9 +254,35 @@ export function setupHistory(ctx, live, opts, save) {
     place(marks);
     declutterSoon(0);
   }
+  // the open list of a trophy that stands for several NMs: on the trophy's right, on its left when the map ends there
+  // or the info card stands there,
+  // moved up when it would run off the bottom; it always touches the trophy, so the pointer can go from one to the other
+  function placeList(b) {
+    const list = b.querySelector(".beat-tag.list");
+    if (!list) return;
+    b.classList.remove("flip");
+    list.style.removeProperty("--by");
+    const m = mapEl.getBoundingClientRect(), card = $("info")?.getBoundingClientRect(), i = b.querySelector("i").getBoundingClientRect();
+    let r = list.getBoundingClientRect();
+    if (!r.width) return; // (closed)
+    const end = card?.width && card.left > i.right && card.top < r.bottom && card.bottom > r.top ? card.left : m.right;
+    if (r.right > end - 4 && i.left - r.width > m.left) {
+      b.classList.add("flip");
+      r = list.getBoundingClientRect();
+    }
+    const up = Math.min(r.bottom - (m.bottom - 4), r.height - i.height);
+    if (up > 0) list.style.setProperty("--by", `${-Math.round(up)}px`);
+  }
+  for (const type of ["pointerover", "focusin"]) {
+    marks.addEventListener(type, (ev) => {
+      const b = ev.target.closest(".live-beat.stack");
+      if (b && !b.contains(ev.relatedTarget)) placeList(b);
+    });
+  }
+
   // (2.63.3) every badge is shown and none overlaps: each goes beside its trophy on the right if that is free, else on
   // the left, else a row or a few up or down (on either side); never over another trophy. The picked NM's first, then
-  // HNMs, a marker area's list, then the newest kills. One with no free place stays on the right. A badge never covers
+  // HNMs, then the newest kills (a list of several NMs opens over them and takes no place). One with no free place stays on the right. A badge never covers
   // an area's dot either (it opens the area).
   let declutterTimer = 0;
   function declutterSoon(wait = 120) {
@@ -263,7 +290,7 @@ export function setupHistory(ctx, live, opts, save) {
     declutterTimer = setTimeout(() => requestAnimationFrame(declutterBeats), wait);
   }
   function declutterBeats() {
-    const tags = [...marks.querySelectorAll(".live-beat .beat-tag")];
+    const tags = [...marks.querySelectorAll(".live-beat .beat-tag:not(.list)")];
     if (!tags.length) return;
     for (const tag of tags) {
       tag.style.removeProperty("--bx");
@@ -271,12 +298,12 @@ export function setupHistory(ctx, live, opts, save) {
     }
     const rank = new Map(hist.groups.map((g, i) => [g.key, i]));
     const gap = 2;
-    const placed = [...marks.querySelectorAll(".live-beat > i")].map((i) => i.getBoundingClientRect())
+    const placed = [...marks.querySelectorAll(".live-beat > :is(i, .beat-count)")].map((i) => i.getBoundingClientRect())
       .concat([...marks.parentElement.querySelectorAll(":scope > .marker")].map((m) => m.getBoundingClientRect()).filter((r) => r.width))
       .map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
     const items = tags.map((tag) => {
       const b = tag.parentElement, r = tag.getBoundingClientRect(), ir = b.querySelector("i").getBoundingClientRect();
-      const prio = (b.classList.contains("on") ? 1e6 : 0) + (b.classList.contains("hnm") ? 1e5 : 0) + (b.classList.contains("stack") ? 5e4 : 0)
+      const prio = (b.classList.contains("on") ? 1e6 : 0) + (b.classList.contains("hnm") ? 1e5 : 0)
         + (rank.get(b.dataset.beatKey) || 0);
       // the left place mirrors the right one round the trophy
       const left = ir.left - (r.left - ir.right) - r.width - r.left;
@@ -478,22 +505,14 @@ export function setupHistory(ctx, live, opts, save) {
     const el = target?.closest?.(".live-beat[data-beat-key], .live-beat[data-beat-zone], .bm[data-beat-key]");
     return el ? groupsAt(el)[0] || null : null;
   };
-  // several NMs: the area, then each NM with its kills (fewer rows each, so the box stays on screen)
-  // (2.63.4) the trophy of several NMs: a short line for each (each name in its badge has its own box with the kills)
-  function stackTip(gs) {
-    const kills = gs.reduce((n, g) => n + g.kills.length, 0);
-    return `<b>${esc(areaOf(gs[0].zone))}</b><span class="tip-kind">${esc(tr("beatStack", { n: gs.length, k: kills }))}</span>`
-      + gs.map((g) => `<span class="tip-line beat-sum"><b>${esc(g.name)}</b> <small>×${g.kills.length} · ${esc(clock(g.last.t))}</small></span>`).join("")
-      + `<span class="tip-kind">${esc(tr("beatStackHint"))}</span>`;
-  }
-  // (world map) app.js shows this in its own hover box at once, as it does for the NMs' cards
+  // (world map; the trophy of several NMs opens its list instead, where each name has this box) app.js shows this in its own hover box at once, as it does for the NMs' cards
   api.tipAt = (target) => {
     const one = target?.closest?.(".live-beat [data-beat-row-key]");
     const g1 = one && hist.groups.find((g) => g.key === one.dataset.beatRowKey);
     if (g1) return groupTip(g1);
     const el = target?.closest?.(".live-beat[data-beat-key], .live-beat[data-beat-zone]");
     const gs = el ? groupsAt(el) : [];
-    return gs.length > 1 ? stackTip(gs) : gs.length ? groupTip(gs[0]) : null;
+    return gs.length === 1 ? groupTip(gs[0]) : null;
   };
   // (area maps) the same box beside the pointer
   const tipEl = $("tip");

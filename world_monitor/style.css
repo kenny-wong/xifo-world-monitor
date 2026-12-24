@@ -1027,6 +1027,7 @@ td.added { white-space: nowrap; }
 
 /* an NM's card: photo, facts, drops */
 .nm-card-top { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 520px) { .nm-card-top { grid-template-columns: minmax(0, 1fr) !important; } }
 .nm-photo { margin: 0; }
 .nm-photo img { display: block; width: 180px; height: auto; max-height: 220px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .nm-photo figcaption { font-size: 10px; color: var(--muted); margin-top: 4px; }
@@ -1453,7 +1454,8 @@ td.added { white-space: nowrap; }
 @media (max-width: 1935px) { .tabs a { padding: 7px 10px; gap: 6px; font-size: 14px; } .top { gap: 10px 12px; } }
 @media (max-width: 1770px) { .top .tabs .ticon { display: none; } }
 @media (max-width: 1585px) { .top { flex-wrap: wrap; } }
-@media (max-width: 640px) { .brand { flex-wrap: wrap; } }
+@media (max-width: 640px) { .brand { flex-wrap: wrap; row-gap: 6px; } }
+@media (max-width: 520px) { .brand h1 { font-size: 17px; } }
 /* (2.94.0) sharing with other players, on or off: share-switch.js */
 .share-switch { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 4px 12px 4px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .share-switch[hidden] { display: none; }

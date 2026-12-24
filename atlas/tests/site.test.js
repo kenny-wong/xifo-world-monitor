@@ -91,6 +91,15 @@ test("marks in an area shown only as a dot stand beside the dot", () => {
   assert.ok((js.match(/marker \? " at-dot"/g) || []).length >= 5, "the marks are not told they are on a dot");
 });
 
+// one spot, many NMs: the long list covered the map all the time
+test("a trophy for several NMs shows their number, and its list only when pointed at", () => {
+  const css = read("public/style.css"), js = read("public/js/live-history.js");
+  assert.match(css, /\.live-beat \.beat-tag\.list \{ display: none;/);
+  assert.match(css, /^#map \.live-beat\.stack:is\(:hover, :focus-visible\) \.beat-tag\.list \{ display: flex; \}/m);
+  assert.match(js, /class="beat-count">\$\{gs\.length\}/);
+  assert.match(js, /\.beat-tag:not\(\.list\)/); // (a closed list takes no place among the badges)
+});
+
 // Garlaige Citadel was a 12 px dot under a route's start and the NMs' cards: hard to see and to click
 test("a dungeon stands out, stays above the NMs' cards and opens from its name", () => {
   const css = read("public/style.css"), app = read("public/js/app.js");

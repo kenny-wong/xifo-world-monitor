@@ -77,4 +77,4 @@ class WalkGraph(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=1)
+    unittest.main(argv=sys.argv[:1], verbosity=1)    # (run_tests.py passes the server folder)

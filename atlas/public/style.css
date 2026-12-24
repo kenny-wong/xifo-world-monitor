@@ -1426,15 +1426,23 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
   font: 600 11px/15px system-ui, sans-serif; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); pointer-events: auto; }
 .live-beat.on .beat-tag { left: 16px; border-color: #fff; }
 .live-beat .beat-tag { translate: var(--bx, 0) var(--by, 0); }
-/* (2.63.3) a marker area's trophy: one badge listing every NM beaten there */
+/* a marker area's trophy stands for every NM beaten there: their number on it, and the list opens beside it when it is
+   pointed at (it touches the trophy, so the pointer can go into it; placeList in live-history.js) */
+.live-beat .beat-count { position: absolute; left: 3px; top: -16px; min-width: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 999px;
+  background: #fbbf24; color: #422006; font: 700 10.5px/15px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 1px #422006; }
+.live-beat.on .beat-count { left: 6px; top: -19px; }
+.live-beat.stack:hover, .live-beat.stack:focus-visible { z-index: 12; }
 .live-beat .beat-row-tag { display: inline-flex; align-items: center; gap: 4px; }
-.live-beat .beat-tag.list { flex-direction: column; align-items: flex-start; gap: 2px; top: -11px; padding: 3px 7px 3px 3px; border-radius: 9px; }
+.live-beat .beat-tag.list { display: none; flex-direction: column; align-items: flex-start; gap: 2px; left: 9px; top: -11px; padding: 3px 7px 3px 3px; border-radius: 9px; }
+.live-beat.flip .beat-tag.list { left: auto; right: 9px; }
+/* the strip under and over the trophy belongs to the list too, so a slanted way into it does not close it */
+.live-beat .beat-tag.list::before { content: ""; position: absolute; top: 0; bottom: 0; left: -22px; width: 22px; }
+.live-beat.flip .beat-tag.list::before { left: auto; right: -22px; }
+.live-beat .beat-head { padding: 0 4px; color: #fcd34d; }
 .live-beat .beat-tag.list .beat-row-tag { padding: 0 3px 0 1px; border-radius: 999px; cursor: pointer; }
 .live-beat .beat-tag.list .beat-row-tag:hover { background: rgba(251, 191, 36, .28); }
-.tip .beat-sum { white-space: nowrap; }
-.tip .beat-sum small { opacity: .8; }
-.tip:has(.beat-sum) { max-width: 360px; }
 #map[data-zoom="far"] .live-beat .beat-tag { display: none; }
+#map .live-beat.stack:is(:hover, :focus-visible) .beat-tag.list { display: flex; }
 .beat-kind { display: inline-block; padding: 0 4px; border-radius: 999px; background: #475569; color: #fff; font: 700 9.5px/14px system-ui, sans-serif; letter-spacing: .02em; }
 .beat-kind.hnm { background: #b91c1c; }
 .live-beat .beat-tag em { font-style: normal; color: #fcd34d; }
