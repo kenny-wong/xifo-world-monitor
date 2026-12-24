@@ -79,6 +79,7 @@ import world_monitor_perf as perf
 import world_monitor_stats as stats_info
 import world_monitor_travel as travel_info
 import world_monitor_update as update_info
+import world_monitor_walk as walk_info
 
 # The World monitor's own version, shown on the page (1.x.0 = a new feature, 1.0.x = a small fix):
 #   1.0.0 the page: totals, areas, bot list, what they do, levels, world news, a bot's details
@@ -825,7 +826,10 @@ import world_monitor_update as update_info
 #   2.98.0 World map: right-click a spot and choose Suggest route for the ways there from where you are, quickest first:
 #          your Home Points, Survival Guides, crags, outposts and Runic Portals, Warp to the home point you set, ships,
 #          airships, /teleport and on foot (user, 2026-12-24)
-VERSION = "2.98.0"
+#   2.99.0 World map: your travel lines and replay go round walls, along the walkable ground of the server's navmeshes,
+#          where a straight line between two recorded spots would cross one; old travels too. Between two spots the way
+#          is a good guess, not a record (user, 2026-12-24: "draw the travel lines along walkable paths, around walls")
+VERSION = "2.99.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1406,6 +1410,7 @@ class Monitor:
                                      self.paths["map_log"], self.bots_online, db_port=db_port)
         self.control = control_info.Control(paths.kit_dir(), players=self.players_online, cfg=cfg)   # the Server tab's Start / Stop
         self.walks = maps_info.Walks()              # (2.97.3) the floor of those in the game, between requests
+        self.walker = walk_info.Walker(self.paths["server"])    # (2.99.0) travel lines around walls
         self.atlas = None                           # (2.31.0) the World map's travel history (atlas_store())
         # (2.39.2) its folder: the kit's logs/atlas/, or a test's own (a test monitor once wrote its stand-in logs there)
         self.atlas_dir = atlas_dir or paths.kit_file("logs", "atlas")
@@ -1991,8 +1996,10 @@ class Monitor:
 
     def atlas_trail(self, name, t0, t1, with_events=False):
         """Where a player went (Store.trail); with the NM events, each drop also carries its item's name ("itemName"),
-        for the World map's "NMs you beat" list (2.61.0)."""
-        out = self.atlas_store().trail(name, t0, t1, with_events=with_events)
+        for the World map's "NMs you beat" list (2.61.0). (2.99.0) Where the straight line between two points would
+        cross a wall, the corners of the way round are added (world_monitor_walk.py)."""
+        out = self.atlas_store().trail(name, t0, t1, with_events=with_events, heights=True)
+        out["segs"] = self.walker.trail(out["segs"], self.floor_spot)
         drops = [e for e in out.get("nm") or [] if e.get("e") == "drop" and e.get("item")]
         if drops:
             slugs, names = self.nms._slug_of_item(), {}
@@ -2005,6 +2012,12 @@ class Monitor:
                 if names[e["item"]]:
                     e["itemName"] = names[e["item"]]
         return out
+
+    def floor_spot(self, zone, floor, x, z):
+        """Where a game position lands on one floor's 512 x 512 map: (px, py), or (None, None)."""
+        m = next((m for m in self.maps.maps_of(zone) if m["map"] == floor), None)
+        px, py = maps_info.to_pixel(m, x, z) if m else (-1, -1)
+        return (round(px, 1), round(py, 1)) if 0 <= px < 512 and 0 <= py < 512 else (None, None)
 
     def atlas_nm(self, zone, name):
         """One NM's kills, drops and your deaths to it (by its area and name), for its card on the World map, and

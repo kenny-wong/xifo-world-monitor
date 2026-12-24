@@ -1109,7 +1109,7 @@ class Store:
         lo, hi = self.day_of(t0), self.day_of(t1)
         return [d for d in sorted(self.index["days"]) if lo <= d <= hi]
 
-    def trail(self, name, t0, t1, most=TRAIL_MOST, with_events=False):
+    def trail(self, name, t0, t1, most=TRAIL_MOST, with_events=False, heights=False):
         """Where a player went between two times: {"segs": [[[t, zone, x, z, map, px, py], ...]], "ko": [...],
         "nm": [...] (with_events: only those while the player played, a segment's first point to a minute after its
         last, so a replay of everything kept gets no events from the time away)}. A segment ends at a gap of
@@ -1117,7 +1117,8 @@ class Store:
         (2.42.1) When the thinned copies (thin/) hold `most` points or more of the range, they are read in place of the
         days: a replay of 3,000 hours opens about a sixth of the points. The days are read in order and split into
         segments as they come; past 4 x most points, each segment is thinned as soon as it ends, so the points held
-        stay near 4 x most."""
+        stay near 4 x most.
+        heights: each point has its height y at its end (2.99.0, for the ways around walls)."""
         with self.lock:
             days = self._days_between(t0, t1)
             counts = [self.index["days"].get(d, {}).get("n") for d in days]
@@ -1138,7 +1139,8 @@ class Store:
                 outs += sorted(o[0] for o in doc.get("out") or [] if o[1] == name and t0 <= o[0] <= t1)
                 if with_events:
                     nms += [e for e in doc.get("nm") or [] if t0 <= e[0] <= t1]
-                pts = sorted(([p[0], p[1], p[2], p[4], p[5], p[6], p[7]] for p in (doc.get("p") or {}).get(name, [])
+                pts = sorted(([p[0], p[1], p[2], p[4], p[5], p[6], p[7]] + ([p[3]] if heights else [])
+                              for p in (doc.get("p") or {}).get(name, [])
                               if t0 <= p[0] <= t1), key=lambda p: p[0])
                 for p in pts:
                     ended = False

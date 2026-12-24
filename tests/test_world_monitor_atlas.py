@@ -469,7 +469,7 @@ check(code == 200 and json.loads(body)["segs"] and "nm" in json.loads(body), "a 
 
 
 class StubStore:      # (2.61.0) the drops in a trail carry their item's name, for "NMs you beat"
-    def trail(self, name, t0, t1, with_events=False):
+    def trail(self, name, t0, t1, with_events=False, heights=False):
         return {"segs": [], "ko": [], "nm": [{"t": 1, "e": "drop", "item": 15351, "mine": True},
                                              {"t": 1, "e": "death", "item": None}]}
 

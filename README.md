@@ -135,7 +135,8 @@ On the **Live** and **Travels** pages:
 
 - **Your travels**: your travel lines (this session, today, the last 7 days or everything kept) on the world map and
   on each area's map, joined by dashes where you changed area; a mark where you were knocked out (when, by what, at
-  what level).
+  what level). The lines and the replay go round walls: where a straight line between two recorded spots would cross
+  one, they follow the walkable ground of the server's navmeshes (a good guess at your way, not a record of it).
 - **Heatmap**: a switch at the bottom of the map (or on the Travels page). While it is on, the map is darkened and
   shows only a red glow, deep red to white, at every spot you went, inside each area and on the area maps, from all
   your kept history; brightest where you spend the most time or, with **Visits**, where you pass most often.
@@ -297,7 +298,7 @@ only when it starts). The page says so until you do.
 | Path | What |
 |---|---|
 | `world_monitor.py` | the web server and the World tab's data |
-| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab), `guide` (its quest guides), `magic_maps` (its Maps page) |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab), `guide` (its quest guides), `magic_maps` (its Maps page), `walk` (travel lines around walls) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `online-service/` | the shared service of the Live Players tab ([its README](online-service/README.md)); not needed on your PC |
 | `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |

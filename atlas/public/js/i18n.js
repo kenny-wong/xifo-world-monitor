@@ -142,7 +142,7 @@ export const STRINGS = {
   tip_liveShow_nms: { en: "Red marks for the other NMs that are up now (the ones without a card)", ja: "カードのないNMのうち、今出現中のものを赤い印で表示" },
   tip_liveMyLevel: { en: "Use your character's level from the game as the hunting level, so the list follows you as you level", ja: "ゲーム内のキャラクターのレベルを狩り場のレベルに使い、レベルアップに合わせて一覧を更新" },
   tip_liveShow_camps: { en: "Numbered pins 1 to 5 on the best hunting areas on the world map", ja: "世界地図の上位5か所の狩り場に1〜5の番号ピンを表示" },
-  tip_liveShow_trail: { en: "Lines of where you went, for the period chosen below", ja: "下で選んだ期間の移動経路を線で表示" },
+  tip_liveShow_trail: { en: "Lines of where you went, for the period chosen below. They go round walls; between two recorded spots the way is a guess", ja: "下で選んだ期間の移動経路を線で表示。壁は回り込みます（記録した2地点の間の道は推定です）" },
   tip_liveShow_deaths: { en: "A mark where you were knocked out", ja: "倒された場所に印を表示" },
   tip_liveShow_heat: { en: "The map shows only where you go and stay, as a red glow from all your kept history; everything else is hidden until you turn it off", ja: "保存されたすべての記録から、よく行く・長くいる場所だけを赤い光で地図に表示します。オフにするまでほかの表示は隠れます" },
   heatSwitch: { en: "Heatmap", ja: "ヒートマップ" },
