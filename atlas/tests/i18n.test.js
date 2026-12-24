@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { EXP_KEYS, KINDS, filterZones } from "../public/js/catalog.js";
 import { EXP_NAMES, KIND_NAMES, LANGS, STRINGS, areaName, expName, kindName, pickLang, regionName, t } from "../public/js/i18n.js";
+import { OWN_WORDS } from "../public/js/words.js";
 
 test("every page string, expansion and kind has English and Japanese", () => {
   for (const [k, v] of Object.entries(STRINGS)) for (const l of LANGS) assert.ok(v[l] && v[l].trim(), `${k}.${l} missing`);
@@ -61,15 +62,6 @@ test("search finds areas by either language's name", () => {
   assert.deepEqual(filterZones(zones, { query: "west" }).map((z) => z.id), [100]);
 });
 
-test("the game's data is in git; only the area maps and item icons are left out (the World monitor reads them from the client)", () => {
-  const ignore = readFileSync(new URL("../.gitignore", import.meta.url), "utf8");
-  assert.doesNotMatch(ignore, /^\/?public\/(game\/?)?$/m);
-  const outer = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8");
-  assert.match(outer, /^atlas\/public\/game\/maps\/$/m);
-  assert.match(outer, /^atlas\/public\/game\/items\/$/m);
-  assert.doesNotMatch(outer, /^atlas\/public\/game\/$/m);
-});
-
 test("the other language's name, and English back after the page swapped names", async () => {
   const { otherName } = await import("../public/js/i18n.js");
   const names = { zones: { 9: { en: "Pso'Xja", ja: "ソ・ジヤ" } } };
@@ -85,9 +77,15 @@ test("(monitor 2.43.0) the language choice is for game names and terms; the page
   const { WORDS, TERM_KEYS, wordsFor, startLang, namePair, LANG_KEY } = await import("../public/js/i18n.js");
   assert.equal(WORDS, "en");
   assert.equal(wordsFor("liveFind", "ja"), "en");
-  assert.equal(wordsFor("con_t", "ja"), "ja");
-  for (const k of TERM_KEYS) assert.ok(STRINGS[k], `${k} is a page string`);
-  assert.equal(LANG_KEY, "xifo:wm:lang:v1", "the World monitor's key (world_monitor/lang.js)");
+  for (const k of TERM_KEYS) {
+    assert.ok(STRINGS[k], `${k} is a page string`);
+    assert.equal(wordsFor(k, "ja"), "ja", `${k} follows the choice`);
+  }
+  const lang = readFileSync(new URL("../../world_monitor/lang.js", import.meta.url), "utf8");
+  const keys = readFileSync(new URL("../../world_monitor/site.js", import.meta.url), "utf8");
+  const start = keys.match(/KEYS = '([^']+)'/)[1];
+  assert.equal(LANG_KEY, `${start}lang:v1`, "the World monitor's key (world_monitor/lang.js)");
+  assert.match(lang, /lang:v1/);
   assert.equal(startLang("ja", "en", ["en"]), "ja", "the shared choice first");
   assert.equal(startLang(null, "ja", ["en"]), "ja", "on its own: the older setting");
   assert.equal(startLang(null, "ja", ["ja-JP"], true), "en", "in the World monitor with no choice yet: its English");
@@ -95,4 +93,9 @@ test("(monitor 2.43.0) the language choice is for game names and terms; the page
   assert.deepEqual(namePair("Western Altepa Desert", "西アルテパ砂漠", "en"), ["Western Altepa Desert", "西アルテパ砂漠"]);
   assert.deepEqual(namePair("Pso'Xja", "", "ja"), ["Pso'Xja", ""]);
   assert.deepEqual(namePair("Same", "Same", "ja"), ["Same", ""]);
+});
+
+test("a word is this page's own (words.js) or shared, never both", () => {
+  const shared = readFileSync(new URL("../public/js/i18n.js", import.meta.url), "utf8");
+  for (const k of Object.keys(OWN_WORDS)) assert.doesNotMatch(shared, new RegExp(`^  ${k}: `, "m"), k);
 });

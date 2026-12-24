@@ -6,6 +6,7 @@ import {
 } from "./catalog.js";
 import { GROUP_MODES, LAND_BY_KEY, byKindThenName, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
 import { clusterOffsets, declutter, edgePointer, labelPriority, spreadNear } from "./labels.js";
+import { EXTRA_GROUPS, SOURCE_NOTE } from "./site.js";
 import { ordinals, unlockClass, unlockState } from "./unlocks.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
@@ -201,12 +202,12 @@ async function main() {
 
   // ---- colours by group (expansion colours come from the stylesheet; other groups are set here) ----
   const regionPalette = regionColors(regionOrder(zones));
-  const colorOf = (z) => (state.group === "hunt" && lib.ok ? lib.huntColor(z) : groupColor(state.group, groupKey(z, state.group), regionPalette));
+  const colorOf = (z) => groupColor(state.group, groupKey(z, state.group), regionPalette);
   const groupName = (key) => {
     if (state.group === "land") return LAND_BY_KEY[key]?.[L()] || key;
     if (state.group === "region") return key === "none" ? tr("noRegion") : regionName(key, names, L());
     if (state.group === "kind") return kindName(key, WORDS);
-    if (state.group === "hunt") return tr(key);
+    if (EXTRA_GROUPS[state.group]) return tr(key);
     return expName(key, L());
   };
   // a list group's heading: both names (lands, regions, expansions) where groupName has one
@@ -675,13 +676,13 @@ async function main() {
   }
 
   // ---- colour and group by ----
-  let lastGroup = "exp"; // the grouping to go back to when the map stops being coloured by hunting
+  let lastGroup = "exp"; // the grouping to go back to when the map stops being coloured by one of site.js's own
   function setGroup(mode) {
-    state.group = GROUP_MODES.includes(mode) && (mode !== "hunt" || lib.ok) ? mode : "exp";
-    if (state.group !== "hunt") lastGroup = state.group;
+    state.group = GROUP_MODES.includes(mode) && (!EXTRA_GROUPS[mode] || lib.ok) ? mode : "exp";
+    if (!EXTRA_GROUPS[state.group]) lastGroup = state.group;
     for (const b of document.querySelectorAll("[data-group]")) b.setAttribute("aria-pressed", String(b.dataset.group === state.group));
     mapEl.dataset.group = state.group;
-    if (lib.ok) lib.syncHuntMap();
+    lib.groupChanged?.();
     refreshGroup();
     if (state.selected != null) renderInfo(byId.get(state.selected));
   }
@@ -754,12 +755,13 @@ async function main() {
   });
   // ---- the panel's pages (1.25.0): one at a time, each keeping where it was scrolled to ----
   const ptabScroll = {};
+  const monBoxes = () => [$("mobBox"), $("huntBox")].filter(Boolean); // the Monsters page's lists (a page may have one)
   function setPanelTab(tab, { save = true } = {}) {
     const btn = document.querySelector(`#ptabs [data-ptab="${tab}"]`);
     if (!btn || btn.hidden) tab = "map";
     if (state.ptab) ptabScroll[state.ptab] = $("panelBody").scrollTop;
     // (monitor 2.44.2, user: "auto stop showing monster selected in monsters tab when switch to other tab")
-    if (state.ptab === "mon" && tab !== "mon" && (lib.focus || lib.focusFam || lib.focusHunt != null)) lib.setFocus(null);
+    if (state.ptab === "mon" && tab !== "mon" && lib.focused?.()) lib.setFocus(null);
     if (state.ptab === "items" && tab !== "items") items?.unfocus(); // (2.82.0) the same for the item picked
     state.ptab = tab;
     for (const b of document.querySelectorAll("#ptabs [data-ptab]")) {
@@ -768,11 +770,11 @@ async function main() {
     }
     for (const p of document.querySelectorAll("[data-ptab-panel]")) p.hidden = p.dataset.ptabPanel !== tab;
     // (monitor 2.44.0, user: "temporarily turn off other things shown on the map") the Monsters page shows the areas and
-    // the monsters only: key places (HNMs, NMs, teleports), live NMs, camps, travel lines and connections hide meanwhile
+    // the monsters only: key places (HNMs, NMs, teleports), live marks, travel lines and connections hide meanwhile
     mapEl.classList.toggle("mon-view", tab === "mon" || tab === "items"); // (2.82.0) the Items page too
     if (tab === "items") items?.opened();
-    // the Monsters page is not left as two folded headings: the library opens the first time
-    if (tab === "mon" && !$("huntBox").open && !$("mobBox").open && !$("mobBox").hidden) $("mobBox").open = true;
+    // the Monsters page is not left all folded: the library opens the first time
+    if (tab === "mon" && !monBoxes().some((b) => b.open) && !$("mobBox").hidden) $("mobBox").open = true;
     $("panelBody").scrollTop = ptabScroll[tab] || 0;
     if (tab === "areas") showListSel(); // (2.56.0) an area picked on the map meanwhile
     if (save) saveSettings();
@@ -1664,6 +1666,7 @@ async function main() {
         + (nm.d?.length ? `<span class="tip-h">${esc(tr("drops"))}</span>${capList(mergeDrops(nm.d).map(({ d: x, n }) => iconHtml(d.items?.[x[0] ?? x[2]?.[0]?.[0]]?.[2]) + esc(dropText(x, d.items, lang)) + (n > 1 ? ` ×${n}` : "")), 6, WORDS)
           .map((l) => `<span class="tip-line">${l.startsWith("<") ? l : esc(l)}</span>`).join("")}` : "")
         + (where.length ? `<span class="tip-kind">${esc([...new Set(where)].join(", "))}</span>` : "")
+        + (SOURCE_NOTE ? `<span class="tip-kind">${esc(tr(SOURCE_NOTE))}</span>` : "")
         + (nm.vw ? `<span class="tip-kind">${esc(tr("vwTierKi", { n: nm.vw[0], ki: abyssiteName(nm.vw[1], lang) }))}</span><span class="tip-line">${esc(tr("vwSpotNote"))}</span>` : "");
     }
     const n = d.npc[i];
@@ -1801,7 +1804,7 @@ async function main() {
     lbPick.byRow = new Map(lbPick.list.flatMap((m, k) => m.rows.map((r) => [r, k])));
     $("lbLegendTitle").textContent = tr("lbLegendTitle", { n: lbPick.list.length });
     $("lbLegendList").innerHTML = lbPick.list.map((m, k) => `<li data-k="${k}" tabindex="0" role="button"${m.nm ? ' class="nm"' : ""}><span class="lbl-num">${k + 1}</span>${m.icon}`
-      + `<span class="lbl-name">${esc(m.name)}</span>${m.badges}<span class="lbl-meta">Lv${esc(m.lv)} · ×${m.n}</span>${m.con ? `<span class="con con-${m.con}"></span>` : ""}</li>`).join("");
+      + `<span class="lbl-name">${esc(m.name)}</span>${m.badges}<span class="lbl-meta">Lv${esc(m.lv)} · ×${m.n}</span>${m.con}</li>`).join("");
     for (const li of $("lbLegendList").children) li.style.setProperty("--hue", lbHue(Number(li.dataset.k)));
     for (const g of $("lbPts").querySelectorAll('.pt[data-pk="mob"]')) {
       const k = lbPick.byRow.get(Number(g.dataset.pi));
@@ -2132,7 +2135,7 @@ async function main() {
   });
 
   // ---- the list of all areas, grouped like the map is coloured; both languages' names ----
-  // (2.55.0) state.meZone: your area while the map server runs (live-ui.js meZone), marked in the list
+  // (2.55.0) state.meZone: your area while you are in the game (live-ui.js meZone), marked in the list
   function renderList() {
     const meZ = state.meZone != null ? byId.get(state.meZone) : null;
     $("listMe").hidden = !meZ;
@@ -2348,14 +2351,14 @@ async function main() {
     kpLiveTip: (p) => live?.kpTip?.(p) || "",
     nmOpened: (p, place) => live?.nmOpened?.(p, place),
     popTip: (i) => live?.popTip?.(i) ?? "",
-    onHuntRanked: () => live?.campsChanged?.(),
+    onRanked: () => live?.campsChanged?.(),
     showPanelTab: (tab) => setPanelTab(tab),
   });
   // (2.82.0) the Items page: its monsters are the library's, so only with it
   items = lib.ok ? setupItems({ state, byId, zones, lib, esc, tr, nameOf, select, showPanelTab: (tab) => setPanelTab(tab) }) : null;
   document.querySelector('#ptabs [data-ptab="items"]').hidden = !items;
   // the Monsters page only when there is a monster library
-  document.querySelector('#ptabs [data-ptab="mon"]').hidden = $("huntBox").hidden && $("mobBox").hidden;
+  document.querySelector('#ptabs [data-ptab="mon"]').hidden = monBoxes().every((b) => b.hidden);
   setPanelTab(saved.ptab || (monitored ? "live" : "map"), { save: false });
   state.lang = startLang(readShared(), saved.lang, navigator.languages || [navigator.language], framed);
   if (saved.opacity != null && saved.opacity !== "") $("opacity").value = saved.opacity;
@@ -2393,7 +2396,7 @@ async function main() {
   drawMinimap();
 
   trip = setupTrip({
-    viewer, mapEl, byId, graph, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox, look,
+    viewer, mapEl, byId, graph, keys: mobsData?.keys, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox, look,
     shown: () => state.exps,
     showPin: (p) => {
       tripPin = p;
@@ -2407,7 +2410,7 @@ async function main() {
     },
   });
 
-  // the live layers, when the World monitor serves the page (nothing is asked for on the public site)
+  // the live layers, when the World monitor serves the page (else nothing is asked for)
   setupLive({
     viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area, L,
     card: () => infoCard, lib: () => lib, first: firstLive, travel: (info) => trip.update(info),
@@ -2418,7 +2421,7 @@ async function main() {
       drawMiniPoints();
       if (lb.zone && lb.data) drawLbPoints();
     },
-    meZone: (id) => { // your area, or null when the map server is not running
+    meZone: (id) => { // your area, or null when you are not in the game
       if (state.meZone === id) return;
       state.meZone = id;
       renderList();

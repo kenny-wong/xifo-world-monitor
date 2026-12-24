@@ -1,7 +1,7 @@
 // Ways to a spot on the map from where you are, with the teleports you have unlocked: walking through zone lines,
 // ships and airships, home points, survival guides, waypoints, crag teleports, outposts, Runic Portals and Warp.
-// Only the game's own ways, never an add-on's or a server command. DOM-free. What the character has comes from the
-// monitor (world_monitor_travel.py).
+// Only the game's own ways. DOM-free. What the character has comes from the monitor: points (your unlocked ones, each
+// { zone, kind, name, x, z, grid }) and can: { keys, mount, crags, warp, links, off }, every part of it optional.
 // Places are { zone, x, z } in game coordinates (x east, z north); x null = somewhere in that area.
 // Times are estimates in seconds: distances are straight lines made a little longer, not the real paths.
 
@@ -116,17 +116,17 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown })
   for (const end of [from.zone, to.zone]) {
     for (let id = end; id != null && !inside.has(id); id = zones.get(id)?.parent) inside.add(id);
   }
-  const off = new Set(can?.off || []); // expansions this world has switched off
+  const off = new Set(can?.off || []); // expansions that are switched off
   const shut = (id) => id !== from.zone && id !== to.zone && off.has(zones.get(id)?.exp);
-  // Adoulin's waypoints only while the map shows Seekers of Adoulin and the world has it
+  // Adoulin's waypoints only while the map shows Seekers of Adoulin and it is not switched off
   const adoulin = (!shown || shown.has("soa")) && !off.has("soa");
-  const attuned = points.some((p) => p.kind === "waypoint");
+  const attuned = points.some((p) => p.kind === "waypoint" && p.wp);
   for (const [a, ways] of graph) {
     for (const way of ways) {
       const b = way.to, kind = way.kind;
       if (shut(a) || shut(b)) continue;
       if (kind === "maw" && !pastOk) continue;
-      // with your own waypoints known, they say where Jeuno's can take you
+      // with your own waypoints and their kinds (wp) known, they say where Jeuno's can take you
       if (kind === "waypoint" && (!adoulin || (attuned && zones.get(b)?.exp === "soa"))) continue;
       if (kind === "entry" && !(zones.get(a)?.parent === b ? inside.has(a) : inside.has(b))) continue;
       const need = needs(kind, a, b, can);
@@ -145,7 +145,7 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown })
   // your teleports
   const hubs = new Map();
   const hub = (kind) => hubs.get(kind) || hubs.set(kind, add(null, null, null, { role: "hub" })).get(kind);
-  // who may go where (scripts/globals/waypoint.lua): Adoulin's city to every waypoint, Lower Jeuno and the warp
+  // who may go where, when a waypoint says what kind it is (wp): Adoulin's city to every waypoint, Lower Jeuno and the warp
   // runes' towns; its field areas to all of those but not to another field waypoint; Lower Jeuno to the city only
   const waypoint = (p) => {
     const node = add(p.zone, p.x, p.z, { role: "point", point: p });
@@ -157,7 +157,7 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown })
     for (const h of reached) step(hub(h), node, TIMES.tp, { type: "tp", way: "waypoint" });
   };
   for (const p of points) {
-    if (p.kind === "waypoint" || p.kind === "rune") {
+    if (p.kind === "rune" || (p.kind === "waypoint" && (p.wp || !adoulin))) {
       if (adoulin && allow.has("waypoint")) waypoint(p);
       continue;
     }
@@ -170,7 +170,7 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown })
       step(node, hub(p.kind), 0, null);
       if (!banned) step(hub(p.kind), node, TIMES.tp, { type: "tp", way: p.kind });
     } else if (!banned) {
-      step(start, node, crag.by === "spell" ? TIMES.spell : TIMES.ring, { type: "crag", way: "crag", name: crag.name, by: crag.by });
+      step(start, node, crag.by === "spell" ? TIMES.spell : TIMES.ring, { type: "crag", way: "crag", name: crag.name, by: crag.by, ...(crag.learned == null ? {} : { learned: crag.learned }) });
     }
   }
   // one-way rides from one place (null: from where you are) to another
@@ -184,11 +184,24 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown })
     if (!allow.has(METHOD_OF[l.way])) continue;
     ride(l.from, l.to, TIMES[l.way], { type: "link", way: l.way, name: l.name });
   }
-  // Warp takes you to the home point you set in the game
+  // Warp takes you to the home point you set in the game: to its spot (warp.to), or, when only its area is known
+  // (warp.home), to the one crystal you unlocked there or to one of several, and from it any home point follows
   const warp = can?.warp;
-  if (warp?.to && allow.has("warp")) {
-    ride(null, warp.to, TIMES[warp.by === "spell" || warp.by === "scroll" ? warp.by : "ring"], { type: "warp", way: "warp", name: warp.name, by: warp.by });
+  if (warp && allow.has("warp")) {
+    const time = TIMES[warp.by === "spell" || warp.by === "scroll" ? warp.by : "ring"];
+    const leg = { type: "warp", way: "warp", name: warp.name, by: warp.by };
+    if (warp.to) ride(null, warp.to, time, leg);
+    else if (warp.home && !ban.has(`warp:${warp.home}`)) {
+      const there = points.filter((p) => p.kind === "home" && p.zone === warp.home);
+      const one = there.length === 1 ? there[0] : null;
+      const home = add(warp.home, one?.x, one?.z, { role: "arrive", came: -2 });
+      step(start, home, time, leg);
+      for (const n of inZone.get(warp.home)) {
+        if (n.role === "point" && n.point.kind === "home") step(home, n, 0, null);
+      }
+    }
   }
+
   // walking between everything in one area
   for (const [zone, list] of inZone) {
     const speed = can?.mount && zones.get(zone)?.kind === "field" ? MOUNT_SPEED : WALK_SPEED;

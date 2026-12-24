@@ -1,10 +1,9 @@
 // Grouping areas other than by expansion: by land (continent), by region, by type. Free of the DOM.
 import { EXP_BY_KEY, EXP_KEYS, KINDS } from "./catalog.js";
-import { HUNT_COLORS } from "./mobs.js";
+import { EXTRA_GROUPS } from "./site.js";
 
-// "hunt" colours by how good an area is to hunt in (the monster library sets zone.hunt to "hb0" ... "hb4")
-export const GROUP_MODES = ["exp", "land", "region", "kind", "hunt"];
-export const HUNT_KEYS = ["hb4", "hb3", "hb2", "hb1", "hb0"];
+// site.js can add groupings of its own: { mode: { keys: in display order, keyOf(zone), colorOf(key) } }
+export const GROUP_MODES = ["exp", "land", "region", "kind", ...Object.keys(EXTRA_GROUPS)];
 
 // Lands: BG Wiki's continents (Quon, Mindartia, Elshimo), with Jeuno and the islands it reaches, Tavnazia,
 // the lands of Aht Urhgan and Adoulin, and everything reached by other means (instances, other worlds, ships).
@@ -60,7 +59,7 @@ export function groupKey(zone, mode) {
   if (mode === "land") return landOf(zone);
   if (mode === "region") return zone.region || "none";
   if (mode === "kind") return zone.kind;
-  if (mode === "hunt") return zone.hunt || "hb0";
+  if (EXTRA_GROUPS[mode]) return EXTRA_GROUPS[mode].keyOf(zone);
   return zone.exp;
 }
 
@@ -96,7 +95,7 @@ export function groupOrder(mode, zones) {
   if (mode === "land") return LANDS.map((l) => l.key);
   if (mode === "region") return regionOrder(zones);
   if (mode === "kind") return KIND_KEYS;
-  if (mode === "hunt") return HUNT_KEYS;
+  if (EXTRA_GROUPS[mode]) return EXTRA_GROUPS[mode].keys;
   return EXP_KEYS;
 }
 
@@ -105,7 +104,7 @@ export function groupColor(mode, key, regionPalette = {}) {
   if (mode === "land") return LAND_BY_KEY[key]?.color;
   if (mode === "region") return regionPalette[key] || "#64748b";
   if (mode === "kind") return KIND_COLORS[key];
-  if (mode === "hunt") return HUNT_COLORS[Number(String(key).slice(2)) || 0];
+  if (EXTRA_GROUPS[mode]) return EXTRA_GROUPS[mode].colorOf(key);
   return EXP_BY_KEY[key]?.color;
 }
 

@@ -1,0 +1,110 @@
+/* What only this World map page has: hunting, camps, live NM states. Loaded after style.css, the shared one. */
+
+.lb-legend li .con { margin: 0; }
+
+/* how a monster checks at your level (widescan-like colours) */
+.con-tw { --con: #8b95a1; }
+.con-ep { --con: #67c6ff; }
+.con-dc { --con: #2f80ed; }
+.con-em { --con: #f8fafc; }
+.con-t { --con: #facc15; }
+.con-vt { --con: #fb923c; }
+.con-it { --con: #ef4444; }
+.con { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--con); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); margin-right: 5px; vertical-align: 0; }
+
+.hunt-tools .check { margin-top: 6px; }
+.hunt-note { font-size: 11.5px; color: var(--ink-3); margin: 6px 0 0; }
+
+/* (monitor 2.50.0) a hunting area's prey in a ring round it: no pointers; the check colour before each name */
+.mob-badge.ring::after { display: none; }
+.mob-badges.ring-mode .mob-badge { --mb: calc(var(--kp-s, 50px) * 1.1); }
+.mob-badges.ring-mode .mb-tag { font-size: 12px; line-height: 16px; padding: 0 6px; }
+.mob-badges.ring-mode .mb-names { font-size: 11.5px; }
+.mob-badges.ring-mode .mb-n { font-size: 11px; line-height: 16px; padding: 0 5px; }
+.mob-badge .mb-tag .con { width: 9px; height: 9px; margin-right: 4px; vertical-align: 0; }
+.hunt-list li[data-hunt-zone] { cursor: pointer; border-radius: 6px; }
+.hunt-list li[data-hunt-zone]:hover { background: rgba(255, 255, 255, .05); }
+.hunt-list li.sel { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+
+#map.mon-view .live-nms, #map.mon-view .live-camps { display: none; }
+
+/* where to hunt */
+.hunt-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.hunt-list li { display: flex; gap: 8px; padding: 6px 4px; border-top: 1px solid rgba(255, 244, 220, .06); }
+.hunt-list li:first-child { border-top: 0; }
+.hunt-n { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--c); color: #111; font-weight: 700; font-size: 12px; }
+.hunt-body { min-width: 0; flex: 1; }
+.hunt-body .goto { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
+.hunt-prey { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; font-size: 12px; color: var(--ink-2); }
+.hunt-prey .meta { color: var(--ink-3); }
+.prey { white-space: nowrap; }
+.hunt-meta { font-size: 11.5px; color: var(--ink-3); margin-top: 1px; }
+.hunt-danger { display: block; color: #fca5a5; }
+
+.nm-timer { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 1px 7px; border-radius: 999px; border: 1px solid rgba(0, 0, 0, .5); background: #cbd5e1; color: #111; font: 700 12px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.nm-timer[data-cls="soon"] { background: #f59e0b; }
+.nm-timer[data-cls="cooldown"] { background: #c4b5fd; }
+
+/* NMs live: a chip on each big NM's card (timer / killed), rings and a live dot while up (below), killed cards greyed */
+.kp-live[data-cls="up"] { background: #ef4444; color: #fff; }
+.kp-live[data-cls="soon"] { background: #f59e0b; }
+.kp-live[data-cls="respawn"] { background: #cbd5e1; }
+.kp-live[data-cls="cooldown"] { background: #c4b5fd; }
+.kp-live[data-cls="ready"] { background: #86efac; }
+.kp-live[data-cls="waiting"] { background: #e2e8f0; color: #475569; }
+
+/* (1.31.0, option G) up: red sonar rings spread on the ground from its spot (the feet when it has no exact spot),
+   the spot dot glows, a beating green dot starts its name; no chip, no HP bar */
+.kp.live-up { z-index: 7; }
+.kp-sonar { --rw: calc(var(--sz, 28px) * 1.3 + 8px); position: absolute; left: 50%; top: var(--sz, 28px); width: 0; height: 0; z-index: -1; pointer-events: none; }
+.kp.exact .kp-sonar { top: auto; bottom: -5.5px; }
+#map[data-zoom="far"] .kp.exact .kp-sonar { bottom: -4.5px; }
+.kp-sonar::before, .kp-sonar::after { content: ""; position: absolute; left: calc(var(--rw) * -.5); top: calc(var(--rw) * -.2); width: var(--rw); height: calc(var(--rw) * .4); border-radius: 50%; border: 2.5px solid #ef4444; opacity: 0; animation: nm-sonar 2s ease-out infinite; }
+.kp-sonar::after { animation-delay: 1s; }
+@keyframes nm-sonar { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+#map:not(.replaying) .kp.exact.live-up::before { background: #ef4444; box-shadow: 0 0 0 1.5px #fff, 0 0 6px 2px rgba(239, 68, 68, .9); }
+#map:not(.replaying) .kp.live-up .kp-name { border-color: #22c55e; }
+#map:not(.replaying) .kp.live-up .kp-name b::before { content: ""; display: inline-block; width: .62em; height: .62em; margin-right: .35em; border-radius: 50%; background: #22c55e; vertical-align: .02em; animation: nm-dot 1.4s ease-out infinite; }
+@keyframes nm-dot { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .85); } 100% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); } }
+@media (prefers-reduced-motion: reduce) { .kp-sonar::after, #map:not(.replaying) .kp.live-up .kp-name b::before { animation: none; } .kp-sonar::before { animation: none; opacity: 1; } }
+
+.live-nms .live-nm { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 5; pointer-events: auto; }
+.live-nm i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; background: #ef4444; border: 2px solid #fff; transform: rotate(45deg); box-shadow: 0 0 0 0 rgba(239, 68, 68, .7); animation: live-pulse-red 1.6s ease-out infinite; }
+@keyframes live-pulse-red { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .7); } 100% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } }
+.live-nm.rough i { border-style: dashed; }
+.live-nm b { position: absolute; left: 10px; top: -8px; white-space: nowrap; font: 600 11px/1.3 system-ui, sans-serif; color: #fff; background: rgba(127, 29, 29, .85); padding: 0 5px; border-radius: 5px; }
+#map[data-zoom="far"] .live-nm b { display: none; }
+
+.ln-up > * { transform: scale(calc(var(--u) * 6.5)); }
+.ln-up .ln-dot { fill: #ef4444; stroke: #fff; stroke-width: .3; }
+.ln-up .ln-ring { fill: none; stroke: #ef4444; stroke-width: .22; animation: lp-ring 1.4s ease-out infinite; }
+
+.nm-live-state { font-weight: 700; }
+.nm-live-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.nm-live-state .nm-live-how { font-weight: 500; color: var(--ink-2); }
+.nm-live-state[data-cls="up"] .nm-live-st { color: #f87171; }
+.nm-live-state[data-cls="soon"] .nm-live-st { color: #fbbf24; }
+
+/* where to camp for your level: the list in the Live box and numbered pins on the map */
+.live-camp-lv { margin: 0; }
+.live-camps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.live-camps-list li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; }
+.live-camps-list li > div { min-width: 0; display: grid; }
+.live-camps-list small { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-camps-list .empty { display: block; color: var(--ink-3); }
+.camp-n, .live-camp { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #a3e635; color: #1a2e05; font: 800 11.5px/1 system-ui, sans-serif; border: 2px solid #fff; }
+
+.camp-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.camp-mode .seg-sm { margin-top: 0; }
+/* (1.27.0) "Hide NMs that are not up" */
+.kp.live-hide, .kp.kp-card.live-hide { display: none; }
+.live-camps .live-camp { position: absolute; width: 22px; height: 22px; transform: translate(-50%, -50%) scale(var(--inv)) translate(16px, -16px); box-shadow: 0 1px 4px rgba(0, 0, 0, .6); z-index: 6; }
+
+.live-nms .live-nm.at-dot { transform: scale(var(--inv)) translate(24px, 24px); }
+
+#map.replaying .live-nms { display: none; }
+
+#map.replaying .kp-sonar { display: none; }
+
+/* an NM with nothing to do for now (not up, no timer about to end) steps back behind the ones that are up */
+.kp-card.live-quiet:not(:hover):not(:focus-visible):not(.pinned):not(.trip-goal) { opacity: .62; }

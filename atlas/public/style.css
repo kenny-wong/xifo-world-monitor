@@ -40,14 +40,14 @@ h1, h2, h3 { margin: 0; }
   user-select: none;
   -webkit-user-select: none;
 }
-/* (2.99.3) the closed hand must not be inherited by the map's marks (.world has its own cursor): each press styled
+/* (monitor 2.99.3) the closed hand must not be inherited by the map's marks (.world has its own cursor): each press styled
    thousands of them again and the drag started with a jerk. A clear cover shows it over them, only while dragging */
 #map.dragging.panning, #map.dragging.panning::after { cursor: grabbing; }
 #map.dragging.panning::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .world { cursor: grab; }
 
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-#map.panning .world { will-change: transform; } /* (2.99.1) only while it is moved (viewer.js panning): zooming would blur it */
+#map.panning .world { will-change: transform; } /* (monitor 2.99.1) only while it is moved (viewer.js panning): zooming would blur it */
 .tiles, .shapes, .markers { position: absolute; left: 0; top: 0; }
 .tiles img { position: absolute; display: block; max-width: none; image-rendering: auto; pointer-events: none; }
 .backdrop img { filter: saturate(0.95); }
@@ -406,7 +406,6 @@ body.lb-open .tip { display: none; }
 .lb-legend li.sel { border-color: hsl(var(--hue) 80% 62%); background: hsl(var(--hue) 60% 50% / .2); }
 .lb-legend li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .lb-legend li .mob-ico { width: 22px; height: 22px; margin: 0; flex: none; }
-.lb-legend li .con { margin: 0; }
 .lbl-num { flex: none; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; border-radius: 999px; box-sizing: border-box;
            background: hsl(var(--hue) 80% 66%); border: 1.5px solid #1c1a16; color: #14110a; font-weight: 700; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; }
 .lbl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -553,7 +552,7 @@ html[lang="ja"] .lbl.region { text-transform: none; letter-spacing: .12em; }
 .list-group-row { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 12.5px; color: var(--ink-2); }
 .list-group-row .seg { flex: 1; margin-top: 0; }
 .list-tools { display: flex; gap: 6px; justify-content: flex-end; margin: 2px 0 -4px; font-size: 12.5px; color: var(--ink-3); }
-/* (2.55.0) your area while the map server runs: green like your mark on the map */
+/* (2.55.0) your area while you are in the game: green like your mark on the map */
 .list-tools .list-me { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4ade80; font-weight: 600; }
 .list-tools .list-me::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, .35); vertical-align: 1px; }
 .list li.sel { background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
@@ -744,17 +743,7 @@ body.lb-open .pt-tip { display: flex; }
 .arrival .link-btn { white-space: nowrap; }
 .pt-tip .arrive-line { color: #86efac; }
 
-/* ---------- 1.7.0: monster library, where to hunt, key places ---------- */
-/* how a monster checks at your level (widescan-like colours) */
-.con-tw { --con: #8b95a1; }
-.con-ep { --con: #67c6ff; }
-.con-dc { --con: #2f80ed; }
-.con-em { --con: #f8fafc; }
-.con-t { --con: #facc15; }
-.con-vt { --con: #fb923c; }
-.con-it { --con: #ef4444; }
-.con { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--con); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); margin-right: 5px; vertical-align: 0; }
-
+/* ---------- 1.7.0: monster library, key places ---------- */
 /* key places on the world map: a round badge with a picture, sized in screen pixels */
 .kp-layer, .mob-badges { position: absolute; left: 0; top: 0; }
 .kp-layer { pointer-events: none; }
@@ -780,7 +769,7 @@ body.lb-open .pt-tip { display: flex; }
 .kp::after { content: ""; position: absolute; inset: -6px; }
 .kp:hover, .kp:focus-visible { background: var(--k); color: #18150f; outline: none; z-index: 7; }
 .kp.off, .kp.kp-card.off { display: none; }
-/* (monitor 2.100.0) teleports your character has unlocked are filled with their colour, the ones still to get dim and dashed */
+/* teleports your character has unlocked are filled with their colour, the ones still to get are dim and dashed */
 .kp.tp-yes { background: var(--k); color: #18150f; }
 .kp.tp-no { border-style: dashed; opacity: .6; filter: grayscale(.7); }
 .kp.tp-no:hover, .kp.tp-no:focus-visible { opacity: 1; filter: none; }
@@ -830,8 +819,7 @@ body.lb-open .pt-tip { display: flex; }
 .lv-row .seg button { padding: 0 10px; }
 .lv-row .check { margin-right: auto; }
 .mob-tools input[type="search"] { width: 100%; height: 32px; margin-top: 6px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--panel-line); background: rgba(0, 0, 0, .3); color: var(--ink); font: inherit; }
-.hunt-tools .check { margin-top: 6px; }
-.mob-hint, .hunt-note { font-size: 11.5px; color: var(--ink-3); margin: 6px 0 0; }
+.mob-hint { font-size: 11.5px; color: var(--ink-3); margin: 6px 0 0; }
 
 /* the library */
 /* (monitor 2.44.0, user: "use up the area like Map to show the long list") no box of its own: the panel grows to the
@@ -927,33 +915,10 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 #map:not([data-zoom="near"]) .mob-badges.fam-mode .mb-names { display: none; }
 #map[data-zoom="far"] .mob-badge .mb-tag { display: none; }
 #map[data-zoom="far"] .mob-badge::after { bottom: -6px; }
-/* (monitor 2.50.0) a hunting area's prey in a ring round it: no pointers; the check colour before each name */
-.mob-badge.ring::after { display: none; }
-.mob-badges.hunt-mode .mob-badge { --mb: calc(var(--kp-s, 50px) * 1.1); }
-.mob-badges.hunt-mode .mb-tag { font-size: 12px; line-height: 16px; padding: 0 6px; }
-.mob-badges.hunt-mode .mb-names { font-size: 11.5px; }
-.mob-badges.hunt-mode .mb-n { font-size: 11px; line-height: 16px; padding: 0 5px; }
-.mob-badge .mb-tag .con { width: 9px; height: 9px; margin-right: 4px; vertical-align: 0; }
-.hunt-list li[data-hunt-zone] { cursor: pointer; border-radius: 6px; }
-.hunt-list li[data-hunt-zone]:hover { background: rgba(255, 255, 255, .05); }
-.hunt-list li.sel { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 /* (monitor 2.44.0) the Monsters page: only the areas and the picked monster on the map */
-#map.mon-view .kp-layer, #map.mon-view .live-nms, #map.mon-view .live-camps, #map.mon-view .live-hist,
+#map.mon-view .kp-layer, #map.mon-view .live-hist,
 #map.mon-view .links, #map.mon-view .gates { display: none; }
 .mon-view-note { margin: 4px 0 8px; }
-
-/* where to hunt */
-.hunt-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.hunt-list li { display: flex; gap: 8px; padding: 6px 4px; border-top: 1px solid rgba(255, 244, 220, .06); }
-.hunt-list li:first-child { border-top: 0; }
-.hunt-n { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--c); color: #111; font-weight: 700; font-size: 12px; }
-.hunt-body { min-width: 0; flex: 1; }
-.hunt-body .goto { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
-.hunt-prey { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 2px; font-size: 12px; color: var(--ink-2); }
-.hunt-prey .meta { color: var(--ink-3); }
-.prey { white-space: nowrap; }
-.hunt-meta { font-size: 11.5px; color: var(--ink-3); margin-top: 1px; }
-.hunt-danger { display: block; color: #fca5a5; }
 
 /* the info card: the area's monsters, and their marks on the area map */
 .mob-area { margin-top: 4px; }
@@ -1010,7 +975,7 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .kp-card .kp-pic { display: block; width: var(--sz); height: var(--sz); object-fit: contain; object-position: 50% 100%; pointer-events: none; user-select: none; transition: transform .12s; transform-origin: 50% 100%; }
 /* cut out of its backdrop: the monster itself, outlined so it stands off the map */
 .pic-cut .kp-pic { filter: drop-shadow(0 0 .8px #1b140b) drop-shadow(0 0 .8px #1b140b) drop-shadow(0 0 1.5px rgba(255, 236, 190, .95)) drop-shadow(0 2px 2px rgba(0, 0, 0, .5)); }
-/* (2.99.1) the same outline drawn into the picture (js/pic-edge.js), --edge times the size for the shadow's room:
+/* (monitor 2.99.1) the same outline drawn into the picture (js/pic-edge.js), --edge times the size for the shadow's room:
    the filter above is worked out for every picture in every frame, so it only stands in until the drawn one is ready */
 .kp-card.edged:not(.live-killed) .kp-pic {
   width: calc(var(--sz) * var(--edge)); height: calc(var(--sz) * var(--edge)); margin: calc(var(--sz) * (1 - var(--edge)) / 2);
@@ -1135,9 +1100,6 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 }
 .nm-head { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: start; }
 .nm-pic-box { position: relative; display: block; width: 92px; height: 92px; }
-.nm-timer { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 1px 7px; border-radius: 999px; border: 1px solid rgba(0, 0, 0, .5); background: #cbd5e1; color: #111; font: 700 12px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
-.nm-timer[data-cls="soon"] { background: #f59e0b; }
-.nm-timer[data-cls="cooldown"] { background: #c4b5fd; }
 .nm-pic { width: 92px; height: 92px; object-fit: contain; border-radius: 8px; background: rgba(255, 255, 255, .04); }
 .nm-pic:not(.pic-cut) { object-fit: cover; border: 1px solid var(--panel-line); }
 .nm-pic-none { display: grid; place-items: center; border: 2px solid var(--k, var(--accent)); color: var(--k, var(--accent)); border-radius: 50%; }
@@ -1322,49 +1284,18 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
   .live-ping b, .lp-ping .lpp-hold, .live-mark.found .lm-dot { animation: none; opacity: 1; }
 }
 
-/* NMs live: a chip on each big NM's card (timer / killed), rings and a live dot while up (below), killed cards greyed */
+/* a tag on a big NM's card (its colours are each page's own), killed cards greyed */
 .kp-live {
   position: absolute; top: calc(var(--sz, 28px) * -0.12); left: 62%; z-index: 2;
   padding: 0 5px; border-radius: 999px; border: 1px solid rgba(0, 0, 0, .5);
   font: 700 10.5px/1.45 system-ui, sans-serif; white-space: nowrap; color: #111; background: #e5e7eb;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .5); pointer-events: none;
 }
-.kp-live[data-cls="up"] { background: #ef4444; color: #fff; }
-.kp-live[data-cls="soon"] { background: #f59e0b; }
-.kp-live[data-cls="respawn"] { background: #cbd5e1; }
-.kp-live[data-cls="cooldown"] { background: #c4b5fd; }
-.kp-live[data-cls="ready"] { background: #86efac; }
-.kp-live[data-cls="waiting"] { background: #e2e8f0; color: #475569; }
 .kp-live[data-cls="killed"] { background: #334155; color: #e2e8f0; }
-/* (1.31.0, option G) up: red sonar rings spread on the ground from its spot (the feet when it has no exact spot),
-   the spot dot glows, a beating green dot starts its name; no chip, no HP bar */
-.kp.live-up { z-index: 7; }
-.kp-sonar { --rw: calc(var(--sz, 28px) * 1.3 + 8px); position: absolute; left: 50%; top: var(--sz, 28px); width: 0; height: 0; z-index: -1; pointer-events: none; }
-.kp.exact .kp-sonar { top: auto; bottom: -5.5px; }
-#map[data-zoom="far"] .kp.exact .kp-sonar { bottom: -4.5px; }
-.kp-sonar::before, .kp-sonar::after { content: ""; position: absolute; left: calc(var(--rw) * -.5); top: calc(var(--rw) * -.2); width: var(--rw); height: calc(var(--rw) * .4); border-radius: 50%; border: 2.5px solid #ef4444; opacity: 0; animation: nm-sonar 2s ease-out infinite; }
-.kp-sonar::after { animation-delay: 1s; }
-@keyframes nm-sonar { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
-#map:not(.replaying) .kp.exact.live-up::before { background: #ef4444; box-shadow: 0 0 0 1.5px #fff, 0 0 6px 2px rgba(239, 68, 68, .9); }
-#map:not(.replaying) .kp.live-up .kp-name { border-color: #22c55e; }
-#map:not(.replaying) .kp.live-up .kp-name b::before { content: ""; display: inline-block; width: .62em; height: .62em; margin-right: .35em; border-radius: 50%; background: #22c55e; vertical-align: .02em; animation: nm-dot 1.4s ease-out infinite; }
-@keyframes nm-dot { 0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .85); } 100% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); } }
-@media (prefers-reduced-motion: reduce) { .kp-sonar::after, #map:not(.replaying) .kp.live-up .kp-name b::before { animation: none; } .kp-sonar::before { animation: none; opacity: 1; } }
 .kp.live-killed .kp-pic, .kp.live-killed .kp-face { filter: grayscale(1) brightness(.75); opacity: .85; }
 .kp.live-killed .kp-name { border-style: dashed; opacity: .85; }
 #map[data-zoom="far"] .kp-live { font-size: 9.5px; padding: 0 4px; }
 .live-tip { color: #fca5a5; font-weight: 600; }
-
-.live-nms .live-nm { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 5; pointer-events: auto; }
-.live-nm i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; background: #ef4444; border: 2px solid #fff; transform: rotate(45deg); box-shadow: 0 0 0 0 rgba(239, 68, 68, .7); animation: live-pulse-red 1.6s ease-out infinite; }
-@keyframes live-pulse-red { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .7); } 100% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } }
-.live-nm.rough i { border-style: dashed; }
-.live-nm b { position: absolute; left: 10px; top: -8px; white-space: nowrap; font: 600 11px/1.3 system-ui, sans-serif; color: #fff; background: rgba(127, 29, 29, .85); padding: 0 5px; border-radius: 5px; }
-#map[data-zoom="far"] .live-nm b { display: none; }
-
-.ln-up > * { transform: scale(calc(var(--u) * 6.5)); }
-.ln-up .ln-dot { fill: #ef4444; stroke: #fff; stroke-width: .3; }
-.ln-up .ln-ring { fill: none; stroke: #ef4444; stroke-width: .22; animation: lp-ring 1.4s ease-out infinite; }
 
 .live-h { margin: 4px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
 .live-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12.5px; max-height: 150px; overflow: auto; }
@@ -1374,12 +1305,8 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .live-feed .empty, .nm-hist .empty { color: var(--ink-3); }
 
 .nm-live { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--panel-line); }
-.nm-live-state { margin: 0; font-weight: 700; display: grid; gap: 2px; }
+.nm-live-state { margin: 0; font-weight: 600; display: grid; gap: 2px; }
 .nm-live-state small { font-weight: 500; color: var(--ink-2); }
-.nm-live-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.nm-live-state .nm-live-how { font-weight: 500; color: var(--ink-2); }
-.nm-live-state[data-cls="up"] .nm-live-st { color: #f87171; }
-.nm-live-state[data-cls="soon"] .nm-live-st { color: #fbbf24; }
 .nm-hist { margin-top: 8px; display: grid; gap: 4px; font-size: 12.5px; }
 .nm-hist h4 { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
 .nm-hist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 110px; overflow: auto; }
@@ -1389,20 +1316,7 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .nm-hist .nm-jobs.guess { color: var(--ink-3); }
 .nm-hist-sum { margin: 0; color: var(--ink-2); }
 
-/* where to camp for your level: the list in the Live box and numbered pins on the map */
-.live-camp-lv { margin: 0; }
-.live-camps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
-.live-camps-list li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; }
-.live-camps-list li > div { min-width: 0; display: grid; }
-.live-camps-list small { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.live-camps-list .empty { display: block; color: var(--ink-3); }
-.camp-n, .live-camp { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #a3e635; color: #1a2e05; font: 800 11.5px/1 system-ui, sans-serif; border: 2px solid #fff; }
 .camp-route { white-space: nowrap; }
-.camp-mode { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
-.camp-mode .seg-sm { margin-top: 0; }
-/* (1.27.0) "Hide NMs that are not up" */
-.kp.live-hide, .kp.kp-card.live-hide { display: none; }
-.live-camps .live-camp { position: absolute; width: 22px; height: 22px; transform: translate(-50%, -50%) scale(var(--inv)) translate(16px, -16px); box-shadow: 0 1px 4px rgba(0, 0, 0, .6); z-index: 6; }
 
 /* your travels: lines, knockouts, heatmap (world map and area maps), the sessions, the replay bar */
 .live-trail { pointer-events: none; }
@@ -1535,13 +1449,12 @@ body.heat-mode .live-heat-marks { display: block; }
 .live-mark.at-dot .lm-name { left: -15px; top: -8px; transform: translateX(-100%); } /* beside you, not on the area's name */
 .live-ko.at-dot { transform: scale(var(--inv)) translate(-24px, -24px); }
 .live-day.at-dot { transform: scale(var(--inv)) translate(0, -26px); }
-.live-nms .live-nm.at-dot { transform: scale(var(--inv)) translate(24px, 24px); }
 /* a route's start is a ring round the mark; its numbers and its star stand above it */
 .route-stop.at-dot { transform: translate(-50%, -50%) scale(var(--inv)) translate(0, -27px); }
 .route-stop.end.at-dot { transform: translate(-50%, -50%) scale(var(--inv)) translate(0, -31px); }
 .route-stop.start.at-dot { width: 36px; height: 36px; padding: 0; border: 4px solid #22c55e; border-radius: 50%; background: none; box-shadow: 0 0 0 1.5px #17120a, inset 0 0 0 1.5px #17120a; transform: translate(-50%, -50%) scale(var(--inv)); }
 
-#map.replaying .live-mark:not(.replay), #map.replaying .live-nms { display: none; }
+#map.replaying .live-mark:not(.replay) { display: none; }
 .live-mark.replay[hidden] { display: none; }
 .rp-flash { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 7; pointer-events: none; }
 .rp-flash i { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%; border: 3px solid #fde047; animation: rp-flash 1.2s ease-out infinite; }
@@ -1604,8 +1517,8 @@ body.heat-mode .live-heat-marks { display: block; }
 .rp-events li[data-ev="ko"] { color: #fb7185; }
 .rp-events li[data-ev="spawn"] { color: #fde68a; }
 @media (max-width: 720px) { .replay-bar { bottom: 8px; } .rp-controls { flex-wrap: wrap; } }
-/* a replay shows that time, not now: the live NM chips, HP bars and glows step aside */
-#map.replaying .kp-live, #map.replaying .kp-sonar { display: none; }
+/* a replay shows that time, not now: the NM tags and greying step aside */
+#map.replaying .kp-live { display: none; }
 #map.replaying .kp.live-killed .kp-pic, #map.replaying .kp.live-killed .kp-face { filter: none; animation: none; opacity: 1; }
 
 /* the panel's pages (1.25.0): a tab bar that stays at the top of the panel while it scrolls */
@@ -1735,8 +1648,6 @@ body.heat-mode .live-heat-marks { display: block; }
 /* the thin white ways between areas are the map's own detail: quieter than your lines */
 #map:not(.links-hot) .gate:not(.hot):not(.near-hot) .gate-line:not(.under) { stroke-opacity: .5; }
 #map:not(.links-hot) .link { stroke-opacity: .55; }
-/* an NM with nothing to do for now (not up, no timer about to end) steps back behind the ones that are up */
-.kp-card.live-quiet:not(:hover):not(:focus-visible):not(.pinned):not(.trip-goal) { opacity: .62; }
 /* your travels before the last day */
 .live-trail .tl.old { stroke-width: calc(2.5px * var(--inv)); stroke-opacity: .6; }
 .live-trail .tj.old { stroke-width: calc(1.8px * var(--inv)); stroke-opacity: .5; }

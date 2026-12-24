@@ -117,12 +117,12 @@ print("== one language switch for the monitor and the World map (2.43.0)")
 def read(*parts):
     with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
         return f.read()
-index, app_js, atlas_js, atlas_i18n = read("world_monitor", "index.html"), read("world_monitor", "app.js"), \
-    read("atlas", "public", "js", "app.js"), read("atlas", "public", "js", "i18n.js")
+index, app_js, atlas_js, atlas_site = read("world_monitor", "index.html"), read("world_monitor", "app.js"), \
+    read("atlas", "public", "js", "app.js"), read("atlas", "public", "js", "site.js")
 check(re.search(r'data-wm-lang="en"[^>]*>EN</button>\s*<button[^>]*data-wm-lang="ja"[^>]*>JP</button>', index),
       "the top bar: two buttons, EN | JP")
 check("postMessage({ wmLang: lang() }, location.origin)" in app_js, "the monitor tells the World map's frame")
-check("xifo:wm:lang:v1" in atlas_i18n and "ev.data?.wmLang" in atlas_js, "the atlas reads the same key and the message")
+check("xifo:wm:lang:v1" in atlas_site and "ev.data?.wmLang" in atlas_js, "the atlas reads the same key and the message")
 check('document.querySelector(".search .lang").hidden = framed;' in atlas_js, "the atlas's own switch is hidden in the tab")
 
 print("== the real client")

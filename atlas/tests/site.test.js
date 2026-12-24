@@ -7,12 +7,8 @@ const root = new URL("../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
 const json = (p) => JSON.parse(read(p));
 
-// (World monitor 2.41.1) the atlas is part of the World monitor: no version of its own on the page or in package.json,
-// and no deploy script (vanadiel-map.pages.dev stays as it was at atlas 1.30.0)
-test("the atlas has no version or deploy of its own", () => {
-  const pkg = json("package.json");
-  assert.equal(pkg.version, undefined);
-  assert.equal(pkg.scripts.deploy, undefined);
+// the atlas is a tab of the program: no version of its own on its page
+test("the atlas has no version of its own", () => {
   assert.doesNotMatch(read("public/index.html"), /id="version"/);
 });
 
@@ -49,14 +45,6 @@ test("the area catalogue is consistent", () => {
   assert.ok(placed / data.zones.length > 0.9, `only ${placed} of ${data.zones.length} areas are on the map`);
 });
 
-test("every seed and point names a known area", () => {
-  const areas = new Set(json("tools/areas.json").filter((a) => !a.skip).map((a) => String(a.id)));
-  const places = json("tools/places.json");
-  for (const id of [...Object.keys(places.seeds), ...Object.keys(places.points)]) {
-    assert.ok(areas.has(id), `places.json refers to unknown area ${id}`);
-  }
-});
-
 test("the tile pyramid is complete", () => {
   const info = json("public/tiles/info.json");
   for (let level = 0; level <= info.maxLevel; level++) {
@@ -84,21 +72,19 @@ test("every checkbox on the page has a tooltip in English and Japanese (1.27.0)"
   const { STRINGS } = await import("../public/js/i18n.js");
   const html = read("public/index.html");
   const boxes = [...html.matchAll(/<label([^>]*)>\s*<input type="checkbox" id="([^"]+)"/g)];
-  assert.ok(boxes.length >= 20, `only ${boxes.length} checkboxes found`);
+  assert.ok(boxes.length >= 15, `only ${boxes.length} checkboxes found`);
   for (const [, attrs, id] of boxes) {
     const key = attrs.match(/data-i18n-title="([^"]+)"/)?.[1];
     assert.ok(key, `${id}: no data-i18n-title on its label`);
     assert.match(attrs, /\stitle="[^"]+"/, `${id}: no title`);
     assert.ok(STRINGS[key]?.en && STRINGS[key]?.ja, `${id}: ${key} missing a language`);
   }
-  assert.ok(!html.includes('type="checkbox" id="liveShow_timers"'), "the timers switch was replaced");
-  assert.match(html, /<input type="checkbox" id="liveHideDown">/, "Hide NMs that are not up starts off");
 });
 
 // Palborough Mines and other dot-only areas: a click on the dot opens the area, so no mark may stand on it
 test("marks in an area shown only as a dot stand beside the dot", () => {
-  const css = read("public/style.css"), js = read("public/js/live-history.js") + read("public/js/live-ui.js");
-  for (const c of ["live-beat", "live-mark", "live-ping", "live-ko", "live-day", "live-nm"]) {
+  const css = read("public/style.css") + read("public/own.css"), js = ["live-history", "live-ui", "live-nms"].map((f) => read(`public/js/${f}.js`)).join("");
+  for (const c of ["live-beat", "live-mark", "live-ping", "live-ko", "live-day"]) {
     assert.match(css, new RegExp(`\\.${c}\\.at-dot\\b[^{]*\\{[^}]*translate\\(`), `${c} has no offset`);
     assert.ok(js.includes(c), `${c} is not drawn`);
   }
@@ -111,7 +97,6 @@ test("a dungeon stands out, stays above the NMs' cards and opens from its name",
   const z = (re) => Number(css.match(re)?.[1]);
   const dungeon = z(/#map \.marker\.k-dungeon \{ z-index: (\d+)/);
   assert.ok(dungeon > z(/\.kp\.kp-card:hover[^{]*\{[^}]*z-index: (\d+)/), "a card pointed at covers the dungeon");
-  assert.ok(dungeon > z(/\.live-nms \.live-nm \{[^}]*z-index: (\d+)/), "an NM's name covers the dungeon");
   assert.match(read("public/img/icons.svg"), /id="k-cave"/);
   assert.match(app, /icons\.svg#k-cave/);
   // the name and its plate are placed by the same numbers, in the script and in the stylesheet

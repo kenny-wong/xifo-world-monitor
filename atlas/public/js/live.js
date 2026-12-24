@@ -1,12 +1,12 @@
 // The World map's live layers when the atlas is opened from the World monitor (/atlas/), free of the DOM so they can
-// be tested: where a game position goes on the world map, NM timers in words, trails and the heatmap on the world
-// map and on an area's map, and the replay of a session. The data comes from the monitor's /api/atlas/ routes.
+// be tested: where a game position goes on the world map, the NMs killed and seen, trails and the heatmap on the
+// world map and on an area's map, and the replay of a session. The data comes from the monitor's /api/atlas/ routes.
 import { bbox } from "./catalog.js";
 import { fitPoint, placeOnShape } from "./mobs.js";
 
 export const API = "/api/atlas";
 
-// The atlas talks to the monitor only when the monitor serves it (the public site has no /api/atlas/).
+// The atlas asks for live data only when the World monitor serves it.
 export const servedByMonitor = (path) => typeof path === "string" && path.startsWith("/atlas/");
 
 // The key of an NM in both the monitor's list and the atlas's key places: "<area id>:<name>".
@@ -71,41 +71,6 @@ export const hoursText = (s, lang = "en") => {
   const n = h < 10 ? Math.round(h * 10) / 10 : Math.round(h);
   return lang === "ja" ? `${n.toLocaleString("ja")}時間` : `${n.toLocaleString("en")} h`;
 };
-
-// An NM's timer now: the seconds left counted down from when the monitor answered.
-export function timeLeft(row, askedAt, now) {
-  if (row?.left == null) return null;
-  if (row.paused) return row.left;
-  return Math.max(0, row.left - Math.max(0, now - askedAt));
-}
-
-// The chip an NM gets on the world map: { cls, key, left } (key: the words' i18n key).
-//   up: it is up; soon: its timer ends within 30 minutes; respawn / cooldown: a timer runs; ready: a lottery NM whose
-//   placeholder may roll it; waiting: after its partner; down: nothing runs; (monitor 2.67.0) hours: outside the game
-//   hours it may come out in, left = until they start. null when nothing is known.
-export function nmChip(row, askedAt, now) {
-  if (!row) return null;
-  const left = timeLeft(row, askedAt, now);
-  if (row.s === "up") return { cls: "up", key: "nmUp", left: null };
-  if (row.s === "respawn" || row.s === "cooldown") {
-    if (left === 0) return { cls: "soon", key: row.s === "respawn" ? "nmDue" : "nmReady", left: 0 };
-    return { cls: left <= 1800 ? "soon" : row.s, key: row.s === "respawn" ? "nmRespawn" : "nmCooldown", left };
-  }
-  if (row.s === "ready") return { cls: "ready", key: "nmReady", left: null };
-  if (row.s === "hours") return { cls: "waiting", key: "nmHours", left };
-  if (row.s === "waiting") return { cls: "waiting", key: "nmWaiting", left: null };
-  if (row.s === "down") return { cls: "down", key: "nmDown", left: null };
-  return null;
-}
-
-// The NMs whose timers end soonest (up ones first), for the "next up" list: [{ row, left }].
-export function nextUp(rows, askedAt, now, keep = () => true, most = 8) {
-  return (rows || [])
-    .filter((r) => keep(r) && (r.s === "up" || ((r.s === "respawn" || r.s === "cooldown") && r.left != null)))
-    .map((r) => ({ row: r, left: r.s === "up" ? -1 : timeLeft(r, askedAt, now) }))
-    .sort((a, b) => a.left - b.left)
-    .slice(0, most);
-}
 
 // A trail without the points written mid zone change: the server moves you to where you land in the next area while
 // you are still listed in the old one, so travel logs from before monitor 2.60.1 can hold a point tagged with the old
@@ -377,7 +342,7 @@ export function toTime(axis, p) {
 
 // (monitor 2.68.0) Where the replay stood still, on its own clock: [[p0, p1, t0, t1]] for every run of at least `least`
 // seconds in which each next point is in the same area and floor and less than `near` game units away (the add-on
-// writes a line every few seconds while you move 4 yalms, one a minute while you stand). Runs closer than 5 s of play are
+// writes a line every second while you move 4 yalms, one a minute while you stand). Runs closer than 5 s of play are
 // joined. Points of different segments are never paired (the time away between them is not standing).
 export function stillSpans(segs, axis, { near = 4, least = 60 } = {}) {
   const runs = [];
@@ -468,15 +433,6 @@ export function rangeOf(choice, sessions, now) {
   return s ? [s.start, s.open ? now + 60 : s.end] : [now - 3600, now + 60];
 }
 
-// The best places to camp for a level from the hunting ranks (library.js rankHunting), with how many areas away each
-// is from where you stand (routes.js findRoute; null when there is no way): the top `most`.
-export function campsFrom(ranked, meZone, route, most = 5) {
-  return (ranked || []).slice(0, most).map((h, i) => {
-    const steps = meZone != null && route ? route(meZone, h.zone) : null;
-    return { ...h, n: i + 1, hops: steps ? steps.length - 1 : null };
-  });
-}
-
 // The NM log's newest event of each kind for each NM: { key: { spawn, death, ... } } (events oldest first).
 export function lastEvents(events) {
   const out = {};
@@ -485,6 +441,15 @@ export function lastEvents(events) {
     (out[k] ||= {})[e.e] = e;
   }
   return out;
+}
+
+// The NM's last kill within a day, from the kill history or the newer NM log (events: { spawn, death } as
+// lastEvents gives them), unless it was seen again since. Gives { t, by, mine } or null.
+export const KILLED_FOR = 86400;
+export function recentKill(kill, events, now) {
+  const fresh = events?.death;
+  const last = fresh && (!kill || fresh.t >= kill.t) ? { t: fresh.t, by: fresh.by, mine: !!fresh.mine } : kill;
+  return last && last.t > (events?.spawn?.t || 0) && now - last.t < KILLED_FOR ? last : null;
 }
 
 // An event of the NM log as a line for the replay and the live feed: { key, vars } (words in i18n.js).

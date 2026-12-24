@@ -870,7 +870,8 @@ import world_monitor_walk as walk_info
 #   2.106.2 World map: dungeons are easy to find and click: a cave badge (before: a small dot) that stays above the NM
 #          cards, and a click on the name opens the area too; a route's start is a ring round the dungeon, not a dot on it
 #          (user, 2026-12-24: "difficult to click onto, and it is not obvious")
-VERSION = "2.106.2"
+#   2.106.3 No new functions: the World map's files were tidied; the NM hover box changes language at once
+VERSION = "2.106.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

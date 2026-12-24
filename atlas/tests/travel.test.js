@@ -65,6 +65,35 @@ test("Warp without a home point set is left out", () => {
   assert.ok(ask({ points: [home(2, 400), home(4)], can }).every((r) => r.legs.every((l) => l.type !== "warp")));
 });
 
+test("Warp with only your home point's area known goes to the crystal you unlocked there, and on from it", () => {
+  // the home point is set in area 2; the nearest other crystal is in area 4
+  const points = [home(2, 400), home(4)];
+  const can = { warp: { by: "ring", name: "Warp Ring", home: 2 } };
+  const routes = ask({ points, can, from: { zone: 1, x: -2000, z: 0 } });
+  assert.deepEqual(types(routes[0]).slice(0, 2), ["warp", "tp"]);
+  assert.equal(routes[0].legs[0].name, "Warp Ring");
+  assert.equal(routes[0].legs[0].to.zone, 2);
+  assert.ok(routes.some((r) => r.legs.every((l) => l.type !== "warp")), "the way without Warp is offered too");
+});
+
+test("Warp never lands you anywhere but your home point's area", () => {
+  // a crystal by the destination is unlocked in area 4, but the home point is set in area 5
+  const can = { warp: { by: "ring", name: "Warp Ring", home: 5 }, keys: { airship: true } };
+  const points = [home(2), home(4), home(5)];
+  for (const r of ask({ points, can, from: { zone: 3, x: 0, z: 0 } })) {
+    for (const l of r.legs) if (l.type === "warp") assert.equal(l.to.zone, 5);
+  }
+  // no crystal unlocked there: you arrive and go on by ship and on foot
+  const [r] = ask({ can, from: { zone: 3, x: 0, z: 0 }, to: { zone: 5, x: 0, z: 0 } });
+  assert.deepEqual(types(r), ["warp", "walk"]);
+});
+
+test("Warp is left out while your home point's area is not known", () => {
+  const can = { warp: { by: "ring", name: "Warp Ring", home: null } };
+  const routes = ask({ points: [home(2, 400), home(4)], can, from: { zone: 1, x: -2000, z: 0 } });
+  assert.ok(routes.every((r) => r.legs.every((l) => l.type !== "warp")));
+});
+
 test("an outpost warp is taken from your nation's teleporter, and home again from the outpost", () => {
   const there = { zone: 4, x: 0, z: 0 }, town = { zone: 1, x: 10, z: 0 };
   const [out] = ask({ can: { links: [{ way: "outpost", name: "Outpost warp", from: town, to: there }] } });
@@ -81,7 +110,7 @@ test("a Runic Portal takes you one way", () => {
 });
 
 test("only the game's own ways: an add-on's warp is never suggested", () => {
-  // a program from before 2.100.2 still says the character may /teleport
+  // an older program may still say the character may /teleport
   const can = { anywhere: true, places: [{ zone: 4, x: 30, z: 0 }] };
   const routes = ask({ points: [home(1), home(4, 100)], can });
   assert.ok(routes.every((r) => r.legs.every((l) => l.way !== "anywhere")));
@@ -129,6 +158,13 @@ test("a warp rune's town is reached from an Adoulin waypoint, never left by it",
 test("waypoints only while the map shows Adoulin and the world has it", () => {
   assert.deepEqual(adoulin(1, 2, { shown: new Set(["original", "toau"]) }), []);
   assert.deepEqual(adoulin(1, 2, { can: { off: ["soa"] } }), []);
+});
+
+test("waypoints without their kinds are one network, only while the map shows Seekers of Adoulin", () => {
+  const plain = (zone) => ({ zone, kind: "waypoint", name: "Waypoint", x: 0, z: 0 });
+  const used = (shown) => ask({ points: [plain(1), plain(4)], shown }).some((r) => r.legs.some((l) => l.way === "waypoint"));
+  assert.ok(used(new Set(["soa"])));
+  assert.ok(!used(new Set(["original", "toau"])));
 });
 
 test("a second teleport area is offered beside the best", () => {

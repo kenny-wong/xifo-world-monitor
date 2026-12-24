@@ -4,6 +4,7 @@ import { linkPath, routeLines, smoothPath } from "./curves.js";
 import { worldSpot } from "./live.js";
 import { wayZones } from "./look.js";
 import { exitsTowards } from "./routes.js";
+import { travelNotes, travelPoints } from "./site.js";
 import { fromPicture, mapTable, planRoutes, toPicture } from "./travel.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -16,7 +17,7 @@ function gridOf(px, py) {
   return col >= 0 && col < 15 && row >= 1 && row <= 15 ? `${"ABCDEFGHIJKLMNO"[col]}-${row}` : "";
 }
 
-// ctx: viewer, mapEl, byId, graph, exits, tr, esc, nameOf, extOf, spotAt(ev), flyToBox, showPin, clearAreaRoute,
+// ctx: viewer, mapEl, byId, graph, keys, exits, tr, esc, nameOf, extOf, spotAt(ev), flyToBox, showPin, clearAreaRoute,
 // closeInfo, look (look.js: the areas on the way stand out)
 export function setupTrip(ctx) {
   const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
@@ -114,7 +115,7 @@ export function setupTrip(ctx) {
     const was = keep ? st.routes[st.pick]?.sig : null;
     st.at = from;
     const can = st.info?.can;
-    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: can?.points || [], can, from, to: st.to, shown: ctx.shown() }) : [];
+    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: travelPoints(st.info, ctx.keys), can, from, to: st.to, shown: ctx.shown() }) : [];
     st.adoulin = ctx.shown().has("soa");
     st.pick = Math.max(0, st.routes.findIndex((r) => r.sig === was));
     render();
@@ -178,7 +179,7 @@ export function setupTrip(ctx) {
       const title = { outpost: "tripOutpost", outpost_home: "tripOutpost_home", runic: "tripRunic" }[leg.way];
       return [tr(title, { a: zoneName(leg.to.zone) }), time];
     }
-    if (leg.type === "crag") return [tr(leg.by === "spell" ? "tripCast" : "tripUse", { n: leg.name }), `${tr("tripCragTo", { a: zoneName(leg.point.zone) })} · ${time}`];
+    if (leg.type === "crag") return [tr(leg.by === "spell" ? "tripCast" : "tripUse", { n: leg.name }), `${tr("tripCragTo", { a: zoneName(leg.point.zone) })} · ${time}${leg.by === "spell" && leg.learned === false ? ` · ${tr("tripLearned")}` : ""}`];
     const dest = zoneName(leg.to.zone);
     const note = leg.need ? tr(`tripNeed_${leg.need}`) : leg.way === "maw" ? tr("tripMawNote") : "";
     const title = leg.way === "entry" ? tr("tripEnter", { a: dest }) : tr("tripTake", { w: wayName(leg.way), a: dest });
@@ -211,8 +212,7 @@ export function setupTrip(ctx) {
         + `<span class="trip-rank">${i + 1}</span><span class="trip-name"><b>${esc(routeName(r))}</b><small>${esc(routeHint(r))}</small>${needs ? `<small class="trip-need">${esc(needs)}</small>` : ""}</span>`
         + `<span class="trip-time">${esc(duration(r.time))}</span></button>${steps}</li>`;
     }).join("");
-    const notes = [];
-    if (!st.info?.can) notes.push(tr("tripNoData"));
+    const notes = travelNotes(st.info, tr);
     notes.push(tr("tripEstimate"));
     card.hidden = false;
     card.innerHTML = head(tr("tripTo", { a: spotName(st.to) })) + startLine()
@@ -327,9 +327,9 @@ export function setupTrip(ctx) {
     shownChanged() {
       if (st.to && st.adoulin !== ctx.shown().has("soa")) plan({ keep: true });
     },
-    // from the live layer every few seconds: { me, away, can }
+    // from the live layer every few seconds: { me, away, marks, can }
     update(info) {
-      const changed = JSON.stringify(st.info?.can) !== JSON.stringify(info.can);
+      const changed = JSON.stringify([st.info?.marks, st.info?.can]) !== JSON.stringify([info.marks, info.can]);
       st.info = info;
       if (!st.to) return;
       const now = origin(), was = st.at;

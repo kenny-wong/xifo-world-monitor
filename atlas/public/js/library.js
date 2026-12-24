@@ -1,11 +1,14 @@
-// The monster library, the hunting suggestions and the key places on the world map (HNMs, teleports).
+// The monster library and the key places on the world map (HNMs, teleports). parts.js can add a part of its own to it
+// (libraryPart): one that rates monsters and areas for your level, for instance.
 // The words and sums are in mobs.js (DOM-free, tested); this wires them to the page. app.js passes what it shares.
 import {
-  BIG_KINDS, ECOSYSTEMS, FLAG, HUNT_COLORS, KEY_KINDS, areaMonsters, conOf, detectsOf, ecoName, expandMobs, huntBand,
-  familyName, fitPoint, groupByFamily, iconOf, isAggro, isNm, keyPlaces, levelText, library, placeExp, placeOnShape, rankHunting, ringOffsets, ringRadius,
+  BIG_KINDS, ECOSYSTEMS, FLAG, KEY_KINDS, areaMonsters, detectsOf, ecoName, expandMobs,
+  familyName, fitPoint, groupByFamily, iconOf, isAggro, isNm, keyPlaces, levelText, library, placeExp, placeOnShape, ringOffsets, ringRadius,
   itemWords, ringSlots, ringTurn, strongestByGroup, studyLinks, turned, VOID_MAP_TIER, voidLadder, voidSource,
 } from "./mobs.js";
-import { ordinals, unlockState } from "./unlocks.js";
+import { libraryPart } from "./parts.js";
+import { SOURCE_NOTE } from "./site.js";
+import { ordinals, unlockClass, unlockState } from "./unlocks.js";
 import { WORDS, abyssiteName, expName } from "./i18n.js";
 import { bbox } from "./catalog.js";
 import { declutter, spreadBoxes } from "./labels.js";
@@ -14,7 +17,6 @@ import { nmKindName, span, spawnLines } from "./points.js";
 import { dropRows, dropsHtml, itemTipHtml } from "./items.js";
 
 const PAGE = 80; // library entries drawn at a time
-const HUNT_KINDS = new Set(["field", "dungeon"]);
 const TP_KINDS = new Set(["home", "guide", "crag", "maw", "waypoint"]);
 const $ = (id) => document.getElementById(id);
 const icon = (id, cls = "ico") => `<svg class="${cls}" aria-hidden="true"><use href="img/icons.svg#${id}"/></svg>`;
@@ -51,7 +53,7 @@ export function setupMonsters(ctx) {
     return fileCache.get(id);
   };
 
-  // ---- settings: key places switched on, hunting level ----
+  // ---- settings: key places switched on ----
   const saved = ctx.saved || {};
   state.kp = { hnm: true, pop: true, aby: false, void: false, home: false, guide: false, crag: false, maw: false, waypoint: false };
   if (saved.kp && typeof saved.kp === "object") {
@@ -59,23 +61,20 @@ export function setupMonsters(ctx) {
     // (before 1.19.0 the Abyssea NMs went with the pop NMs' switch: they stay as they were)
     if (typeof saved.kp.aby !== "boolean" && typeof saved.kp.pop === "boolean") state.kp.aby = saved.kp.pop;
   }
-  state.hunt = { lo: 10, hi: 15, mode: "solo" };
-  if (saved.hunt && typeof saved.hunt === "object") {
-    const lv = (v, d) => (Number.isFinite(Number(v)) ? Math.max(1, Math.min(99, Math.round(Number(v)))) : d);
-    state.hunt = { lo: lv(saved.hunt.lo, 10), hi: lv(saved.hunt.hi, 15), mode: saved.hunt.mode === "party" ? "party" : "solo" };
-  }
   // how big the big NMs' pictures are on the world map (px, the slider in Key places)
   state.kpSize = Number.isFinite(Number(saved.kpSize)) ? Math.max(24, Math.min(80, Math.round(Number(saved.kpSize)))) : 50;
   // (monitor 2.48.0) the library's order: by level, or grouped by family (folded families kept for the visit)
   state.mobOrder = saved.mobOrder === "fam" ? "fam" : "lv";
   const foldedFams = new Set();
-  api.settings = () => ({ kp: state.kp, hunt: state.hunt, kpSize: state.kpSize, mobOrder: state.mobOrder });
+  api.settings = () => ({ kp: state.kp, kpSize: state.kpSize, mobOrder: state.mobOrder, ...part?.settings() });
 
-  // ---- how a monster checks at the hunting level (only while the hunting box is open or colours the map) ----
-  const huntActive = () => $("huntBox").open || state.group === "hunt";
-  const player = () => Math.round((state.hunt.lo + state.hunt.hi) / 2);
-  api.conFor = (lo, hi) => (huntActive() ? conOf(raw.exp, player(), Math.round((lo + hi) / 2)) : null);
-  api.player = player;
+  // ---- parts.js's own part (null: none), made further down once what it needs is there ----
+  let part = null;
+  // how a monster of these levels checks for you ("t" and so on), or null when nothing says; and that as a mark
+  api.conFor = (lo, hi) => part?.conFor(lo, hi) ?? null;
+  const conMark = (lo, hi, words = false) => part?.conMark(lo, hi, words) || "";
+  // where the levels and drop chances come from, for the hover boxes ("" when this page does not say)
+  const sourceLine = () => (SOURCE_NOTE ? `<span class="tip-kind">${esc(tr(SOURCE_NOTE))}</span>` : "");
 
   // ======== key places on the world map ========
   // (the Voidwalker NMs: the map shows each area's boss, its card the whole ladder of the area)
@@ -88,8 +87,8 @@ export function setupMonsters(ctx) {
   api.paintUnlocks = () => {
     for (const { p, el } of kpEls) {
       const is = unlocked(p);
-      el.classList.toggle("tp-yes", is === true);
-      el.classList.toggle("tp-no", is === false);
+      el.classList.toggle("tp-yes", unlockClass(is) === "tp-yes");
+      el.classList.toggle("tp-no", unlockClass(is) === "tp-no");
     }
   };
   const keysByZone = new Map();
@@ -235,7 +234,7 @@ export function setupMonsters(ctx) {
       const levels = areaMonsters(here)[0].levels;
       return {
         name: m.name, rows: m.rows, nm: isNm(m), x: at[1], y: at[2], n: spots.reduce((t, q) => t + (q[3] || 1), 0),
-        lv: levelText(levels), icon: mobIcon(m.fam, m.eco, "mob-ico", m.name), con: api.conFor(m.lo, m.hi),
+        lv: levelText(levels), icon: mobIcon(m.fam, m.eco, "mob-ico", m.name), con: conMark(m.lo, m.hi),
         badges: badges(m.flags & ~FLAG.nm), // (A, L; an NM's name is coloured instead)
       };
     }).filter(Boolean);
@@ -278,7 +277,7 @@ export function setupMonsters(ctx) {
 
   api.paintUnlocks(); // (the list may have come before the marks)
 
-  // (1.22.0) the cards, for the live layer (live-ui.js): what is up, its timer, its kills
+  // (1.22.0) the cards, for the live layer (live-ui.js): its marks
   api.kpList = () => kpEls;
   api.isBig = isBig;
 
@@ -369,7 +368,7 @@ export function setupMonsters(ctx) {
         + `<span class="tip-kind">${esc(tr(kindKey(p)))} · ${esc(ecoName(eco, L()))}${fam ? ` · ${esc(fam.replace(/_/g, " "))}` : ""}</span>`
         + (facts ? `<span class="tip-line">${esc(facts)}</span>` : "")
         + (isTop(p) ? `<span class="tip-line nm-top">★ ${esc(tr("nmTop", { a: topWhere(p) }))}</span>` : "")
-        + `${ctx.kpLiveTip?.(p) || ""}<span class="tip-kind">${esc(where)}</span>${spot}<span class="tip-kind">${esc(tr("kpClickNm"))}</span>`;
+        + `${ctx.kpLiveTip?.(p) || ""}<span class="tip-kind">${esc(where)}</span>${spot}${sourceLine()}<span class="tip-kind">${esc(tr("kpClickNm"))}</span>`;
     }
     return `<span class="kp-tip-pic kp-${p.kind}">${icon(`k-${p.kind}`, "kp-ico")}</span><b>${esc(p.name)}</b>`
       + `<span class="tip-kind">${esc(tr(`k_${p.kind}`))}</span><span class="tip-kind">${esc(where)}</span>`
@@ -461,7 +460,7 @@ export function setupMonsters(ctx) {
     const links = studyLinks(p.name, ctx.pics?.pages?.[p.name] || (page?.[2] === "own" ? page[1] : null))
       .map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}<span aria-hidden="true"> ↗</span></a>`).join("");
     return `<header class="nm-head">
-        <span class="nm-pic-box">${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${mobIcon(fam, eco, "kp-ico")}</span>`}<span id="nmTimer" class="nm-timer" hidden></span></span>
+        <span class="nm-pic-box">${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${mobIcon(fam, eco, "kp-ico")}</span>`}</span>
         <div class="nm-title">
           <h3 id="nmName">${esc(p.name)}</h3>
           <p class="nm-tags"><b class="nm-tag nm-tag-${p.kind}${p.lesser ? " nm-tag-lesser" : ""}">${esc(tr(kindKey(p)))}</b>${nm?.k && p.kind !== "void" ? ` ${esc(nmKindName(nm.k, WORDS))}` : ""}</p>
@@ -736,36 +735,26 @@ export function setupMonsters(ctx) {
     api.focus = name;
     api.focusFam = null;
     api.focusItem = null;
-    if (api.focusHunt != null) { api.focusHunt = null; renderHunt(); }
+    part?.clearFocus();
     renderLibrary();
     drawFocus();
     if (fly && name) flyToAreas(found.filter((x) => x.name === name));
     if (infoArea) renderAreaList(); // the info card marks it too
   }
   api.setFocus = setFocus;
+  api.focused = () => !!(api.focus || api.focusFam || part?.focused()); // (the Items page keeps its own)
   // (monitor 2.49.0, user: "when I click on family it show all monster belong to it on the map") a whole family on
   // the map, as the library's filters leave it: one badge per area with its monsters' names, levels and spawns
   function setFocusFam(fam, { fly = false } = {}) {
     api.focusFam = fam;
     api.focus = null;
     api.focusItem = null;
-    if (api.focusHunt != null) { api.focusHunt = null; renderHunt(); }
+    part?.clearFocus();
     if (fam) foldedFams.delete(fam);
     renderLibrary();
     drawFocus();
     if (fly && fam) flyToAreas(found.filter((e) => (e.fam || "other") === fam));
     if (infoArea) renderAreaList();
-  }
-  // (monitor 2.50.0, user: "click on where to hunt camp, should show like Mon lib, all the mons will be shown on that
-  // area in big map") a hunting area's prey on the world map: a ring of badges round the area, one per monster
-  function setFocusHunt(zone) {
-    api.focusHunt = zone;
-    api.focus = null;
-    api.focusFam = null;
-    api.focusItem = null;
-    renderLibrary();
-    renderHunt();
-    drawFocus();
   }
   // (monitor 2.82.0) the Items page's item on the map: the monsters that drop it, each only in the areas where it
   // drops it, as one badge per area with the best chance there. fi = { byName: Map name -> Set of zones,
@@ -784,7 +773,7 @@ export function setupMonsters(ctx) {
     api.focusItem = fi;
     api.focus = null;
     api.focusFam = null;
-    if (api.focusHunt != null) { api.focusHunt = null; renderHunt(); }
+    part?.clearFocus();
     renderLibrary();
     drawFocus();
     if (!fi) return 0;
@@ -814,10 +803,8 @@ export function setupMonsters(ctx) {
         head = mobIcon(e.fam, e.eco, "mob-ico", e.name);
         title = tr("mobOnMap", { m: e.name });
       }
-    } else if (api.focusHunt != null) {
-      const h = huntRank.list.find((x) => x.zone === api.focusHunt);
-      const z = byId.get(api.focusHunt);
-      if (h && z) return drawHuntFocus(h, z);
+    } else if (part?.focused()) {
+      if (part.drawFocus()) return;
     } else if (api.focusItem) {
       list = itemList(api.focusItem);
     } else if (api.focusFam) {
@@ -830,7 +817,7 @@ export function setupMonsters(ctx) {
     mapEl.classList.toggle("mob-focus", list.length > 0);
     badgeLayer.classList.toggle("fam-mode", (!!api.focusFam || !!api.focusItem) && list.length > 0); // compact badges for a whole family
     badgeLayer.classList.toggle("item-mode", !!api.focusItem && list.length > 0); // (2.82.0) with the drop chance
-    badgeLayer.classList.remove("hunt-mode");
+    badgeLayer.classList.remove("ring-mode");
     $("mobFocus").hidden = !list.length || !!api.focusItem; // (2.82.0) the Items page has its own line
     if (!list.length) return;
     $("mobFocus").innerHTML = `${head}<span>${esc(title)}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
@@ -865,35 +852,6 @@ export function setupMonsters(ctx) {
     }
     spreadBadges();
   }
-  function drawHuntFocus(h, z) {
-    const prey = h.prey;
-    mapEl.classList.add("mob-focus");
-    badgeLayer.classList.remove("fam-mode");
-    badgeLayer.classList.add("hunt-mode");
-    for (const el of els.get(z.id) || []) el.classList.add("mob-in");
-    $("mobFocus").hidden = false;
-    $("mobFocus").innerHTML = `<span>${esc(tr("mobHuntOnMap", { a: ctx.nameOf(z), n: prey.length, l: lvText(state.hunt.lo, state.hunt.hi) }))}</span> <button type="button" class="link-btn" id="mobUnfocus">${esc(tr("mobClear"))}</button>`;
-    $("mobUnfocus").addEventListener("click", () => setFocus(null));
-    if (!z.at || !prey.length) return;
-    // (2.50.2, user: "smaller circle, more compact and show on the middle of map") the ring round the middle of the
-    // area (the point the view centres on), small badges, a tight oval wider than tall (the tags are wide and short)
-    const box = z.shape ? bbox(z.shape) : null;
-    const mid = box ? [box.x + box.w / 2, box.y + box.h / 2] : z.at;
-    const offs = prey.length === 1 ? [[0, 0]]
-      : ringOffsets(prey.length, ringRadius(prey.length, 58)).map(([x, y]) => [Math.round(x * 1.25), Math.round(y * 0.66)]);
-    badgeLayer.innerHTML = prey.map((p, i) => {
-      const e = { name: p.name, fam: famByName.get(p.name), eco: p.eco };
-      return `<span class="mob-badge${prey.length > 1 ? " ring" : ""}" data-zone="${z.id}" data-names="${esc(p.name)}" data-n="${p.n}" data-left="${mid[0]}" data-top="${mid[1]}" data-rx="${offs[i][0]}" data-ry="${offs[i][1]}">${faceOf(e)}`
-        + `<span class="mb-tag"><span class="con con-${p.con}" title="${esc(tr(`con_${p.con}`))}"></span><span class="mb-names">${esc(p.name)}</span> <b>${esc(lvText(p.lo, p.hi))}</b></span><span class="mb-n">×${p.n}</span></span>`;
-    }).join("");
-    for (const b of badgeLayer.children) {
-      b.style.left = `${b.dataset.left}px`;
-      b.style.top = `${b.dataset.top}px`;
-      b.style.setProperty("--rx", `${b.dataset.rx}px`);
-      b.style.setProperty("--ry", `${b.dataset.ry}px`);
-    }
-    spreadBadges();
-  }
   // (monitor 2.51.0, user: "click on the monster will open the mini map where it is, not the region behind it") a badge
   // is its own target: a click opens its area's card on the floor where those monsters spawn, their spawns marked
   api.badgeAt = (target) => {
@@ -917,8 +875,8 @@ export function setupMonsters(ctx) {
       return { key: i, x: r.left, y: r.top, w: r.width, h: r.height, prio: Number(b.dataset.n) || 0 };
     });
     // (a whole family: at most two steps each way, so a badge never lands far from its area; past that it overlaps)
-    // (a hunting ring: one step at most, only where two tags of the ring touch)
-    const dys = spreadBoxes(items, 2, badgeLayer.classList.contains("hunt-mode") ? 1 : badgeLayer.classList.contains("fam-mode") ? 2 : 4);
+    // (a ring of badges round one area: one step at most, only where two tags of the ring touch)
+    const dys = spreadBoxes(items, 2, badgeLayer.classList.contains("ring-mode") ? 1 : badgeLayer.classList.contains("fam-mode") ? 2 : 4);
     list.forEach((b, i) => {
       const dy = dys.get(i) || 0;
       b.style.setProperty("--dy", `${dy}px`);
@@ -926,84 +884,12 @@ export function setupMonsters(ctx) {
     });
   }
 
-  // ======== where to hunt ========
-  const huntRank = { list: [], best: 0, band: new Map() };
-  function rank() {
-    const ok = (id) => {
-      const z = byId.get(id);
-      return !!z && state.exps.has(z.exp) && HUNT_KINDS.has(z.kind);
-    };
-    huntRank.list = rankHunting(byZone, raw.exp, state.hunt.lo, state.hunt.hi, state.hunt.mode, ok);
-    huntRank.best = huntRank.list[0]?.score || 0;
-    huntRank.band = new Map(huntRank.list.map((h) => [h.zone, huntBand(h.score, huntRank.best)]));
-    for (const z of zones) z.hunt = `hb${huntRank.band.get(z.id) || 0}`;
-    ctx.onHuntRanked?.();
-  }
-  // (1.22.0) the live layer: the ranking, and your level from the game
-  api.huntTop = () => huntRank.list;
-  api.huntColorOf = (zone) => HUNT_COLORS[huntRank.band.get(zone) || 0];
-  api.setHuntLevel = (lo, hi = lo) => {
-    if (state.hunt.lo === lo && state.hunt.hi === hi) return;
-    state.hunt = { ...state.hunt, lo, hi };
-    $("huntLo").value = String(lo);
-    $("huntHi").value = String(hi);
-    huntChanged();
-  };
-  api.huntColor = (z) => HUNT_COLORS[huntRank.band.get(z.id) || 0];
-  function renderHunt() {
-    rank();
-    for (const b of document.querySelectorAll("[data-hunt]")) b.setAttribute("aria-pressed", String(b.dataset.hunt === state.hunt.mode));
-    if (!$("huntBox").open) return;
-    const top = huntRank.list.slice(0, 15);
-    $("huntList").innerHTML = top.length ? top.map((h, i) => {
-      const z = byId.get(h.zone);
-      const prey = h.prey.slice(0, 4).map((p) => `<span class="prey" title="${esc(tr(`con_${p.con}`))}"><span class="con con-${p.con}"></span>${esc(p.name)} <span class="meta">${esc(lvText(p.lo, p.hi))} ×${p.n}</span></span>`).join("");
-      const exp = h.prey[0]?.exp ? tr("huntExp", { e: h.prey[0].exp }) : "";
-      const best = h.best[0] != null ? tr("huntBest", { a: h.best[0], b: h.best[1] }) : "";
-      const danger = h.danger.length ? `<span class="hunt-danger">${esc(tr("huntDanger", { x: h.danger.slice(0, 3).join(", ") }))}</span>` : "";
-      return `<li data-hunt-zone="${h.zone}"${api.focusHunt === h.zone ? ' class="sel"' : ""}><span class="hunt-n" data-gc="${HUNT_COLORS[huntRank.band.get(h.zone)]}">${i + 1}</span><div class="hunt-body"><button type="button" class="link-btn goto" data-goto="${h.zone}" data-exp="${z.exp}"><span class="sw"></span>${esc(ctx.nameOf(z))}</button><div class="hunt-prey">${prey}</div><div class="hunt-meta">${esc([best, exp].filter(Boolean).join(" · "))}${danger}</div></div></li>`;
-    }).join("") : `<li class="empty">${esc(tr("huntNone"))}</li>`;
-    ctx.paint($("huntList"));
-    if (api.focusHunt != null) drawFocus(); // (the prey change with the level)
-  }
-  // a click on a hunting area (its name opens the area as before) also shows its prey on the map; again to stop
-  $("huntList").addEventListener("click", (ev) => {
-    const li = ev.target.closest("[data-hunt-zone]");
-    if (!li) return;
-    const zone = Number(li.dataset.huntZone);
-    const off = api.focusHunt === zone && !ev.target.closest("[data-goto]");
-    if (!ev.target.closest("[data-goto]")) ctx.select(zone);
-    setFocusHunt(off ? null : zone);
-    const z = byId.get(zone);
-    if (!off && z) setTimeout(() => ctx.flyToBox(z.shape ? bbox(z.shape) : { x: z.at[0], y: z.at[1], w: 0, h: 0 }, 0.28, 0.5), 0);
+  part = libraryPart({
+    ...ctx, api, byZone, badgeLayer, famByName, faceOf, lvText, num, setFocus, drawFocus, renderLibrary, spreadBadges,
+    redrawArea: () => {
+      if (infoArea) renderAreaList();
+    },
   });
-  const readHunt = () => {
-    const lo = num($("huntLo")) || 1, hi = num($("huntHi")) || lo;
-    state.hunt = { ...state.hunt, lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
-    huntChanged();
-  };
-  function huntChanged() {
-    renderHunt();
-    if (state.group === "hunt") ctx.refreshGroup();
-    ctx.redrawPoints();
-    if (infoArea) renderAreaList();
-    ctx.saveSettings();
-  }
-  $("huntLo").addEventListener("change", readHunt);
-  $("huntHi").addEventListener("change", readHunt);
-  for (const b of document.querySelectorAll("[data-hunt]")) {
-    b.addEventListener("click", () => {
-      state.hunt = { ...state.hunt, mode: b.dataset.hunt };
-      huntChanged();
-    });
-  }
-  $("huntBox").addEventListener("toggle", () => {
-    renderHunt();
-    ctx.redrawPoints();
-    if (infoArea) renderAreaList();
-  });
-  $("huntMap").addEventListener("change", (ev) => ctx.setGroup(ev.target.checked ? "hunt" : ctx.lastGroup()));
-  api.syncHuntMap = () => ($("huntMap").checked = state.group === "hunt");
 
   // ======== the info card: the area's monsters ========
   let infoArea = null; // { z, el, hot }
@@ -1018,11 +904,10 @@ export function setupMonsters(ctx) {
     if (!box || !infoArea) return;
     const list = areaMonsters(byZone.get(infoArea.z.id));
     infoArea.list = list;
-    const at = huntActive() ? `<span class="count">${esc(tr("checkedAt", { l: player() }))}</span>` : "";
+    const at = [SOURCE_NOTE && tr(SOURCE_NOTE), part?.listNote()].filter(Boolean).map((x) => `<span class="count">${esc(x)}</span>`).join(" ");
     box.innerHTML = `<details class="pt-list mob-list-area"${box.dataset.open === "0" ? "" : " open"}><summary>${esc(tr("monsters", { n: list.length }))} ${at}</summary><ul>${list.map((m, i) => {
-      const con = api.conFor(m.lo, m.hi);
       const cls = [api.focus === m.name ? "sel" : "", isNm(m) ? "is-nm" : ""].filter(Boolean).join(" ");
-      return `<li data-mi="${i}" tabindex="0"${cls ? ` class="${cls}"` : ""}>${mobIcon(m.fam, m.eco, "mob-ico", m.name)}<span class="nm">${esc(m.name)}</span>${badges(m.flags)}<span class="meta">Lv${esc(levelText(m.levels))} · ×${m.n}</span>${con ? `<span class="con con-${con}" title="${esc(tr(`con_${con}`))}"></span>` : ""}</li>`;
+      return `<li data-mi="${i}" tabindex="0"${cls ? ` class="${cls}"` : ""}>${mobIcon(m.fam, m.eco, "mob-ico", m.name)}<span class="nm">${esc(m.name)}</span>${badges(m.flags)}<span class="meta">Lv${esc(levelText(m.levels))} · ×${m.n}</span>${conMark(m.lo, m.hi, true)}</li>`;
     }).join("")}</ul></details>`;
     box.querySelector("details").addEventListener("toggle", (ev) => (box.dataset.open = ev.target.open ? "1" : "0"));
     const i = api.focus ? list.findIndex((m) => m.name === api.focus) : -1;
@@ -1040,7 +925,6 @@ export function setupMonsters(ctx) {
   };
   function monsterTip(m, here) {
     const det = detectsOf(m.flags).map((d) => tr(`d_${d}`));
-    const con = api.conFor(m.lo, m.hi);
     const lines = [
       [isAggro(m) ? tr("aggressive") : tr("passive"), m.flags & FLAG.link ? tr("linksTo") : ""].filter(Boolean).join(" · "),
       det.length ? tr("detectsBy", { x: det.join(", ") }) : "",
@@ -1052,7 +936,7 @@ export function setupMonsters(ctx) {
       + `<span class="tip-kind">Lv${esc(levelText(m.levels))} · ${esc(ecoName(m.eco, L()))}${m.fam ? ` · ${esc(m.fam.replace(/_/g, " "))}` : ""}${isNm(m) ? ` · ${esc(tr("notorious"))}` : ""}</span>`
       + `<span class="tip-line">${esc(tr("spawns", { n: here != null ? `${here} / ${m.n}` : m.n }))}</span>`
       + lines.map((l) => `<span class="tip-line">${esc(l)}</span>`).join("")
-      + (con ? `<span class="tip-line"><span class="con con-${con}"></span>${esc(tr("conAt", { l: player(), c: tr(`con_${con}`) }))}</span>` : "");
+      + (part?.conLine(m.lo, m.hi) || "") + sourceLine();
   }
   // pointing at a monster in the card's list: its spawns light up on the map, details beside the card
   const rowOf = (el) => (infoArea?.list ? infoArea.list[Number(el.dataset.mi)] : null);
@@ -1092,13 +976,12 @@ export function setupMonsters(ctx) {
     if (api.focus) ctx.focusPlace({ kind: "mob", zone: infoArea.z.id, rows: m.rows }); // (2.51.0) to its floor
   });
 
-  // the expansions shown changed: key places, the library's areas and the hunting ranks follow
+  // the expansions shown changed: key places and the library's areas follow
   api.onFilters = () => {
     api.update();
     shownN = PAGE;
     renderLibrary();
-    renderHunt();
-    if (state.group === "hunt") ctx.refreshGroup();
+    part?.onFilters();
   };
 
   // ---- language ----
@@ -1123,16 +1006,13 @@ export function setupMonsters(ctx) {
     fillEco();
     renderKeySwitches();
     renderLibrary();
-    renderHunt();
+    part?.applyLanguage();
     if (api.focus || api.focusFam || api.focusItem) drawFocus();
   };
 
   // ---- start ----
   picCredit();
   $("mobBox").hidden = false;
-  $("huntBox").hidden = false;
-  $("huntLo").value = String(state.hunt.lo);
-  $("huntHi").value = String(state.hunt.hi);
-  rank();
+  part?.start();
   return api;
 }
