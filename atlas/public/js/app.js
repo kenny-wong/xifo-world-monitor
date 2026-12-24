@@ -6,6 +6,7 @@ import {
 } from "./catalog.js";
 import { GROUP_MODES, LAND_BY_KEY, byKindThenName, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
 import { clusterOffsets, declutter, edgePointer, labelPriority, spreadNear } from "./labels.js";
+import { ordinals, unlockClass, unlockState } from "./unlocks.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
 import { POINT_KINDS, TP_KINDS, capList, dropText, logName, nmKindName, placesOn, spawnLines, tpShown, voidSpots } from "./points.js";
@@ -1390,6 +1391,11 @@ async function main() {
     }));
   }
   const ptKey = (kind) => (["nm", "vw", "exit", "mob", "tp"].includes(kind) ? kind : "npc");
+  // whether the area's teleport mark d.tp[i] is unlocked for you (null: not a kind that unlocks, or not known)
+  function tpUnlocked(d, i) {
+    const kind = d.tp[i][0];
+    return unlockState(state.unlocks, d.zone, kind, ordinals(d.tp, (t) => t[0])[i]);
+  }
   // marks for one floor; their size is set in screen pixels through --u (picture units per screen pixel)
   function drawPoints(svg, d, map, on = null) { // on: which kinds to mark, when not the card's switches (the big map's list)
     if (!svg) return;
@@ -1404,7 +1410,7 @@ async function main() {
         if (r && r.flags & 1) cls += " aggro";
         if (r && r.flags & 4) cls += " is-nm";
       }
-      if (p.kind === "tp") cls += ` tp-${p.tk}`;
+      if (p.kind === "tp") cls += ` tp-${p.tk} ${unlockClass(tpUnlocked(d, p.i))}`;
       const shape = p.kind === "nm" ? '<path d="M0 -1.15L1.15 0 0 1.15-1.15 0Z"/>'
         : p.kind === "exit" ? '<rect x="-0.95" y="-0.95" width="1.9" height="1.9" rx="0.45"/>'
           : p.kind === "mob" ? '<circle r="0.55"/>'
@@ -1595,7 +1601,9 @@ async function main() {
     if (pk === "mob") return lib.ok ? lib.mobDetail(d.zone, i, el?.dataset.n ? Number(el.dataset.n) : null) : "";
     if (pk === "tp") {
       const tpr = d.tp[i];
-      return `<b>${esc(tpr[1])}</b><span class="tip-kind">${esc(tr(`k_${tpr[0]}`))}${tpr[5] ? ` · ${esc(tpr[5])}` : ""}</span>`;
+      const is = tpUnlocked(d, i);
+      return `<b>${esc(tpr[1])}</b><span class="tip-kind">${esc(tr(`k_${tpr[0]}`))}${tpr[5] ? ` · ${esc(tpr[5])}` : ""}</span>`
+        + (is == null ? "" : `<span class="tip-line">${esc(tr(is ? "tpHave" : "tpMissing"))}</span>`);
     }
     if (pk === "exit") {
       const e = d.exits[i];
@@ -2370,6 +2378,13 @@ async function main() {
   setupLive({
     viewer, mapEl, byId, zones, state, tr, esc, nameOf, extOf, select, flyToBox, flyToZone, hashArea: h.area, L,
     card: () => infoCard, lib: () => lib, first: firstLive, travel: (info) => trip.update(info),
+    unlocks: (marks) => { // (monitor 2.100.0) the teleports your character has unlocked: their marks change their look
+      if (JSON.stringify(marks) === JSON.stringify(state.unlocks || {})) return;
+      state.unlocks = marks;
+      lib?.paintUnlocks?.();
+      drawMiniPoints();
+      if (lb.zone && lb.data) drawLbPoints();
+    },
     meZone: (id) => { // your area, or null when the map server is not running
       if (state.meZone === id) return;
       state.meZone = id;

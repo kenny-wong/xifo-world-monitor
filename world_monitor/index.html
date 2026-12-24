@@ -243,7 +243,9 @@
   <!-- (2.72.0, user 2026-12-14: "May be seperate tab for quests and missions on my stats page") -->
   <div id="me-pages" class="me-pages" role="tablist" aria-label="My stats pages">
     <button type="button" role="tab" data-me-page="overview">Overview</button>
+    <button type="button" role="tab" data-me-page="character">Character</button>
     <button type="button" role="tab" data-me-page="maps">Maps <span class="me-pg-n" id="me-pg-maps"></span></button>
+    <button type="button" role="tab" data-me-page="teleports">Teleports <span class="me-pg-n" id="me-pg-teleports"></span></button>
     <button type="button" role="tab" data-me-page="missions">Missions <span class="me-pg-n" id="me-pg-missions"></span></button>
     <button type="button" role="tab" data-me-page="quests">Quests <span class="me-pg-n" id="me-pg-quests"></span></button>
   </div>
@@ -283,6 +285,33 @@
     </section>
   </div>
   </div>
+  <!-- (2.100.0) jobs, key items and everything in the bags (character.js) -->
+  <div class="me-page me-character" data-page="character" hidden>
+    <p id="ch-note" class="notice" hidden></p>
+    <section id="ch-tiles" class="tiles me-tiles" aria-label="Your character"></section>
+    <div class="ch-grid">
+      <section class="panel ch-jobs-panel" aria-label="Jobs">
+        <div class="panel-head"><h2>Jobs</h2><span class="hint">main and support job highlighted</span></div>
+        <div id="ch-jobs" class="ch-jobs"></div>
+      </section>
+      <section class="panel ch-keys-panel" aria-label="Key items">
+        <div class="panel-head"><h2>Key items <span class="muted" id="ch-keys-count"></span></h2><input type="search" id="ch-keys-q" class="ch-find" placeholder="Find (English or 日本語)" aria-label="Find a key item"></div>
+        <div class="scroll me-scroll"><ul id="ch-keys" class="ch-keys"></ul></div>
+      </section>
+      <section class="panel ch-items-panel" aria-label="Items">
+        <div class="panel-head"><h2>Items <span class="muted" id="ch-items-count"></span></h2><select id="ch-bag" aria-label="Which bag"></select><input type="search" id="ch-items-q" class="ch-find" placeholder="Find (English or 日本語)" aria-label="Find an item"></div>
+        <div class="scroll me-scroll"><table id="ch-items" class="grid me-table"><thead><tr><th>Item</th><th class="num">Count</th><th>Where</th></tr></thead><tbody></tbody></table></div>
+      </section>
+    </div>
+  </div>
+  <!-- (2.100.0) every teleport of this server by region, and which are open to you (teleports.js) -->
+  <section class="panel me-full me-page tp-page" data-page="teleports" aria-label="Teleports" hidden>
+    <div class="panel-head"><h2>Teleports by region</h2><div id="tp-kind" class="seg" role="group" aria-label="Teleports: kind"></div><div id="tp-show" class="seg" role="group" aria-label="Teleports: show"></div><input type="search" id="tp-q" class="me-find-map" placeholder="Area or point (or 日本語)" aria-label="Find an area or teleport, English or Japanese"></div>
+    <p id="tp-note" class="notice" hidden></p>
+    <p id="tp-sum" class="mm-sum"></p>
+    <p class="hint tp-note">Also marked on the World map: switch on Home points, Survival guides or Teleport crags under Key places.</p>
+    <div class="scroll mm-scroll"><div id="tp-list" class="me-cards mm-list"></div></div>
+  </section>
   <!-- (2.71.0, user 2026-12-14: "Show all missions within my expansion and with tick when it is done") -->
   <!-- (2.96.0) the magical maps by region, and who sells them on this server (magic-maps.js) -->
   <div class="me-page mm-page" data-page="maps" hidden>

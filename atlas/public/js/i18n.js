@@ -474,6 +474,8 @@ export const STRINGS = {
   k_crag: { en: "Teleport crag", ja: "テレポ先の岩" },
   k_maw: { en: "Cavernous Maw", ja: "過去への入口" },
   k_waypoint: { en: "Waypoint", ja: "ウェイポイント" },
+  tpHave: { en: "✓ Unlocked", ja: "✓ 解放済み" },
+  tpMissing: { en: "Not unlocked yet", ja: "未解放" },
   kpClick: { en: "Click to open the area", ja: "クリックでエリアを開く" },
   kpClickNm: { en: "Click for details", ja: "クリックで詳細を表示" },
   nmArea: { en: "Area", ja: "エリア" },

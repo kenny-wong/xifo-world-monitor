@@ -402,6 +402,14 @@ def has_key_item(blob, ki):
     return at < len(data) and bool(data[at] >> (ki % 8) & 1)
 
 
+def key_items_held(blob):
+    """(2.100.0) Every key item id of chars.keyitems that is held."""
+    data = bytes(blob or b"")
+    return [table * KEY_ITEM_BITS + i * 8 + bit for table in range((len(data) + KEY_TABLE_BYTES - 1) // KEY_TABLE_BYTES)
+            for i, byte in enumerate(data[table * KEY_TABLE_BYTES:table * KEY_TABLE_BYTES + KEY_ITEM_BITS // 8])
+            for bit in range(8) if byte >> bit & 1]
+
+
 # ---------------------------------------------------------------- the wikis
 class _Cleaner(html.parser.HTMLParser):
     """A wiki page's HTML cut down to plain tags: no scripts, styles, frames, forms, edit links or ads; links made

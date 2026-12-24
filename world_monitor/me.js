@@ -1,16 +1,19 @@
 // (2.70.0, user 2026-12-14: "a page to show my personal stats") The My stats tab: one of your characters' monsters
 // defeated (name, level, area), NMs beaten, knockouts, time online and on the move, areas visited, the limit break
 // quests and when they were done, and the missions and quests finished. All of it comes from /api/me
-// (world_monitor_stats.py); this file only draws. Area and quest-log names follow the EN | JP switch.
+// (world_monitor_stats.py); this file only draws. Area and quest-log names follow the EN | JP switch. The Character and
+// Teleports pages (character.js, teleports.js) come from /api/me/character (2.100.0).
 import { regionOf } from './areas.js';
 import { areaJa, dual, regionJa } from './lang.js';
 import { openGuide, setupGuide } from './guide.js';
+import { drawCharacter, setupCharacter } from './character.js';
 import { drawMaps, refreshMaps, setupMaps } from './magic-maps.js';
+import { drawTeleports, setupTeleports } from './teleports.js';
 
 const ASK_EVERY_MS = 30000;
 const KEY = 'xifo:wm:me-char:v1';
 const PAGE_KEY = 'xifo:wm:me-page:v1';
-const PAGES = ['overview', 'maps', 'missions', 'quests'];
+const PAGES = ['overview', 'character', 'maps', 'teleports', 'missions', 'quests'];
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -310,6 +313,31 @@ export function drawMe() {
 }
 
 // ------------------------------------------------------------------ asking
+// (2.100.0) the Character and Teleports pages, asked for on their own like the maps: the overview does not wait for them
+let character = null;   // the last answer
+let characterAsk = 0;   // the newest request: an older answer (another character's) never draws over a newer one
+function drawMine() {
+  if (!character || character.char !== data?.char?.id) return;
+  drawCharacter(character, data.char.job, data.char.sub);
+  drawTeleports(character, data.char.zone);
+}
+async function refreshCharacter(id) {
+  const n = ++characterAsk;
+  const say = (text) => { for (const sel of ['#ch-note', '#tp-note']) { $(sel).textContent = text; $(sel).hidden = !text; } };
+  try {
+    const res = await fetch(`/api/me/character?char=${id}`, { signal: AbortSignal.timeout(30000) });
+    const body = await res.json();
+    if (n !== characterAsk) return;
+    if (res.status === 404) throw new Error('restart the monitor, it is older than this page');
+    if (!res.ok || body.error) throw new Error(body.error || `HTTP ${res.status}`);
+    character = body;
+    say('');
+    drawMine();
+  } catch (e) {
+    if (n === characterAsk && character?.char !== id) say(`Could not read your character: ${e.message || e}`);
+  }
+}
+
 export async function refreshMe(force = false) {
   if (asking || (!force && Date.now() - askedAt < ASK_EVERY_MS)) return;
   asking = true;
@@ -320,7 +348,10 @@ export async function refreshMe(force = false) {
     data = body;
     askedAt = Date.now();
     drawMe();
-    if (data.char) refreshMaps(data.char.id, data.char.zone); // (2.96.0) on its own: nothing here waits for it
+    if (data.char) {
+      refreshMaps(data.char.id, data.char.zone); // (2.96.0) on its own: nothing here waits for it
+      refreshCharacter(data.char.id);
+    }
   } catch (e) {
     const empty = $('#me-empty');
     empty.textContent = `Could not read your stats: ${e.message || e}`;
@@ -353,13 +384,15 @@ export function setupMe() {
   }
   setupGuide(() => data?.char?.id);
   setupMaps(() => data?.char?.id);
+  setupCharacter();
+  setupTeleports();
   $('#me-head').addEventListener('change', (e) => {
     if (e.target.id !== 'me-char') return;
     charId = Number(e.target.value) || null;
     try { localStorage.setItem(KEY, String(charId)); } catch { /* storage blocked */ }
     refreshMe(true);
   });
-  window.addEventListener('wm-lang', () => { drawMe(); drawMaps(); });
+  window.addEventListener('wm-lang', () => { drawMe(); drawMaps(); drawMine(); });
   // a quest log or a nation's story opened or closed by hand stays so when the tab draws again (not what a find opens)
   for (const [sel, kept] of [['#me-quests', questOpen], ['#me-missions', nationOpen]]) {
     $(sel).addEventListener('toggle', (e) => {

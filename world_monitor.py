@@ -77,6 +77,7 @@ import world_monitor_ollama as ollama_log
 import world_monitor_online as online_info
 import world_monitor_perf as perf
 import world_monitor_stats as stats_info
+import world_monitor_teleports as teleports_info
 import world_monitor_travel as travel_info
 import world_monitor_update as update_info
 import world_monitor_walk as walk_info
@@ -836,7 +837,10 @@ import world_monitor_walk as walk_info
 #          mission in 2-3 has 4 under it is duplicated?")
 #   2.99.3 World map and Live Players: a drag starts without a jerk: pressing the mouse no longer styles every mark again
 #          for the closed-hand cursor (user, 2026-12-24: "still little bit lag when start dragging")
-VERSION = "2.99.3"
+#   2.100.0 My stats: a Character page (every job's level, gil, rank, key items and what is in each bag) and a Teleports
+#          page: every Home Point, Survival Guide, outpost, crag, Runic Portal, maw and waypoint by region, and which
+#          ones you have unlocked. The World map marks them too (user, 2026-12-24)
+VERSION = "2.100.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1307,6 +1311,25 @@ class Database:
             out.setdefault(int(iid), {})[int(loc)] = int(qty or 0)
         return out
 
+    def bags(self, char_id):
+        """(2.100.0) [(item id, bag, count)] of everything a character has, gil left out."""
+        return [(int(i), int(b), int(n or 0)) for i, b, n in self.query(
+            "SELECT itemId, location, SUM(quantity) FROM char_inventory WHERE charid = ? AND itemId <> 65535 "
+            "GROUP BY itemId, location", (char_id,))]
+
+    def all_jobs(self, char_id):
+        """(2.100.0) {job: level} of the jobs a character has unlocked, as the job menu shows them."""
+        rows = self.query("SELECT unlocked, %s FROM char_jobs WHERE charid = ?" % ", ".join(j.lower() for j in JOBS[1:]),
+                          (char_id,))
+        if not rows:
+            return {}
+        unlocked = int(rows[0][0] or 0)
+        return {j: int(v) for n, (j, v) in enumerate(zip(JOBS[1:], rows[0][1:]), 1) if v and unlocked >> n & 1}
+
+    def rank_points(self, char_id):
+        r = self.query("SELECT rank_points FROM char_profile WHERE charid = ?", (char_id,))
+        return int(r[0][0] or 0) if r else None
+
     def gil_and_keys(self, char_id):
         """(2.73.0) (gil, chars.keyitems blob) of a character."""
         g = self.query("SELECT quantity FROM char_inventory WHERE charid = ? AND location = 0 AND slot = 0 AND itemId = 65535",
@@ -1390,6 +1413,8 @@ class Monitor:
         self.paths = server_paths(cfg)
         self.db = Database(cfg)
         self.travel = travel_info.Travel(self.paths["server"], self.db.query)    # (2.98.0) Suggest route
+        self.teleports = teleports_info.Teleports(self.travel, self.db.query)    # (2.100.0) which teleports you unlocked
+        self.key_names = None                       # (2.100.0) the client's key item names
         self.commands_cache, self.commands_at = None, 0
         self.features_cache, self.features_at = None, 0
         self.addon_result = None                    # what main() got from installing the server add-on
@@ -1880,6 +1905,58 @@ class Monitor:
         gil, keys = self.db.gil_and_keys(char_id)
         return dict(magic.of(lambda ki: guide_info.has_key_item(keys, ki)), char=char_id, gil=gil)
 
+    def character(self, char_id=None):
+        """(2.100.0) GET /api/me/character: the Character and Teleports pages of one of your characters: every job's
+        level, gil, rank points, key items, everything in the bags, and which teleports are unlocked."""
+        ids = [p["id"] for p in self.db.players()]
+        if not ids:
+            return {"char": None}
+        char_id = char_id if char_id in ids else ids[0]
+        c = self.db.char_stats(char_id)
+        gil, blob = self.db.gil_and_keys(char_id)
+        if self.key_names is None:
+            self.key_names = guide_info.key_item_names(self.cfg.get("ffxi_client_dir") or "")
+        keys = []
+        for ki in guide_info.key_items_held(blob):
+            name = self.key_names.get(ki) or {}
+            keys.append({"id": ki, "en": name.get("en") or "Key item #%d" % ki, "ja": name.get("ja") or ""})
+        items = {}
+        for iid, bag, count in self.db.bags(char_id):
+            rec = items.get(iid)
+            if rec is None:
+                rec = items[iid] = {"id": iid, "en": self.nms.item_name(iid), "count": 0, "bags": [],
+                                    "ja": (self.nms.items_ja.text(iid) or {}).get("name") or ""}
+            rec["count"] += count
+            rec["bags"].append({"bag": guide_info.BAGS.get(bag, "Bag %d" % bag), "n": count})
+        by_name = lambda r: r["en"].lower()
+        return {"char": char_id, "jobs": self.db.all_jobs(char_id), "gil": gil, "rank": c["rank"],
+                "rankpoints": self.db.rank_points(char_id), "keyitems": sorted(keys, key=by_name),
+                "items": sorted(items.values(), key=by_name),
+                "teleports": self.teleports.of(char_id, self.zone_open(), self.db.zones(), self.maps.region_names())}
+
+    def zone_open(self):
+        """(2.100.0) zone -> whether the area is part of this server: open, and its expansion on."""
+        settings = nms_info.read_settings(self.paths["server"])
+        listed, tags = self.nms._data().get("zones") or {}, self.teleports.expansions()
+
+        def is_open(zid):
+            if str(zid) in listed:
+                return nms_info.zone_on(listed[str(zid)], settings)
+            # (a town has no NMs, so it is not in their list)
+            return settings.get("ENABLE_%s" % (tags.get(zid) or "").upper(), 1) != 0
+        return is_open
+
+    def teleport_marks(self, players):
+        """(2.100.0) For the World map: {name: {mark: 1 unlocked, 0 not yet}} (world_monitor_teleports.marks)."""
+        out = {}
+        for p in players:
+            try:
+                out[p["name"]] = self.teleports.marks(p["name"], self.zone_open)
+            except Exception as e:      # (the database is away: the marks keep their plain look)
+                print("[world monitor] unlocked teleports: %s" % e, file=sys.stderr)
+                break
+        return out
+
     def story_name(self, kind, log, qid):
         """(English, Japanese) of a quest or mission."""
         self.stats()
@@ -1980,7 +2057,7 @@ class Monitor:
                 "history": events.get("history"),
                 "features": {k: feats.get(k) for k in ("world_status", "nm_status", "nm_events", "player_trail")},
                 "addon": {"pending": self.addon_state().get("pending")}, "maps": maps is not None,
-                "travel": self.travel_of(players or last)}
+                "travel": self.travel_of(players or last), "teleports": self.teleport_marks(players or last)}
 
     def travel_of(self, players):
         """(2.98.0) For the World map's "Suggest route": {name: what gets that character about} (world_monitor_travel)."""
@@ -2066,12 +2143,13 @@ def make_handler(monitor):
                     return self.send(200, monitor.world())
                 if url.path.startswith("/api/guide"):         # (2.73.0) the My stats tab's quest guide
                     return self.guide_get(url)
-                if url.path in ("/api/me", "/api/me/maps"):   # (2.70.0) the My stats tab, (2.96.0) its Maps page
+                if url.path in ("/api/me", "/api/me/maps", "/api/me/character"):   # (2.70.0) the My stats tab's pages
                     try:
                         cid = int((parse_qs(url.query).get("char") or ["0"])[0])
                     except ValueError:
                         cid = 0
-                    return self.send(200, (monitor.me if url.path == "/api/me" else monitor.magic_maps)(cid or None))
+                    page = {"/api/me": monitor.me, "/api/me/maps": monitor.magic_maps}.get(url.path, monitor.character)
+                    return self.send(200, page(cid or None))
                 if url.path.startswith("/api/atlas/"):        # (2.31.0) the World map's live data and history
                     return self.atlas_get(url)
                 if url.path == "/api/online":                 # (2.91.0) the Live Players tab

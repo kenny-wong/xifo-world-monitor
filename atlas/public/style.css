@@ -761,6 +761,10 @@ body.lb-open .pt-tip { display: flex; }
 .kp::after { content: ""; position: absolute; inset: -6px; }
 .kp:hover, .kp:focus-visible { background: var(--k); color: #18150f; outline: none; z-index: 7; }
 .kp.off, .kp.kp-card.off { display: none; }
+/* (monitor 2.100.0) teleports your character has unlocked are filled with their colour, the ones still to get dim and dashed */
+.kp.tp-yes { background: var(--k); color: #18150f; }
+.kp.tp-no { border-style: dashed; opacity: .6; filter: grayscale(.7); }
+.kp.tp-no:hover, .kp.tp-no:focus-visible { opacity: 1; filter: none; }
 .kp-ico { width: 18px; height: 18px; }
 .kp-hnm { --k: #f0c46a; width: 34px; height: 34px; border-width: 2.5px; box-shadow: 0 0 0 2px rgba(127, 29, 29, .85), 0 2px 8px rgba(0, 0, 0, .6); }
 .kp-hnm .kp-ico { width: 22px; height: 22px; }
@@ -948,6 +952,7 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .pt-tp.tp-crag > * { fill: #67e8f9; }
 .pt-tp.tp-maw > * { fill: #c4b5fd; stroke: #2e1065; }
 .pt-tp.tp-waypoint > * { fill: #5eead4; stroke: #042f2e; }
+.pt-tp.tp-no > *:not(.pt-hit) { fill: rgba(24, 21, 17, .75); stroke: #b8bdc9; stroke-width: 0.3; stroke-dasharray: 0.5 0.3; }
 .pt-ico.pt-mob { background: #f5efe2; border-color: #1c1a16; width: 8px; height: 8px; }
 .pt-ico.pt-tp { background: #7dd3fc; border-color: #0c2a3a; border-radius: 1px; transform: rotate(45deg) scale(.85); }
 /* (2.55.0) one legend chip per teleport kind, in the colour of its marks */

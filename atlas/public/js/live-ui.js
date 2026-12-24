@@ -5,6 +5,7 @@
 import { setupHistory } from "./live-history.js";
 import { WORDS } from "./i18n.js";
 import { popLineHtml, popTipHtml } from "./items.js";
+import { marksFor } from "./unlocks.js";
 import { API, campsFrom, eventLine, heading, lastEvents, lastSeen, nmChip, nmKey, pickMe, RP_SPEEDS, servedByMonitor, shortTime, timeLeft, worldSpot } from "./live.js";
 
 const SETTINGS_KEY = "vanadiel-map:live:v1";
@@ -655,8 +656,9 @@ export async function setupLive(ctx) {
       save();
     }
     ctx.meZone?.(d.live?.ok && live.me && byId.has(live.me.zone) ? live.me.zone : null); // (2.55.0) the Areas list marks it
-    // (2.98.0) where you are and what gets you about, for the suggested routes
     const mine = live.me || live.away;
+    ctx.unlocks?.(marksFor(d.teleports, mine?.name)); // (2.100.0)
+    // (2.98.0) where you are and what gets you about, for the suggested routes
     ctx.travel?.({ me: mine, away: !live.me, can: d.travel?.[mine?.name] || null });
     drawPlayers();
     drawOtherNms();

@@ -166,12 +166,15 @@ On the **Items** page:
   best chance. Its card ranks the places: highest chance first, then the most monsters, with a Treasure Hunter switch.
 - **An area's card** lists what drops there, by kind; click an item to see all of its places.
 
+Home Points, Survival Guides, crags, maws and waypoints are marked on the world map and the area maps as unlocked or not
+yet, for the character you play.
+
 The atlas's area maps and item icons come from your game client through the monitor, as on the NMs tab.
 
 ### My stats
 
-Your character's own record, one of your characters at a time, on four pages: **Overview**, **Maps**, **Missions** and
-**Quests** (each of the last three with a find box that takes English or Japanese):
+Your character's own record, one of your characters at a time, on six pages: **Overview**, **Character**, **Maps**,
+**Teleports**, **Missions** and **Quests** (all but the first with a find box that takes English or Japanese):
 
 - **Totals**: monsters defeated, NMs beaten, knockouts, time online, time on the move, areas visited, quests and
   missions done.
@@ -179,11 +182,16 @@ Your character's own record, one of your characters at a time, on four pages: **
 - **Monsters defeated**: each monster with its level, area, how many and when last, and the latest kills one by one.
 - **NMs beaten**, **knockouts** (when, where, by what and at which level), **areas visited** (time spent and first
   visit), and **levels reached** for each job.
+- **Character**: your gil, rank and rank points, the level of every job you have unlocked, every key item you hold, and
+  every item you own with its count and which bags it is in; pick one bag to see only that.
 - **Maps**: the magical maps (the key items that show an area's map in the game) by region, with a tick on each one you
   hold. For the others it says where to get them on your server: which towns' map shops sell it and for how much, the
   quest or mission (click it for its guide), the treasure chest or coffer, or the trader, with map squares that pop up
   the area's map. Beside them, each town's map shop with what you have not bought there yet. All of it is read from the
   game server's own scripts; maps of expansions that are off are left out.
+- **Teleports**: every Home Point, Survival Guide, outpost, teleport crag, Runic Portal, Cavernous Maw and Waypoint of
+  your server by region, with a tick on each one you have unlocked; show only the missing ones, or one kind. An outpost
+  says when another nation holds its region. Points of expansions that are off are left out.
 - **Missions**: every mission of your nation's story (by rank, 1-1 to 9-2) and of each expansion your server has on
   (Promathia by chapter), with a tick on each one done and the current one marked. The other two nations' stories are
   there too, after yours: click one to open it. They count in your totals once you have done any of them. **Quests**: every quest of each
@@ -228,7 +236,7 @@ The monitor works with a plain XI: Forever Offline server. Its live data comes f
 | World map: the atlas with its NMs, areas, routes and monster library | yes | yes |
 | World map: you on the map, live NMs, your travel history and heatmap | no | yes |
 | Live Players (other people who share) | no | yes |
-| My stats: totals, limit breaks, maps, quests, missions, areas visited | yes | yes |
+| My stats: totals, limit breaks, jobs, bags, maps, teleports, quests, missions, areas visited | yes | yes |
 | My stats: each monster you defeat, time on the move, knockouts, first visits and dates | no | yes |
 
 When a feed is missing, the tab that needs it says why. `python tools/install_server_addon.py <server> --status`
@@ -298,7 +306,7 @@ only when it starts). The page says so until you do.
 | Path | What |
 |---|---|
 | `world_monitor.py` | the web server and the World tab's data |
-| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab), `guide` (its quest guides), `magic_maps` (its Maps page), `walk` (travel lines around walls) |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab), `guide` (its quest guides), `magic_maps` (its Maps page), `teleports` (its Teleports page), `travel` (what Suggest route may use), `walk` (travel lines around walls) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `online-service/` | the shared service of the Live Players tab ([its README](online-service/README.md)); not needed on your PC |
 | `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |

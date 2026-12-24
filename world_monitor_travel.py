@@ -207,6 +207,18 @@ class Travel:
         self._cache[name] = (now, value)
         return value
 
+    def _hardcore(self, cid):
+        return {str(k): int(v) for k, v in self.query(
+            "SELECT varname, value FROM char_vars WHERE charid = ? AND varname IN ('[HC]Mode', '[HC]Perma', '[HC]Plus')",
+            (cid,))}
+
+    def allowed(self, cid, hardcore=None):
+        """(home points, survival guides) this character may teleport with (teleports_allowed)."""
+        hardcore = self._hardcore(cid) if hardcore is None else hardcore
+        st = self.static()
+        return teleports_allowed(hardcore.get("[HC]Mode", 0), hardcore.get("[HC]Perma") == 1,
+                                 hardcore.get("[HC]Plus") == 1, st["profiles"], st["settings"])
+
     def _read_character(self, name):
         rows = self.query(
             "SELECT c.charid, c.nation, c.home_zone, c.home_x, c.home_z, c.keyitems, s.mjob, s.mlvl, s.sjob, s.slvl "
@@ -228,9 +240,7 @@ class Travel:
         for item, bag in self.query("SELECT itemId, location FROM char_inventory WHERE charid = ? AND itemId IN (%s)"
                                     % ", ".join(str(i) for i in wanted), (cid,)):
             items.setdefault(int(item), set()).add(int(bag))
-        hardcore = {str(k): int(v) for k, v in self.query(
-            "SELECT varname, value FROM char_vars WHERE charid = ? AND varname IN ('[HC]Mode', '[HC]Perma', '[HC]Plus')",
-            (cid,))}
+        hardcore = self._hardcore(cid)
         mode = hardcore.get("[HC]Mode", 0)
 
         def carried(item, bags):
@@ -241,8 +251,7 @@ class Travel:
                                            for j, lv in ((mjob, mlvl), (sjob, slvl)))
 
         st = self.static()
-        home_on, guide_on = teleports_allowed(mode, hardcore.get("[HC]Perma") == 1, hardcore.get("[HC]Plus") == 1,
-                                              st["profiles"], st["settings"])
+        home_on, guide_on = self.allowed(cid, hardcore)
         points, links, crags = [], [], {}
         if home_on:
             words = _words(hp)

@@ -5,6 +5,7 @@ import {
   familyName, fitPoint, groupByFamily, iconOf, isAggro, isNm, keyPlaces, levelText, library, placeExp, placeOnShape, rankHunting, ringOffsets, ringRadius,
   itemWords, ringSlots, ringTurn, strongestByGroup, studyLinks, turned, VOID_MAP_TIER, voidLadder, voidSource,
 } from "./mobs.js";
+import { ordinals, unlockState } from "./unlocks.js";
 import { WORDS, abyssiteName, expName } from "./i18n.js";
 import { bbox } from "./catalog.js";
 import { declutter, spreadBoxes } from "./labels.js";
@@ -80,6 +81,17 @@ export function setupMonsters(ctx) {
   // (the Voidwalker NMs: the map shows each area's boss, its card the whole ladder of the area)
   const allPlaces = keyPlaces(raw, (id) => byId.get(id)?.region === "Abyssea").filter((p) => byId.has(p.zone));
   const places = allPlaces.filter((p) => p.kind !== "void" || p.tier === VOID_MAP_TIER);
+  // (monitor 2.100.0) which of its area's teleports of a kind each one is, to know whether you have unlocked it
+  const nth = ordinals(places, (p) => `${p.zone}:${p.kind}`);
+  places.forEach((p, i) => { p.nth = nth[i]; });
+  const unlocked = (p) => (TP_KINDS.has(p.kind) ? unlockState(state.unlocks, p.zone, p.kind, p.nth) : null);
+  api.paintUnlocks = () => {
+    for (const { p, el } of kpEls) {
+      const is = unlocked(p);
+      el.classList.toggle("tp-yes", is === true);
+      el.classList.toggle("tp-no", is === false);
+    }
+  };
   const keysByZone = new Map();
   for (const p of places) (keysByZone.get(p.zone) || keysByZone.set(p.zone, []).get(p.zone)).push(p);
   const kpLayer = document.createElement("div");
@@ -260,6 +272,8 @@ export function setupMonsters(ctx) {
   });
   window.addEventListener("resize", () => api.edgeSoon(300)); // (a browser zoom changes the screen's pixels)
 
+  api.paintUnlocks(); // (the list may have come before the marks)
+
   // (1.22.0) the cards, for the live layer (live-ui.js): what is up, its timer, its kills
   api.kpList = () => kpEls;
   api.isBig = isBig;
@@ -354,7 +368,9 @@ export function setupMonsters(ctx) {
         + `${ctx.kpLiveTip?.(p) || ""}<span class="tip-kind">${esc(where)}</span>${spot}<span class="tip-kind">${esc(tr("kpClickNm"))}</span>`;
     }
     return `<span class="kp-tip-pic kp-${p.kind}">${icon(`k-${p.kind}`, "kp-ico")}</span><b>${esc(p.name)}</b>`
-      + `<span class="tip-kind">${esc(tr(`k_${p.kind}`))}</span><span class="tip-kind">${esc(where)}</span><span class="tip-kind">${esc(tr("kpClick"))}</span>`;
+      + `<span class="tip-kind">${esc(tr(`k_${p.kind}`))}</span><span class="tip-kind">${esc(where)}</span>`
+      + (unlocked(p) == null ? "" : `<span class="tip-line">${esc(tr(unlocked(p) ? "tpHave" : "tpMissing"))}</span>`)
+      + `<span class="tip-kind">${esc(tr("kpClick"))}</span>`;
   }
   // app.js leaves the map's tooltip and clicks on key places to these
   api.kpAt = (target) => {
