@@ -100,7 +100,7 @@ test("the big map's side list: this floor first, then the other floors, then wha
   assert.deepEqual(l.tp, [{ i: 0, at: [3, 7, 8, "C-3"], here: true }], "a teleport with no spot is left out");
   assert.deepEqual(l.exit, [{ i: 0, at: [1, 9, 9, "D-4"], here: false }]);
   assert.equal(l.nm[0].at[3], "F-6", "an NM on several floors: its spot on this one");
-  assert.deepEqual(mapLists(null, 0), { npc: [], tp: [], exit: [], nm: [] });
+  assert.ok(Object.values(mapLists(null, 0)).every((l) => l.length === 0), "no data: every list empty");
 });
 
 test("one NM's name written two ways is the same name", () => {

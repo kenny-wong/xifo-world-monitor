@@ -1,9 +1,11 @@
 // Notorious monsters and quest / mission NPCs on an area's map: the words for their details, free of the DOM.
 // The data is game/points/<zone>.json (tools/extract_points.py); a place is [map, px, py, grid] on the 512 picture.
 
+import { PEOPLE_KINDS, personShown } from "./people.js";
+
 // exits, teleports (game/mobs/<zone>.json "tp"), NMs, the Voidwalker NMs' spots, monster spawns ("m"), quest NPCs,
-// mission NPCs
-export const POINT_KINDS = ["exit", "tp", "nm", "vw", "mob", "q", "m"];
+// mission NPCs, then the people: shops, guilds, services, townspeople (people.js)
+export const POINT_KINDS = ["exit", "tp", "nm", "vw", "mob", "q", "m", ...PEOPLE_KINDS];
 // The kinds of teleport marks, in the legend's order; each has its own switch (on.tp_<kind>, on unless false).
 export const TP_KINDS = ["home", "guide", "crag", "maw", "waypoint"];
 export const tpShown = (on, tk) => !!on.tp && on[`tp_${tk}`] !== false;
@@ -139,15 +141,22 @@ export function pointKinds(p, isNm) {
   return [p.q?.length ? "q" : null, p.m?.length ? "m" : null].filter(Boolean);
 }
 
-// The side list of the big map: the area's exits, teleports, NPCs and NMs as rows { i, at: [map, px, py, grid] | null },
+// The side list of the big map: the area's exits, teleports, NPCs, people and NMs as rows { i, at: [map, px, py, grid] | null },
 // those of the floor shown first (here), then the other floors' in floor order, then those with no fixed spot.
-export function mapLists(data, map) {
+// exps: the expansions switched on (a Set), for the people a later one added.
+export function mapLists(data, map, exps = null) {
   const rows = (list, atOf) => (list || []).map((p, i) => {
     const at = atOf(p) || [];
     const spot = at.find((a) => a[0] === map) || at[0] || null;
     return { i, at: spot, here: spot?.[0] === map };
   }).sort((a, b) => b.here - a.here || (a.at?.[0] ?? 1e9) - (b.at?.[0] ?? 1e9) || a.i - b.i);
+  const people = rows(data?.people, (p) => p.at);
+  const ofKind = (k) => people.filter((r) => {
+    const p = data.people[r.i];
+    return p.k === k && personShown(p, exps) && !(k === "folk" && p.npc != null);
+  });
   return {
+    ...Object.fromEntries(PEOPLE_KINDS.map((k) => [k, ofKind(k)])),
     npc: rows(data?.npc, (n) => n.at && [n.at]),
     tp: rows(data?.tp, (t) => (t[2] != null ? [[t[2], t[3], t[4], t[5]]] : null)).filter((r) => r.at),
     exit: rows(data?.exits, (e) => [[e[1], e[2], e[3], e[4]]]),
@@ -160,8 +169,9 @@ export const plainName = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p
 // The places on one floor (map number) of the kinds that are switched on: [{ kind, i, x, y, grid, to?, n?, tk? }].
 // data.mobs: [{ p: [[map, px, py, count, grid]], a: [[map, ring]] }] per monster row, drawn first (underneath);
 // data.tp: [[kind, name, map, px, py, grid]]; data.exits: [[to, map, px, py, grid, kind], ...] (game/exits.json),
-// drawn last so they sit on top.
-export function placesOn(data, map, on) {
+// drawn last so they sit on top. data.people: a quest NPC who also keeps a shop has the shop's mark only, with a badge
+// (badge: "q" / "m", npc: its number).
+export function placesOn(data, map, on, exps = null) {
   const out = [];
   if (!data) return out;
   if (on.mob) {
@@ -180,8 +190,21 @@ export function placesOn(data, map, on) {
       if (at[0] === map) out.push({ kind: "vw", i, x: at[1], y: at[2], grid: at[3] });
     });
   }
+  const shared = new Set(); // the quest NPCs that have a shop's, guild's or service's mark
+  const people = [];
+  (data.people || []).forEach((p, i) => {
+    if (!on[p.k] || !personShown(p, exps) || (p.k === "folk" && p.npc != null)) return;
+    const npc = p.npc != null ? data.npc?.[p.npc] : null;
+    const badge = npc ? pointKinds(npc, false).find((k) => on[k]) : null;
+    for (const at of p.at || []) {
+      if (at[0] !== map) continue;
+      if (badge) shared.add(p.npc);
+      people.push({ kind: p.k, i, x: at[1], y: at[2], grid: at[3], ...(badge ? { badge, npc: p.npc } : {}) });
+    }
+  });
+  out.push(...people.filter((p) => p.kind === "folk"), ...people.filter((p) => p.kind !== "folk")); // townspeople underneath
   (data.npc || []).forEach((n, i) => {
-    if (!n.at || n.at[0] !== map) return;
+    if (!n.at || n.at[0] !== map || shared.has(i)) return;
     const kinds = pointKinds(n, false).filter((k) => on[k]);
     if (kinds.length) out.push({ kind: kinds.join(" "), i, x: n.at[1], y: n.at[2], grid: n.at[3] });
   });

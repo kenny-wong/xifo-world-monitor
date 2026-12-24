@@ -58,6 +58,30 @@ export function spreadNear(items, gap = 3, tries = 6) {
   return out;
 }
 
+// Names written beside their marks (the areas an exit leads to, on an area's big map): each name goes to the side of its
+// mark with the most room: right, left, below, above, then the corners. items: { key, x, y (the mark's middle), w, h },
+// in order of importance; marks: [{ x, y, w, h }] to keep clear of; room: { x, y, w, h } to stay inside.
+// Returns a Map key -> [dx, dy], the name's top-left corner from the middle of its mark.
+export function placeBeside(items, marks, room, gap = 9) {
+  const placed = [];
+  const out = new Map();
+  const shared = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  for (const it of items) {
+    const { w, h } = it, g = gap * 0.75;
+    const spots = [[gap, -h / 2], [-gap - w, -h / 2], [-w / 2, gap], [-w / 2, -gap - h], [g, g], [-g - w, g], [g, -g - h], [-g - w, -g - h]];
+    let best = null;
+    spots.forEach(([dx, dy], k) => {
+      const box = { x: it.x + dx, y: it.y + dy, w, h };
+      const cost = 20 * (w * h - shared(box, room)) + 8 * placed.reduce((s, p) => s + shared(box, p), 0)
+        + marks.reduce((s, m) => s + shared(box, m), 0) + k;
+      if (!best || cost < best.cost) best = { cost, box, at: [dx, dy] };
+    });
+    placed.push(best.box);
+    out.set(it.key, best.at);
+  }
+  return out;
+}
+
 // (monitor 2.54.0) Marks that share one spot, set out as a small block round it so each one shows: rows of
 // ceil(sqrt(n)) from the top left, in the order given, the last row centred. Returns [[dx, dy], ...] in the units of
 // `step` (the distance between neighbours); one mark stays on the spot.

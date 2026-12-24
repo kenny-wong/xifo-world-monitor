@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clusterOffsets, spreadBoxes, spreadNear, declutter, edgePointer, labelPriority } from "../public/js/labels.js";
+import { clusterOffsets, placeBeside, spreadBoxes, spreadNear, declutter, edgePointer, labelPriority } from "../public/js/labels.js";
 import { zoomBand } from "../public/js/view.js";
 
 test("declutter keeps the more important of two overlapping names", () => {
@@ -52,6 +52,15 @@ test("(monitor 2.54.0) clusterOffsets: marks on one spot become a block round it
   const sum = ten.reduce((t, p) => [t[0] + p[0], t[1] + p[1]], [0, 0]);
   assert.equal(sum[1], -20, "(4 + 4 above and on the middle row, 2 below)");
   assert.equal(new Set(ten.map(String)).size, 10, "no two on the same place");
+});
+
+test("placeBeside: an exit's name goes to the free side of its mark, inside the picture", () => {
+  const room = { x: 0, y: 0, w: 400, h: 400 }, name = { w: 80, h: 20 };
+  assert.deepEqual(placeBeside([{ key: "a", x: 200, y: 200, ...name }], [], room).get("a"), [9, -10], "right when all is free");
+  assert.deepEqual(placeBeside([{ key: "a", x: 390, y: 200, ...name }], [], room).get("a"), [-89, -10], "left at the right edge");
+  assert.deepEqual(placeBeside([{ key: "a", x: 200, y: 200, ...name }], [{ x: 230, y: 190, w: 14, h: 14 }], room).get("a"), [-89, -10], "left of a mark in the way");
+  const two = placeBeside([{ key: "a", x: 200, y: 200, ...name }, { key: "b", x: 200, y: 200, ...name }], [], room);
+  assert.notDeepEqual(two.get("a"), two.get("b"), "two exits on one spot: their names apart");
 });
 
 test("(monitor 2.53.0) spreadNear: the most important stays, the others go to the nearest free place, sideways too", () => {

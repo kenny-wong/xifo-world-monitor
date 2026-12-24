@@ -429,6 +429,15 @@ body.lb-open .tip { display: none; }
 .lb-legend .lbl-icos .pt-ico + .pt-ico { margin-left: -4px; }
 .lb-legend li[data-pk]:hover { background: rgba(255, 255, 255, .1); }
 .lb-legend li.elsewhere .lbl-name { color: var(--ink-2); }
+.lb-legend li .pt-pic { margin: 0 2px 0 1px; }
+.lbl-role { color: var(--ink-2); }
+.lb-legend li .lbl-meta:has(.lbl-role) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.lb-legend li:has(.lbl-role) .lbl-name { flex: none; max-width: 60%; }
+.lb-legend li.lbl-goods { cursor: default; padding: 2px 8px 6px 28px; }
+.goods { display: block; width: 100%; }
+.good { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+.good b { font-weight: 600; color: #fde68a; font-variant-numeric: tabular-nums; }
+.good i { color: var(--ink-3); font-style: normal; font-size: 11px; }
 .lbl-have { color: #4ade80; font-weight: 700; }
 .lb-legend li { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 7px; cursor: pointer; font-size: 13px; }
 .lb-legend li.on { background: rgba(255, 255, 255, .1); }
@@ -445,6 +454,7 @@ body.lb-open .tip { display: none; }
   .lb-bar { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
   .lb-bar h2 { font-size: 16px; }
   .lb-me { order: 5; }
+  .lbx { padding: 0 6px 1px; border-width: 1px; font-size: 10.5px; }
   .lb-floors { order: 6; max-height: 58px; }
   .lb-main { flex-direction: column-reverse; }
   .lb-legend { width: auto; max-height: 34vh; margin: 6px 8px 0; }
@@ -463,6 +473,11 @@ body.lb-open .tip { display: none; }
 #lbPts.lb-focus .pt:not(.pt-mob) { opacity: .5; }
 .lbm-areas { pointer-events: none; }
 .lbm-areas polygon { fill: hsl(var(--hue) 85% 60% / .24); stroke: hsl(var(--hue) 90% 38%); stroke-width: calc(var(--u) * 1.8); stroke-linejoin: round; }
+/* the names of the areas the exits lead to, beside the exits */
+.lb-exits { position: absolute; inset: 0; pointer-events: none; line-height: normal; }
+.lbx { position: absolute; transform-origin: 0 0; transform: scale(var(--inv, 1)) translate(var(--dx, 0px), var(--dy, 0px)); padding: 1px 8px 2px; border: 1.5px solid #22c55e; border-radius: 999px;
+       background: rgba(12, 38, 22, .92); color: #dcfce7; font: 600 12px/1.35 "Segoe UI", system-ui, sans-serif; white-space: nowrap; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.lbx:hover, .lbx.hot { background: #22c55e; color: #052e16; z-index: 1; }
 .lb-mobs { position: absolute; inset: 0; pointer-events: none; line-height: normal; }
 .lbm { position: absolute; transform-origin: 0 0; transform: scale(var(--inv, 1)) translate(calc(-50% + var(--dx, 0px)), calc(-100% - 13px + var(--dy, 0px)));
        display: flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; border-radius: 999px; white-space: nowrap;
@@ -632,6 +647,21 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .pts { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; --u: 1; }
 .pt { pointer-events: visiblePainted; cursor: pointer; } /* (monitor 2.51.0) a hand, not the help cursor's question mark */
 .pt > * { transform: scale(calc(var(--u) * 5.5)); stroke: #fff; stroke-width: 0.32; paint-order: stroke; transition: transform .12s; }
+/* the people: a shop's bag, a guild's hammer, a service's star, a small dot for townspeople; a badge when one of them also
+   has a quest (yellow) or a mission (blue) */
+.pt-shop > *, .pt-guild > *, .pt-serv > * { transform: scale(calc(var(--u) * 7.5)); stroke-width: 0.2; }
+.pt-shop > circle { fill: #ea580c; }
+.pt-guild > circle { fill: #7e22ce; }
+.pt-serv > circle { fill: #0f766e; }
+.pt-folk > * { fill: #78716c; stroke-width: 0.4; }
+.pt-shop > .glyph, .pt-guild > .glyph, .pt-serv > .glyph { fill: #fff; stroke: none; }
+.pt-shop > .glyph { fill: none; stroke: #fff; stroke-width: 0.2; stroke-linejoin: round; }
+.pt > .badge { stroke: #1c1a16; stroke-width: 0.14; }
+.pt > .badge-q { fill: #f5b301; }
+.pt > .badge-m { fill: #2f7de1; }
+.pt-pic { flex: none; width: 17px; height: 17px; margin-right: 5px; vertical-align: -4px; }
+.pt-pic.pt-folk { opacity: .9; }
+.pt-pic > * { transform: none; }
 /* (2.49.1) each mark has an unseen target about twice its size (kept unseen whatever a mark's colour or hover rule
    says; the mark itself still grows when pointed at, below) */
 .pt > .pt-hit { fill: transparent !important; stroke: none !important; filter: none !important; pointer-events: all; }
@@ -641,6 +671,9 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .pt-m > * { fill: #2f7de1; stroke: #fff; }
 .pt-q.pt-m > * { fill: #f5b301; stroke: #2f7de1; stroke-width: 0.45; }
 .pt:hover > *, .pt.hot > * { transform: scale(calc(var(--u) * 8.5)); stroke: #111; stroke-width: 0.25; }
+.pt:is(.pt-shop, .pt-guild, .pt-serv):hover > *, .pt:is(.pt-shop, .pt-guild, .pt-serv).hot > * { transform: scale(calc(var(--u) * 11)); }
+.pt:is(.pt-guild, .pt-serv):hover > .glyph, .pt:is(.pt-guild, .pt-serv).hot > .glyph { stroke: none; }
+.pt-shop:hover > .glyph, .pt-shop.hot > .glyph { stroke: #fff; stroke-width: 0.2; }
 .pt.hot { filter: drop-shadow(0 0 2px #fff); }
 .pt-ico { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #fff; vertical-align: -1px; margin-right: 6px; }
 .pt-ico.pt-nm { background: #e11d48; border-radius: 1px; transform: rotate(45deg) scale(.85); }

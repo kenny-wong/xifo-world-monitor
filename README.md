@@ -121,6 +121,10 @@ On the **Live** and **Travels** pages:
 - **You on the map**: a green mark with your name and the way you are heading, exact in the areas fitted to the game
   (dashed where only roughly placed). Other real players in blue. **Find me** flies to you; **Follow me** keeps the map
   on you until you drag it.
+- **Who is in town**: click an area's map for the big one. Its list has the area's exits, teleports, shops, guilds, services
+  (auction house, delivery, chocobos, conquest guards), quest NPCs, townspeople, monsters and NMs, each part with its own
+  switch. Click a shop for everything it sells and the prices (as the server is set up by default: what a shop has can change
+  with the expansions you turn on). Beside each exit is the name of the area it leads to; click it to go there.
 - **The area map where you are**: opened with no area in the address, the map selects your area and its card shows
   your floor with your dot. It follows you from area to area until you pick another area yourself.
 - **NMs live**: when a big NM pops, red sonar rings pulse on the ground where it stands (at its card's feet when its

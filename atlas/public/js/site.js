@@ -20,6 +20,9 @@ export const EXTRA_GROUPS = {
 // The word that says where monster levels and drop chances come from, shown in their hover boxes (null: not shown).
 export const SOURCE_NOTE = null;
 
+// Whether an area's map shows the shops and townspeople of every expansion, or only of those switched on ("World as of").
+export const ALL_PEOPLE = false;
+
 // ---- suggested routes (travel-ui.js); info: what the live layer last gave it, { me, away, marks, can } ----
 // The teleports you have unlocked, with their places (world_monitor_travel.py), and what the panel notes about them.
 export const travelPoints = (info) => info?.can?.points || [];
