@@ -6,6 +6,7 @@ import { wayZones } from "./look.js";
 import { exitsTowards } from "./routes.js";
 import { travelNotes, travelPoints } from "./site.js";
 import { fromPicture, mapTable, planRoutes, toPicture } from "./travel.js";
+import { loadWalk } from "./walk.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const MOVED = 30; // yalms: you moved, so the ways are worked out again
@@ -24,6 +25,9 @@ export function setupTrip(ctx) {
   let table = {}; // the area maps' scale and offsets, from the World monitor
   const tableReady = fetch("../map_table.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
     .then((raw) => (table = mapTable(raw)));
+
+  let walkData = null; // the areas' walkable ground, loaded when a route is first asked for
+  const walkReady = () => (walkData ||= loadWalk("game/walk.bin.gz"));
 
   const st = { info: null, to: null, from: null, routes: [], pick: 0, at: null }; // from: a spot chosen as the start
   const line = document.createElementNS(SVGNS, "g");
@@ -53,7 +57,7 @@ export function setupTrip(ctx) {
   function origin() {
     if (st.from) return st.from;
     const me = st.info?.me;
-    return me && byId.has(me.zone) ? { zone: me.zone, x: me.x, z: me.z, grid: me.grid } : null;
+    return me && byId.has(me.zone) ? { zone: me.zone, x: me.x, y: me.y, z: me.z, map: me.map, grid: me.grid } : null;
   }
 
   // ---- the right-click menu ----
@@ -111,11 +115,13 @@ export function setupTrip(ctx) {
   // ---- working out the ways ----
   async function plan({ fly = false, keep = false } = {}) {
     await tableReady;
+    const walk = await walkReady();
+    if (!st.to) return; // closed while it loaded
     const from = origin();
     const was = keep ? st.routes[st.pick]?.sig : null;
     st.at = from;
     const can = st.info?.can;
-    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: travelPoints(st.info, ctx.keys), can, from, to: st.to, shown: ctx.shown() }) : [];
+    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: travelPoints(st.info, ctx.keys), can, from, to: st.to, shown: ctx.shown(), walk }) : [];
     st.adoulin = ctx.shown().has("soa");
     st.pick = Math.max(0, st.routes.findIndex((r) => r.sig === was));
     render();
@@ -203,7 +209,7 @@ export function setupTrip(ctx) {
     if (!st.to) return;
     const rows = st.routes.map((r, i) => {
       const on = i === st.pick;
-      const needs = r.needs.map((n) => tr(`tripNeed_${n}`)).join(", ");
+      const needs = [...r.needs.map((n) => tr(`tripNeed_${n}`)), ...(r.legs.some((l) => l.blind) ? [tr("tripBlind")] : [])].join(", ");
       const steps = !on ? "" : `<ol class="route-steps">${r.legs.map((l, j) => {
         const [title, how] = stepOf(l, j, r.legs);
         return `<li data-leg="${j}"><span class="r-n">${j + 1}</span><span class="r-txt"><b>${esc(title)}</b><span class="r-how">${esc(how)}</span></span></li>`;

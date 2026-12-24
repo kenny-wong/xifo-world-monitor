@@ -234,3 +234,31 @@ test("the real world: Bastok to a spot in Konschtat by the Survival Guide", () =
   assert.ok(routes.length >= 2);
   assert.ok(routes[0].legs.some((l) => l.type === "tp" && l.way === "guide" && l.point.zone === 108), JSON.stringify(routes[0].legs.map((l) => [l.type, l.way])));
 });
+
+// walk data says how far each walk really is (walk.js); here by hand
+const walkBy = (yalms) => ({ yalms: (zone, a, b) => yalms(zone, a, b) });
+
+test("a walk takes as long as its way on the ground", () => {
+  const to = { zone: 1, x: 100, z: 0 };
+  const straight = ask({ to })[0].time;
+  const winding = ask({ to, walk: walkBy(() => 900) })[0].time;
+  assert.equal(Math.round(straight), 27);
+  assert.equal(Math.round(winding), 180);
+});
+
+test("a long way to the crystal makes another teleport the better one", () => {
+  const ring = { by: "ring", name: "Warp Ring", to: { zone: 2, x: 0, z: 0 } };
+  const points = [home(1, 150), home(2), home(4)];
+  const can = { warp: ring };
+  const first = (walk) => ask({ points, can, walk })[0].legs.map((l) => l.type);
+  assert.ok(!first(undefined).includes("warp"));
+  assert.ok(first(walkBy((zone, a, b) => (zone === 1 ? 900 : Math.hypot(a.x - b.x, a.z - b.z)))).includes("warp"));
+});
+
+test("ground that does not join is not walked, unless there is no other way", () => {
+  const cut = walkBy((zone) => (zone === 2 ? Infinity : null));
+  const [only] = ask({ walk: cut });
+  assert.equal(only.legs[0].blind, true); // the one way goes through area 2: guessed, and said
+  const [r] = ask({ walk: cut, points: [home(1), home(4)] });
+  assert.ok(!r.legs.some((l) => l.blind));
+});

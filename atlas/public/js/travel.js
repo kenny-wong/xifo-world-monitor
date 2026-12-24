@@ -2,8 +2,10 @@
 // ships and airships, home points, survival guides, waypoints, crag teleports, outposts, Runic Portals and Warp.
 // Only the game's own ways. DOM-free. What the character has comes from the monitor: points (your unlocked ones, each
 // { zone, kind, name, x, z, grid }) and can: { keys, mount, crags, warp, links, off }, every part of it optional.
-// Places are { zone, x, z } in game coordinates (x east, z north); x null = somewhere in that area.
-// Times are estimates in seconds: distances are straight lines made a little longer, not the real paths.
+// Places are { zone, x, z } in game coordinates (x east, z north); x null = somewhere in that area. Where you start and
+// where you go may also tell their height y and map number, which pick the floor.
+// Times are estimates in seconds. A walk follows the area's walkable ground (walk.js, q.walk); without that data it is
+// a straight line made a little longer.
 
 export const WALK_SPEED = 5; // yalms a second on foot
 export const MOUNT_SPEED = 10; // on a mount (field areas only)
@@ -94,8 +96,9 @@ class Heap {
 // The whole world as nodes and timed steps for one question.
 // { zones: Map id -> area, graph: routes.js buildGraph, points: can.points, can, from, to,
 //   allow: Set of METHODS, ban: Set "kind:zone" of arrivals left out, open: ignore missing passes,
-//   shown: Set of the expansions the map shows (none given: all) }
-function build({ zones, graph, points, can, from, to, allow, ban, open, shown }) {
+//   shown: Set of the expansions the map shows (none given: all), walk: walk.js readWalk,
+//   blind: walk where the ground has no way (a straight-line guess, marked on the leg) }
+function build({ zones, graph, points, can, from, to, allow, ban, open, shown, walk, blind }) {
   const nodes = [];
   const inZone = new Map();
   const add = (zone, x, z, extra) => {
@@ -106,8 +109,8 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown })
   };
   const step = (a, b, time, leg) => a.out.push({ to: b, time, leg });
 
-  const start = add(from.zone, from.x, from.z, { role: "start" });
-  const end = add(to.zone, to.x, to.z, { role: "end" });
+  const start = add(from.zone, from.x, from.z, { role: "start", y: from.y, map: from.map });
+  const end = add(to.zone, to.x, to.z, { role: "end", y: to.y, map: to.map });
 
   // zone lines, ships and the other ways between areas
   const pastOk = [from.zone, to.zone].some((id) => OTHER_TIMES.has(zones.get(id)?.exp));
@@ -212,8 +215,14 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown })
         // straight back the way you came, at a place not known, would pass for a short cut across the area
         if (a.role === "arrive" && b.role === "exit" && b.toward === a.came && (a.x == null || b.x == null)) continue;
         // "somewhere in the area" is reached on getting there; another unknown end is a walk across
-        const time = b === end && b.x == null ? 0 : a.x == null || b.x == null ? ACROSS : (Math.hypot(a.x - b.x, a.z - b.z) * DETOUR) / speed;
-        step(a, b, time, { type: "walk" });
+        if ((b === end && b.x == null) || a.x == null || b.x == null) {
+          step(a, b, b === end && b.x == null ? 0 : ACROSS, { type: "walk" });
+          continue;
+        }
+        const way = walk?.yalms(zone, a, b) ?? null; // null: no data, Infinity: the ground does not join them
+        if (way === Infinity && !blind) continue;
+        const far = way == null || way === Infinity ? Math.hypot(a.x - b.x, a.z - b.z) * DETOUR : way;
+        step(a, b, far / speed, way === Infinity ? { type: "walk", blind: true } : { type: "walk" });
       }
     }
   }
@@ -262,6 +271,7 @@ export function toLegs(steps) {
     if (s.leg.type === "walk" || s.leg.type === "zone") {
       if (!walk) legs.push((walk = { type: "walk", time: 0, path: [place(s.from)], hops: [] }));
       walk.time += s.time;
+      if (s.leg.blind) walk.blind = true;
       if (s.leg.type === "zone") walk.hops.push({ from: s.from.zone, to: s.to.zone, x: s.from.x, z: s.from.z });
       walk.path.push(place(s.to));
       continue;
@@ -293,8 +303,8 @@ const arrives = (l) => !!l.point || l.type === "warp" || l.type === "link";
 // Every worthwhile way, the quickest and most straightforward first: [{ time, legs, sig, needs: [passes] }].
 // q: { zones, graph, points, can, from, to, shown }. [] when there is none.
 export function planRoutes(q, most = 5) {
-  const run = (allow, ban = new Set(), open = false) => {
-    const steps = quickest(build({ ...q, allow: new Set(allow), ban, open }));
+  const run = (allow, ban = new Set(), open = false, blind = false) => {
+    const steps = quickest(build({ ...q, allow: new Set(allow), ban, open, blind }));
     if (!steps) return null;
     const legs = toLegs(steps);
     return {
@@ -318,6 +328,7 @@ export function planRoutes(q, most = 5) {
     if (last) keep(run(allow, new Set([`${last.point ? last.point.kind : last.way}:${(last.point || last.to).zone}`])));
   }
   if (!found.size) keep(run(METHODS, new Set(), true)); // only with a pass you don't have: say which
+  if (!found.size) keep(run(METHODS, new Set(), true, true)); // the ground does not join: a guess, and say so
   const hops = (r) => r.legs.filter((l) => l.type !== "walk").length;
   const score = (r) => r.time + 15 * hops(r);
   const lastPoint = (r) => {

@@ -164,8 +164,8 @@ plans from another spot. It uses what your character really has, read from the g
 Survival Guides you unlocked, teleport crags you can cast to or have a ring for, outposts and Runic Portals, Warp to the
 home point you set, airship and boat passes, a mount, and on foot. Adoulin's waypoints and your warp runes are used
 while the map's Seekers of Adoulin button is on, by the game's rules for which waypoint reaches which. Only the game's own ways, never an add-on's or a
-server command. Hardcore characters get only what their mode allows. Times are estimates from straight-line
-distances, so a winding dungeon takes longer than it says. The route is a bright yellow line with a dark edge, and the
+server command. Hardcore characters get only what their mode allows. Times are estimates; a walk is measured along
+the area's walkable ground, round walls and between floors, so a mine or a tower counts as far as it is. The route is a bright yellow line with a dark edge, and the
 rest of the map (other areas, NMs, travel lines) fades until you close it; **Fade the rest while a route is shown**
 turns that off. A hint at the bottom of the map tells of the right click until you close it.
 
