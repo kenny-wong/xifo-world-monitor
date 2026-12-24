@@ -4,10 +4,9 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, clearTags, codeOf, countPlayers, doingOf, fanOut, isToday, jobText, listAt, listPlayers, offlineNow, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, fanOut, isToday, jobText, listAt, listPlayers, offlineNow, placeNames, present, regionCounts } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
-import { declutter } from "./labels.js";
 import { MapViewer } from "./viewer.js";
 import { edged, symbolUrl } from "./bot-icons.js";
 import { FRESH_MS, MANY_BOTS, MANY_PLAYERS, nextAreas, scatter, warpEvents } from "./warp.js";
@@ -190,7 +189,7 @@ async function main() {
       marks.delete(key);
     }
   }
-  // the name tags that have room show (the picked player's first); the others show when pointed at
+  // every online name shows; an offline one where there is room, else when pointed at (placeNames in online.js)
   function nameSoon() {
     if (raf) return;
     raf = requestAnimationFrame(() => {
@@ -201,13 +200,16 @@ async function main() {
         const p = worldToScreen(viewer.view, parseFloat(el.style.left), parseFloat(el.style.top));
         const x = p.x + (parseFloat(el.style.getPropertyValue("--dx")) || 0), y = p.y + (parseFloat(el.style.getPropertyValue("--dy")) || 0);
         if (x < -80 || y < -40 || x > viewer.screen.w + 80 || y > viewer.screen.h + 40) continue;
-        icons.push({ key, x: x - 15, y: y - 15, w: 30, h: 30 });
+        icons.push(key === "me" ? { key, x: x - 22, y: y - 40, w: 44, h: 55 } : { key, x: x - 15, y: y - 15, w: 30, h: 30 }); // (yours with the YOU tag over it)
         if (key[0] !== "p" && key[0] !== "o") continue;
         const w = el.querySelector(".name").textContent.length * 7.6 + 16;
-        tags.push({ el, key, x: x - w / 2, y: y + 18, w, h: 20, prio: key.slice(2) === sel ? 999 : key[0] === "p" ? 1 : 0 });
+        tags.push({ el, key, x: x - w / 2, y: y + 18, w, h: 21, prio: key.slice(2) === sel ? 999 : key[0] === "p" ? 1 : 0 });
       }
-      const free = declutter(clearTags(tags, icons));
-      for (const tag of tags) tag.el.classList.toggle("named", free.has(tag.key));
+      const names = placeNames(tags, icons);
+      for (const tag of tags) {
+        tag.el.classList.toggle("named", names.has(tag.key));
+        tag.el.style.setProperty("--ny", `${names.get(tag.key) || 0}px`);
+      }
     });
   }
   function pick(id, fly) {

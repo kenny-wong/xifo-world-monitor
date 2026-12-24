@@ -858,7 +858,9 @@ import world_monitor_walk as walk_info
 #          come, and the faded look is gone (user, 2026-12-24: "no need add faded function")
 #   2.104.2 Live Players: the name of a player online shows over the icon of one who is offline, where before it was
 #          hidden and only the offline name showed (user, 2026-12-24: "Online name should show on top")
-VERSION = "2.104.2"
+#   2.104.3 Live Players: the name of everyone online always shows; names that would cover each other move above the
+#          icon or a line away (user, 2026-12-24: "should always show online players name")
+VERSION = "2.104.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

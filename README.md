@@ -26,7 +26,7 @@ once you turned sharing on or off, the popup does not come up again. The switch 
 sharing, on every tab, and turns it on or off.
 
 - **The map**: each player's job icon with a coloured dot for what they are doing (fighting, resting, travelling, in
-  town, crafting, fishing, away), names where there is room, and you in gold. Drag to move, scroll to zoom, point at a
+  town, crafting, fishing, away), the name of everyone online, and you in gold. Drag to move, scroll to zoom, point at a
   player for more. Zoomed far out, crowded regions show a count. A player who logs out, or misses two syncs, turns grey.
   The job icons are your own XIUI add-on's when you have it, else plain symbols. The bots of your own world
   show too, smaller than players, and grow as you zoom in; untick **Bots in my world** to hide them. Tick **Online

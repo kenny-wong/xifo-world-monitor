@@ -2,6 +2,8 @@
 // filter and order, and the "Online now" counts. A player is a row of the monitor's /api/online:
 // { id, name (null = anonymous), job, sub, lvl, slvl, zone, x, y, z, doing, every, t, map?, c?, grid? }.
 // Those who logged out come as rows too, in a list of their own ("offline"): where they were last, t = last active.
+import { declutter } from "./labels.js";
+
 export const JOBS = ["WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN", "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"];
 export const DOING = ["fighting", "resting", "travelling", "town", "crafting", "fishing", "away"];
 export const BANDS = [[1, 29], [30, 49], [50, 64], [65, 74], [75, 99]];
@@ -77,12 +79,28 @@ export function countPlayers(rows) {
   };
 }
 
-// The name tags that may be tried. A tag never covers an icon, except that the name of a player online covers who is
-// offline (2.104.2). A picked one's (prio over 1) always shows. tags and icons: boxes {key, x, y, w, h} in screen px,
-// keys "p:..." online and "o:..." offline. declutter (labels.js) then keeps the tags off each other, by prio.
-const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-export const clearTags = (tags, icons) => tags.filter((tag) => tag.prio > 1
-  || !icons.some((i) => i.key !== tag.key && !(tag.key[0] === "p" && i.key[0] === "o") && over(tag, i)));
+// Names on the map. Boxes {key, x, y, w, h, prio} in screen px; keys "p:..." online, "o:..." offline, "me" you. Every
+// online name shows (2.104.3): under its icon when there is room, else above it or a line or more away, clear of the
+// other names and of the icons of who is playing (it may cover who is offline). An offline name shows only where it
+// covers no icon and no name (a picked one's always). Returns a Map: the key of each name to show -> its shift down.
+// 16 lines below the icon and 16 above it, the nearest first: 0, -56, 23, -79, ...
+export const NAME_SHIFTS = Array.from({ length: 16 }, (_, k) => [23 * k, -56 - 23 * k]).flat();
+const over = (a, b, dy = 0) => a.x < b.x + b.w && b.x < a.x + a.w && a.y + dy < b.y + b.h && b.y < a.y + dy + a.h;
+export function placeNames(tags, icons) {
+  const there = icons.filter((i) => i.key[0] !== "o"), taken = [], out = new Map();
+  const online = tags.filter((t) => t.key[0] === "p").sort((a, b) => b.prio - a.prio || a.y - b.y || a.x - b.x);
+  for (const tag of online) {
+    const clear = (boxes, dy) => !boxes.some((b) => over(tag, b, dy));
+    // (packed too tight for that: clear of the names at least, and at worst under its icon anyway)
+    const dy = NAME_SHIFTS.find((d) => clear(taken, d) && clear(there, d)) ?? NAME_SHIFTS.find((d) => clear(taken, d)) ?? 0;
+    taken.push({ ...tag, y: tag.y + dy });
+    out.set(tag.key, dy);
+  }
+  const rest = tags.filter((t) => t.key[0] === "o" && (t.prio > 1
+    || !taken.some((b) => over(t, b)) && !icons.some((i) => i.key !== t.key && over(t, i))));
+  for (const key of declutter(rest)) out.set(key, 0);
+  return out;
+}
 
 // Zoomed far out: one count per region, in the middle of its players. spots: [{ r, at: [x, y], region }].
 export function regionCounts(spots) {
