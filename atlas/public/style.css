@@ -478,6 +478,8 @@ body.lb-open .tip { display: none; }
 .lbx { position: absolute; transform-origin: 0 0; transform: scale(var(--inv, 1)) translate(var(--dx, 0px), var(--dy, 0px)); padding: 1px 8px 2px; border: 1.5px solid #22c55e; border-radius: 999px;
        background: rgba(12, 38, 22, .92); color: #dcfce7; font: 600 12px/1.35 "Segoe UI", system-ui, sans-serif; white-space: nowrap; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
 .lbx:hover, .lbx.hot { background: #22c55e; color: #052e16; z-index: 1; }
+.lbx-way { border-color: #38bdf8; background: rgba(8, 34, 52, .92); color: #e0f2fe; }
+.lbx-way:hover, .lbx-way.hot { background: #38bdf8; color: #082f49; }
 .lb-mobs { position: absolute; inset: 0; pointer-events: none; line-height: normal; }
 .lbm { position: absolute; transform-origin: 0 0; transform: scale(var(--inv, 1)) translate(calc(-50% + var(--dx, 0px)), calc(-100% - 13px + var(--dy, 0px)));
        display: flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; border-radius: 999px; white-space: nowrap;
@@ -794,7 +796,10 @@ body.lb-open .pt-tip { display: flex; }
   .trip-card { top: auto; right: 8px; left: 8px; bottom: 8px; width: auto; max-height: 55vh; }
 }
 .pt-exit.route-exit > *, .pt.exit-hot > * { fill: var(--accent); stroke: #111; transform: scale(calc(var(--u) * 9)); }
-.pt-exit { cursor: pointer; }
+.pt-exit, .pt-way { cursor: pointer; }
+.pt-way > * { fill: #38bdf8; stroke: #082f49; stroke-width: 0.3; }
+.pt-way > .glyph { fill: #082f49; stroke: none; }
+.pt-ico.pt-way { background: #38bdf8; border-color: #082f49; border-radius: 3px; }
 .pt-ico.pt-exit { background: #22c55e; border-color: #052e16; border-radius: 3px; }
 .lbl.region.show { pointer-events: auto; cursor: zoom-in; }
 .lbl.region.show:hover { color: #fff; }

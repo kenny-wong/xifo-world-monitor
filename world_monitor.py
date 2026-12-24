@@ -894,7 +894,9 @@ import world_monitor_walk as walk_info
 #   2.109.0 World map: an area's map shows and lists its shops (with all they sell and the prices), guilds, services
 #          (auction house, delivery, chocobos, conquest guards...) and townspeople, and writes the name of the area each
 #          exit leads to beside the exit; a click on it goes there (user, 2026-12-24)
-VERSION = "2.109.0"
+#   2.110.0 World map: in an area with several maps, each map shows where you walk, ride a lift, jump or gate over to another
+#          one ("To Map 2"); a click opens that map where you come out (user, 2026-12-24)
+VERSION = "2.110.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

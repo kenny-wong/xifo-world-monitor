@@ -127,6 +127,7 @@ node tools/build-quest-npcs.js          # quest / mission NPCs from the server (
 python tools/extract_points.py          # about a minute and a half: NMs and those NPCs placed on the maps (public/game/points/),
                                         # the drops' item details and icons (public/game/items/)
 python tools/extract_people.py          # seconds: shops with their goods, guilds, services, townspeople (public/game/people*)
+python tools/extract_ways.py            # about two minutes: the ways between an area's own maps (public/game/ways.json)
 python tools/extract_mobs.py            # about 5 minutes: the monster library, key places (public/game/mobs*)
 python tools/extract_drops.py           # about a minute, after extract_mobs: every monster drop (public/game/drops.json)
 python tools/fetch_pics.py [--out dir]  # about 10 minutes the first time: the big NMs' pictures (public/game/pics*)

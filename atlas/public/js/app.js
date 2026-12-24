@@ -11,7 +11,7 @@ import { ordinals, unlockClass, unlockState } from "./unlocks.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
 import { goods, personName, personNotes, PEOPLE_KINDS, roleText, tieNpcs } from "./people.js";
-import { capList, dropText, logName, mapLists, nmKindName, placesOn, plainName, POINT_KINDS, spawnLines, TP_KINDS, tpShown, voidSpots } from "./points.js";
+import { capList, dropText, logName, mapLists, nmKindName, placesOn, plainName, POINT_KINDS, spawnLines, TP_KINDS, tpShown, voidSpots, wayEnds } from "./points.js";
 import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
 import { linkPath, routeChain, smoothPath, routeLines } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
@@ -43,7 +43,7 @@ const state = {
   panelW: PANEL_WIDTH, // the side panel's width on wide screens, dragged by its right edge
   infoW: INFO_WIDTH, // the info card's width on wide screens, dragged by its left edge
   collapsed: {}, // list groups folded away, per grouping: { land: ["quon", ...] }
-  pts: { exit: true, tp: true, nm: true, vw: false, mob: true, q: true, m: true, shop: false, guild: false, serv: false, folk: false }, // marks shown on the area maps (POINT_KINDS)
+  pts: { exit: true, way: true, tp: true, nm: true, vw: false, mob: true, q: true, m: true, shop: false, guild: false, serv: false, folk: false }, // marks shown on the area maps (POINT_KINDS)
   route: null, // { from, to, steps } (routes.js findRoute), drawn on the world map
   cameFrom: null, // the area selected before this one: its exit back is marked as where you arrive
   picking: false, // the next area clicked on the map is the route's destination
@@ -122,7 +122,7 @@ async function main() {
   const firstLive = askLive(); // the live layers' first answer, asked for beside the map's data
   firstPanelPage();
   // game/ is made on this PC from the FFXI client (tools/extract_game.py); the page works without it
-  const [info, data, roadsData, names, gameMaps, pointsIndex, exitsData, mobsData, picsData, famsData, peopleIndex] = await Promise.all([
+  const [info, data, roadsData, names, gameMaps, pointsIndex, exitsData, mobsData, picsData, famsData, peopleIndex, waysData] = await Promise.all([
     getJson("tiles/info.json"),
     getJson("data/zones.json"),
     getJson("data/roads.json"), // ways traced along the grey lines drawn on the base map (tools/make_roads.py)
@@ -134,6 +134,7 @@ async function main() {
     getJson("game/pics.json"), // pictures of the big NMs, from BG Wiki (tools/fetch_pics.py)
     getJson("game/fam.json"), // one picture per monster family, as icons (tools/fetch_family_pics.py)
     getJson("game/people.json"), // {zone: [shops, guild NPCs, services, townspeople]} (tools/extract_people.py)
+    getJson("game/ways.json"), // {zone: [[kind, place, place]]}: the ways between an area's own maps (tools/extract_ways.py)
   ]);
   const logos = new Set(names?.logos || []);
   const zones = data.zones.filter((z) => EXP_BY_KEY[z.exp]);
@@ -1427,7 +1428,7 @@ async function main() {
   }
   // the expansions whose people are there: those switched on, and always the area's own (null: everyone)
   const peopleExps = (id) => (ALL_PEOPLE ? null : new Set([...state.exps, byId.get(id)?.exp]));
-  const hasAreaData = (id) => !!(pointsIndex?.[id] || peopleIndex?.[id] || exitsData?.[id]?.length || (lib.ok && lib.has(id)));
+  const hasAreaData = (id) => !!(pointsIndex?.[id] || peopleIndex?.[id] || exitsData?.[id]?.length || waysData?.[id] || (lib.ok && lib.has(id)));
   function loadAreaData(id) {
     return Promise.all([
       pointsIndex?.[id] ? loadPoints(id) : null,
@@ -1436,10 +1437,10 @@ async function main() {
     ]).then(([d, m, p]) => ({
       people: tieNpcs(p?.p, d?.npc, plainName), goods: p?.items || {},
       nm: [], npc: [], items: {}, quests: {}, missions: {}, ...(d || {}),
-      exits: exitsData?.[id] || [], mobs: m?.m || [], tp: m?.tp || [], zone: id,
+      exits: exitsData?.[id] || [], ways: wayEnds(waysData?.[id]), mobs: m?.m || [], tp: m?.tp || [], zone: id,
     }));
   }
-  const ptKey = (kind) => (["nm", "vw", "exit", "mob", "tp"].includes(kind) ? kind : PEOPLE_KINDS.includes(kind) ? "ppl" : "npc");
+  const ptKey = (kind) => (["nm", "vw", "exit", "way", "mob", "tp"].includes(kind) ? kind : PEOPLE_KINDS.includes(kind) ? "ppl" : "npc");
   // the marks of a row: a quest NPC who keeps a shop has the shop's mark (data-npc)
   const marksOf = (pk, i) => `.pt[data-pk="${pk}"][data-pi="${i}"]${pk === "npc" ? `, .pt[data-npc="${i}"]` : ""}`;
   // the marks of the people, 2 units across: a bag, a hammer, a star; townspeople a plain dot
@@ -1472,6 +1473,7 @@ async function main() {
       if (p.kind === "tp") cls += ` tp-${p.tk} ${unlockClass(tpUnlocked(d, p.i))}`;
       const shape = p.kind === "nm" ? '<path d="M0 -1.15L1.15 0 0 1.15-1.15 0Z"/>'
         : p.kind === "exit" ? '<rect x="-0.95" y="-0.95" width="1.9" height="1.9" rx="0.45"/>'
+          : p.kind === "way" ? '<rect x="-0.95" y="-0.95" width="1.9" height="1.9" rx="0.45"/><path class="glyph" d="M0 -.72L.5 -.14H-.5ZM0 .72L.5 .14H-.5Z"/>'
           : p.kind === "mob" ? '<circle r="0.55"/>'
             : p.kind === "tp" ? '<path d="M0 -1.25L1.05 0 0 1.25-1.05 0Z"/>'
               : p.kind === "vw" ? '<path d="M0 -1.2L.8 -.25 0 1.2-.8 -.25Z"/>'
@@ -1607,13 +1609,13 @@ async function main() {
   function renderPointsUi() {
     const d = infoCard.data;
     const counts = {
-      exit: d.exits.length, tp: d.tp.filter((t) => t[2] != null).length, nm: d.nm.length, vw: voidSpots(d).length,
+      exit: d.exits.length, way: d.ways.length, tp: d.tp.filter((t) => t[2] != null).length, nm: d.nm.length, vw: voidSpots(d).length,
       mob: d.mobs.filter((m) => m.p?.length).length, q: d.npc.filter((n) => n.q).length, m: d.npc.filter((n) => n.m).length,
     };
     const exps = peopleExps(infoCard.z.id);
     const people = Object.fromEntries(PEOPLE_KINDS.map((k) => [k, mapLists(d, infoCard.floors[0].map, exps)[k].map((r) => r.i).sort((a, b) => a - b)]));
     for (const k of PEOPLE_KINDS) counts[k] = people[k].length;
-    const label = { exit: "ptExit", tp: "ptTp", nm: "ptNm", vw: "ptVw", mob: "ptMob", q: "ptQuest", m: "ptMission", ...PEOPLE_LABEL };
+    const label = { exit: "ptExit", way: "ptWay", tp: "ptTp", nm: "ptNm", vw: "ptVw", mob: "ptMob", q: "ptQuest", m: "ptMission", ...PEOPLE_LABEL };
     const box = $("ptFilters");
     // teleports: one chip per kind (home points, survival guides...), each in its own colour
     const placedTp = d.tp.filter((t) => t[2] != null).map((t) => t[0]);
@@ -1673,6 +1675,11 @@ async function main() {
   }
   const goodsHtml = (list) => `<span class="goods">${list.map((g) => `<span class="good"><span>${esc(g.name)}${g.when ? ` <i>${esc(g.when)}</i>` : ""}</span><b>${esc(g.price)}</b></span>`).join("")}</span>`;
 
+  // a way to another map of the same area: "To Map 2", "Lift to Map 3"
+  function wayText(d, w) {
+    const floors = gameMaps[d.zone];
+    return tr(`wayTo_${w.kind}`, { m: tr("floor", { n: floorLabel(floors, floors.findIndex((f) => f.map === w.to[0])) }) });
+  }
   // the details of one NM or NPC, in the page language
   function pointDetail(d, pk, i, el) {
     const lang = L();
@@ -1690,6 +1697,11 @@ async function main() {
       return `<b>${esc(tr(key, { a: to ? nameOf(to) : e[0] }))}</b>${to && otherName(to, names, lang) ? `<span class="tip-sub">${esc(otherName(to, names, lang))}</span>` : ""}`
         + (isCameFrom(e[0]) && to ? `<span class="tip-line arrive-line">${esc(tr("arrivedHere", { a: nameOf(to) }))}</span>` : "")
         + `<span class="tip-kind">${esc(e[4] || "")}</span><span class="tip-kind">${esc(tr("exitClick"))}</span>`;
+    }
+    if (pk === "way") {
+      const w = d.ways[i];
+      return `<b>${esc(wayText(d, w))}</b><span class="tip-kind">${esc(w.at[3] || "")}</span>`
+        + (w.to[3] ? `<span class="tip-line">${esc(tr("wayLands", { g: w.to[3] }))}</span>` : "") + `<span class="tip-kind">${esc(tr("wayClick"))}</span>`;
     }
     if (pk === "vw") {
       const spots = voidSpots(d);
@@ -1745,7 +1757,7 @@ async function main() {
   const dataFor = (el) => (el.closest("#lightbox") ? lb.data : infoCard?.data);
   function markHot(pk, i, on) {
     for (const g of document.querySelectorAll(`.pts :is(${marksOf(pk, i)})`)) g.classList.toggle("hot", on);
-    if (pk === "exit") for (const b of $("lbExits").children) b.classList.toggle("hot", on && Number(b.dataset.pi) === i);
+    if (pk === "exit" || pk === "way") for (const b of $("lbExits").children) b.classList.toggle("hot", on && b.dataset.pk === pk && Number(b.dataset.pi) === i);
     // a Voidwalker NM can be at any of the area's Voidwalker spots: they all light up
     if (pk === "nm" && (infoCard?.data?.nm?.[i]?.vw || lb.data?.nm?.[i]?.vw)) {
       for (const g of document.querySelectorAll('.pts .pt[data-pk="vw"]')) g.classList.toggle("hot", on);
@@ -1813,9 +1825,21 @@ async function main() {
       goExit(Number(el.dataset.to), !!el.closest("#lightbox"));
       return;
     }
+    if (el?.dataset.pk === "way") {
+      goWay(dataFor(el), Number(el.dataset.pi), !!el.closest("#lightbox"));
+      return;
+    }
     if (el) pointAt(el, ev.clientX, ev.clientY);
     else if (!ev.target.closest?.("#ptLists, #lbLists, #ptTip")) leavePoint();
   });
+  // to the area's other map, at the spot you come out: the big map moves there, the card shows that map
+  function goWay(d, i, inLightbox) {
+    const w = d?.ways[i];
+    if (!w) return;
+    leavePoint();
+    if (inLightbox) lbGoTo(w.to[0], [w.to[1], w.to[2]]);
+    else card0SetFloor(w.to[0]);
+  }
   // through an exit into the next area, its big map too when you came from the big map
   function goExit(to, inLightbox) {
     leavePoint();
@@ -1850,7 +1874,7 @@ async function main() {
   let lbGoods = null; // the shop whose goods are unfolded in the list: "zone:number"
   const lbHue = (k) => Math.round((k * 137.508) % 360); // the golden angle: neighbours in the list get far-apart colours
   const lbMap = () => (gameMaps?.[lb.zone?.id] || [])[lb.idx]?.map;
-  const LB_SECS = ["exit", "tp", ...PEOPLE_KINDS.slice(0, 3), "npc", "folk", "mob", "nm"]; // the side list's parts, in this order (the numbers run on from mob to nm)
+  const LB_SECS = ["exit", "way", "tp", ...PEOPLE_KINDS.slice(0, 3), "npc", "folk", "mob", "nm"]; // the side list's parts, in this order (the numbers run on from mob to nm)
   const lbRows = () => $("lbLists").querySelectorAll("li[data-k]");
   function drawLbPoints() {
     const map = lbMap(), d = map != null ? lb.data : null;
@@ -1864,7 +1888,7 @@ async function main() {
     // with the list open its own switches say what is marked, else the card's "Show on the map"
     if (d) {
       drawPoints($("lbPts"), d, map, legend
-        ? { exit: !off.exit, tp: !off.tp, nm: !off.nm, vw: state.pts.vw && !off.nm, mob: !off.mob || !off.nm, q: !off.npc, m: !off.npc, ...Object.fromEntries(PEOPLE_KINDS.map((k) => [k, !off[k]])) } : null);
+        ? { exit: !off.exit, way: !off.way, tp: !off.tp, nm: !off.nm, vw: state.pts.vw && !off.nm, mob: !off.mob || !off.nm, q: !off.npc, m: !off.npc, ...Object.fromEntries(PEOPLE_KINDS.map((k) => [k, !off[k]])) } : null);
     } else $("lbPts").innerHTML = "";
     drawLbExits();
     lbPick.list = legend ? mobs : [];
@@ -1902,7 +1926,7 @@ async function main() {
     }
     paintLbPick(true);
   }
-  // the names of the areas the exits lead to, written beside the exits as the world map does; a click goes there
+  // the names of the areas the exits lead to, and of the area's other maps, written beside the exits as the world map does; a click goes there
   const lbExits = document.createElement("div");
   lbExits.id = "lbExits";
   lbExits.className = "lb-exits";
@@ -1917,7 +1941,12 @@ async function main() {
       seen.push([to, x, y]);
       const text = kind === "boat" ? tr("viaBoat", { a: nameOf(area) }) : kind === "airship" ? tr("viaAirship", { a: nameOf(area) }) : nameOf(area);
       return `<button type="button" class="lbx" tabindex="-1" data-pk="exit" data-pi="${i}" data-to="${to}" data-x="${x}" data-y="${y}">${esc(text)}</button>`;
-    }).join("");
+    }).join("") + (!d ? "" : [...$("lbPts").querySelectorAll('.pt[data-pk="way"]')].map((g) => {
+      const i = Number(g.dataset.pi), w = d.ways[i], [, x, y] = w.at, key = `${w.kind} ${w.to[0]}`;
+      if (seen.some((s) => s[0] === key && Math.hypot(s[1] - x, s[2] - y) < LBX_JOIN / 2)) return "";
+      seen.push([key, x, y]);
+      return `<button type="button" class="lbx lbx-way" tabindex="-1" data-pk="way" data-pi="${i}" data-x="${x}" data-y="${y}">${esc(wayText(d, w))}</button>`;
+    }).join(""));
     for (const b of lbExits.children) {
       b.style.left = `${(Number(b.dataset.x) / 512) * 100}%`;
       b.style.top = `${(Number(b.dataset.y) / 512) * 100}%`;
@@ -1971,6 +2000,7 @@ async function main() {
         const to = byId.get(d.exits[r.i][0]);
         return row("exit", r, ico("pt-exit"), to ? nameOf(to) : String(d.exits[r.i][0]));
       })],
+      way: ["ptWay", here(lists.way), lists.way.map((r) => row("way", r, ico("pt-way"), wayText(d, d.ways[r.i])))],
       mob: ["ptMob", mobRows.length - nmNum.length, mobRows.filter(([nm]) => !nm).map(([, h]) => h)],
       nm: ["ptNm", nmNum.length + here(nmRest), [...nmNum.map(([, h]) => h), ...nmRest.map((r) => row("nm", r, ico(d.nm[r.i].vw ? "pt-vw" : "pt-nm"), d.nm[r.i].n))]],
     };
@@ -2013,11 +2043,15 @@ async function main() {
     drawLbPoints();
     $("lbLists").querySelector(`[data-lbshow="${s}"]`)?.focus({ preventScroll: true });
   });
-  // a row clicked: an exit takes you to the next area (as its mark does), the rest move the map to their spot
+  // a row clicked: an exit or a way to another map takes you to the next area (as its mark does), the rest move the map to their spot
   function goLbRow(li) {
     const pk = li.dataset.pk, i = Number(li.dataset.pi), d = lb.data;
     if (pk === "exit") {
       goExit(d.exits[i][0], true);
+      return;
+    }
+    if (pk === "way" && d.ways[i].at[0] === lbMap()) { // of another map: go to the spot itself first
+      goWay(d, i, true);
       return;
     }
     const lists = mapLists(d, lbMap(), peopleExps(d.zone));

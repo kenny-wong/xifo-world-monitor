@@ -125,6 +125,9 @@ On the **Live** and **Travels** pages:
   (auction house, delivery, chocobos, conquest guards), quest NPCs, townspeople, monsters and NMs, each part with its own
   switch. Click a shop for everything it sells and the prices (as the server is set up by default: what a shop has can change
   with the expansions you turn on). Beside each exit is the name of the area it leads to; click it to go there.
+- **From map to map**: in a dungeon with several maps, each map marks the stairs, lifts, drops and gates to the others
+  ("To Map 2"). Click one to open that map at the spot where you come out. A few ways are not known (Garlaige Citadel [S],
+  teleporters inside an area).
 - **The area map where you are**: opened with no area in the address, the map selects your area and its card shows
   your floor with your dot. It follows you from area to area until you pick another area yourself.
 - **NMs live**: when a big NM pops, red sonar rings pulse on the ground where it stands (at its card's feet when its

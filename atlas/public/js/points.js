@@ -3,9 +3,9 @@
 
 import { PEOPLE_KINDS, personShown } from "./people.js";
 
-// exits, teleports (game/mobs/<zone>.json "tp"), NMs, the Voidwalker NMs' spots, monster spawns ("m"), quest NPCs,
+// exits, ways to the area's other maps (game/ways.json), teleports (game/mobs/<zone>.json "tp"), NMs, the Voidwalker NMs' spots, monster spawns ("m"), quest NPCs,
 // mission NPCs, then the people: shops, guilds, services, townspeople (people.js)
-export const POINT_KINDS = ["exit", "tp", "nm", "vw", "mob", "q", "m", ...PEOPLE_KINDS];
+export const POINT_KINDS = ["exit", "way", "tp", "nm", "vw", "mob", "q", "m", ...PEOPLE_KINDS];
 // The kinds of teleport marks, in the legend's order; each has its own switch (on.tp_<kind>, on unless false).
 export const TP_KINDS = ["home", "guide", "crag", "maw", "waypoint"];
 export const tpShown = (on, tk) => !!on.tp && on[`tp_${tk}`] !== false;
@@ -14,6 +14,16 @@ export const tpShown = (on, tk) => !!on.tp && on[`tp_${tk}`] !== false;
 // are drawn once, not once per NM. [[map, px, py, grid]]
 export function voidSpots(data) {
   return (data?.nm || []).find((n) => n.vw && n.at?.length)?.at || [];
+}
+
+// The ways between an area's own maps, one row for each end you can leave from: rows of game/ways.json are
+// [kind, [map, px, py, grid], [map, px, py, grid]]; a jump down ("drop") and a one-way gate ("gate1") start only at the
+// first. [{ kind, at, to }], both places as [map, px, py, grid]
+export function wayEnds(rows) {
+  return (rows || []).flatMap(([kind, a, b]) => [
+    { kind, at: a, to: b },
+    ...(kind === "drop" || kind === "gate1" ? [] : [{ kind, at: b, to: a }]),
+  ]);
 }
 
 const NM_KINDS = {
@@ -141,7 +151,7 @@ export function pointKinds(p, isNm) {
   return [p.q?.length ? "q" : null, p.m?.length ? "m" : null].filter(Boolean);
 }
 
-// The side list of the big map: the area's exits, teleports, NPCs, people and NMs as rows { i, at: [map, px, py, grid] | null },
+// The side list of the big map: the area's exits, ways to its other maps, teleports, NPCs, people and NMs as rows { i, at: [map, px, py, grid] | null },
 // those of the floor shown first (here), then the other floors' in floor order, then those with no fixed spot.
 // exps: the expansions switched on (a Set), for the people a later one added.
 export function mapLists(data, map, exps = null) {
@@ -160,6 +170,7 @@ export function mapLists(data, map, exps = null) {
     npc: rows(data?.npc, (n) => n.at && [n.at]),
     tp: rows(data?.tp, (t) => (t[2] != null ? [[t[2], t[3], t[4], t[5]]] : null)).filter((r) => r.at),
     exit: rows(data?.exits, (e) => [[e[1], e[2], e[3], e[4]]]),
+    way: rows(data?.ways, (w) => [w.at]),
     nm: rows(data?.nm, (n) => n.at),
   };
 }
@@ -169,7 +180,7 @@ export const plainName = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p
 // The places on one floor (map number) of the kinds that are switched on: [{ kind, i, x, y, grid, to?, n?, tk? }].
 // data.mobs: [{ p: [[map, px, py, count, grid]], a: [[map, ring]] }] per monster row, drawn first (underneath);
 // data.tp: [[kind, name, map, px, py, grid]]; data.exits: [[to, map, px, py, grid, kind], ...] (game/exits.json),
-// drawn last so they sit on top. data.people: a quest NPC who also keeps a shop has the shop's mark only, with a badge
+// drawn last so they sit on top; data.ways: wayEnds() of the area. data.people: a quest NPC who also keeps a shop has the shop's mark only, with a badge
 // (badge: "q" / "m", npc: its number).
 export function placesOn(data, map, on, exps = null) {
   const out = [];
@@ -211,6 +222,11 @@ export function placesOn(data, map, on, exps = null) {
   if (on.tp) {
     (data.tp || []).forEach((t, i) => {
       if (t[2] === map && tpShown(on, t[0])) out.push({ kind: "tp", tk: t[0], i, x: t[3], y: t[4], grid: t[5] });
+    });
+  }
+  if (on.way) {
+    (data.ways || []).forEach((w, i) => {
+      if (w.at[0] === map) out.push({ kind: "way", i, x: w.at[1], y: w.at[2], grid: w.at[3] });
     });
   }
   if (on.exit) {
