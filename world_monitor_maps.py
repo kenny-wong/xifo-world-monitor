@@ -32,6 +32,7 @@ import os
 import re
 import struct
 import threading
+import time
 import zlib
 
 import world_monitor_paths as paths
@@ -553,13 +554,77 @@ def pick_floor(scores, y, heights, gap=HEIGHT_GAP):
     return mp
 
 
-def place_players(players, maps, floors=None):
+FLOOR_DRAWN = 5         # a floor's score (Maps.scores) from which something is drawn at a spot
+FLOOR_SWITCH = 3        # how many more bare spots a walk puts up with on its floor before it moves to another
+LEVEL_STEP = 8          # yalms up or down: a new level, where another floor costs nothing
+WALK_GAP_S = 90         # a longer gap (the add-on writes at least every minute) starts a new walk
+WALK_JUMP = 100         # yalms between two points: a warp, a new walk
+WALK_MOST = 240         # points of a walk whose floor can still be put right
+
+
+class Walks:
+    """The floor of each point of a walk in an area with several maps, decided from the whole walk. One spot alone is
+    often ambiguous (the floors share their parchment and overlap), so asking the pictures point by point made a walk
+    on one floor jump between floors and broke its travel line. A walk stays on its floor until the pictures or the
+    heights give real evidence for another. DOM-free (tested)."""
+
+    def __init__(self):
+        self.walks = {}             # player -> its walk
+        self.lock = threading.Lock()
+
+    def add(self, name, t, zone, pos, maps, ranked, heights):
+        """Takes a player's next point and gives the walk's points with their floors, oldest first:
+        [(t, x, z, map)]; the last one is this point, and earlier ones may have changed floor. pos: (x, y, z);
+        maps: the area's map ids; ranked: Maps.scores() of this point; heights: {map: [y, ...]} (pick_floor)."""
+        x, y, z = pos
+        score, rank = dict(ranked), {m: i for i, (m, _) in enumerate(ranked)}
+        middle = {m: sorted(ys)[len(ys) // 2] for m, ys in heights.items() if ys}
+        known = {m for m, ys in heights.items() if len(ys) >= 3}
+
+        def cost_of(m):
+            # (only a height known from three spawns or more: one spawn put on the wrong floor could rule out a floor)
+            if y is not None and m in known and abs(y - middle[m]) > HEIGHT_GAP:
+                return 2
+            return 0 if score.get(m, -1) >= FLOOR_DRAWN else 1
+
+        with self.lock:
+            walk = self.walks.get(name)
+            if (walk is None or walk["zone"] != zone or not 0 <= t - walk["t"] <= WALK_GAP_S
+                    or math.hypot(x - walk["x"], z - walk["z"]) > WALK_JUMP):
+                walk = self.walks[name] = {"zone": zone, "points": [], "cost": None, "best": None, "level": y}
+            walk.update(t=t, x=x, z=z)
+            new_level = y is not None and walk["level"] is not None and abs(y - walk["level"]) > LEVEL_STEP
+            if new_level or walk["level"] is None:
+                walk["level"] = y
+            before, back, cost = walk["cost"], {}, {}
+            low = None if before is None else min(maps, key=lambda m: (before[m], m != walk["best"]))
+            for m in maps:
+                if before is None:
+                    cost[m] = cost_of(m)
+                    continue
+                move = before[low] + (0 if new_level else FLOOR_SWITCH)
+                # (a new level comes from the floor the walk was on, so what was walked before stays there)
+                stay = not new_level and before[m] <= move
+                back[m] = m if stay else low
+                cost[m] = (before[m] if stay else move) + cost_of(m)
+            walk["cost"] = cost
+            walk["best"] = min(maps, key=lambda m: (cost[m], m != walk["best"], rank.get(m, len(maps))))
+            walk["points"] = walk["points"][-(WALK_MOST - 1):] + [(t, x, z, back)]
+            out, m = [], walk["best"]
+            for pt, px, pz, came in reversed(walk["points"]):
+                out.append((pt, px, pz, m))
+                m = came.get(m, m)
+        return out[::-1]
+
+
+def place_players(players, maps, floors=None, walks=None):
     """(2.15.0) The real players logged in, each with where it stands on its area's maps, for the NMs tab's "you" mark:
     a copy of each player with "map" (the floor, by Maps.scores), "c" ([px, py] on that 512 x 512 picture) and "grid"
     ("G-8") when the area has a map the position falls on. players: the live file's [{"zone", "x", "y", "z", ...}];
     maps: a Maps (or None without the client). (2.17.0) floors(zone): the heights of the area's NM spawns by floor,
     {map: [y, ...]} (Nms.floor_heights), so a player's height puts right a floor the picture got wrong, as for the
-    spawns (pick_floor). A player it cannot place is kept as it was."""
+    spawns (pick_floor). A player it cannot place is kept as it was. walks (Walks): the floor comes from the walk
+    so far, not from this spot alone, and the row has "walk": its points with their floors."""
     out = []
     for p in players or []:
         row = dict(p)
@@ -572,11 +637,21 @@ def place_players(players, maps, floors=None):
         except Exception:
             continue
         idx = ranked[0][0] if ranked else None
-        if idx is not None and p.get("y") is not None and floors is not None and len(ranked) > 1:
+        heights = {}
+        if idx is not None and floors is not None and len(ranked) > 1:
             try:
-                idx = pick_floor(ranked, p["y"], floors(zone) or {})
+                heights = floors(zone) or {}
             except Exception:
                 pass
+        if idx is not None:
+            ids = [mm["map"] for mm in maps.maps_of(zone)]
+            name = p.get("name") or p.get("n")
+            if walks is not None and name and len(ids) > 1:
+                row["walk"] = walks.add(name, p.get("t") or time.time(), zone, (p["x"], p.get("y"), p["z"]),
+                                        ids, ranked, heights)
+                idx = row["walk"][-1][3]
+            elif p.get("y") is not None and heights:
+                idx = pick_floor(ranked, p["y"], heights)
         m = next((mm for mm in maps.maps_of(zone) if mm["map"] == idx), None)
         if m is None:
             continue

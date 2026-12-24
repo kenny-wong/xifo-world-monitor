@@ -814,7 +814,11 @@ import world_monitor_update as update_info
 #   2.97.2 Live Players: a player arriving or leaving is shown by a magic circle on the ground, which the icon rises out
 #          of or sinks into; your bots keep the small warp light (user, 2026-12-24: "use magic circle for players, keep
 #          warp light for bots")
-VERSION = "2.97.2"
+#   2.97.3 World map: a walk's travel line stays on one floor in areas with several maps, where it broke into pieces
+#          spread over the floors, and travels kept before are put right once. Your position is recorded every server
+#          tick (2.4 s) instead of every 5 to 7 s, so the line cuts fewer corners; the map server takes it up as soon as
+#          the monitor starts (user, 2026-12-24: "The travel is not smooth and connected? why")
+VERSION = "2.97.3"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1393,6 +1397,7 @@ class Monitor:
         self.perf = perf.PerfSampler(perf_csv or paths.kit_file("logs", "world_monitor_perf.csv"),
                                      self.paths["map_log"], self.bots_online, db_port=db_port)
         self.control = control_info.Control(paths.kit_dir(), players=self.players_online, cfg=cfg)   # the Server tab's Start / Stop
+        self.walks = maps_info.Walks()              # (2.97.3) the floor of those in the game, between requests
         self.atlas = None                           # (2.31.0) the World map's travel history (atlas_store())
         # (2.39.2) its folder: the kit's logs/atlas/, or a test's own (a test monitor once wrote its stand-in logs there)
         self.atlas_dir = atlas_dir or paths.kit_file("logs", "atlas")
@@ -1481,19 +1486,24 @@ class Monitor:
         totals["online_max"] = setting
         totals["online_target"] = min(setting, int(totals["roster"] * ONLINE_SHARE + 0.5)) if setting is not None else None
         live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped", "asleep", "basic")}
-        players = self.placed_players(live.get("players") or [] if live.get("ok") else [])
+        players = self.placed_players(live.get("players") or [] if live.get("ok") else [], walking=True)
         return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": players, "last": [] if players else self.last_seen(), "now": int(time.time()),
                 "world_file": self.world_file(), "east_file": self.east_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state(),
                 "online": self.online.brief()}      # (2.94.0) the top bar's sharing switch
 
-    def placed_players(self, players):
-        """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players)."""
+    def placed_players(self, players, walking=False):
+        """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players).
+        walking: those in the game now, whose floor is followed from one request to the next (2.97.3)."""
         maps = getattr(self, "maps", None)
         nms = getattr(self, "nms", None)    # (2.17.0) the floors' spawn heights put a player's floor right
-        return maps_info.place_players(players, maps if maps is not None and maps.available() else None,
-                                       nms.floor_heights if nms is not None else None)
+        rows = maps_info.place_players(players, maps if maps is not None and maps.available() else None,
+                                       nms.floor_heights if nms is not None else None,
+                                       getattr(self, "walks", None) if walking else None)
+        for row in rows:
+            row.pop("walk", None)
+        return rows
 
     def last_seen(self, most=8):
         """(2.83.0, user 2026-12-21: "If I am logged out, show me the last on location") Where the players of the
@@ -1924,7 +1934,7 @@ class Monitor:
         server = self.status.server()
         server_up = server["up"] if server else None
         fresh = bool(live.get("ok")) and not live.get("stale") and server_up is not False
-        players = self.placed_players(live.get("players") or []) if fresh else []
+        players = self.placed_players(live.get("players") or [], walking=True) if fresh else []
         nml = self.nms_live()
         rows = atlas_info.nm_rows(self.nms._data().get("nms") or [], nml.get("states") or {})
         ups = [r for r in rows if r["s"] == "up" and r.get("x") is not None and r.get("z") is not None]

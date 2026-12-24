@@ -377,7 +377,7 @@ export function toTime(axis, p) {
 
 // (monitor 2.68.0) Where the replay stood still, on its own clock: [[p0, p1, t0, t1]] for every run of at least `least`
 // seconds in which each next point is in the same area and floor and less than `near` game units away (the add-on
-// writes a line every 5 s while you move 4 yalms, one a minute while you stand). Runs closer than 5 s of play are
+// writes a line every few seconds while you move 4 yalms, one a minute while you stand). Runs closer than 5 s of play are
 // joined. Points of different segments are never paired (the time away between them is not standing).
 export function stillSpans(segs, axis, { near = 4, least = 60 } = {}) {
   const runs = [];

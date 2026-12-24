@@ -4,7 +4,7 @@
 --
 -- Each event is one JSON line appended to log/player_trail.jsonl, written whether the World monitor is open or not:
 --   {"t":time,"e":"m","n":"Kenny","zone":100,"x":-300,"y":2,"z":150,"l":37,"j":"WAR"}
---      m (move): checked every 5 s for each real player (not a bot). Written when the player moved 4 yalms or more
+--      m (move): checked every server tick (2.4 s) for each real player (not a bot). Written when the player moved 4 yalms or more
 --      since its last line, changed area, changed level or job, or stood still for a minute (so the monitor knows the
 --      player was there).
 --      l, j (level, main job) only on the first line in an area and when they change.
@@ -25,7 +25,7 @@ xi.playerTrail = xi.playerTrail or {}
 xi.playerTrail.file = 'log/player_trail.jsonl' -- (relative to the server folder; the tests point it elsewhere)
 xi.playerTrail.lastZone = 300
 
-local checkEvery = 5                 -- seconds between two looks at where everyone is
+local checkEvery = 1                 -- seconds between two looks: so every server tick (2.4 s)
 local stillEvery = 60                -- seconds: a line even when the player has not moved
 local moveFar    = 4                 -- yalms: a move this long gets a line
 local goneAfter  = 30                -- seconds in no area before "out"

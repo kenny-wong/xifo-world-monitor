@@ -3,7 +3,7 @@
 -- nothing until a minute has passed, a move of 4 yalms (or a height change) writes a line without level and job, a
 -- new area or a level change brings them back, bots are left out, a player gone for 30 s gets "out" (and zoning for
 -- a few seconds does not), nothing is written mid zone change, a knockout says where and by which monster, the tick
--- only looks every 5 s, text is escaped, the file is renamed .1 past 16 MB, and both overrides call the original. No
+-- only looks once a second, text is escaped, the file is renamed .1 past 16 MB, and both overrides call the original. No
 -- server; files go to a temp folder.
 --   luajit test_player_trail.lua <server dir> <server-addon dir>      (or python tests/test_world_monitor_addon_lua.py)
 local server = arg[1] or '.'
@@ -102,7 +102,7 @@ end
 ok(xi.playerTrail.tick(now) == 1, 'the first look writes one line (the bot is left out)')
 ok(last() == string.format('{"t":%d,"e":"m","n":"Kenny","zone":100,"x":-300,"y":2,"z":151,"l":37,"j":"WAR"}', now),
     string.format('a first line: area, rounded position, level and job (%s)', last()))
-ok(xi.playerTrail.tick(now + 2) == false, 'no second look within 5 s')
+ok(xi.playerTrail.tick(now) == false, 'no second look within the same second')
 
 now = now + 5
 ok(xi.playerTrail.tick(now) == 0, 'standing still writes nothing')

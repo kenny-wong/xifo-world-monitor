@@ -58,8 +58,10 @@ OWN_RETRY_S = 30                # a monitor that does not write the store tries 
 READ_MOST = 4 * 1024 * 1024     # bytes read from a log at one go (a long backlog is read over several calls)
 TRAIL_MOST = 20000              # points sent for one trail request at most (longer ranges are thinned)
 FLUSH_EVERY_S = 60              # (2.42.1) the store's files are written at most this often (and when the program ends)
-THIN_STEP_S = 30                # (2.42.1) thin/<day>: a point at least this often (the add-on writes one every 5 s moving)
+THIN_STEP_S = 30                # (2.42.1) thin/<day>: a point at least this often (moving, the add-on writes one every few seconds)
 HEAT_FILE = "heat.json.gz"      # (2.42.1) was heat.json
+FLOORS_V = 1                    # index.json "floors": the days' points have their floor from the whole walk
+MEND_S = 2.0                    # seconds of one go at putting old days' floors right (a long history takes minutes)
 LIVE_EVENTS = 200
 FAR_T = 4102444800              # 2100-01-01: "up to now" for a range that has no end
 NM_EVENT_KINDS = ("spawn", "death", "despawn", "drop", "slain")
@@ -350,6 +352,8 @@ class Store:
         self.folder = folder or paths.kit_file("logs", "atlas")
         self.maps = maps                # world_monitor_maps.Maps, to put each point on its area's map
         self.floors = floors            # zone -> {map: [y, ...]} (Nms.floor_heights), for the floor
+        self.walks = maps_info.Walks()  # the floor of each point from the walk it is part of
+        self.mending = maps_info.Walks()    # the same for the old days being put right (_refloor)
         self.nm_index = nm_index        # mob id -> (NM index, NM name), for the NM events
         self.keep_s = keep_s
         self.day_of = day_of
@@ -417,6 +421,7 @@ class Store:
         self._thin_missing()
         if self.index.get("v", 1) < INDEX_V:
             self._repair()
+        self._refloor()
         return True
 
     def release(self):
@@ -464,6 +469,7 @@ class Store:
             if not self._own():
                 self._follow()
                 return 0
+            self._refloor()
             sig = self.signature()
             if sig == self.sig:
                 self._flush_due()
@@ -551,17 +557,86 @@ class Store:
             self.index["days"].setdefault(key, {"play": 0, "names": []})
         return key, doc
 
-    def _place(self, rows):
+    def _place(self, rows, walks=None):
         """Each {zone, x, y, z} with its floor and spot on the area's map (map, c) when the client's maps are there."""
         maps = self.maps if self.maps is not None and self.maps.available() else None
         if maps is None:
             return rows
-        return maps_info.place_players(rows, maps, self.floors)
+        return maps_info.place_players(rows, maps, self.floors, walks)
+
+    def _refit(self, pts, floors):
+        """Moves stored points ([t, zone, x, y, z, map, px, py]) to the floors their walk now gives them. floors:
+        {(t, x, z): map} with x and z whole, as stored. Returns how many moved."""
+        if not floors:
+            return 0
+        first, moved, of_zone = min(k[0] for k in floors), 0, {}
+        for p in reversed(pts):
+            if p[0] < first:
+                break
+            mp = floors.get((p[0], p[2], p[4]))
+            if mp is None or mp == p[5]:
+                continue
+            if p[1] not in of_zone:
+                of_zone[p[1]] = {m["map"]: m for m in self.maps.maps_of(p[1])}
+            m = of_zone[p[1]].get(mp)
+            if m is None:
+                continue
+            px, py = maps_info.to_pixel(m, p[2], p[4])
+            on = 0 <= px < 512 and 0 <= py < 512
+            p[5], p[6], p[7] = (mp, round(px, 1), round(py, 1)) if on else (None, None, None)
+            moved += 1
+        return moved
+
+    def _refloor(self):
+        """Once (FLOORS_V): the days kept have each point's floor found again from the whole walk (before, a walk
+        could jump between floors, which broke its travel line), then the heatmap is made again from them. A long
+        history takes minutes, so each go works for MEND_S and the next read takes up after the last day done
+        (index "floors_to"): the program keeps answering meanwhile."""
+        if self.index.get("floors", 0) >= FLOORS_V or self.maps is None or not self.maps.available():
+            return
+        if not self.index["days"]:  # (nothing kept: no write, so the first read is still written at once)
+            self.index["floors"] = FLOORS_V
+            return
+        started = time.monotonic()
+        for key in sorted(self.index["days"]):
+            if key <= self.index.get("floors_to", ""):
+                continue
+            if time.monotonic() - started >= MEND_S:
+                return
+            held, moved = key in self.days, 0      # (held: being written, so the next flush writes it)
+            doc = self._day_key(key)[1]
+            for name, pts in (doc.get("p") or {}).items():
+                floors = {}
+                for p in pts:
+                    row = self._place([{"n": name, "t": p[0], "zone": p[1], "x": p[2], "y": p[3], "z": p[4]}],
+                                      self.mending)[0]
+                    for t, x, z, mp in row.get("walk") or []:
+                        floors[(t, int(x), int(z))] = mp
+                moved += self._refit(pts, floors)
+            if not held:                # (one day in memory at a time, however long the history)
+                if moved:
+                    _save_json(self._p("days", "%s.json.gz" % key), doc)
+                    self._write_thin(key, doc)
+                del self.days[key]
+            self.index["floors_to"] = key
+            self.index["floors_moved"] = self.index.get("floors_moved", 0) + moved
+            self.dirty = True
+            self.heat_rev += 1
+        moved = self.index.pop("floors_moved", 0)
+        self.index.pop("floors_to", None)
+        # (the heatmap keeps days that were dropped: it is made again only while it holds nothing older than these)
+        heat_play = sum(h.get("play", 0) for h in self.heat.get("names", {}).values())
+        whole = heat_play <= sum(d.get("play", 0) for d in self.index["days"].values()) + STAY_CAP_S
+        self.index["floors"] = FLOORS_V
+        self._flush()
+        if moved and whole:
+            self._rebuild_heat()
+        self.heat_rev += 1
 
     def _take_trail(self, events):
         pts = [ev for ev in events if ev["e"] in ("m", "ko") and isinstance(ev.get("n"), str)
                and _num(ev.get("zone")) is not None and _num(ev.get("x")) is not None and _num(ev.get("z")) is not None]
-        placed = {id(ev): row for ev, row in zip(pts, self._place([dict(ev) for ev in pts]))}
+        usable = {id(ev) for ev in pts}
         lastpt = self.state.setdefault("last", {})
         open_s = self.state.setdefault("open", {})
         for ev in events:
@@ -577,9 +652,9 @@ class Store:
                 self._close(name)
                 self._day(t)[1]["out"].append([t, name])
                 continue
-            if id(ev) not in placed:
+            if id(ev) not in usable:
                 continue
-            row = placed[id(ev)]
+            row = self._place([dict(ev)], self.walks)[0]    # (one by one: the walk grows point by point)
             c = row.get("c") or [None, None]
             on_map = c[0] is not None and 0 <= c[0] < 512 and 0 <= c[1] < 512
             if not on_map:
@@ -602,6 +677,8 @@ class Store:
             prev = lastpt.get(name)
             self._stay(name, t, prev, p)
             doc["p"].setdefault(name, []).append(p)
+            if row.get("walk"):         # (earlier points of the walk may belong to another floor after all)
+                self._refit(doc["p"][name], {(wt, int(wx), int(wz)): mp for wt, wx, wz, mp in row["walk"]})
             if _num(ev.get("l")) is not None:
                 doc.setdefault("lv", {}).setdefault(name, []).append([t, int(ev["l"]), ev.get("j") or ""])
             lastpt[name] = p
