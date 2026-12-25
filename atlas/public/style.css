@@ -48,7 +48,6 @@ h1, h2, h3 { margin: 0; }
 .world { cursor: grab; }
 
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-#map.panning .world { will-change: transform; } /* (monitor 2.99.1) only while it is moved (viewer.js panning): zooming would blur it */
 .tiles, .shapes, .markers { position: absolute; left: 0; top: 0; }
 .tiles img { position: absolute; display: block; max-width: none; image-rendering: auto; pointer-events: none; }
 .backdrop img { filter: saturate(0.95); }

@@ -38,10 +38,10 @@ test("the drawn shadows and sizes are the style sheet's", () => {
 test("dragging does no work that only a zoom needs", () => {
   const js = read("js/viewer.js");
   assert.match(js, /if \(s !== this\.drawnScale\) \{[^}]*setProperty\("--inv"/, "--inv is written on every drag step again");
-  // the kept layer is for moving only: left on, a zoom would be blurry
+  // one layer all the time, moved in whole screen pixels; will-change blanked the map in a big window
   assert.match(js, /this\.drawnScale = s;\s*this\.panning\(false\)/);
-  assert.match(css, /#map\.panning \.world \{ will-change: transform; \}/);
-  assert.equal((css.match(/\.world \{[^}]*will-change/g) || []).length, 1);
+  assert.match(js, /translate3d\(\$\{whole\(x\)\}px, \$\{whole\(y\)\}px, 0\) scale/);
+  for (const sheet of [css, ...others]) assert.doesNotMatch(sheet, /\.world \{[^}]*will-change/);
   // the drag's cursor stops at .world: inherited by every mark, each press would style them all again
   for (const sheet of [css, ...others]) {
     assert.match(sheet, /#map\.dragging\.panning, #map\.dragging\.panning::after \{ cursor: grabbing; \}/);

@@ -914,7 +914,9 @@ import world_monitor_walk as walk_info
 #   2.112.4 Commands tab checked against the server again: GM levels are the ones the game checks (the Phoenix module
 #          raises many), wrong or old notes put right, commands with a menu of their own are described by it
 #          (user, 2026-12-24: "recheck all command is still correct and exist")
-VERSION = "2.112.4"
+#   2.112.5 World map and Live Players: in a big window the map, its monsters and the menu no longer go blank for a moment
+#          when a drag starts or stops, and dragging is smoother (user, 2026-12-24: "still flashing at certain scale")
+VERSION = "2.112.5"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

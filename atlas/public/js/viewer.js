@@ -85,19 +85,23 @@ export class MapViewer {
 
   render() {
     const { x, y, s } = this.view;
-    this.layer.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    // The browser keeps the map as one drawn layer (translate3d) and slides it. Always, not only while dragging: making
+    // and dropping the layer blanked the map and the panels for some frames. No will-change: it draws the layer at full
+    // size however far you are zoomed out, more than the graphics memory a page gets in a big window. In whole screen
+    // pixels: on a part of one the layer is drawn again to keep its texts sharp.
+    const dpr = window.devicePixelRatio || 1, whole = (v) => Math.round(v * dpr) / dpr;
+    this.layer.style.transform = `translate3d(${whole(x)}px, ${whole(y)}px, 0) scale(${s})`;
     // only when the zoom changed: every mark's size hangs on --inv, so writing it made each drag step restyle them all
     if (s !== this.drawnScale) {
       this.drawnScale = s;
-      this.panning(false); // a kept layer is not drawn again at the new size: it would be blurry
+      this.panning(false);
       this.layer.style.setProperty("--inv", String(1 / s));
       this.el.dataset.zoom = zoomBand(s);
     }
     this.updateTiles();
   }
 
-  // While the map is only moved, the browser keeps it as one drawn layer and slides that (style.css, .panning),
-  // instead of drawing every shape, picture and name again in each frame.
+  // While the map is dragged or glides on, a clear cover lies over the marks (style.css, .panning).
   panning(on) {
     this.el.classList.toggle("panning", on);
   }
