@@ -190,8 +190,8 @@ The atlas's area maps and item icons come from your game client through the moni
 
 ### My stats
 
-Your character's own record, one of your characters at a time, on six pages: **Overview**, **Character**, **Maps**,
-**Teleports**, **Missions** and **Quests** (all but the first with a find box that takes English or Japanese):
+Your character's own record, one of your characters at a time, on seven pages: **Overview**, **Timeline**, **Character**,
+**Maps**, **Teleports**, **Missions** and **Quests** (all but the first two with a find box that takes English or Japanese):
 
 - **Totals**: monsters defeated, NMs beaten, knockouts, time online, time on the move, areas visited, quests and
   missions done.
@@ -202,6 +202,9 @@ Your character's own record, one of your characters at a time, on six pages: **O
 - **How fast you level**: a graph of each job's level against the hours you played on it (steeper is faster), with how
   long each level took and the average for each job. Click a job for the list: when you reached each level, and how long
   it took.
+- **Timeline**: every job's level by date from the day you made the character, and the hours you played each day. Levels
+  from before the travel log began are read from the launcher's and the character editor's backups, where there are any,
+  and drawn dashed.
 - **Character**: your gil, rank and rank points, the level of every job you have unlocked, every key item you hold, and
   every item you own with its count and which bags it is in; pick one bag to see only that, and how
   full it is. Point at an item to see it as the game shows it (slot, races, stats, level, jobs), what it is used for

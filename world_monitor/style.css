@@ -1256,10 +1256,26 @@ td.added { white-space: nowrap; }
 .lvj-bar i { width: 100%; border-radius: 2px 2px 0 0; }
 .lvj-bar:hover i { filter: brightness(1.3); }
 .lvj .me-table { width: 100%; }
-.lvj th.num { text-align: right; }
+.lvj th.num, .lvt th.num { text-align: right; }
 .lvj-play { margin: 4px 4px 8px; font-size: 11px; }
 #lvc-tip { position: fixed; z-index: 60; pointer-events: none; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 1.5; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); white-space: nowrap; }
 #lvc-tip[hidden] { display: none; }
+/* every job's level from the beginning (level-timeline.js) */
+.lvt { padding: 10px 14px 14px; min-height: 420px; }
+.lvt-keys { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 4px; font-size: 12px; }
+.lvt-keys span { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; cursor: default; }
+.lvt-keys span[data-job]:hover { background: var(--panel-2); }
+.lvt-keys i { width: 14px; height: 3px; border-radius: 2px; }
+.lvt-keys i.dash { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); }
+.lvt .lvc-job path.dash { stroke-dasharray: 5 5; }
+.lvt .lvc-job path.lead { stroke-width: 1; }
+.lvt-title { fill: var(--muted); font-size: 12px; }
+.lvt-day { stroke: none; }
+.lvt-none { fill: var(--panel-2); opacity: .55; }
+.lvt details { margin-top: 10px; font-size: 12px; }
+.lvt summary { cursor: pointer; color: var(--muted); }
+.lvt summary:hover { color: var(--text); }
+.lvt details table { max-width: 560px; }
 /* (2.71.0) missions and quests: every one with a tick, blocks flowing in columns */
 .view-me > * { flex: none; }   /* (the tab scrolls as a whole: no section is squeezed to the window) */
 .me-full { margin: 0 18px 12px; }

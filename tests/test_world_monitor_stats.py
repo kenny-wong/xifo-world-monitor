@@ -399,6 +399,7 @@ xi.mission.id =
     check(s1["lv"] == [[0, 30, "WAR"], [85, 31, "WAR"], [1005, 32, "WAR"]], "each level once over the days (%s)" % s1["lv"])
     check(s1["jobs"] == [{"job": "WAR", "play": 90, "steps": [[30, 0, 0], [31, 85, 85], [32, 1005, 90]]}],
           "levels by hours played over the days (%s)" % s1["jobs"])
+    check(s1["job_days"] == [["2026-12-01", {"WAR": 85}], ["2026-12-02", {"WAR": 5}]], "each day's play by job (%s)" % s1["job_days"])
     store.read.clear()
     ts.summary(store, "Kenny")
     check(store.read == [], "unchanged days are not read again")
@@ -456,6 +457,7 @@ xi.mission.id =
           "its quests and missions with names")
     check(len(out["nms"]) == 2 and out["time"]["online"] == 7200 and out["tracking_since"], "NMs, time online, tracking started")
     check(sorted(p["zone"] for p in out["places"]) == [100, 101], "its areas")
+    check(out["timeline"] == {"start": 10, "days": [], "early": []} and out["job_levels"] == [], "its timeline (%s)" % out["timeline"])
     check(mon.me(2)["char"]["name"] == "Alt" and mon.me(99)["char"]["name"] == "Kenny", "another character; an unknown id: the first")
     check(os.path.isfile(os.path.join(tmp, "mon-stats", "progress.json")), "its files in its own stats folder")
     mon.db.players = lambda: []

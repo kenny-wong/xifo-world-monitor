@@ -9,13 +9,14 @@ import { setupMaps } from './magic-maps.js';
 import { setupTeleports } from './teleports.js';
 import { $, area, esc, fmt, hours, region, share, tile, when } from './me-format.js';
 import { drawLevelChart } from './level-chart.js';
+import { drawTimeline } from './level-timeline.js';
 import { KEYS } from './site.js';
 import * as own from './me-own.js';
 
 const ASK_EVERY_MS = 30000;
 const KEY = `${KEYS}me-char:v1`;
 const PAGE_KEY = `${KEYS}me-page:v1`;
-const PAGES = ['overview', 'character', 'maps', 'teleports', 'missions', 'quests'];
+const PAGES = ['overview', 'timeline', 'character', 'maps', 'teleports', 'missions', 'quests'];
 
 // Quest and mission logs as the Japanese client names them (only the ones known for sure; the rest stay English)
 const LOG_JA = {
@@ -247,6 +248,7 @@ export function drawMe() {
   drawDeaths(data);
   drawPlaces(data);
   drawLevelChart($('#me-levels'), data.job_levels);
+  drawTimeline($('#me-timeline'), data);
   drawLists(data);
   own.drawPages(data);
 }

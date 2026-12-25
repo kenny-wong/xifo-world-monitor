@@ -71,6 +71,7 @@ import world_monitor_features as features_info
 import world_monitor_guide as guide_info
 import world_monitor_item_book as book_info
 import world_monitor_items as items_info
+import world_monitor_level_history as level_history
 import world_monitor_magic_maps as magic_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
@@ -929,7 +930,11 @@ import world_monitor_walk as walk_info
 #          long each level took and the average; click a job for the list of its levels. Level caps (a battlefield) no
 #          longer show as levels reached (user, 2026-12-25: "better graph to show your progress like how fast you
 #          level up by hours for each job")
-VERSION = "2.115.0"
+#   2.116.0 My stats: a Timeline page draws every job's level by date from the day you made your character, with the
+#          hours played each day under it. Levels from before the travel log come from the backups the launcher and the
+#          character editor made, dashed (user, 2026-12-25: "whole timeline to show how each job is leveling from the
+#          beginning")
+VERSION = "2.116.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1579,6 +1584,8 @@ class Monitor:
         # (2.70.0) the My stats tab's own files: the kit's logs/stats/ (kills, dates of quests done, day summaries)
         self.stats_dir = stats_dir or paths.kit_file("logs", "stats")
         self.stats_parts = None
+        self.level_store = None
+        self.backups_dir = paths.kit_file("backups")
         self.stats_lock = threading.Lock()
         self.quest_ids = self.mission_ids = None
         self.mission_chapters = {}
@@ -1912,6 +1919,18 @@ class Monitor:
                     print("[world monitor] reading the quest names from the game client failed: %s" % e, file=sys.stderr)
             return self.stats_parts
 
+    def level_backups(self):
+        """(2.116.0) Your jobs' levels from before the travel log (world_monitor_level_history.py), made once."""
+        with self.stats_lock:
+            if self.level_store is None:
+                self.level_store = level_history.LevelBackups(self.backups_dir, os.path.join(self.stats_dir, "level_backups.json"))
+            return self.level_store
+
+    def read_level_backups(self):
+        """Reads the backups from before the travel log began; only stats_loop does (a big one takes a moment)."""
+        since = [t for t in (self.stats()[2].summary(self.atlas_store(), p["name"])["since"] for p in self.db.players()) if t]
+        self.level_backups().ingest(self.db.players(), max(since) if since else time.time())
+
     def track_stats(self, now=None):
         """(2.70.0) Counts new kills and keeps the time each quest, mission and area of your characters first shows
         done (the database keeps no dates). Run once a minute (stats_loop) and when the tab asks."""
@@ -1931,6 +1950,10 @@ class Monitor:
                 self.track_stats()
             except Exception as e:
                 print("[world monitor] keeping your stats failed: %s" % e, file=sys.stderr)
+            try:
+                self.read_level_backups()
+            except Exception as e:
+                print("[world monitor] reading levels from the backups failed: %s" % e, file=sys.stderr)
             time.sleep(every)
 
     def me(self, char_id=None):
@@ -1983,6 +2006,8 @@ class Monitor:
             "deaths": deaths,
             "places": stats_info.places(zones, prog, trail, heat, zone_names),
             "job_levels": trail["jobs"],
+            "timeline": {"start": c["created"], "days": trail["job_days"],
+                         "early": self.level_backups().of(char_id, c["created"], trail["since"] or time.time())},
             "limit": stats_info.limit_breaks(quests, prog, trail["lv"], c["genkai"], self.quest_local),
             "quests": stats_info.quest_lists(quests, self.quest_ids, prog, enabled, self.quest_local),
             "missions": stats_info.mission_lists(missions, self.mission_ids, prog, c.get("nation_id"), enabled,

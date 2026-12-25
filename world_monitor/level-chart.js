@@ -6,7 +6,7 @@ import { esc, hours, when } from './me-format.js';
 // a line colour per job in the order the jobs were first seen, so a job keeps its colour; more jobs than colours: grey
 // (each line has its name at its end and in its row)
 const HUES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-const GREY = '#8b93a7';
+export const GREY = '#8b93a7';
 
 // ------------------------------------------------------------------ the sums
 // job_levels -> [{job, hue, play, pts: [{lvl, t, s, took}], from, to, ups, avg}]. s: seconds played on the job until
@@ -126,7 +126,7 @@ let shown = '';         // what is drawn, so a refresh with nothing new leaves t
 let at = null;
 const open = new Set(); // the jobs whose list of levels is unfolded
 
-function tipBox() {
+export function tipBox() {
   let tip = document.querySelector('#lvc-tip');
   if (!tip) {
     tip = document.createElement('div');
@@ -138,7 +138,7 @@ function tipBox() {
 }
 
 // beside the point x, y: above it, or below
-function showTip(html, x, y, below = false) {
+export function showTip(html, x, y, below = false) {
   const tip = tipBox();
   tip.innerHTML = html;
   tip.hidden = false;

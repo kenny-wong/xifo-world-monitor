@@ -505,8 +505,8 @@ class TrailStats:
         self.data = atlas_info._load_json(path, None) or {"v": 1, "days": {}}
 
     def summary(self, store, name):
-        """{"play", "move", "days", "first": {zone: t}, "lv": [...], "ko": [...], "jobs": job_levels, "since"} over
-        every day kept."""
+        """{"play", "move", "days", "first": {zone: t}, "lv": [...], "ko": [...], "jobs": job_levels, "job_days":
+        [[day, {job: seconds}]], "since"} over every day kept."""
         with store.lock:
             index_days = {k: v for k, v in store.index.get("days", {}).items() if name in (v.get("n") or {})}
             sigs = {k: json.dumps(v.get("n", {}).get(name)) for k, v in index_days.items()}
@@ -524,7 +524,7 @@ class TrailStats:
             if changed:
                 atlas_info._save_json(self.path, self.data)
             out = {"play": 0, "move": 0, "days": 0, "first": {}, "lv": [], "ko": [], "since": None}
-            jobs = []
+            jobs, used = [], []
             for k in sorted(index_days):
                 s = (self.data["days"].get(k) or {}).get("names", {}).get(name)
                 if not s:
@@ -540,9 +540,11 @@ class TrailStats:
                 out["lv"] += [r for r in s["lv"] if r[1] and r[2] and (r[2], r[1]) not in have]
                 out["ko"] += s["ko"]
                 jobs.append(s["jobs"])
+                used.append(k)
                 if out["since"] is None and s["first"]:
                     out["since"] = min(s["first"].values())
             out["jobs"] = job_levels(jobs)
+            out["job_days"] = [[k, {j: r[0] for j, r in day.items() if r[0]}] for k, day in zip(used, jobs)]
             return out
 
 

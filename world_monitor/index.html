@@ -243,6 +243,7 @@
   <!-- (2.72.0, user 2026-12-14: "May be seperate tab for quests and missions on my stats page") -->
   <div id="me-pages" class="me-pages" role="tablist" aria-label="My stats pages">
     <button type="button" role="tab" data-me-page="overview">Overview</button>
+    <button type="button" role="tab" data-me-page="timeline">Timeline</button>
     <button type="button" role="tab" data-me-page="character">Character</button>
     <button type="button" role="tab" data-me-page="maps">Maps <span class="me-pg-n" id="me-pg-maps"></span></button>
     <button type="button" role="tab" data-me-page="teleports">Teleports <span class="me-pg-n" id="me-pg-teleports"></span></button>
@@ -285,6 +286,11 @@
     </section>
   </div>
   </div>
+  <!-- each job's level by date, from the day the character was made (level-timeline.js) -->
+  <section class="panel me-full me-page lvt-page" data-page="timeline" aria-label="Timeline" hidden>
+    <div class="panel-head"><h2>Every job's level from the beginning</h2><span class="hint" id="lvt-hint"></span></div>
+    <div id="me-timeline" class="lvt scroll"></div>
+  </section>
   <!-- (2.100.0) jobs, key items and everything in the bags (character.js) -->
   <div class="me-page me-character" data-page="character" hidden>
     <p id="ch-note" class="notice" hidden></p>
