@@ -63,7 +63,7 @@ ROLES = [
     ("serv", "sigil", r"xi\.campaign\.sigil"),
     ("serv", "chocobo", r"xi\.rentalChocobo\.renterOnTrigger"),
     ("serv", "maps", r"xi\.maps\.onTrigger"),
-    ("serv", "store", r"xi\.armorStorage|xi\.eventStorage"),
+    ("serv", "store", r"xi\.armorStorage|xi\.eventStorage|xi\.porter_moogle"),
     ("serv", "titles", r"xi\.titleChanger"),
     ("serv", "assault", r"xi\.assault\.onMissionGiver|xi\.assault\.onRytaal"),
     ("serv", "gobbie", r"xi\.gobbieMysteryBox"),

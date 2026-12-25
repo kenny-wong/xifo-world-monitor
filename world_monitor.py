@@ -921,7 +921,9 @@ import world_monitor_walk as walk_info
 #   2.114.0 World map: an area's big map writes each NM's name beside its mark (where there is room; more as you zoom
 #          in), and NM marks lie above quest marks, which stand beside them (user, 2026-12-25: "Why Vaa Huja shown on the
 #          scanmap but not in the XIFO world map")
-VERSION = "2.114.0"
+#   2.114.1 World map: the towns' Porter Moogles are listed on the area maps ("Stores your gear", with the Abyssea
+#          expansion's people)
+VERSION = "2.114.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

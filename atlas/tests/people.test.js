@@ -65,4 +65,6 @@ test("the people made from the game's data are whole", { skip: !existsSync(dir) 
   }
   const mines = JSON.parse(readFileSync(new URL("234.json", dir), "utf8"));
   assert.ok(mines.p.some((x) => x.n === "Deegis" && x.k === "shop") && mines.p.some((x) => x.n === "Abd-al-Raziq" && x.r === "master" && x.c === 55));
+  const jeuno = JSON.parse(readFileSync(new URL("245.json", dir), "utf8"));
+  assert.ok(jeuno.p.some((x) => x.n === "Porter Moogle" && x.r === "store" && x.x === "abyssea"), "the gear storage moogle");
 });

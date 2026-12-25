@@ -41,7 +41,7 @@
   "atlas/tests/live.test.js": "4c26662fec4b633fbdabc73f5439ec7b21e909e2f9403549d6b550ab8749f0fb",
   "atlas/tests/look.test.js": "58dbe44891b54a17f19d65a04b9d21d537d0cc81d977e65067f681f90d77b6ac",
   "atlas/tests/mobs.test.js": "2e39f99d29de65cae5b12a3428abb565446142ec5daeb86d5fcacb1c1c489ceb",
-  "atlas/tests/people.test.js": "39e7ec69a168a83f6f2cfa1ee301268a5ab79b8a391b304c4301df1a66c72e38",
+  "atlas/tests/people.test.js": "47915931aab2aae7bce6d1be491841b4d7aa4a239f4e8c0e54e30b2837630f6c",
   "atlas/tests/pic-edge.test.js": "2d75d6acc1d467815b73f4f8936c9d5e00a8f1314035a24337ff65b22318e15a",
   "atlas/tests/points.test.js": "d1642db4dab96bef04888d3694a33ec6a9f66aaa793889038a4a4c7d568b9255",
   "atlas/tests/routes.test.js": "891d71dc1b4b5e6860e354ca67a2ae2c7cd49ac5d5b1ed58e1a2f06fa59a44ca",
