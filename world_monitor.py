@@ -909,7 +909,10 @@ import world_monitor_walk as walk_info
 #          boxes while the map glides on (user, 2026-12-24: "When I drag the world and hover the mobs, the mob and menu is flashing")
 #   2.112.2 World map: monster pictures no longer jump and names no longer blink when the map is moved; they are laid out
 #          again only when you zoom or switch something on or off (user, 2026-12-24: "still have flashing issue")
-VERSION = "2.112.2"
+#   2.112.4 Commands tab checked against the server again: GM levels are the ones the game checks (the Phoenix module
+#          raises many), wrong or old notes put right, commands with a menu of their own are described by it
+#          (user, 2026-12-24: "recheck all command is still correct and exist")
+VERSION = "2.112.4"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

@@ -9,6 +9,10 @@ Where the list comes from (nothing is changed, the files are only read):
   * <server>/modules/custom/late/help_command.lua: the !help lines, used as usage lines and topics.
   * <kit>/world_monitor/commands_notes.json: hand-written notes (how to use it, what it does, an example, a warning)
     for the commands people use most, and the group each command is shown under.
+  * a command file may describe its command itself, in a `<table>.menu = { group, what, how, effect, warn }` table:
+    used where the notes file says nothing.
+  * the GM level (and parameters) a loaded module gives a command after its file has loaded, such as the tier table in
+    modules/phoenix/lua/commands/gm_command_tiers.lua: the game checks that level, not the one in the command's file.
 
 DOM-free and tested by tests/test_world_monitor_commands.py.
 """
@@ -29,7 +33,89 @@ PARAM_KINDS = {"s": "word", "i": "number", "d": "decimal number", "b": "the rest
 _PERMISSION = re.compile(r"permission\s*=\s*(\d+)")
 _PARAMETERS = re.compile(r"parameters\s*=\s*['\"]([a-z]*)['\"]")
 _REQUIRE = re.compile(r"require\s*[(,]?\s*['\"](modules/[\w/]+)['\"]")
+_TIERS = re.compile(r"\blocal\s+commandTiers\s*=\s*(?=\{)")
+_SET_PROP = re.compile(r"^\s*xi\.commands\.(\w+)\.cmdprops\.(permission|parameters)\s*=\s*(\d+|'[a-z]*')", re.M)
+_LUA_TOKEN = re.compile(r"""--[^\n]*|\s+|(?P<str>'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")|(?P<num>\d+)|(?P<name>[A-Za-z_][\w.]*)|(?P<mark>.)""")
 _REGISTER = re.compile(r"registerCommand\s*[(,]\s*(?:(['\"])(\w+)\1|([\w.]+))\s*,\s*(\{|[\w.]+)?")
+
+
+# ---------------------------------------------------------------- a table written out in a Lua file
+def lua_table(text, at):
+    """The Lua table that starts at text[at] ('{'), as a dict (items without a key get 1, 2, 3 ...). Text, whole
+    numbers, names (kept as words) and tables inside it; None when it does not end."""
+    tokens = ((m.lastgroup, m.group()) for m in _LUA_TOKEN.finditer(text, at) if m.lastgroup)
+    back = []
+
+    def take():
+        return back.pop() if back else next(tokens)
+
+    def value(kind, token):
+        if kind == "str":
+            return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), token[1:-1])
+        if kind == "num":
+            return int(token)
+        return table() if token == "{" else token
+
+    def table():
+        out, count = {}, 0
+        while True:
+            kind, token = take()
+            if token == "}":
+                return out
+            if token in (",", ";"):
+                continue
+            if token == "[":
+                key = value(*take())
+                take()                      # ]
+                take()                      # =
+                out[key] = value(*take())
+                continue
+            if kind == "name":
+                after = take()
+                if after[1] == "=":
+                    out[token] = value(*take())
+                    continue
+                back.append(after)
+            count += 1
+            out[count] = value(kind, token)
+
+    try:
+        return table() if take()[1] == "{" else None
+    except (StopIteration, TypeError, RecursionError):
+        return None
+
+
+def rows(table):
+    """The items without a key of a lua_table() dict, in order."""
+    return [table[k] for k in sorted(k for k in table if isinstance(k, int))] if isinstance(table, dict) else []
+
+
+def menu_note(text, var):
+    """(note, group) from `<var>.menu = {...}`, the command's own description of itself; (None, None) without one."""
+    m = re.search(r"^\s*%s\.menu\s*=\s*(?=\{)" % re.escape(var), text, re.M)
+    menu = lua_table(text, m.end()) if m else None
+    if not menu or not isinstance(menu.get("what"), str):
+        return None, None
+    note = {k: menu[k] for k in ("what", "effect", "warn") if isinstance(menu.get(k), str)}
+    how = [[r[1], r[2] if isinstance(r.get(2), str) else ""] for r in rows(menu.get("how"))
+           if isinstance(r, dict) and isinstance(r.get(1), str)]
+    if how:
+        note["how"] = how
+    group = menu.get("group")
+    return note, group if isinstance(group, str) else None
+
+
+def prop_changes(text):
+    """[(command name, 'permission' | 'parameters', value)] a module file sets on commands after they load."""
+    out = []
+    m = _TIERS.search(text)
+    if m and "cmdprops.permission" in text:
+        for level, names in (lua_table(text, m.end()) or {}).items():
+            if isinstance(level, int):
+                out += [(n, "permission", level) for n in rows(names) if isinstance(n, str)]
+    for name, prop, value in _SET_PROP.findall(text):
+        out.append((name, prop, int(value) if prop == "permission" else value.strip("'")))
+    return out
 
 
 # ---------------------------------------------------------------- one file's header and props
@@ -216,8 +302,14 @@ def parse_module(text, source):
         for line in usage_lines(text, name):
             if line not in usage:
                 usage.append(line)
-        out.append({"name": name, "level": level, "params": params, "summary": summary, "details": details[:40],
-                    "usage": usage, "source": source, "kind": "module", "table": var if var and var != "{" else None})
+        cmd = {"name": name, "level": level, "params": params, "summary": summary, "details": details[:40],
+               "usage": usage, "source": source, "kind": "module", "table": var if var and var != "{" else None}
+        note, group = menu_note(text, cmd["table"]) if cmd["table"] else (None, None)
+        if note:
+            cmd["menu"] = note
+            if group:
+                cmd["menu_group"] = group
+        out.append(cmd)
     return out
 
 
@@ -330,13 +422,14 @@ def parse_log(text):
     return out
 
 
-def author_classes(first_dates, phoenix_emails, me, xifo_start):
+def author_classes(first_dates, phoenix_emails, me, xifo_start, also=()):
     """email -> 'mine' | 'xifo' | 'phoenix' | 'lsb'.
+    also: other e-mail addresses of yours.
     XIFO's people are the ones whose first commit in the history comes on or after XIFO's first commit; Phoenix's are
     the people who made modules/phoenix; everyone else came with LandSandBoat."""
     out = {}
     for email, first in first_dates.items():
-        if me and email == me:
+        if (me and email == me) or email in also:
             out[email] = "mine"
         elif first >= xifo_start:
             out[email] = "xifo"
@@ -372,9 +465,10 @@ def git_history(server):
 
 def _read_history(server):
     # (2.10.7) the git commands run side by side: one after another they took 2.3 s, side by side about 0.6 s
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         me_job = pool.submit(_git, server, "config", "user.email")
-        authors_job = pool.submit(_git, server, "log", "--format=%ae|%ad", "--date=short")
+        name_job = pool.submit(_git, server, "config", "user.name")
+        authors_job = pool.submit(_git, server, "log", "--format=%ae|%ad|%an", "--date=short")
         subjects_job = pool.submit(_git, server, "log", "--format=%ad|%s", "--date=short")
         phoenix_job = pool.submit(_git, server, "log", "--format=%ae", "--", "modules/phoenix*")
         commits_job = pool.submit(_git, server, "log", "--name-only", "--format=@%ae|%ad|%s", "--date=short",
@@ -384,10 +478,16 @@ def _read_history(server):
     except Exception:
         me = ""
     try:
-        first_dates = {}
+        name = name_job.result().strip()
+    except Exception:
+        name = ""
+    try:
+        first_dates, also = {}, set()
         for line in authors_job.result().splitlines():
-            email, _, date = line.partition("|")
+            email, date, author = (line.split("|", 2) + ["", ""])[:3]
             email = email.lower()
+            if name and author == name:
+                also.add(email)             # an older address of yours (a commit keeps the one it was made with)
             if date and (email not in first_dates or date < first_dates[email]):
                 first_dates[email] = date
         starts = [ln for ln in subjects_job.result().splitlines()
@@ -397,7 +497,7 @@ def _read_history(server):
         commits = parse_log(commits_job.result())
     except Exception:
         return None
-    classes = author_classes(first_dates, phoenix_emails, me, xifo_start)
+    classes = author_classes(first_dates, phoenix_emails, me, xifo_start, also)
     added, changed = {}, {}
     for email, date, _subject, paths in commits:            # newest first: the last "added" seen is the oldest
         cls = classes.get(email, "lsb")
@@ -451,7 +551,7 @@ def read_commands(server, notes=None, history="git"):
     if history == "git":
         history = git_history(server)
     rel = lambda p: os.path.relpath(p, server).replace("\\", "/")  # noqa: E731
-    found, errors = {}, []
+    found, errors, changes = {}, [], []
 
     stock_dir = os.path.join(server, "scripts", "commands")
     try:
@@ -472,6 +572,7 @@ def read_commands(server, notes=None, history="git"):
         except OSError as e:
             errors.append("%s: %s" % (rel(path), e))
             continue
+        changes += [(n, prop, value, rel(path)) for n, prop, value in prop_changes(text)]
         if "registerCommand" not in text:
             continue
         tables = {}
@@ -487,6 +588,15 @@ def read_commands(server, notes=None, history="git"):
             if cmd["name"] in found:
                 cmd["replaces"] = found[cmd["name"]]["source"]
             found[cmd["name"]] = cmd
+
+    # a level set after the files loaded is the one the game checks
+    for name, prop, value, source in changes:
+        for cmd in found.values():
+            if name == cmd["name"] or name in cmd.get("aliases", []):
+                if prop == "parameters":
+                    cmd["params"] = value
+                else:
+                    cmd["level"], cmd["level_by"] = value, source
 
     help_path = os.path.join(server, "modules", "custom", "late", "help_command.lua")
     try:
@@ -521,8 +631,9 @@ def read_commands(server, notes=None, history="git"):
             cmd["help"] = info["lines"]
         cmd["param_kinds"] = describe_params(cmd["params"])
         set_origin(cmd, history, notes.get("origins") or {})
-        cmd["group"] = group_of.get(name) or guess_group(cmd)
-        note = hand.get(name)
+        menu, menu_group = cmd.pop("menu", None), cmd.pop("menu_group", None)
+        cmd["group"] = group_of.get(name) or menu_group or guess_group(cmd)
+        note = hand.get(name) or menu
         if note:
             cmd["note"] = note
         cmd["level"] = max(0, min(MAX_LEVEL, cmd["level"]))

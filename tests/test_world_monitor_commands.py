@@ -189,6 +189,63 @@ check(r["origins_from"] == "folder" and by["zone"]["origin"] == "xifo" and by["t
 r2 = wmc.read_commands(os.path.join(server, "missing"), notes, history=None)
 check(r2["commands"] == [] and r2["errors"], "a wrong server folder: nothing, and an error that says so")
 
+print("== levels set by a module, and a command's own menu table")
+late = tempfile.mkdtemp()
+write(late, "scripts/commands/zone.lua", "local c = {}\nc.cmdprops = { permission = 1, parameters = 's' }\n")
+write(late, "scripts/commands/costume.lua", "local c = {}\nc.cmdprops = { permission = 1, parameters = 'i' }\n")
+write(late, "modules/init.txt", "phoenix/lua\ncustom/lua\n")
+write(late, "modules/phoenix/lua/gm_command_tiers.lua", """local m = Module:new('tiers')
+local commandTiers =
+{
+    [3] = { 'zone', 'th' }, -- a comment with a } in it
+    [4] =
+    {
+        'costume',
+    },
+}
+m:addOverride('xi.server.onServerStart', function()
+    for level, names in pairs(commandTiers) do
+        for _, name in ipairs(names) do
+            xi.commands[name].cmdprops.permission = level
+        end
+    end
+
+    xi.commands.costume.cmdprops.parameters = 'is'
+end)
+return m
+""")
+write(late, "modules/custom/lua/own.lua", """local c = {}
+c.cmdprops = { permission = 0, parameters = 's' }
+c.menu =
+{
+    group = 'Your character',
+    what = 'Does my thing.',
+    how = { { '!own <name>', 'do it' }, { '!own' } },
+    choices = { 'a', 'b' },
+    effect = 'Changes you.',
+}
+xi.module.registerCommand('own', c)
+local th = {}
+th.cmdprops = { permission = 0, parameters = '' }
+xi.module.registerCommand('th', th)
+""")
+r3 = wmc.read_commands(late, {}, history=None)
+by3 = {c["name"]: c for c in r3["commands"]}
+check(by3["zone"]["level"] == 3 and by3["zone"]["level_by"] == "modules/phoenix/lua/gm_command_tiers.lua",
+      "the tier table's level wins over the command's file, and says which file set it")
+check(by3["costume"]["level"] == 4 and by3["costume"]["params"] == "is", "a tier level and changed parameters")
+check(by3["th"]["level"] == 3 and by3["own"]["level"] == 0 and "level_by" not in by3["own"],
+      "a module command in the table is changed too, the others are not")
+check(by3["own"]["note"] == {"what": "Does my thing.", "effect": "Changes you.",
+                             "how": [["!own <name>", "do it"], ["!own", ""]]}
+      and by3["own"]["group"] == "Your character" and "menu" not in by3["own"],
+      "the menu table is the note and the group (%s)" % by3["own"].get("note"))
+r4 = wmc.read_commands(late, {"commands": {"own": {"what": "By hand."}},
+                              "groups": {"Games and events": ["own"]}}, history=None)
+own = {c["name"]: c for c in r4["commands"]}["own"]
+check(own["note"] == {"what": "By hand."} and own["group"] == "Games and events", "the notes file wins over the menu")
+check(wmc.lua_table("{ 'a',", 0) is None, "a table that does not end: None")
+
 print("== where each command comes from (a stand-in git history)")
 repo = tempfile.mkdtemp()
 
@@ -217,6 +274,9 @@ commit({"modules/custom/lua/squad.lua": lua % 0 + "xi.module.registerCommand('sq
 commit({"modules/custom/lua/gearup.lua": lua % 0 + "xi.module.registerCommand('gearup', c)\n"},
        "me@example.com", "Me", "2026-12-01", "Add !gearup")
 commit({"scripts/commands/late_lsb.lua": lua % 1}, "dev@lsb.example", "LSB dev", "2026-11-20", "An LSB command merged later")
+subprocess.run(["git", "-C", repo, "config", "user.name", "Me"], check=True)
+commit({"modules/custom/lua/early.lua": lua % 0 + "xi.module.registerCommand('early', c)\n"},
+       "me-old@example.org", "Me", "2026-12-02", "Add !early")
 write(repo, "modules/custom/lua/fresh.lua", lua % 0 + "xi.module.registerCommand('fresh', c)\n")   # not committed
 hist = wmc.git_history(repo)
 check(hist is not None and hist["xifo_start"] == "2026-11-14", "XIFO's start: its first 'XI: Forever Offline' commit")
@@ -227,6 +287,7 @@ check(g["skip"]["origin"] == "xifo" and g["squad"]["origin"] == "xifo", "XIFO, a
 check(g["late_lsb"]["origin"] == "lsb", "an LSB author's command merged after XIFO started is still LSB")
 check(g["gearup"]["origin"] == "mine" and g["gearup"]["origin_how"] == "git", "your own commit (your git e-mail)")
 check(g["fresh"]["origin"] == "mine" and g["fresh"]["origin_how"] == "new", "a file not committed yet is self-made")
+check(g["early"]["origin"] == "mine", "your commit under an older e-mail address (the same author name)")
 check(g["capallskills"].get("changed_by") == ["xifo"] and "changed_by" not in g["zone"], "an LSB command XIFO changed later")
 check(wmc.read_commands(repo, {"origins": {"zone": "phoenix"}})["commands"][0] is not None
       and {c["name"]: c for c in wmc.read_commands(repo, {"origins": {"zone": "phoenix"}})["commands"]}["zone"]["origin"] == "phoenix",

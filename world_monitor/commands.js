@@ -175,6 +175,7 @@ function drawDetail() {
       ${others ? `<dt>Also typed as</dt><dd>${others}</dd>` : ''}
       <dt>Group</dt><dd>${esc(c.group)}</dd>
       <dt>File</dt><dd><code>${esc(c.source)}</code></dd>
+      ${c.level_by ? `<dt>GM level set by</dt><dd><code>${esc(c.level_by)}</code></dd>` : ''}
       ${c.replaces ? `<dt>Replaces</dt><dd><code>${esc(c.replaces)}</code></dd>` : ''}
     </dl>`;
   box.querySelector('.copy').addEventListener('click', async (e) => {
