@@ -10,6 +10,7 @@ import { setupTeleports } from './teleports.js';
 import { $, area, esc, fmt, hours, region, share, tile, when } from './me-format.js';
 import { drawLevelChart } from './level-chart.js';
 import { drawTimeline } from './level-timeline.js';
+import { drawSkills, setupTimelineViews } from './skill-cards.js';
 import { KEYS } from './site.js';
 import * as own from './me-own.js';
 
@@ -249,6 +250,7 @@ export function drawMe() {
   drawPlaces(data);
   drawLevelChart($('#me-levels'), data.job_levels);
   drawTimeline($('#me-timeline'), data);
+  drawSkills($('#me-skills'), data.skills, data.timeline?.start, data.now, own.NO_SKILLS);
   drawLists(data);
   own.drawPages(data);
 }
@@ -299,6 +301,7 @@ export function setupMe() {
   setupMaps(() => data?.char?.id);
   setupCharacter();
   setupTeleports();
+  setupTimelineViews($('#lvt-show'));
   $('#me-head').addEventListener('change', (e) => {
     if (e.target.id !== 'me-char') return;
     charId = Number(e.target.value) || null;

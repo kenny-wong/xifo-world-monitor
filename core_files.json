@@ -56,6 +56,7 @@
   "tests/test_world_monitor_levels.py": "afad69a873ecdc45ffc047a7ef76ef99eab5e58fbccc14738210932ec2b1c668",
   "tests/test_world_monitor_nm_sort.py": "97718cac489b11f98cd50a05d90fc8970aec22d2f07d95c9c181507e9b9bea51",
   "tests/test_world_monitor_own_names.py": "1e80ee9eca484511564c6db273971e4a627ae34910095c08ac35cd00b018ec3f",
+  "tests/test_world_monitor_skills.py": "e0daa064db033ecd375ddb7fddeae1058181e499e6183b485ca96fb8087f6b80",
   "tests/test_world_monitor_wiki.py": "8491cbfdd7dd192a0cb0fe36c82ccbc67c49995e251db5879c77b07385f6ecc7",
   "tools/make_item_book.py": "3a422cc98471ea0b25a51a4f1d4fdec6776fa65661ba6ef64eb2963839752d92",
   "tools/make_nm_floors.py": "38a858870a07cde6c1d2f04edd5e8bb6e1f569bf02ad6ac742339edaa2e23d2d",
@@ -74,11 +75,12 @@
   "world_monitor/map-pop.js": "7175a106616e61cf3b57b507adc7ed2b6f2e25a8ee8d6cc7c5e292292fc06ab0",
   "world_monitor/map-zoom.js": "190a986c7ac0c64b8ac35b20d16430301d0f14e9dea4d3881b8bf061b5382a68",
   "world_monitor/me-format.js": "938aafcef0ad776ecd1092b4f244029688bd7b46f79bdcc0d57dc0f49b20be2a",
-  "world_monitor/me.js": "15f63ab7ccdcb19d35bad5822b243ff07adb0eb366465136f5cbd33612d8aadf",
+  "world_monitor/me.js": "4b5581c810b78351338910463384095940edc4d74668a3a89acae96f9f826cda",
   "world_monitor/nm-sort.js": "55fd8112bc348b0c37ddf855a85242ed153e0c3e2d94b32418f3fb5e6c7dfd9c",
   "world_monitor/nm-text.js": "f9168fcf272c29b693a3da43444074f3c801e18647a89385fc6116ee3e076096",
   "world_monitor/nms.js": "db5386a35e2237ed327a688b567d466eaf02d31f1463d364e566a32f04856d1c",
   "world_monitor/regions.js": "5c4414383314cacbe1c591a6967bb91ed31f6be5797a61de760193faa0e3c7af",
+  "world_monitor/skill-cards.js": "1225224ea8c179ad75650c2a1ceaeb9976a402ee2dec9116e81130b490295246",
   "world_monitor/teleports.js": "6b086401fd9fbfb5f9f4432bfc67669888fceb59841c5d3f3b3f4e2d14f03134",
   "world_monitor_atlas.py": "1bd540d3e2b6b5497661987fa8cd7e4550ddbac3f8f839ef2fef732200162ba4",
   "world_monitor_guide.py": "58bc23ce86ba0f4b38436dc78e0709378cace33b2e0ac7021ab4ab359f3a21a4",
@@ -86,6 +88,7 @@
   "world_monitor_items.py": "ec3cef55ee1e60776bd4f8a4085e2172e4334cb444d1088ae7959b24e8a1310c",
   "world_monitor_maps.py": "efd62594c1424198f7ca90c07898f9aaeb522c916359f19194bb5264abd84219",
   "world_monitor_nms.py": "498dd258f4c2505329874df7c9c450fc82960c512e3d8db317453b0133e4aab7",
+  "world_monitor_skills.py": "815b3536e9742200c647faa7095a6238bf9f8bf2d771260d7e0376607e2fb554",
   "world_monitor_stats.py": "67469c83bcfc70b4f0359051e5845b8fac7f0e0f7f20fce9e851152000a0be8c"
  }
 }

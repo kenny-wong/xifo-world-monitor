@@ -432,6 +432,15 @@ xi.mission.id =
         def zones(self):
             return names
 
+        def job_levels(self, cid):
+            return {"WAR": 52}
+
+        def skill_values(self, cid):
+            return {"s3": 100.5, "s48": 12.0, "gil": 700}, {48: 1}
+
+        def query(self, sql, args=()):
+            return [(0,)]
+
         def char_stats(self, cid):
             if cid != 1:
                 return {"id": 2, "name": "Alt", "nation": "Bastok", "nation_id": 1, "zone": 0, "playtime": 0, "created": None,
@@ -458,6 +467,12 @@ xi.mission.id =
     check(len(out["nms"]) == 2 and out["time"]["online"] == 7200 and out["tracking_since"], "NMs, time online, tracking started")
     check(sorted(p["zone"] for p in out["places"]) == [100, 101], "its areas")
     check(out["timeline"] == {"start": 10, "days": [], "early": []} and out["job_levels"] == [], "its timeline (%s)" % out["timeline"])
+    check(out["skills"]["live"] is None and not any(c["pts"] for c in out["skills"]["cards"]), "no skills before the first look")
+    mon.backups_dir = os.path.join(tmp, "no-backups")
+    mon.track_skills(5000)
+    cards = {c["key"]: c for c in mon.me()["skills"]["cards"]}
+    check(cards["s3"]["pts"] == [[10, 0], [5000, 100.5]] and cards["gil"]["v"] == 700, "then its skills and gil (%s)" % cards["s3"])
+    check(cards["s48"]["cap"] == 20 and cards["s49"]["pts"] == [], "a craft's cap goes by its rank; one not begun is listed")
     check(mon.me(2)["char"]["name"] == "Alt" and mon.me(99)["char"]["name"] == "Kenny", "another character; an unknown id: the first")
     check(os.path.isfile(os.path.join(tmp, "mon-stats", "progress.json")), "its files in its own stats folder")
     mon.db.players = lambda: []

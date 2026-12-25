@@ -288,8 +288,9 @@
   </div>
   <!-- each job's level by date, from the day the character was made (level-timeline.js) -->
   <section class="panel me-full me-page lvt-page" data-page="timeline" aria-label="Timeline" hidden>
-    <div class="panel-head"><h2>Every job's level from the beginning</h2><span class="hint" id="lvt-hint"></span></div>
+    <div class="panel-head"><h2 id="lvt-title"></h2><div id="lvt-show" class="seg" role="group" aria-label="Timeline: show"></div><span class="hint" id="lvt-hint"></span></div>
     <div id="me-timeline" class="lvt scroll"></div>
+    <div id="me-skills" class="skc scroll" hidden></div>
   </section>
   <!-- (2.100.0) jobs, key items and everything in the bags (character.js) -->
   <div class="me-page me-character" data-page="character" hidden>

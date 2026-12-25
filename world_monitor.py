@@ -72,6 +72,8 @@ import world_monitor_guide as guide_info
 import world_monitor_item_book as book_info
 import world_monitor_items as items_info
 import world_monitor_level_history as level_history
+import world_monitor_skill_caps as skill_caps
+import world_monitor_skills as skills_info
 import world_monitor_magic_maps as magic_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
@@ -934,7 +936,12 @@ import world_monitor_walk as walk_info
 #          hours played each day under it. Levels from before the travel log come from the backups the launcher and the
 #          character editor made, dashed (user, 2026-12-25: "whole timeline to show how each job is leveling from the
 #          beginning")
-VERSION = "2.116.0"
+#   2.117.0 My stats: the Timeline page has a second view, "Skills, crafts and more": a small graph for fishing and each
+#          craft, each weapon, defence and magic skill (with its cap for your jobs), gil, rank, conquest points, fame,
+#          monsters defeated and knockouts, with the gain of the last 7 days. The time before this version comes from
+#          backups, dashed; from now on every change is kept (user, 2026-12-25: "add other skill like crafting,
+#          fishing, and anything worth")
+VERSION = "2.117.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1388,6 +1395,22 @@ class Database:
             return {}
         return {j.upper(): int(v) for j, v in zip(JOB_COLUMNS, rows[0]) if v}
 
+    def skill_values(self, char_id):
+        """(2.117.0) (the numbers of the Timeline page's skills now, {craft skill id: rank}) of one character."""
+        def one(table, cols):
+            try:
+                rows = self.query("SELECT %s FROM %s WHERE charid = ?" % (", ".join(cols), table), (char_id,))
+            except Exception:       # (a server without one of these columns)
+                return None
+            return dict(zip(cols, rows[0])) if rows else None
+        nation = self.query("SELECT nation FROM chars WHERE charid = ?", (char_id,))
+        skills = self.query("SELECT skillid, value, rank FROM char_skills WHERE charid = ?", (char_id,))
+        gil = self.query("SELECT quantity FROM char_inventory WHERE charid = ? AND location = 0 AND slot = 0 AND itemId = 65535", (char_id,))
+        values = level_history.values_of([r[:2] for r in skills], one("char_profile", level_history.NATION_RANK + level_history.FAMES),
+                                         one("char_points", level_history.NATION_CP), one("char_history", ("enemies_defeated", "times_knocked_out")),
+                                         gil[0][0] if gil else None, int(nation[0][0]) if nation else None)
+        return values, {int(i): int(rank or 0) for i, _, rank in skills if i >= 48}
+
     def progress_bits(self, char_id):
         """(2.70.0) (quests, missions, zones) bit fields of one character, or None."""
         rows = self.query("SELECT quests, missions, zones FROM chars WHERE charid = ?", (char_id,))
@@ -1585,6 +1608,8 @@ class Monitor:
         self.stats_dir = stats_dir or paths.kit_file("logs", "stats")
         self.stats_parts = None
         self.level_store = None
+        self.skill_log = None
+        self.skill_table = None
         self.backups_dir = paths.kit_file("backups")
         self.stats_lock = threading.Lock()
         self.quest_ids = self.mission_ids = None
@@ -1931,6 +1956,40 @@ class Monitor:
         since = [t for t in (self.stats()[2].summary(self.atlas_store(), p["name"])["since"] for p in self.db.players()) if t]
         self.level_backups().ingest(self.db.players(), max(since) if since else time.time())
 
+    def skill_store(self):
+        """(2.117.0) Your skills, gil, fame and so on over time (world_monitor_skills.py), made once."""
+        with self.stats_lock:
+            if self.skill_log is None:
+                self.skill_log = skills_info.SkillLog(os.path.join(self.stats_dir, "skill_values.json"))
+            return self.skill_log
+
+    def track_skills(self, now=None):
+        """Keeps what changed since the last look; before the first one, what the backups say goes in (stats_loop)."""
+        log = self.skill_store()
+        players = [dict(p, nation=(self.db.query("SELECT nation FROM chars WHERE charid = ?", (p["id"],)) or [[None]])[0][0])
+                   for p in self.db.players()]
+        level_history.read_values(self.backups_dir, log, players)
+        for p in players:
+            log.look(p["id"], self.db.skill_values(p["id"])[0], now or time.time())
+
+    def skill_cards(self, char_id, created):
+        if self.skill_table is None:
+            self.skill_table = skill_caps.read_caps(self.paths["server"])
+        values, ranks = self.db.skill_values(char_id)
+        caps = skill_caps.caps_for(self.db.job_levels(char_id), self.skill_table)
+        caps.update({skills_info.skill_key(i): (skills_info.craft_cap(r), "") for i, r in ranks.items() if i <= 57})
+        log = self.skill_store()
+        if (log.data["chars"].get(str(char_id)) or {}).get("live"):     # (the backups go in first)
+            log.look(char_id, values, time.time())
+        return log.of(char_id, caps, created)
+
+    def me_skills(self, char_id, created):
+        try:
+            return self.skill_cards(char_id, created)
+        except Exception as e:      # (the rest of the page does without)
+            print("[world monitor] reading your skills failed: %s" % e, file=sys.stderr)
+            return None
+
     def track_stats(self, now=None):
         """(2.70.0) Counts new kills and keeps the time each quest, mission and area of your characters first shows
         done (the database keeps no dates). Run once a minute (stats_loop) and when the tab asks."""
@@ -1954,6 +2013,10 @@ class Monitor:
                 self.read_level_backups()
             except Exception as e:
                 print("[world monitor] reading levels from the backups failed: %s" % e, file=sys.stderr)
+            try:
+                self.track_skills()
+            except Exception as e:
+                print("[world monitor] keeping your skills failed: %s" % e, file=sys.stderr)
             time.sleep(every)
 
     def me(self, char_id=None):
@@ -2006,6 +2069,7 @@ class Monitor:
             "deaths": deaths,
             "places": stats_info.places(zones, prog, trail, heat, zone_names),
             "job_levels": trail["jobs"],
+            "skills": self.me_skills(char_id, c["created"]),
             "timeline": {"start": c["created"], "days": trail["job_days"],
                          "early": self.level_backups().of(char_id, c["created"], trail["since"] or time.time())},
             "limit": stats_info.limit_breaks(quests, prog, trail["lv"], c["genkai"], self.quest_local),

@@ -7,6 +7,7 @@ import { $, esc, fmt, hours, tile, when } from './me-format.js';
 
 export const KILL_LEVELS = true;        // the kill log knows each monster's level: a column in both its tables
 export const NO_CHARACTER = 'No character of yours in the game database yet.';
+export const NO_SKILLS = 'Restart the monitor to see your skills: it is older than this page';
 export const HERE = ' on this server';  // after "No missions" and "No quests"
 
 // ------------------------------------------------------------------ the head
