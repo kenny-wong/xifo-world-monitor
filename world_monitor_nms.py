@@ -867,22 +867,75 @@ def item_link(name):
     return "https://www.bg-wiki.com/index.php?search=%s&title=Special%%3ASearch&go=Go" % urllib.parse.quote_plus(name)
 
 
+# (2026-12-24) The server's names are not always the wikis': "NoMho Crimsonarmor" is No'Mho Crimsonarmor there, and
+# "Kirin ER" is a copy of Kirin. tools/make_wiki_names.py lists what differs; the World map's cards read it too.
+WIKI_NAMES = os.path.join(HERE, "atlas", "public", "game", "wiki.json")
+# wiki -> (the key the page knows it by, a page's address, the search's address)
+WIKIS = {"bg": ("bgwiki", "https://www.bg-wiki.com/ffxi/%s", "https://www.bg-wiki.com/index.php?search=%s"),
+         "ffx": ("ffxiclopedia", "https://ffxiclopedia.fandom.com/wiki/%s",
+                 "https://ffxiclopedia.fandom.com/wiki/Special:Search?query=%s")}
+_WIKI_NAMES = {}
+
+
+def wiki_names(path=None):
+    """{NM name: {"ffx": page, "bg": page, "pic": file}} for the NMs whose wiki page is not simply their name ("" = the
+    wiki has none). Read once; {} without the file."""
+    path = path or WIKI_NAMES
+    if path not in _WIKI_NAMES:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                _WIKI_NAMES[path] = json.load(f).get("nms") or {}
+        except (OSError, ValueError, AttributeError):
+            _WIKI_NAMES[path] = {}
+    return _WIKI_NAMES[path]
+
+
+def wiki_page(name, wiki):
+    """The NM's page title on "ffx" or "bg", or "" when that wiki has no page for it."""
+    return wiki_names().get(name, {}).get(wiki, name)
+
+
+def page_url(wiki, title):
+    import urllib.parse
+    return WIKIS[wiki][1] % urllib.parse.quote(title.replace(" ", "_"), safe="'()!,:.")
+
+
 def wiki_links(name):
-    page = name.replace(" ", "_")
-    return {"bgwiki": "https://www.bg-wiki.com/ffxi/%s" % page, "ffxiclopedia": "https://ffxiclopedia.fandom.com/wiki/%s" % page}
+    """{"bgwiki": url, "ffxiclopedia": url, "search": [keys]}: the NM's pages; a wiki without one gets its search, for
+    the other wiki's spelling when there is one, and its key is in "search"."""
+    import urllib.parse
+    out, search = {}, []
+    for wiki, (key, _, find) in WIKIS.items():
+        title = wiki_page(name, wiki)
+        if title:
+            out[key] = page_url(wiki, title)
+        else:
+            words = wiki_page(name, "bg") or wiki_page(name, "ffx") or name
+            out[key] = find % urllib.parse.quote_plus(words)
+            search.append(key)
+    out["search"] = search
+    return out
 
 
-PHOTO_API = "https://ffxiclopedia.fandom.com/api.php?action=query&prop=pageimages&pithumbsize=360&format=json&titles=%s"
+_PHOTO_QUERY = "https://ffxiclopedia.fandom.com/api.php?action=query&format=json&"
+PHOTO_API = _PHOTO_QUERY + "prop=pageimages&pithumbsize=360&redirects=1&titles=%s"
+PHOTO_FILE_API = _PHOTO_QUERY + "prop=imageinfo&iiprop=url&iiurlwidth=360&titles=%s"   # a picture by its file name
 PHOTO_HOST = "https://static.wikia.nocookie.net/"
 PHOTO_KEEP_MISSING_S = 7 * 86400   # a page with no photo is asked again after a week
 
 
 def photo_source(name, cache_file, opener=None, now=None):
-    """Where the NM's photo is: FFXIclopedia's page picture (pictures there are CC BY-SA). The World monitor only asks
-    the wiki's API which picture it is (sending the NM's name); the page's browser loads the picture itself, as on the
-    wiki. Answers are kept in cache_file. Returns {"src", "page"} or None (no picture, or the internet is away)."""
+    """Where the NM's photo is: FFXIclopedia's page picture (pictures there are CC BY-SA), or the file wiki.json names
+    when the page marks none. The World monitor only asks the wiki's API which picture it is (sending the NM's name); the
+    page's browser loads the picture itself, as on the wiki. Answers are kept in cache_file. Returns {"src", "page"} or
+    None (no page, no picture, or the internet is away)."""
     import urllib.parse
     import urllib.request
+    title = wiki_page(name, "ffx")
+    if not title:
+        return None
+    pic = wiki_names().get(name, {}).get("pic")
+    page = page_url("ffx", title)
     now = time.time() if now is None else now
     try:
         with open(cache_file, "r", encoding="utf-8") as f:
@@ -890,20 +943,25 @@ def photo_source(name, cache_file, opener=None, now=None):
     except (OSError, ValueError):
         cache = {}
     hit = cache.get(name)
-    if hit is not None and (hit.get("src") or now - hit.get("at", 0) < PHOTO_KEEP_MISSING_S):
-        return {"src": hit["src"], "page": hit["page"]} if hit.get("src") else None
+    # (an answer about another page or file is from before the NM's page was known: ask again)
+    if hit is not None and hit.get("page") == page and hit.get("pic") == pic and (
+            hit.get("src") or now - hit.get("at", 0) < PHOTO_KEEP_MISSING_S):
+        return {"src": hit["src"], "page": page} if hit.get("src") else None
     open_url = opener or (lambda url: urllib.request.urlopen(
         urllib.request.Request(url, headers={"User-Agent": site.USER_AGENT}), timeout=8))
+    url = PHOTO_FILE_API % urllib.parse.quote(pic) if pic else PHOTO_API % urllib.parse.quote(title.replace(" ", "_"))
     try:
-        with open_url(PHOTO_API % urllib.parse.quote(name.replace(" ", "_"))) as res:
+        with open_url(url) as res:
             pages = (json.loads(res.read()).get("query") or {}).get("pages") or {}
     except Exception:
         return None          # (offline: ask again next time)
-    src = next((p.get("thumbnail", {}).get("source") for p in pages.values() if p.get("thumbnail")), None)
+    if pic:
+        src = next((i.get("thumburl") for p in pages.values() for i in p.get("imageinfo") or []), None)
+    else:
+        src = next((p.get("thumbnail", {}).get("source") for p in pages.values() if p.get("thumbnail")), None)
     if src and not src.startswith(PHOTO_HOST):
         src = None           # (only pictures from the wiki's own picture server are shown)
-    page = "https://ffxiclopedia.fandom.com/wiki/%s" % urllib.parse.quote(name.replace(" ", "_"))
-    cache[name] = {"src": src, "page": page, "at": int(now)}
+    cache[name] = {"src": src, "page": page, "at": int(now), **({"pic": pic} if pic else {})}
     try:
         os.makedirs(os.path.dirname(cache_file), exist_ok=True)
         with open(cache_file + ".tmp", "w", encoding="utf-8") as f:

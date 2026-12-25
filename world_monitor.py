@@ -909,6 +909,8 @@ import world_monitor_walk as walk_info
 #          boxes while the map glides on (user, 2026-12-24: "When I drag the world and hover the mobs, the mob and menu is flashing")
 #   2.112.2 World map: monster pictures no longer jump and names no longer blink when the map is moved; they are laid out
 #          again only when you zoom or switch something on or off (user, 2026-12-24: "still have flashing issue")
+#   2.112.3 NM cards: the wiki links and the photo use the wikis' own names ("No'Mho Crimsonarmor", not "NoMho"), for every NM;
+#          a wiki with no page for an NM gets its search (user, 2026-12-24: "the link ... sends you to non existing pages")
 #   2.112.4 Commands tab checked against the server again: GM levels are the ones the game checks (the Phoenix module
 #          raises many), wrong or old notes put right, commands with a menu of their own are described by it
 #          (user, 2026-12-24: "recheck all command is still correct and exist")

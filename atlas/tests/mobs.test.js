@@ -181,6 +181,12 @@ test("links to read more about a monster are built from its name", async () => {
   assert.equal(nomho[0].url, "https://www.bg-wiki.com/ffxi/No'Mho_Crimsonarmor");
   assert.equal(nomho[1].url, "https://ffxiclopedia.fandom.com/wiki/No'Mho_Crimsonarmor");
   assert.equal(studyLinks("Simurgh", "Simurgh (NM)")[1].url, "https://ffxiclopedia.fandom.com/wiki/Simurgh");
+  // with game/wiki.json: its title per wiki, the name where it says nothing, the search where there is no page
+  const lamie = studyLinks("Lamie No9", "Lamie No 9", { bg: "Lamie No 9", ffx: "Lamie No.9" });
+  assert.deepEqual(lamie.map((l) => l.url), ["https://www.bg-wiki.com/ffxi/Lamie_No_9", "https://ffxiclopedia.fandom.com/wiki/Lamie_No.9"]);
+  assert.equal(studyLinks("Golden-Tongued Culberry", "Golden-tongued Culberry", {})[1].url, "https://ffxiclopedia.fandom.com/wiki/Golden-Tongued_Culberry");
+  const none = studyLinks("Dark Orb", null, { bg: "", ffx: "" });
+  assert.deepEqual(none.map((l) => l.url), ["https://www.bg-wiki.com/index.php?search=Dark%20Orb", "https://ffxiclopedia.fandom.com/wiki/Special:Search?query=Dark%20Orb"]);
 });
 
 test("a ring of cards turns away from a card fixed on the map beside it", async () => {

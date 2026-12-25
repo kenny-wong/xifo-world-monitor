@@ -306,13 +306,18 @@ export const itemWords = (key) => String(key || "").replace(/_/g, " ").replace(/
 // Where to read more about a monster: [{ site, url }] (BG Wiki, FFXIclopedia), by its name.
 // page: the NM's BG Wiki page title when it is not the data's name (pics.json "pages"). A page that is the same name
 // written another way ("No'Mho Crimsonarmor" for "NoMho Crimsonarmor") is used on FFXIclopedia too.
-export function studyLinks(name, page) {
+// known: what game/wiki.json says of the name ({ bg?, ffx? }, {} when both pages are the name; "" = no page: the wiki's
+// search). Without the file (null) the page above is all there is.
+export function studyLinks(name, page, known = null) {
   const slug = (s) => encodeURIComponent(String(s).trim().replace(/ /g, "_")).replace(/%27/g, "'");
   const bare = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
   const other = page && bare(page) === bare(name) ? page : name;
+  const bg = known ? known.bg ?? name : page || name;
+  const ffx = known ? known.ffx ?? name : other;
+  const words = encodeURIComponent(bg || ffx || name);
   return [
-    { site: "BG Wiki", url: `https://www.bg-wiki.com/ffxi/${slug(page || name)}` },
-    { site: "FFXIclopedia", url: `https://ffxiclopedia.fandom.com/wiki/${slug(other)}` },
+    { site: "BG Wiki", url: bg ? `https://www.bg-wiki.com/ffxi/${slug(bg)}` : `https://www.bg-wiki.com/index.php?search=${words}` },
+    { site: "FFXIclopedia", url: ffx ? `https://ffxiclopedia.fandom.com/wiki/${slug(ffx)}` : `https://ffxiclopedia.fandom.com/wiki/Special:Search?query=${words}` },
   ];
 }
 

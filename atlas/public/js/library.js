@@ -459,7 +459,7 @@ export function setupMonsters(ctx) {
       return `<span><span class="vw-t vw-${esc(at[0].ki)}">${esc(tr("vwTier", { n: t }))}</span> ${names}</span>`;
     }).join("");
     const page = ctx.pics?.nm?.[p.name];
-    const links = studyLinks(p.name, ctx.pics?.pages?.[p.name] || (page?.[2] === "own" ? page[1] : null))
+    const links = studyLinks(p.name, ctx.pics?.pages?.[p.name] || (page?.[2] === "own" ? page[1] : null), ctx.wiki ? ctx.wiki[p.name] || {} : null)
       .map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.site)}<span aria-hidden="true"> ↗</span></a>`).join("");
     return `<header class="nm-head">
         <span class="nm-pic-box">${pic ? `<img class="nm-pic${pic.cut ? " pic-cut" : ""}" src="${pic.src}" alt="">` : `<span class="nm-pic nm-pic-none kp-${p.kind}">${mobIcon(fam, eco, "kp-ico")}</span>`}</span>

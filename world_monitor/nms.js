@@ -1046,6 +1046,12 @@ export function statsHtml(st) {
     + `<div class="nm-stats">${cells}</div>`;
 }
 
+// a wiki without a page for the NM gets its search, and says so
+function wikiLink(links, key, site) {
+  const search = (links.search || []).includes(key);
+  return `<a href="${esc(links[key])}" target="_blank" rel="noopener noreferrer">${site}${search ? ' search' : ''}</a>`;
+}
+
 async function loadDetail(i) {
   if (DETAILS[i] === undefined) {
     DETAILS[i] = null;
@@ -1146,7 +1152,7 @@ function drawDetail(spawnsOf = {}) {
     ${d ? dropsHtml(d, entryOf(n)) : '<p class="hint">Reading...</p>'}
     ${d ? historyHtml(d.history) : ''}
     ${d?.steal?.length ? `<p class="nm-steal"><span class="muted">Steal:</span> ${d.steal.map((x) => { CARD_ITEMS[x.slug] = x; return `<span class="isteal" data-item="${esc(x.slug)}">${itemIcon(x)}${esc(x.name)}</span>`; }).join(', ')}</p>` : ''}
-    ${d ? `<p class="nm-links">More: <a href="${esc(d.links.bgwiki)}" target="_blank" rel="noopener noreferrer">BG-Wiki</a> &middot; <a href="${esc(d.links.ffxiclopedia)}" target="_blank" rel="noopener noreferrer">FFXIclopedia</a></p>` : ''}`;
+    ${d ? `<p class="nm-links">More: ${wikiLink(d.links, 'bgwiki', 'BG-Wiki')} &middot; ${wikiLink(d.links, 'ffxiclopedia', 'FFXIclopedia')}</p>` : ''}`;
   if (keepFigure) { el.querySelector('.ph-slot').replaceWith(keepFigure); return; }
   el.querySelector('.nm-photo img')?.addEventListener('error', (e) => {
     e.target.closest('.nm-photo').classList.add('none');
