@@ -923,7 +923,9 @@ import world_monitor_walk as walk_info
 #          scanmap but not in the XIFO world map")
 #   2.114.1 World map: the towns' Porter Moogles are listed on the area maps ("Stores your gear", with the Abyssea
 #          expansion's people)
-VERSION = "2.114.1"
+#   2.114.2 Live Players: the list is there at once after a restart or an update of the monitor (it could stay empty for
+#          20 s), and sooner after you log in to the game (user, 2026-12-25: "can it be faster for start up?")
+VERSION = "2.114.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

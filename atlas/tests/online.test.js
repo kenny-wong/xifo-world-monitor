@@ -27,7 +27,8 @@ test("who is gone is judged when our list was fetched, unless our own syncs stop
 
 test("the page asks again soon only while the first list is on its way", () => {
   assert.equal(askAgainMs({ share: true, state: "wait" }), 500);
-  for (const d of [null, { share: false, state: "off" }, { share: false, state: "wait" }, { share: true, state: "ok" }, { share: true, state: "out" }, { share: true, state: "error" }]) assert.equal(askAgainMs(d), 5000);
+  assert.equal(askAgainMs({ share: true, state: "out" }), 2000, "and a little sooner until you are in the game");
+  for (const d of [null, { share: false, state: "off" }, { share: false, state: "wait" }, { share: true, state: "ok" }, { share: false, state: "out" }, { share: true, state: "error" }]) assert.equal(askAgainMs(d), 5000);
 });
 
 test("your own bots: small far out, larger as you zoom in, never as large as a player", () => {

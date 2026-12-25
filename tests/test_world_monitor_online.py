@@ -351,6 +351,44 @@ w.service.answer = (429, {"error": "too soon", "next": 15}, "{}")
 w.o.tick(T)
 check(w.o.report(T)["next"] == 20 and w.o.report(T)["state"] == "wait", "too soon: a short wait, not an error")
 
+print("== a restart soon after a sync (2.114.2)")
+w = World("again")
+
+
+def restart(at):
+    return on.Online(w.folder, lambda: w.players, url="https://one.example", version="9.9", post=w.service, cities={230}, clock=lambda: at)
+
+
+w.o.change({"share": True})
+w.o.tick(T)
+o = restart(T + 3)
+o.tick(T + 3)
+r, was = o.report(T + 3), w.o.report(T + 3)
+check(r["state"] == "ok" and len(r["players"]) == 2 and r["players"] == was["players"] and r["last"] == T and r["you"] == "me00",
+      "the list is there at once (%s, %d players)" % (r["state"], len(r["players"])))
+check(len(w.syncs()) == 1 and r["next"] == on.SOON_S - 3, "and nothing is sent that the service would refuse")
+o.tick(T + on.SOON_S)
+check(len(w.syncs()) == 2 and o.report(T + on.SOON_S)["last"] == T + on.SOON_S, "then it syncs again")
+o = restart(T + 2 * on.SOON_S)
+check(o.rows_at is None and o.rows == [] and o.next_at == 0, "a later start syncs at once, without an old list")
+o.tick(T + 2 * on.SOON_S)
+check(len(w.syncs()) == 3 and o.report(T + 2 * on.SOON_S)["state"] == "ok", "and has the list from that")
+o.change({"share": False})
+check(not os.path.exists(o.last_path) and restart(T + 41).rows == [], "turned off: the kept list is deleted")
+o.change({"share": True})
+o.tick(T + 100)
+check(os.path.exists(o.last_path), "kept again when sharing is on again")
+w.players = []
+o.tick(T + 100 + on.OUT_S + 1)
+check(not os.path.exists(o.last_path), "logged out: deleted too")
+os.makedirs(w.folder, exist_ok=True)
+for bad in ("", "[]", "{}", '{"v": 1, "url": "https://one.example", "at": "x"}',
+            json.dumps({"v": 1, "url": "https://one.example", "at": T, "pace": 60, "you": "a", "peak": None, "players": [1], "offline": []}),
+            json.dumps({"v": 1, "url": "https://two.example", "at": T, "pace": 60, "you": "a", "peak": None, "players": [], "offline": []})):
+    with open(o.last_path, "w", encoding="utf-8") as f:
+        f.write(bad)
+    check(restart(T + 1).rows_at is None, "a damaged or another service's file is left alone: %s" % bad[:50])
+
 print("== the service moves")
 w = World("move")
 w.o.change({"share": True})

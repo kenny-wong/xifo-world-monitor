@@ -12,6 +12,9 @@ everyone's list and how long to wait before the next sync; the service has no ot
 drops the rows of older monitors, which told their players so). Turning sharing off takes it away at once: that is
 tried again until the service has heard it, also after a restart ("leave" in the settings).
 
+(2.114.2) The last answer is kept beside the settings (last.json) while you share and play. A restart soon after a sync
+shows it at once: the service refuses a second sync within 15 s, and the list used to stay empty until the next try.
+
 Tested by tests/test_world_monitor_online.py with a stand-in service.
 """
 import json
@@ -32,6 +35,7 @@ import world_monitor_update as update_info
 SERVICE_URL = "https://xifo-world-monitor.pages.dev"      # the shared service; "" = there is none, and the page says so
 EVERY = (60, 300, 900, 1800, 3600)      # how often to sync, the player's choice (seconds)
 WATCH_S = 5                     # how often the live file is looked at while sharing is on
+WATCH_OUT_S = 2                 # and while nobody is logged in: the list comes soon after you log in
 OUT_S = 120                     # logged out this long (longer than a change of area): offline on the others' maps
 OFFLINE_S = 86400               # (2.94.0) who logged out shows there for a day, greyed, at the last place
 STILL_S = 600                   # nothing done for this long: away
@@ -116,6 +120,7 @@ class Online:
     def __init__(self, folder, players, recent=lambda: [], place=lambda rows: rows, url=None, version="",
                  post=post_json, clock=time.time, cities=None):
         self.path = os.path.join(folder, "settings.json")
+        self.last_path = os.path.join(folder, "last.json")
         self.read_players, self.read_recent, self.place = players, recent, place
         self.home = (SERVICE_URL if url is None else url).rstrip("/")
         self.version, self.post, self.clock = version, post, clock
@@ -136,6 +141,45 @@ class Online:
         self.peak = None                    # the most players at once (read_peak)
         self.next_at, self.last_try, self.fails = 0, 0, 0
         self.trouble, self.paused_until = None, 0
+        self._take_last(self.clock())
+
+    # ---- the last answer, for a restart (2.114.2) ----
+    def _take_last(self, now):
+        """Goes on from the last answer when it is younger than SOON_S. An older one is not needed: a sync can go at once."""
+        if not self.set["share"]:
+            return
+        try:
+            with open(self.last_path, encoding="utf-8") as f:
+                d = json.load(f)
+            if d["v"] != 1 or d["url"] != self.url() or not 0 <= now - d["at"] < SOON_S:
+                return
+            rows, offline = ([dict(r, t=int(r["t"])) for r in d[key]] for key in ("players", "offline"))
+            at, pace, you, peak = float(d["at"]), int(d["pace"]), str(d["you"]), d["peak"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        self.rows, self.offline, self.rows_at = rows, offline, at
+        self.pace, self.you, self.peak = pace, you, peak
+        self.on_map, self.last_try, self.next_at = True, at, at + SOON_S
+
+    def _keep_last(self):
+        """Writes the last answer down (with self.lock held)."""
+        try:
+            os.makedirs(os.path.dirname(self.last_path), exist_ok=True)
+            tmp = self.last_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"v": 1, "url": self.url(), "at": self.rows_at, "pace": self.pace, "you": self.you,
+                           "peak": self.peak, "players": self.rows, "offline": self.offline}, f)
+            os.replace(tmp, self.last_path)
+        except OSError:
+            pass            # (only a restart is slower without it)
+
+    def _forget(self):
+        """Drops the others' list, here and in the file: only who shares and plays sees it (with self.lock held)."""
+        self.rows, self.offline, self.rows_at = [], [], None
+        try:
+            os.remove(self.last_path)
+        except OSError:
+            pass
 
     # ---- the settings ----
     def _load(self):
@@ -211,7 +255,8 @@ class Online:
                 return
             if was["share"] and not self.set["share"]:
                 self.leave_due, self.leave_at, self.leave_fails = "gone", 0, 0
-                self.rows, self.offline, self.rows_at, self.trouble = [], [], None, None
+                self.trouble = None
+                self._forget()
             elif self.set["share"]:
                 if self.leave_due == "gone":
                     self.leave_due = None
@@ -294,7 +339,7 @@ class Online:
             elif self.here and now - self.here_at > OUT_S:
                 self.here, self.seen = [], {}
                 self.leave_due = self.leave_due or ("off" if self.on_map else None)
-                self.rows, self.offline, self.rows_at = [], [], None      # (only who shares sees the others, and we no longer do)
+                self._forget()
                 self.next_at = self.paused_until
 
     def tick(self, now=None):
@@ -356,6 +401,9 @@ class Online:
                 self._answer(code, data, text, rows, offline, now)
             if rows or offline:
                 self._place(rows, offline)
+            with self.lock:
+                if rows is not None and self.rows_at == now:    # (not turned off or logged out meanwhile)
+                    self._keep_last()
 
     def _read_rows(self, data, given, now):
         """One of the answer's lists as rows, without our own, each with "t" (when it was news, on this PC's clock). A row that
@@ -449,7 +497,7 @@ class Online:
                 self.tick()
             except Exception as e:
                 print("[world monitor] players online: %s" % e, file=sys.stderr)
-            self.wake.wait(WATCH_S if self.set["share"] or self.leave_due else 60)
+            self.wake.wait(60 if not (self.set["share"] or self.leave_due) else WATCH_S if self.here else WATCH_OUT_S)
             self.wake.clear()
 
     # ---- the page ----

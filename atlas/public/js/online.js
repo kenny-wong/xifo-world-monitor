@@ -14,8 +14,8 @@ export const COUNT_FROM = 25;
 
 // How soon the page asks the monitor again: soon while sharing is on and the first list is on its way (just after the
 // monitor started), else every POLL_MS. Only this PC's monitor is asked; its own syncs keep their pace.
-export const POLL_MS = 5000, SOON_MS = 500;
-export const askAgainMs = (d) => (d?.share && d.state === "wait" ? SOON_MS : POLL_MS);
+export const POLL_MS = 5000, SOON_MS = 500, OUT_MS = 2000; // (OUT_MS: not logged in to the game yet)
+export const askAgainMs = (d) => (d?.share && d.state === "wait" ? SOON_MS : d?.share && d.state === "out" ? OUT_MS : POLL_MS);
 
 // The bots of your own world: small zoomed out, where hundreds share the map, growing as you zoom in (px at map scale
 // s). Always smaller than a player's icon. In full colour with an edge of their own since 2.97.1 (bot-icons.js).
