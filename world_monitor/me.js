@@ -8,6 +8,7 @@ import { setupCharacter } from './character.js';
 import { setupMaps } from './magic-maps.js';
 import { setupTeleports } from './teleports.js';
 import { $, area, esc, fmt, hours, region, share, tile, when } from './me-format.js';
+import { drawLevelChart } from './level-chart.js';
 import { KEYS } from './site.js';
 import * as own from './me-own.js';
 
@@ -131,23 +132,6 @@ function drawPlaces(d) {
     + `<td class="me-when">${p.first ? when(p.first, false) : '<span class="muted">earlier</span>'}</td></tr>`).join('');
 }
 
-function drawLevels(d) {
-  // the first time each level of each job showed, newest first, one row per job with its levels
-  const byJob = new Map();
-  for (const [t, lvl, job] of d.levels) {
-    if (!byJob.has(job)) byJob.set(job, []);
-    byJob.get(job).push([t, lvl]);
-  }
-  const rows = [...byJob.entries()].map(([job, list]) => {
-    list.sort((a, b) => a[1] - b[1]);
-    const top = list[list.length - 1];
-    return { job, top, list };
-  }).sort((a, b) => b.top[0] - a.top[0]);
-  $('#me-levels').innerHTML = rows.length
-    ? rows.map((r) => `<div class="me-lv-row"><b>${esc(r.job)}</b><span class="me-lv-list">${r.list.map(([t, l]) => `<span title="${when(t)}">${l}</span>`).join('')}</span></div>`).join('')
-    : '<p class="muted">No level-ups in the travel log yet</p>';
-}
-
 // a row of a mission or quest list: a tick box, its number, its name, and when it was done
 function tickRow(it, before, guide = '') {
   const cls = it.done ? 'done' : it.current ? 'now' : '';
@@ -262,7 +246,7 @@ export function drawMe() {
   drawNms(data);
   drawDeaths(data);
   drawPlaces(data);
-  drawLevels(data);
+  drawLevelChart($('#me-levels'), data.job_levels);
   drawLists(data);
   own.drawPages(data);
 }

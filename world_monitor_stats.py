@@ -431,7 +431,7 @@ class Kills:
 # ---------------------------------------------------------------- the travel history
 def day_summary(doc, name):
     """One day of the travel history for one player: {"play", "move" (seconds), "first": {zone: t}, "lv": [[t, lvl,
-    job] the first time each level of each job showed], "ko": [[t, zone, lvl, job, by]]}."""
+    job] the first time each level of each job showed], "ko": [[t, zone, lvl, job, by]], "jobs": job_time}."""
     pts = sorted((p for p in (doc.get("p") or {}).get(name, []) if isinstance(p, list) and len(p) >= 5),
                  key=lambda p: p[0])
     play = move = 0
@@ -456,7 +456,43 @@ def day_summary(doc, name):
             lv.append([t, lvl, job])
     ko = [[k[0], k[2], k[9] if len(k) > 9 else None, k[10] if len(k) > 10 else "", k[11] if len(k) > 11 else ""]
           for k in doc.get("ko") or [] if isinstance(k, list) and len(k) > 2 and k[1] == name]
-    return {"play": play, "move": move, "first": first, "lv": lv, "ko": sorted(ko)}
+    return {"play": play, "move": move, "first": first, "lv": lv, "ko": sorted(ko),
+            "jobs": job_time(pts, (doc.get("lv") or {}).get(name, []))}
+
+
+def job_time(pts, lv):
+    """A day's play on each job: {job: [seconds, [[lvl, t, the job's seconds that day until then] the first time each
+    level showed]]}. The time to the next point counts for the job at the point before."""
+    at = {}
+    for r in lv:
+        if isinstance(r, list) and len(r) >= 3 and r[1] and r[2]:
+            at.setdefault(r[0], []).append((r[1], r[2]))
+    out, job, before = {}, None, None
+    for p in pts:
+        t = p[0]
+        if job and before is not None and 0 < t - before <= atlas_info.STAY_CAP_S:
+            out[job][0] += t - before
+        before = t
+        for lvl, job in at.pop(t, ()):
+            rec = out.setdefault(job, [0, []])
+            if all(r[0] != lvl for r in rec[1]):
+                rec[1].append([lvl, t, rec[0]])
+    return out
+
+
+def job_levels(days):
+    """How fast each job levelled, from the days' job_time in order: [{"job", "play", "steps": [[lvl, t, seconds played
+    on the job until then]]}], in the order the jobs were first seen. Only a level above all before it is a step: a
+    lower one is a level cap (a battlefield, a level sync) or a level lost."""
+    out = {}
+    for day in days:
+        for job, (play, seen) in sorted(day.items(), key=lambda kv: kv[1][1][0][1] if kv[1][1] else 0):
+            rec = out.setdefault(job, {"job": job, "play": 0, "steps": []})
+            for lvl, t, sec in seen:
+                if not rec["steps"] or lvl > rec["steps"][-1][0]:
+                    rec["steps"].append([lvl, t, rec["play"] + sec])
+            rec["play"] += play
+    return list(out.values())
 
 
 class TrailStats:
@@ -469,11 +505,14 @@ class TrailStats:
         self.data = atlas_info._load_json(path, None) or {"v": 1, "days": {}}
 
     def summary(self, store, name):
-        """{"play", "move", "days", "first": {zone: t}, "lv": [...], "ko": [...], "since"} over every day kept."""
+        """{"play", "move", "days", "first": {zone: t}, "lv": [...], "ko": [...], "jobs": job_levels, "since"} over
+        every day kept."""
         with store.lock:
             index_days = {k: v for k, v in store.index.get("days", {}).items() if name in (v.get("n") or {})}
             sigs = {k: json.dumps(v.get("n", {}).get(name)) for k, v in index_days.items()}
-            want = [k for k in sorted(index_days) if (self.data["days"].get(k) or {}).get("sig", {}).get(name) != sigs[k]]
+            # (a day kept without "jobs" was summed up by an older version)
+            want = [k for k in sorted(index_days) if (self.data["days"].get(k) or {}).get("sig", {}).get(name) != sigs[k]
+                    or "jobs" not in self.data["days"][k]["names"].get(name, {})]
             docs = {k: store._doc_of(k) for k in want}
         with self.lock:
             changed = False
@@ -485,6 +524,7 @@ class TrailStats:
             if changed:
                 atlas_info._save_json(self.path, self.data)
             out = {"play": 0, "move": 0, "days": 0, "first": {}, "lv": [], "ko": [], "since": None}
+            jobs = []
             for k in sorted(index_days):
                 s = (self.data["days"].get(k) or {}).get("names", {}).get(name)
                 if not s:
@@ -499,8 +539,10 @@ class TrailStats:
                 # (r[1], r[2]: an old day may hold level 0 with no job, read while changing areas)
                 out["lv"] += [r for r in s["lv"] if r[1] and r[2] and (r[2], r[1]) not in have]
                 out["ko"] += s["ko"]
+                jobs.append(s["jobs"])
                 if out["since"] is None and s["first"]:
                     out["since"] = min(s["first"].values())
+            out["jobs"] = job_levels(jobs)
             return out
 
 

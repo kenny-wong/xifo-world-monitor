@@ -198,7 +198,10 @@ Your character's own record, one of your characters at a time, on six pages: **O
 - **Limit breaks**: the Jeuno quests that raise the level cap, done, in progress or not yet, and when each was done.
 - **Monsters defeated**: each monster with its level, area, how many and when last, and the latest kills one by one.
 - **NMs beaten**, **knockouts** (when, where, by what and at which level), **areas visited** (time spent and first
-  visit), and **levels reached** for each job.
+  visit).
+- **How fast you level**: a graph of each job's level against the hours you played on it (steeper is faster), with how
+  long each level took and the average for each job. Click a job for the list: when you reached each level, and how long
+  it took.
 - **Character**: your gil, rank and rank points, the level of every job you have unlocked, every key item you hold, and
   every item you own with its count and which bags it is in; pick one bag to see only that, and how
   full it is. Point at an item to see it as the game shows it (slot, races, stats, level, jobs), what it is used for

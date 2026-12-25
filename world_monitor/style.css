@@ -1227,11 +1227,39 @@ td.added { white-space: nowrap; }
 .me-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: #2b3242; overflow: hidden; vertical-align: middle; }
 .me-bar i { display: block; height: 100%; background: var(--town); }
 .me-levels { padding: 8px 12px; }
-.me-lv-row { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; }
-.me-lv-row b { width: 34px; flex: none; color: var(--accent); }
-.me-lv-list { display: flex; flex-wrap: wrap; gap: 3px; }
-.me-lv-list span { font-size: 11px; font-variant-numeric: tabular-nums; padding: 0 4px; border-radius: 3px; background: var(--panel-2); color: var(--muted); cursor: default; }
-.me-lv-list span:last-child { color: var(--text); background: rgba(217, 180, 90, .18); }
+/* how fast you level (level-chart.js): the lines, then a row per job that unfolds to its list of levels */
+.lvc { display: block; overflow: visible; }
+.lvc:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.lvc-grid { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
+.lvc-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.lvc-name { fill: var(--text); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.lvc-job path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lvc circle { stroke: var(--panel); stroke-width: 2; }
+.lvc-job.dim { opacity: .25; }
+.lvc-cross { stroke: var(--muted); stroke-width: 1; }
+.lvc-cross[hidden] { display: none; }
+.lvj-head, .lvj summary { display: grid; grid-template-columns: 56px 58px minmax(0, 1fr) 84px; gap: 10px; align-items: center; }
+.lvj-head { font-size: 11px; color: var(--muted); padding: 8px 4px 0; }
+.lvj-head span:last-child, .lvj-avg { text-align: right; }
+.lvj { border-top: 1px solid rgba(42, 49, 66, .6); }
+.lvj-head + .lvj { border-top: 0; }
+.lvj summary { cursor: pointer; list-style: none; padding: 5px 4px; border-radius: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lvj summary::-webkit-details-marker { display: none; }
+.lvj summary:hover { background: var(--panel-2); }
+.lvj-name { display: flex; align-items: center; gap: 6px; }
+.lvj-name i, #lvc-tip i { flex: none; display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 2px; }
+.lvj-lv { white-space: nowrap; }
+.lvj-avg { font-weight: 600; }
+.lvj-avg .muted { font-weight: 400; font-size: 11px; }
+.lvj-bars { display: grid; height: 26px; }
+.lvj-bar { grid-row: 1; display: flex; align-items: flex-end; padding: 0 1px; }
+.lvj-bar i { width: 100%; border-radius: 2px 2px 0 0; }
+.lvj-bar:hover i { filter: brightness(1.3); }
+.lvj .me-table { width: 100%; }
+.lvj th.num { text-align: right; }
+.lvj-play { margin: 4px 4px 8px; font-size: 11px; }
+#lvc-tip { position: fixed; z-index: 60; pointer-events: none; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 1.5; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); white-space: nowrap; }
+#lvc-tip[hidden] { display: none; }
 /* (2.71.0) missions and quests: every one with a tick, blocks flowing in columns */
 .view-me > * { flex: none; }   /* (the tab scrolls as a whole: no section is squeezed to the window) */
 .me-full { margin: 0 18px 12px; }
@@ -1272,7 +1300,7 @@ td.added { white-space: nowrap; }
     grid-template-areas: "lb mobs recent" "lv mobs recent" "places ko nms"; }
   .me-grid .panel { margin: 0; }
   .me-grid .me-scroll { max-height: none; contain: size; }
-  .me-p-lv .me-scroll { contain: none; max-height: 22vh; }
+  .me-p-lv .me-scroll { contain: none; max-height: max(270px, 22vh); }
   .me-limit li { padding: 5px 0; }
   .view-me > .me-full:not([hidden]) { flex: 1 1 0; min-height: 0; margin-bottom: 0; }
   .me-full .me-book { flex: 1; min-height: 0; overflow: auto; }

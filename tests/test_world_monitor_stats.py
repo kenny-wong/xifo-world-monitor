@@ -367,6 +367,18 @@ xi.mission.id =
     check(ds["first"] == {"100": 0, "101": 80} and ds["lv"] == [[0, 30, "WAR"], [85, 31, "WAR"]], "first visits; each level once")
     check(ds["ko"] == [[75, 100, 30, "WAR", "Forest_Hare"]], "your knockouts only (%s)" % ds["ko"])
 
+    print("== how fast each job levels")
+    check(ds["jobs"] == {"WAR": [85, [[30, 0, 0], [31, 85, 85]]]}, "a day: seconds played on the job, and at each level (%s)" % ds["jobs"])
+    jt = st.job_time([[0], [60], [120], [180], [1000], [1060]],
+                     [[0, 30, "WAR"], [60, 0, ""], [120, 5, "MNK"], [180, 6, "MNK"], [1000, 6, "MNK"], [1060, 30, "WAR"]])
+    check(jt == {"WAR": [120, [[30, 0, 0]]], "MNK": [120, [[5, 120, 0], [6, 180, 60]]]},
+          "each job its own time; a long gap and a line without a level count for nothing new (%s)" % jt)
+    jl = st.job_levels([{"MNK": [100, [[5, 50, 0]]], "WAR": [600, [[30, 1, 0], [31, 9, 300]]]},
+                        {"WAR": [50, [[10, 90, 0], [31, 95, 20]]]}, {"WAR": [400, [[31, 100, 0], [32, 110, 200], [30, 120, 300]]]}])
+    check(jl == [{"job": "WAR", "play": 1050, "steps": [[30, 1, 0], [31, 9, 300], [32, 110, 850]]},
+                 {"job": "MNK", "play": 100, "steps": [[5, 50, 0]]}],
+          "added up over the days, first job first; a level cap is no step (%s)" % jl)
+
     class FakeStore:
         def __init__(self, days):
             import threading
@@ -385,9 +397,15 @@ xi.mission.id =
     s1 = ts.summary(store, "Kenny")
     check(s1["move"] == 20 and s1["play"] == 90 and s1["days"] == 2 and s1["since"] == 0, "summed over the days (%s)" % s1)
     check(s1["lv"] == [[0, 30, "WAR"], [85, 31, "WAR"], [1005, 32, "WAR"]], "each level once over the days (%s)" % s1["lv"])
+    check(s1["jobs"] == [{"job": "WAR", "play": 90, "steps": [[30, 0, 0], [31, 85, 85], [32, 1005, 90]]}],
+          "levels by hours played over the days (%s)" % s1["jobs"])
     store.read.clear()
     ts.summary(store, "Kenny")
     check(store.read == [], "unchanged days are not read again")
+    del ts.data["days"]["2026-12-01"]["names"]["Kenny"]["jobs"]
+    check(ts.summary(store, "Kenny")["jobs"] == s1["jobs"] and store.read == ["2026-12-01"],
+          "a day an older version summed up is read again, once (%s)" % store.read)
+    store.read.clear()
     doc2["p"]["Kenny"].append([1010, 102, 30, 0, 0])
     store.index["days"]["2026-12-02"]["n"]["Kenny"] = [3, 0]
     s2 = st.TrailStats(os.path.join(tmp, "stats", "trail_days.json")).summary(store, "Kenny")

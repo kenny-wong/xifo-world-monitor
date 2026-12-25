@@ -925,7 +925,11 @@ import world_monitor_walk as walk_info
 #          expansion's people)
 #   2.114.2 Live Players: the list is there at once after a restart or an update of the monitor (it could stay empty for
 #          20 s), and sooner after you log in to the game (user, 2026-12-25: "can it be faster for start up?")
-VERSION = "2.114.2"
+#   2.115.0 My stats: "How fast you level" draws each job's level against the hours you played on it, and under it how
+#          long each level took and the average; click a job for the list of its levels. Level caps (a battlefield) no
+#          longer show as levels reached (user, 2026-12-25: "better graph to show your progress like how fast you
+#          level up by hours for each job")
+VERSION = "2.115.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1978,7 +1982,7 @@ class Monitor:
             "nms": stats_info.nm_kills(hist, kill_rec, zone_names),
             "deaths": deaths,
             "places": stats_info.places(zones, prog, trail, heat, zone_names),
-            "levels": trail["lv"],
+            "job_levels": trail["jobs"],
             "limit": stats_info.limit_breaks(quests, prog, trail["lv"], c["genkai"], self.quest_local),
             "quests": stats_info.quest_lists(quests, self.quest_ids, prog, enabled, self.quest_local),
             "missions": stats_info.mission_lists(missions, self.mission_ids, prog, c.get("nation_id"), enabled,
