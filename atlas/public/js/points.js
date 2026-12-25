@@ -177,28 +177,49 @@ export function mapLists(data, map, exps = null) {
 // A name without its marks and spaces: the lists write "Be'Hya Hundredwall" and "BeHya Hundredwall" for one NM.
 export const plainName = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
+// A mark that an NM's mark would hide (a "???" that pops it, a quest NPC, a shop, a teleport at the same spot) stands
+// beside it instead: aside -1 left of it, 1 right.
+const NM_COVERS = 6; // picture units
+function standAside(places) {
+  const nms = places.filter((p) => p.kind === "nm" || p.kind === "vw");
+  for (const p of places) {
+    if (p.kind === "mob" || p.kind === "nm" || p.kind === "vw") continue;
+    const over = nms.find((n) => Math.hypot(n.x - p.x, n.y - p.y) < NM_COVERS);
+    if (over) p.aside = p.x > over.x ? 1 : -1;
+  }
+}
+
+// The names written beside the NMs' marks on the big map of one floor: [{ i, x, y, name }]. An NM with more spots than
+// NM_SPOTS there is named once, on the spot nearest their middle; one name is not written twice within NM_NEAR.
+const NM_SPOTS = 3, NM_NEAR = 26; // (spots, picture units)
+export function nmNames(data, map) {
+  const out = [];
+  (data?.nm || []).forEach((nm, i) => {
+    if (nm.vw) return;
+    let spots = (nm.at || []).filter((a) => a[0] === map);
+    if (spots.length > NM_SPOTS) {
+      const mx = spots.reduce((t, a) => t + a[1], 0) / spots.length, my = spots.reduce((t, a) => t + a[2], 0) / spots.length;
+      const far = (a) => Math.hypot(a[1] - mx, a[2] - my);
+      spots = [spots.reduce((best, a) => (far(a) < far(best) ? a : best))];
+    }
+    for (const [, x, y] of spots) {
+      if (!out.some((o) => o.name === nm.n && Math.hypot(o.x - x, o.y - y) < NM_NEAR)) out.push({ i, x, y, name: nm.n });
+    }
+  });
+  return out;
+}
+
 // The places on one floor (map number) of the kinds that are switched on: [{ kind, i, x, y, grid, to?, n?, tk? }].
 // data.mobs: [{ p: [[map, px, py, count, grid]], a: [[map, ring]] }] per monster row, drawn first (underneath);
 // data.tp: [[kind, name, map, px, py, grid]]; data.exits: [[to, map, px, py, grid, kind], ...] (game/exits.json),
 // drawn last so they sit on top; data.ways: wayEnds() of the area. data.people: a quest NPC who also keeps a shop has the shop's mark only, with a badge
-// (badge: "q" / "m", npc: its number).
+// (badge: "q" / "m", npc: its number). NMs lie above everything but the exits and ways.
 export function placesOn(data, map, on, exps = null) {
   const out = [];
   if (!data) return out;
   if (on.mob) {
     (data.mobs || []).forEach((m, i) => {
       for (const p of m.p || []) if (p[0] === map) out.push({ kind: "mob", i, x: p[1], y: p[2], n: p[3], grid: p[4] });
-    });
-  }
-  if (on.nm) {
-    (data.nm || []).forEach((nm, i) => {
-      if (nm.vw) return; // a Voidwalker NM: its spots are the area's Voidwalker spots
-      for (const at of nm.at || []) if (at[0] === map) out.push({ kind: "nm", i, x: at[1], y: at[2], grid: at[3] });
-    });
-  }
-  if (on.vw) {
-    voidSpots(data).forEach((at, i) => {
-      if (at[0] === map) out.push({ kind: "vw", i, x: at[1], y: at[2], grid: at[3] });
     });
   }
   const shared = new Set(); // the quest NPCs that have a shop's, guild's or service's mark
@@ -224,6 +245,18 @@ export function placesOn(data, map, on, exps = null) {
       if (t[2] === map && tpShown(on, t[0])) out.push({ kind: "tp", tk: t[0], i, x: t[3], y: t[4], grid: t[5] });
     });
   }
+  if (on.nm) {
+    (data.nm || []).forEach((nm, i) => {
+      if (nm.vw) return; // a Voidwalker NM: its spots are the area's Voidwalker spots
+      for (const at of nm.at || []) if (at[0] === map) out.push({ kind: "nm", i, x: at[1], y: at[2], grid: at[3] });
+    });
+  }
+  if (on.vw) {
+    voidSpots(data).forEach((at, i) => {
+      if (at[0] === map) out.push({ kind: "vw", i, x: at[1], y: at[2], grid: at[3] });
+    });
+  }
+  standAside(out);
   if (on.way) {
     (data.ways || []).forEach((w, i) => {
       if (w.at[0] === map) out.push({ kind: "way", i, x: w.at[1], y: w.at[2], grid: w.at[3] });

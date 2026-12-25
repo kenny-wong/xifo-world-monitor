@@ -63,6 +63,15 @@ test("placeBeside: an exit's name goes to the free side of its mark, inside the 
   assert.notDeepEqual(two.get("a"), two.get("b"), "two exits on one spot: their names apart");
 });
 
+test("placeBeside: an optional name takes a free side only, else it is left out", () => {
+  const room = { x: 0, y: 0, w: 400, h: 400 }, name = { w: 80, h: 20 };
+  const nm = (key, x, y) => ({ key, x, y, optional: true, ...name });
+  const out = placeBeside([{ key: "exit", x: 200, y: 200, ...name }, nm("a", 200, 200)], [], room);
+  assert.ok(out.has("a") && String(out.get("a")) !== String(out.get("exit")), "beside the same mark, on another side");
+  const many = placeBeside(Array.from({ length: 12 }, (_, k) => nm(k, 200, 200)), [], room);
+  assert.ok(many.size > 1 && many.size < 12, "twelve names on one spot: only those with a free side");
+});
+
 test("(monitor 2.53.0) spreadNear: the most important stays, the others go to the nearest free place, sideways too", () => {
   const box = (key, x, y, prio) => ({ key, x, y, w: 100, h: 20, prio });
   const out = spreadNear([box("a", 0, 0, 1), box("b", 0, 0, 9), box("c", 400, 0, 5)], 0);

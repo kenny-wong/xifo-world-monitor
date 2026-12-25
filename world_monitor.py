@@ -918,7 +918,10 @@ import world_monitor_walk as walk_info
 #          when a drag starts or stops, and dragging is smoother (user, 2026-12-24: "still flashing at certain scale")
 #   2.113.0 NMs tab: with no photo of an NM its card shows its monster family's picture, and an NM neither wiki knows
 #          gets a Google search link (user, 2026-12-25)
-VERSION = "2.113.0"
+#   2.114.0 World map: an area's big map writes each NM's name beside its mark (where there is room; more as you zoom
+#          in), and NM marks lie above quest marks, which stand beside them (user, 2026-12-25: "Why Vaa Huja shown on the
+#          scanmap but not in the XIFO world map")
+VERSION = "2.114.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

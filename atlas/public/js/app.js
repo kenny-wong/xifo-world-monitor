@@ -11,7 +11,7 @@ import { ordinals, unlockClass, unlockState } from "./unlocks.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
 import { goods, personName, personNotes, PEOPLE_KINDS, roleText, tieNpcs } from "./people.js";
-import { capList, dropText, logName, mapLists, nmKindName, placesOn, plainName, POINT_KINDS, spawnLines, TP_KINDS, tpShown, voidSpots, wayEnds } from "./points.js";
+import { capList, dropText, logName, mapLists, nmKindName, nmNames, placesOn, plainName, POINT_KINDS, spawnLines, TP_KINDS, tpShown, voidSpots, wayEnds } from "./points.js";
 import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
 import { linkPath, routeChain, smoothPath, routeLines } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
@@ -1484,6 +1484,7 @@ async function main() {
                 : PEOPLE_SHAPES[p.kind] ? PEOPLE_SHAPES[p.kind] + (p.badge ? `<circle class="badge badge-${p.badge}" cx="0.85" cy="-0.85" r="0.5"/>` : "") : '<circle r="1"/>';
       const onRoute = p.kind === "exit" && isRouteExit(p.to) ? " route-exit" : "";
       const arrive = p.kind === "exit" && isCameFrom(p.to);
+      if (p.aside) cls += p.aside < 0 ? " aside aside-l" : " aside";
       return `<g class="pt ${cls}${onRoute}${arrive ? " came-from" : ""}" data-pk="${ptKey(p.kind)}" data-pi="${p.i}"${p.to != null ? ` data-to="${p.to}"` : ""}${p.n ? ` data-n="${p.n}"` : ""}${p.npc != null ? ` data-npc="${p.npc}"` : ""} transform="translate(${p.x} ${p.y})"><circle class="pt-hit" r="${p.kind === "mob" ? 1.3 : 1.9}"/>${arrive ? '<circle class="arrive-ring" r="1"/>' : ""}${shape}</g>`; // (2.49.1) pt-hit: an unseen, larger target
     }).join("");
     sizePoints(svg);
@@ -1761,7 +1762,7 @@ async function main() {
   const dataFor = (el) => (el.closest("#lightbox") ? lb.data : infoCard?.data);
   function markHot(pk, i, on) {
     for (const g of document.querySelectorAll(`.pts :is(${marksOf(pk, i)})`)) g.classList.toggle("hot", on);
-    if (pk === "exit" || pk === "way") for (const b of $("lbExits").children) b.classList.toggle("hot", on && b.dataset.pk === pk && Number(b.dataset.pi) === i);
+    if (pk === "exit" || pk === "way" || pk === "nm") for (const b of $("lbExits").children) b.classList.toggle("hot", on && b.dataset.pk === pk && Number(b.dataset.pi) === i);
     // a Voidwalker NM can be at any of the area's Voidwalker spots: they all light up
     if (pk === "nm" && (infoCard?.data?.nm?.[i]?.vw || lb.data?.nm?.[i]?.vw)) {
       for (const g of document.querySelectorAll('.pts .pt[data-pk="vw"]')) g.classList.toggle("hot", on);
@@ -1894,7 +1895,6 @@ async function main() {
       drawPoints($("lbPts"), d, map, legend
         ? { exit: !off.exit, way: !off.way, tp: !off.tp, nm: !off.nm, vw: state.pts.vw && !off.nm, mob: !off.mob || !off.nm, q: !off.npc, m: !off.npc, ...Object.fromEntries(PEOPLE_KINDS.map((k) => [k, !off[k]])) } : null);
     } else $("lbPts").innerHTML = "";
-    drawLbExits();
     lbPick.list = legend ? mobs : [];
     lbPick.byRow = new Map(lbPick.list.flatMap((m, k) => m.rows.map((r) => [r, k])));
     if (legend) drawLbLists(d, lists);
@@ -1928,13 +1928,16 @@ async function main() {
         pins[i].style.setProperty("--oy", String(oy));
       });
     }
+    drawLbExits(); // after the pins are set out: the names keep clear of them where they stand
     paintLbPick(true);
   }
-  // the names of the areas the exits lead to, and of the area's other maps, written beside the exits as the world map does; a click goes there
+  // the names of the areas the exits lead to, and of the area's other maps, written beside the exits as the world map does
+  // (a click goes there), then the NMs' names beside their marks
   const lbExits = document.createElement("div");
   lbExits.id = "lbExits";
   lbExits.className = "lb-exits";
   $("lbMobs").before(lbExits);
+  const ASIDE = 12; // px a mark stands aside from an NM's (style.css .pt.aside)
   const LBX_JOIN = 26; // picture units: exits to one area this near each other share a name
   function drawLbExits() {
     const d = lb.data, seen = [];
@@ -1951,6 +1954,8 @@ async function main() {
       seen.push([key, x, y]);
       return `<button type="button" class="lbx lbx-way" tabindex="-1" data-pk="way" data-pi="${i}" data-x="${x}" data-y="${y}">${esc(wayText(d, w))}</button>`;
     }).join(""));
+    const nms = new Set([...$("lbPts").querySelectorAll('.pt[data-pk="nm"]')].map((g) => Number(g.dataset.pi))); // those marked
+    lbExits.insertAdjacentHTML("beforeend", (d ? nmNames(d, lbMap()) : []).filter((n) => nms.has(n.i)).map((n) => `<button type="button" class="lbx lbx-nm" tabindex="-1" data-pk="nm" data-pi="${n.i}" data-name="${esc(plainName(n.name))}" data-x="${n.x}" data-y="${n.y}">${esc(n.name)}</button>`).join(""));
     for (const b of lbExits.children) {
       b.style.left = `${(Number(b.dataset.x) / 512) * 100}%`;
       b.style.top = `${(Number(b.dataset.y) / 512) * 100}%`;
@@ -1964,14 +1969,19 @@ async function main() {
     const spot = (el) => [box.left + (Number(el.dataset.x) / 512) * box.width, box.top + (Number(el.dataset.y) / 512) * box.height];
     const marks = [...$("lbPts").querySelectorAll(".pt:not(.pt-folk)")].map((g) => {
       const [x, y] = g.getAttribute("transform").match(/-?[\d.]+/g).map(Number);
-      return { x: box.left + (x / 512) * box.width - 7, y: box.top + (y / 512) * box.height - 7, w: 14, h: 14 };
+      // a pin moved out of a block, or a mark standing aside from an NM, is where it is drawn
+      const ox = (Number(g.style.getPropertyValue("--ox")) || 0) + (g.classList.contains("aside") ? (g.classList.contains("aside-l") ? -ASIDE : ASIDE) : 0);
+      const oy = Number(g.style.getPropertyValue("--oy")) || 0;
+      return { x: box.left + (x / 512) * box.width + ox - 7, y: box.top + (y / 512) * box.height + oy - 7, w: 14, h: 14 };
     });
     const at = placeBeside([...lbExits.children].map((b, key) => {
       const [x, y] = spot(b);
-      return { key, x, y, w: b.offsetWidth, h: b.offsetHeight };
+      return { key, x, y, w: b.offsetWidth, h: b.offsetHeight, optional: b.classList.contains("lbx-nm") };
     }), marks, room);
     [...lbExits.children].forEach((b, key) => {
-      const [dx, dy] = at.get(key);
+      // an NM's name with no free side is hidden until you point at its mark or zoom in
+      b.classList.toggle("crowded", !at.has(key));
+      const [dx, dy] = at.get(key) || [9, -b.offsetHeight / 2];
       b.style.setProperty("--dx", `${dx}px`);
       b.style.setProperty("--dy", `${dy}px`);
     });
@@ -2151,6 +2161,10 @@ async function main() {
       li.setAttribute("aria-pressed", String(kept.includes(k)));
     }
     $("lbLegendClear").hidden = !kept.length;
+    // an NM whose monster is kept has that name on the map already; while monsters are picked the others' names fade
+    const named = new Set(kept.map((k) => plainName(lbPick.list[k].name)));
+    for (const b of lbExits.querySelectorAll(".lbx-nm")) b.classList.toggle("dup", named.has(b.dataset.name));
+    lbExits.classList.toggle("lb-focus", ks.size > 0);
     // their spawn areas, in their colour, under the marks
     let areas = svg.querySelector(".lbm-areas");
     if (!areas) {

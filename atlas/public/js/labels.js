@@ -61,7 +61,8 @@ export function spreadNear(items, gap = 3, tries = 6) {
 // Names written beside their marks (the areas an exit leads to, on an area's big map): each name goes to the side of its
 // mark with the most room: right, left, below, above, then the corners. items: { key, x, y (the mark's middle), w, h },
 // in order of importance; marks: [{ x, y, w, h }] to keep clear of; room: { x, y, w, h } to stay inside.
-// Returns a Map key -> [dx, dy], the name's top-left corner from the middle of its mark.
+// Returns a Map key -> [dx, dy], the name's top-left corner from the middle of its mark. An item marked optional (an
+// NM's name) takes only a side where it lies over no name placed before it, and has no entry when there is none.
 export function placeBeside(items, marks, room, gap = 9) {
   const placed = [];
   const out = new Map();
@@ -72,10 +73,12 @@ export function placeBeside(items, marks, room, gap = 9) {
     let best = null;
     spots.forEach(([dx, dy], k) => {
       const box = { x: it.x + dx, y: it.y + dy, w, h };
+      if (it.optional && placed.some((p) => shared(box, p) > 0)) return;
       const cost = 20 * (w * h - shared(box, room)) + 8 * placed.reduce((s, p) => s + shared(box, p), 0)
         + marks.reduce((s, m) => s + shared(box, m), 0) + k;
       if (!best || cost < best.cost) best = { cost, box, at: [dx, dy] };
     });
+    if (!best) continue;
     placed.push(best.box);
     out.set(it.key, best.at);
   }

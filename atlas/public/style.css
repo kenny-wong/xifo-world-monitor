@@ -480,6 +480,13 @@ body.lb-open .tip { display: none; }
 .lbx:hover, .lbx.hot { background: #22c55e; color: #052e16; z-index: 1; }
 .lbx-way { border-color: #38bdf8; background: rgba(8, 34, 52, .92); color: #e0f2fe; }
 .lbx-way:hover, .lbx-way.hot { background: #38bdf8; color: #082f49; }
+/* (monitor 2.114.0) the NMs' names beside their marks; a mark an NM's would hide stands beside it */
+.lbx-nm { border-color: #fb7185; background: rgba(54, 10, 22, .92); color: #ffe4e6; padding: 0 6px 1px; font-size: 11px; }
+.lbx-nm:hover, .lbx-nm.hot { background: #e11d48; color: #fff; }
+.lbx-nm.crowded:not(.hot), .lbx-nm.dup { visibility: hidden; }
+.lb-exits.lb-focus .lbx-nm:not(.hot) { opacity: .35; }
+.pt.aside > * { translate: calc(var(--u) * 12px) 0; }
+.pt.aside-l > * { translate: calc(var(--u) * -12px) 0; }
 .lb-mobs { position: absolute; inset: 0; pointer-events: none; line-height: normal; }
 .lbm { position: absolute; transform-origin: 0 0; transform: scale(var(--inv, 1)) translate(calc(-50% + var(--dx, 0px)), calc(-100% - 13px + var(--dy, 0px)));
        display: flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; border-radius: 999px; white-space: nowrap;

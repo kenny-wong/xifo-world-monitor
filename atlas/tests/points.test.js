@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  capList, dropText, duration, itemName, logName, mapLists, nmKindName, placesOn, plainName, pointKinds, span, spawnLines,
+  capList, dropText, duration, itemName, logName, mapLists, nmKindName, nmNames, placesOn, plainName, pointKinds, span, spawnLines,
 } from "../public/js/points.js";
 
 const items = { clipeus: ["Clipeus", "クリペウス"], beetle_jaw: ["Beetle Jaw", "ビートルの顎"] };
@@ -54,12 +54,36 @@ test("placesOn gives the marks of one floor for the kinds switched on", () => {
     npc: [{ n: "Q", q: ["x"], at: [0, 1, 2, "A-1"] }, { n: "QM", q: ["x"], m: ["y"], at: [0, 3, 4, "A-1"] }, { n: "M", m: ["y"], at: [1, 3, 4, "A-1"] }],
   };
   const on = { nm: true, q: true, m: true };
-  assert.deepEqual(placesOn(data, 0, on).map((p) => `${p.kind}:${p.i}`), ["nm:0", "q:0", "q m:1"]);
+  assert.deepEqual(placesOn(data, 0, on).map((p) => `${p.kind}:${p.i}`), ["q:0", "q m:1", "nm:0"]);
   assert.deepEqual(placesOn({ ...data, exits: [[230, 0, 1, 1, "A-1", "walk"]] }, 0, { ...on, exit: true }).map((p) => p.kind).at(-1), "exit"); // exits on top
-  assert.deepEqual(placesOn(data, 1, on).map((p) => `${p.kind}:${p.i}`), ["nm:0", "m:2"]);
+  assert.deepEqual(placesOn(data, 1, on).map((p) => `${p.kind}:${p.i}`), ["m:2", "nm:0"]);
   assert.deepEqual(placesOn(data, 0, { nm: false, q: false, m: true }).map((p) => `${p.kind}:${p.i}`), ["m:1"]);
   assert.deepEqual(pointKinds({ q: [], m: ["y"] }, false), ["m"]);
   assert.deepEqual(placesOn(null, 0, on), []);
+});
+
+test("an NM's mark lies on top: a mark it would hide stands beside it", () => {
+  const data = {
+    nm: [{ n: "Vaa", at: [[0, 248.8, 451.2, "H-14"]] }],
+    npc: [{ n: "???", q: ["x"], at: [0, 247.5, 451.2, "H-14"] }, { n: "Far", q: ["x"], at: [0, 100, 100, "C-3"] }],
+    tp: [["home", "Home Point #1", 0, 250, 451.2, "H-14"]],
+    exits: [[1, 0, 249, 451, "H-14", "walk"]],
+  };
+  const places = placesOn(data, 0, { nm: true, q: true, tp: true, exit: true });
+  assert.deepEqual(places.map((p) => [p.kind, p.aside ?? 0]), [["q", -1], ["q", 0], ["tp", 1], ["nm", 0], ["exit", 0]]);
+  assert.deepEqual(placesOn(data, 0, { q: true }).map((p) => p.aside ?? 0), [0, 0]); // the NMs switched off
+});
+
+test("NM names: one a spot, once for an NM with many spots, none twice side by side", () => {
+  const data = { nm: [
+    { n: "Two", at: [[0, 10, 10, "A-1"], [0, 100, 100, "B-2"], [1, 5, 5, "A-1"]] },
+    { n: "Many", at: [[0, 0, 0, "A-1"], [0, 200, 0, "D-1"], [0, 210, 0, "D-1"], [0, 400, 0, "G-1"]] },
+    { n: "Twin", at: [[0, 300, 300, "F-9"]] }, { n: "Twin", at: [[0, 310, 300, "F-9"]] },
+    { n: "Void", vw: [1, "clear", 3], at: [[0, 50, 50, "A-1"]] }, { n: "Nowhere" },
+  ] };
+  assert.deepEqual(nmNames(data, 0).map((n) => `${n.name}@${n.x},${n.y}:${n.i}`), ["Two@10,10:0", "Two@100,100:0", "Many@200,0:1", "Twin@300,300:2"]);
+  assert.deepEqual(nmNames(data, 1).map((n) => n.name), ["Two"]);
+  assert.deepEqual(nmNames(null, 0), []);
 });
 
 test("an area's Voidwalker spots are drawn once as their own kind, not once per Voidwalker NM", async () => {
