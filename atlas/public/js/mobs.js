@@ -318,6 +318,8 @@ export function studyLinks(name, page, known = null) {
   return [
     { site: "BG Wiki", url: bg ? `https://www.bg-wiki.com/ffxi/${slug(bg)}` : `https://www.bg-wiki.com/index.php?search=${words}` },
     { site: "FFXIclopedia", url: ffx ? `https://ffxiclopedia.fandom.com/wiki/${slug(ffx)}` : `https://ffxiclopedia.fandom.com/wiki/Special:Search?query=${words}` },
+    // neither wiki has a page: the web
+    ...(bg || ffx ? [] : [{ site: "Google", url: `https://www.google.com/search?q=${encodeURIComponent(`${name} FFXI`)}` }]),
   ];
 }
 

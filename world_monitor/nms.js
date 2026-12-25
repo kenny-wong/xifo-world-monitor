@@ -1114,14 +1114,16 @@ function drawDetail(spawnsOf = {}) {
     return `${expLogo(e, 'exp-logo small')} ${esc(order(e.en, e.ja)[0])}, ${esc(e.date)} <span class="muted">(Japan)</span>`
       + `${n.exp !== n.area_exp && expOf(n.area_exp) ? ` <span class="muted">in an area from ${esc(expOf(n.area_exp).en)}</span>` : ''}`;
   })();
+  const figureKey = photo?.src || (photo === undefined ? 'wait' : d?.family_pic?.src || 'none');
   const figure = photo?.src
-    ? `<figure class="nm-photo" data-key="${esc(photo.src)}"><a href="${esc(photo.page)}" target="_blank" rel="noopener noreferrer"><img src="${esc(photo.src)}" referrerpolicy="no-referrer" alt="${esc(n.name)}"></a>`
+    ? `<figure class="nm-photo" data-key="${esc(figureKey)}"><a href="${esc(photo.page)}" target="_blank" rel="noopener noreferrer"><img src="${esc(photo.src)}" referrerpolicy="no-referrer" alt="${esc(n.name)}"></a>`
       + `<figcaption>Photo: <a href="${esc(photo.page)}" target="_blank" rel="noopener noreferrer">FFXIclopedia</a> (CC BY-SA)</figcaption></figure>`
-    : `<figure class="nm-photo none" data-key="${photo === undefined ? 'wait' : 'none'}"><span>${photo === undefined ? 'Looking for a photo...' : 'No photo'}</span></figure>`;
+    : photo === undefined
+      ? '<figure class="nm-photo none" data-key="wait"><span>Looking for a photo...</span></figure>'
+      : familyFigure(n, d?.family_pic);
   // (the photo is kept as it is while it does not change, so the refresh every few seconds never makes it flicker)
   const oldFigure = el.querySelector('.nm-photo');
-  const keepFigure = oldFigure && el.dataset.nm === String(n.i)
-    && oldFigure.dataset.key === (photo?.src || (photo === undefined ? 'wait' : 'none')) ? oldFigure : null;
+  const keepFigure = oldFigure && el.dataset.nm === String(n.i) && oldFigure.dataset.key === figureKey ? oldFigure : null;
   el.dataset.nm = String(n.i);
   el.innerHTML = `<div class="nm-card-top">${keepFigure ? '<i class="ph-slot"></i>' : figure}<div class="nm-card-info">
     <h3 class="nm-dname">${esc(n.name)} <span class="kind-badge k-${n.kind}">${esc(KIND_LABEL[n.kind])}</span></h3>
@@ -1152,12 +1154,30 @@ function drawDetail(spawnsOf = {}) {
     ${d ? dropsHtml(d, entryOf(n)) : '<p class="hint">Reading...</p>'}
     ${d ? historyHtml(d.history) : ''}
     ${d?.steal?.length ? `<p class="nm-steal"><span class="muted">Steal:</span> ${d.steal.map((x) => { CARD_ITEMS[x.slug] = x; return `<span class="isteal" data-item="${esc(x.slug)}">${itemIcon(x)}${esc(x.name)}</span>`; }).join(', ')}</p>` : ''}
-    ${d ? `<p class="nm-links">More: ${wikiLink(d.links, 'bgwiki', 'BG-Wiki')} &middot; ${wikiLink(d.links, 'ffxiclopedia', 'FFXIclopedia')}</p>` : ''}`;
+    ${d ? `<p class="nm-links">More: ${wikiLink(d.links, 'bgwiki', 'BG-Wiki')} &middot; ${wikiLink(d.links, 'ffxiclopedia', 'FFXIclopedia')}${d.links.google
+      ? ` &middot; <a href="${esc(d.links.google)}" target="_blank" rel="noopener noreferrer">Google search</a>` : ''}</p>` : ''}`;
   if (keepFigure) { el.querySelector('.ph-slot').replaceWith(keepFigure); return; }
   el.querySelector('.nm-photo img')?.addEventListener('error', (e) => {
-    e.target.closest('.nm-photo').classList.add('none');
-    e.target.closest('.nm-photo').innerHTML = '<span>No photo</span>';
+    const box = e.target.closest('.nm-photo');
+    // the wiki's photo did not load: the family's picture instead, and no photo when that one fails too
+    if (d?.family_pic && !box.classList.contains('family')) {
+      box.outerHTML = familyFigure(n, d.family_pic, box.dataset.key);
+      el.querySelector('.nm-photo img').addEventListener('error', (again) => noPhoto(again.target.closest('.nm-photo')));
+    } else noPhoto(box);
   });
+}
+
+function noPhoto(box) {
+  box.className = 'nm-photo none';
+  box.innerHTML = '<span>No photo</span>';
+}
+
+// no photo of the NM: the picture of its monster family, said to be one ("family" is empty for a picture of itself)
+function familyFigure(n, pic, key = pic?.src || 'none') {
+  if (!pic) return `<figure class="nm-photo none" data-key="${esc(key)}"><span>No photo</span></figure>`;
+  const what = pic.family ? `${esc(pic.family)} family, not this NM<br>` : 'Picture: ';
+  return `<figure class="nm-photo family" data-key="${esc(key)}"><a href="${esc(pic.page)}" target="_blank" rel="noopener noreferrer"><img src="${esc(pic.src)}" alt="${esc(pic.family ? `${pic.family} family` : n.name)}"></a>`
+    + `<figcaption>${what}<a href="${esc(pic.page)}" target="_blank" rel="noopener noreferrer">${esc(pic.by)}</a></figcaption></figure>`;
 }
 
 // ------------------------------------------------------------------ drawing and asking

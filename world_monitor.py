@@ -916,7 +916,9 @@ import world_monitor_walk as walk_info
 #          (user, 2026-12-24: "recheck all command is still correct and exist")
 #   2.112.5 World map and Live Players: in a big window the map, its monsters and the menu no longer go blank for a moment
 #          when a drag starts or stops, and dragging is smoother (user, 2026-12-24: "still flashing at certain scale")
-VERSION = "2.112.5"
+#   2.113.0 NMs tab: with no photo of an NM its card shows its monster family's picture, and an NM neither wiki knows
+#          gets a Google search link (user, 2026-12-25)
+VERSION = "2.113.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

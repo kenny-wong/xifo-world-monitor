@@ -1031,6 +1031,8 @@ td.added { white-space: nowrap; }
 .nm-photo { margin: 0; }
 .nm-photo img { display: block; width: 180px; height: auto; max-height: 220px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .nm-photo figcaption { font-size: 10px; color: var(--muted); margin-top: 4px; }
+.nm-photo.family { width: 180px; }
+.nm-photo.family img { object-fit: contain; max-height: 180px; padding: 6px; box-sizing: border-box; border-style: dashed; }
 .nm-photo figcaption a, .nm-links a { color: var(--accent); }
 .nm-photo.none { width: 180px; height: 140px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 11px; }
 .nm-h4 { margin: 14px 0 6px; font-size: 13px; display: flex; gap: 10px; align-items: baseline; }

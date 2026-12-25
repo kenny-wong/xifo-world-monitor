@@ -902,7 +902,8 @@ def page_url(wiki, title):
 
 def wiki_links(name):
     """{"bgwiki": url, "ffxiclopedia": url, "search": [keys]}: the NM's pages; a wiki without one gets its search, for
-    the other wiki's spelling when there is one, and its key is in "search"."""
+    the other wiki's spelling when there is one, and its key is in "search". With no page on either wiki there is a
+    "google" search too."""
     import urllib.parse
     out, search = {}, []
     for wiki, (key, _, find) in WIKIS.items():
@@ -914,7 +915,44 @@ def wiki_links(name):
             out[key] = find % urllib.parse.quote_plus(words)
             search.append(key)
     out["search"] = search
+    if len(search) == len(WIKIS):
+        out["google"] = "https://www.google.com/search?q=" + urllib.parse.quote_plus("%s FFXI" % name)
     return out
+
+
+# (2.113.0) The picture of an NM the wiki has no photo of: its monster family's, or its own from the World map's library
+# (atlas/tools/make_fam_cards.py)
+FAM_CARDS = os.path.join(HERE, "atlas", "public", "game", "famcard.json")
+_FAM_CARDS = {}
+
+
+def fam_cards(path=None):
+    """famcard.json, read once; {} without the file."""
+    path = path or FAM_CARDS
+    if path not in _FAM_CARDS:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                _FAM_CARDS[path] = json.load(f)
+        except (OSError, ValueError):
+            _FAM_CARDS[path] = {}
+    return _FAM_CARDS[path]
+
+
+def family_picture(name, species):
+    """{"src", "page", "by", "family"}: a picture to show without a photo of the NM, or None. "family" is the family's
+    name, "" when the picture is of this very monster."""
+    cards = fam_cards()
+    row, family = cards.get("mob", {}).get(name), ""
+    fam = cards.get("species", {}).get(species)
+    if row and row[0] != "mob-%s.webp" % re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"):
+        family = title_case((fam or "").replace("_", " "))     # (one borrowed from a monster like it)
+    if not row:
+        row, family = cards.get("fam", {}).get(fam), title_case((fam or "").replace("_", " "))
+    if not row:
+        return None
+    wiki = "ffx" if "ffx" in row[2:] else "bg"
+    return {"src": "/atlas/game/famcard/" + row[0], "page": page_url(wiki, row[1]),
+            "by": "FFXIclopedia" if wiki == "ffx" else "BG Wiki", "family": family}
 
 
 _PHOTO_QUERY = "https://ffxiclopedia.fandom.com/api.php?action=query&format=json&"
@@ -1693,7 +1731,8 @@ class Nms:
 
         out = {"i": i, "hp": nm.get("hp"), "mp": nm.get("mp"), "behave": nm.get("behave") or [],
                "detects": nm.get("detects") or [], "steal": [info(k) for k in nm.get("steal") or []],
-               "drops": [], "links": wiki_links(nm["name"]), "jobs": [j.upper() for j in nm.get("jobs") or []],
+               "drops": [], "links": wiki_links(nm["name"]),
+               "family_pic": family_picture(nm["name"], nm.get("species")), "jobs": [j.upper() for j in nm.get("jobs") or []],
                "job_default": bool(nm.get("job_default"))}
         if nm.get("stat"):
             rate = stat_multiplier(self.server)

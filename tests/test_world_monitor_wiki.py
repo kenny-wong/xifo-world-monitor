@@ -60,6 +60,27 @@ check(links["ffxiclopedia"] == "https://ffxiclopedia.fandom.com/wiki/No'Mho_Crim
 links = nms.wiki_links("Darkness")
 check(links["search"] == ["bgwiki", "ffxiclopedia"] and "search=Darkness" in links["bgwiki"]
       and "Special:Search?query=Darkness" in links["ffxiclopedia"], "no page: the searches, and said so")
+check(links.get("google") == "https://www.google.com/search?q=Darkness+FFXI", "and Google's")
+check("google" not in nms.wiki_links("NoMho Crimsonarmor"), "not when a wiki has a page")
+
+print("== family pictures")
+cards = nms.fam_cards()
+with open(maker.DATA, encoding="utf-8") as f:
+    every = json.load(f)["nms"]
+files = {r[0] for r in list(cards["fam"].values()) + list(cards["mob"].values())}
+folder = os.path.join(os.path.dirname(nms.FAM_CARDS), "famcard")
+check(len(files) > 150 and files == set(os.listdir(folder)), "famcard.json names the pictures there are")
+lost = sorted({n["species"] for n in every if n.get("species") and n["species"] not in cards["species"]})
+check(len(lost) < 10, "nearly every NM's family is known (else run atlas/tools/make_fam_cards.py): %s" % lost[:8])
+species, fam = next((s, f) for s, f in cards["species"].items() if f == "quadav")
+got = nms.family_picture("Some Quadav", species)
+check(got and got["family"] == "Quadav" and got["src"] == "/atlas/game/famcard/quadav.webp" and got["by"] == "BG Wiki"
+      and got["page"].startswith("https://www.bg-wiki.com/ffxi/File:"), "the family's, said to be one")
+got = nms.family_picture("Fervid Funguar", None)
+check(got and got["family"] == "" and got["by"] == "FFXIclopedia", "a monster's own picture")
+got = nms.family_picture("Erupting Geyser", None)
+check(got is None or got["src"].endswith("mob-steam-spout.webp"), "a borrowed one")
+check(nms.family_picture("Nobody", "no_such_species") is None, "none for a family without a picture")
 
 print("== photo")
 calls = []
