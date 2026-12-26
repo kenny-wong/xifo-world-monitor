@@ -946,7 +946,11 @@ import world_monitor_walk as walk_info
 #   2.118.0 Top bar: "Other PCs" lets the other PCs on your home network open this page, with the address to open there.
 #          It is off until you turn it on, and those PCs can look but not change anything (user, 2026-12-26: "How can I
 #          open world monitor in other PC which is not playing the game?")
-VERSION = "2.118.0"
+#   2.118.1 World map: on the heatmap the towns and dungeons are small marks whose size and colour go by the time spent there
+#          (pointing at one tells it), no longer big glowing dots that all looked the same. On a phone the map tabs fit
+#          the window, so the heatmap switch and what is under the Live Players map can be reached (user, 2026-12-26: "drag will scroll the map but
+#          cannot scroll down")
+VERSION = "2.118.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

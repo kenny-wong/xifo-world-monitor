@@ -219,6 +219,14 @@ export const heatLevel = (v, max) => (v > 0 && max > 0 ? Math.min(1, Math.log1p(
 // How strongly a spot is drawn: every spot you went through shows (a faint red), the most visited is the strongest.
 export const heatStrength = (v, max) => (v > 0 ? 0.22 + 0.78 * heatLevel(v, max) : 0);
 
+// The mark of an area that is only a dot on the world map (a town, a dungeon), for the v seconds spent there against the
+// longest: its size in screen pixels (its surface grows with the time) and its colours, edge and middle. Not on a log
+// scale like the spots: five minutes in a town must not look like six hours in a mine.
+export function heatDot(v, max) {
+  const s = v > 0 && max > 0 ? Math.sqrt(Math.min(1, v / max)) : 0;
+  return { size: Math.round((7 + 12 * s) * 10) / 10, edge: heatColor(0.42 + 0.42 * s), hot: heatColor(0.5 + 0.5 * s) };
+}
+
 // The heatmap on the world map, every spot where it really is: per area { zone, box: {x, y, w, h} (world map pixels),
 // r (a spot's radius there), pts: [[x, y, strength]] }, fitted areas exactly and the other drawn areas spread over
 // their outline (rough); areas shown as a marker are dots: { zone, at, v, level }. The strengths are against the

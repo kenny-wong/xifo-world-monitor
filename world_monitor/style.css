@@ -1541,8 +1541,6 @@ td.added { white-space: nowrap; }
 /* (2.118.0) Other PCs (lan.css): an icon alone unless the bar has room; and a page opened from another PC is view only */
 @media (max-width: 2680px) { .lan-btn > span { display: none; } .lan-btn { padding: 5px 9px; } .lan-btn i { position: absolute; right: 3px; top: 3px; } }
 .view-only :is(#upd-check, #upd-act, #addon-act, #addon-no, #share-switch, #srv-start, #srv-restart, #srv-stop, [data-prog], [data-ai]) { display: none; }
-/* the frames of the World map and Live Players fill the window on narrow ones too */
-@media (max-width: 1150px) { .view-map:not([hidden]) { flex: 1 0 calc(100vh - 160px); } }
 
 /* (2.96.0) the Maps page of My stats: the maps by region, and beside them who sells them */
 .mm-page { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; padding: 12px 18px 0; align-items: start; }
@@ -1655,4 +1653,30 @@ input[type=search].ch-find { width: 180px; margin-left: auto; font-size: 12px; p
 @media (max-width: 640px) {
   .me-pages { overflow: auto hidden; }
   .me-pages button { flex: none; padding: 7px 10px; white-space: nowrap; }
+}
+
+/* A map tab on a phone or tablet (user, 2026-12-26: "drag will scroll the map but cannot scroll down"): the frame takes
+   what the header leaves of the window, never more. A finger on the map moves the map, so anything of the frame below the
+   window's edge (the heatmap switch, the legend) could not be reached. */
+@media (max-width: 1150px) {
+  body:has(> .view-map:not([hidden])) { height: 100dvh; }
+  body > .view-map:not([hidden]) { flex: 1 1 0; min-height: 240px; }
+}
+/* and on a phone the header is two rows there: the name and state, and the tabs in one row that slides. The rest of it is on
+   the other tabs. */
+@media (max-width: 640px), (max-width: 1150px) and (max-height: 500px) {
+  body:has(> .view-map:not([hidden])) {
+    & .top { flex-wrap: wrap; gap: 8px 10px; padding: 8px 10px; }
+    & .top :is(.credit, .ticon, .top-chips, .share-switch, .lan) { display: none; }
+    & .brand { flex: 1 1 auto; flex-wrap: nowrap; margin: 0; }
+    & .brand h1 { font-size: 0; gap: 0; }   /* (the picture alone, so the state fits beside it) */
+    & .brand h1 .logo { width: 28px; height: 28px; margin: 0; border-radius: 7px; }
+    & .live { font-size: 12px; padding: 3px 9px 3px 8px; }
+    & .tabs { order: 1; flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none; }
+    & .tabs a { flex: none; padding: 6px 10px; font-size: 14px; }
+    & .mon-banner { margin: 8px 10px; }
+  }
+}
+@media (max-width: 1150px) and (max-height: 500px) {   /* (a phone on its side: one row) */
+  body:has(> .view-map:not([hidden])) .top { flex-wrap: nowrap; & .brand { flex: none; } & .tabs { order: 0; flex: 1 1 0; } }
 }

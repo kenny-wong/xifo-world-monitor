@@ -6,7 +6,7 @@
 // monitor's /api/atlas/sessions, /trail and /heat; the maths is in live.js.
 import { WORDS } from "./i18n.js";
 import {
-  API, beatGroups, dropZoningPoints, eventLine, levelText, nmJourneys, flatPoints, heatColor, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
+  API, beatGroups, dropZoningPoints, eventLine, levelText, nmJourneys, flatPoints, heatDot, heatOnMap, heatOnWorld, heatPalette, HEAT_RAMP, hoursText, polyPath, rangeOf,
   playAxis, replayAt, shortTime, toTime, trailOnMap, trailOnWorld, worldSpot,
   dayStarts, replayDays, skipStep, splitLastDay, stepSpeed, stillSpans, RP_SPEEDS,
 } from "./live.js";
@@ -127,14 +127,16 @@ export function setupHistory(ctx, live, opts, save) {
       const job = ++heatPics.job;
       const w = heatOnWorld(hist.heat, byId, opts.heatMode, ctx.extOf);
       heatG.innerHTML = "";
-      heatMarks.innerHTML = w.dots.map((d) => {
-        const z = byId.get(d.zone);
-        return `<button type="button" class="heat-dot" data-zone="${d.zone}" data-left="${d.at[0]}" data-top="${d.at[1]}" data-lvl="${d.level}" title="${esc(nameOf(z))}"><i></i></button>`;
+      // (the longest stay first, so a small mark is never hidden under a big one beside it)
+      heatMarks.innerHTML = w.dots.sort((a, b) => b.v - a.v).map((d) => {
+        const tip = `${nameOf(byId.get(d.zone))}: ${shortTime(d.v, L())}`;
+        return `<button type="button" class="heat-dot" data-zone="${d.zone}" data-left="${d.at[0]}" data-top="${d.at[1]}" data-v="${d.v}" title="${esc(tip)}" aria-label="${esc(tip)}"></button>`;
       }).join("");
       for (const b of heatMarks.querySelectorAll(".heat-dot")) {
-        const lv = Number(b.dataset.lvl);
-        b.style.setProperty("--c", heatColor(0.3 + 0.7 * lv));
-        b.style.setProperty("--s", `${Math.round(16 + 22 * lv)}px`);
+        const m = heatDot(Number(b.dataset.v), w.max);
+        b.style.setProperty("--c", m.edge);
+        b.style.setProperty("--hot", m.hot);
+        b.style.setProperty("--s", `${m.size}px`);
       }
       place(heatMarks);
       // the areas a few at a time, so the page stays smooth while a long history is drawn

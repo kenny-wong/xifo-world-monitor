@@ -255,7 +255,7 @@ body.example .mapbox { height: 100%; }
   .left { display: contents; }
   #shareBox { order: 1; margin: 12px; }
   .mapbox { order: 2; }
-  body:not(.example) .mapview { flex: none; height: 60vh; min-height: 320px; }
+  body:not(.example) .mapview { flex: none; height: 60vh; min-height: min(320px, 70vh); }
   #onNow { order: 3; margin: 12px 12px 0; }
   .right { order: 4; border: 0; background: none; overflow: visible; }
   .lists, #offBox { display: block; max-height: none; }

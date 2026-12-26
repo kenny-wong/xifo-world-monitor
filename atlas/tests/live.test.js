@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  eventLine, flatPoints, heading, heatColor, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
+  eventLine, flatPoints, heading, heatColor, heatDot, heatLevel, heatOnMap, heatOnWorld, heatPalette, heatRgba, heatStrength, HEAT_RAMP, hoursText,
   lastEvents, lastSeen, nmKey, pickMe, playAxis, polyPath, rangeOf, recentKill, replayAt, servedByMonitor, shortTime, toPlay, toTime,
   trailOnMap, trailOnWorld, worldSpot, dropZoningPoints, nmJourneys, beatGroups, levelText,
   dayStarts, replayDays, RP_SPEEDS, skipStep, stepSpeed, stillSpans,
@@ -186,6 +186,16 @@ test("the heatmap on the world map: every spot where it is, by time or visits", 
   assert.equal(v.areas.find((a) => a.zone === 101).level, 1, "by visits the busiest is another");
   assert.equal(v.groups.find((g) => g.zone === 100).pts[1][2], 1);
   assert.deepEqual(heatOnWorld(null, byId), { areas: [], groups: [], dots: [], max: 0, cmax: 0 });
+});
+
+test("the mark of a town or dungeon on the heatmap: small, and its surface grows with the time spent", () => {
+  const most = heatDot(21600, 21600), hour = heatDot(3600, 21600), short = heatDot(300, 21600);
+  assert.equal(most.size, 19);
+  assert.ok(hour.size > 11 && hour.size < 13, `an hour of six is clearly smaller (${hour.size})`);
+  assert.ok(short.size >= 7 && short.size < 9, `five minutes is a speck (${short.size})`);
+  assert.notEqual(short.edge, most.edge);
+  assert.equal(most.hot, heatColor(1), "only the longest stay has a white middle");
+  assert.equal(heatDot(0, 0).size, 7);
 });
 
 test("the heatmap on an area's map, one floor", () => {
