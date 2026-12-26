@@ -41,7 +41,8 @@ Where the data comes from:
   * your NM checklist (/api/nms/checklist): the NMs you marked beaten and the drops you ticked, kept in
     <kit>/nm_checklist.json (the only file the page writes; only this page may change it).
 
-It only reads the game. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
+It only reads the game. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1), and
+other PCs of the home network, view only, while the top bar's Other PCs is on (world_monitor_lan.py).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
 """
 import argparse
@@ -71,6 +72,7 @@ import world_monitor_features as features_info
 import world_monitor_guide as guide_info
 import world_monitor_item_book as book_info
 import world_monitor_items as items_info
+import world_monitor_lan as lan_info
 import world_monitor_level_history as level_history
 import world_monitor_skill_caps as skill_caps
 import world_monitor_skills as skills_info
@@ -941,7 +943,10 @@ import world_monitor_walk as walk_info
 #          monsters defeated and knockouts, with the gain of the last 7 days. The time before this version comes from
 #          backups, dashed; from now on every change is kept (user, 2026-12-25: "add other skill like crafting,
 #          fishing, and anything worth")
-VERSION = "2.117.0"
+#   2.118.0 Top bar: "Other PCs" lets the other PCs on your home network open this page, with the address to open there.
+#          It is off until you turn it on, and those PCs can look but not change anything (user, 2026-12-26: "How can I
+#          open world monitor in other PC which is not playing the game?")
+VERSION = "2.118.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1628,6 +1633,7 @@ class Monitor:
                                          version=VERSION)
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
+        self.lan = None                             # (2.118.0) the page on other PCs, view only (set by main)
 
     def program(self):
         """This running copy against the files on disk, for the page's Restart monitor offer."""
@@ -2401,6 +2407,8 @@ def make_handler(monitor):
                     return self.send(200, monitor.updater.status())
                 if url.path == "/api/program":
                     return self.send(200, monitor.program())
+                if url.path == "/api/lan":                    # (2.118.0) the top bar's Other PCs
+                    return self.send(200, monitor.lan.report()) if monitor.lan else self.send(404, {"error": "not here"})
                 if url.path == "/api/perf":
                     q = parse_qs(url.query)
                     try:
@@ -2640,6 +2648,15 @@ def make_handler(monitor):
                 except OSError as e:
                     return self.send(500, {"error": "the settings could not be saved: %s" % e})
                 return self.send(200, monitor.online_report())
+            if url.path == "/api/lan" and monitor.lan:      # (2.118.0) {"on"}: other PCs may view the page, or not
+                if not page_allowed(self.headers, self.server.server_address[1], "lan"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can change this"})
+                try:
+                    return self.send(200, monitor.lan.change(json.loads(raw.decode("utf-8") or "null")))
+                except ValueError as e:
+                    return self.send(400, {"error": str(e)})
+                except OSError as e:
+                    return self.send(500, {"error": "the setting could not be saved: %s" % e})
             if url.path == "/api/nms/checklist":
                 if not page_allowed(self.headers, self.server.server_address[1], "checklist"):
                     return self.send(403, {"error": "only the World monitor page on this PC can change the checklist"})
@@ -2858,6 +2875,8 @@ def main(argv=None):
         return 1
     if httpd is None:
         return already_running()
+    monitor.lan = lan_info.Lan(args.port, make_handler(monitor), PageServer, paths.store("lan.json"))    # (2.118.0)
+    monitor.lan.start()
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)
     monitor.perf.start()
     monitor.status.start()
@@ -2879,6 +2898,7 @@ def main(argv=None):
             monitor.save_atlas()
             return 0
         httpd.server_close()
+        monitor.lan.stop()          # (the fresh copy opens the page to other PCs again)
         if not monitor.restart_wanted.is_set():
             monitor.save_atlas()
             return 0
@@ -2892,6 +2912,7 @@ def main(argv=None):
         httpd = take_port(args.port, make_handler(monitor))
         if httpd is None:       # (2.93.1) another copy came up meanwhile, such as the launcher's
             os._exit(0)
+        monitor.lan.start()
         print("World monitor: restart failed, carrying on: %s" % error, file=sys.stderr, flush=True)
 
 

@@ -5,6 +5,8 @@
 // example" opens it again. shouldShow() is DOM-free (tested).
 // (2.93.0) Never by itself once sharing was turned on or off on this PC (/api/online "chosen"): another browser, or a
 // cleared one, does not ask again.
+import { viewOnly } from './lan.js';
+
 export const NEWS_ID = 'live-players';
 const KEY = 'xifo:wm:news:v1';
 
@@ -69,6 +71,6 @@ function open(openTab, sharing) {
 export function setupNews(openTab) {
   const state = () => fetch('/api/online', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const seen = readSeen();
-  if (shouldShow(seen, true)) state().then((d) => { if (shouldShow(readSeen(), d && d.here && d.state !== 'none' && !d.chosen)) open(openTab, d.share); });
+  if (!viewOnly && shouldShow(seen, true)) state().then((d) => { if (shouldShow(readSeen(), d && d.here && d.state !== 'none' && !d.chosen)) open(openTab, d.share); });
   return async () => open(openTab, (await state())?.share);
 }

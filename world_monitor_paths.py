@@ -70,7 +70,7 @@ def kit_file(*parts):
 
 STORES = {"maps": ("logs", "world_monitor_maps"), "items": ("logs", "world_monitor_items"),
           "photos.json": ("logs", "world_monitor_photos.json"), "nm_checklist.json": ("nm_checklist.json",),
-          "atlas": ("logs", "atlas")}
+          "atlas": ("logs", "atlas"), "lan.json": ("logs", "world_monitor_lan.json")}
 
 
 def store(name):

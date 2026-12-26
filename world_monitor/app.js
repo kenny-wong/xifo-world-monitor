@@ -16,6 +16,7 @@ import { areaJa, dual, dualText, lang } from './lang.js';
 import { refreshMe, setupMe } from './me.js';
 import { setupNews } from './whats-new.js';
 import { setupShare } from './share-switch.js';
+import { setupLan } from './lan.js';
 import { keepTab, lastTab, startTab } from './last-tab.js';
 
 const REFRESH_MS = 5000;
@@ -307,7 +308,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.117.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.118.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -485,6 +486,7 @@ setupCommands();
 refresh();
 setInterval(refresh, REFRESH_MS);
 setupHeader(PAGE_VERSION);
+setupLan($('#lan'));
 // (2.51.1) boot.js: the page started, so no reload (and its count of failed loads starts again)
 window.wmStarted = true;
 window.dispatchEvent(new Event('wm-started'));

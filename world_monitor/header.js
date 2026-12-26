@@ -6,6 +6,7 @@
 import { drawServer } from './ai.js';
 import { loadAreas, setupLangButton } from './lang.js';
 import { shareFromWorld } from './share-switch.js';
+import { viewOnly } from './lan.js';
 import { addonBanner, addonNotice, autoReload, checkResult, monitorNotice, updateNotice, versionBadge, worldAsker, WORLD_TIMEOUT_MS } from './monitor-state.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -88,7 +89,7 @@ function drawMonitor(w) {
   if (!n) return;
   banner.className = `mon-banner ${n.kind}`;
   $('#mon-text').textContent = n.text;
-  btn.hidden = !n.action;
+  btn.hidden = !n.action || (viewOnly && n.action === 'restart');
   btn.textContent = n.button || '';
   btn.disabled = false;
   btn.dataset.action = n.action;

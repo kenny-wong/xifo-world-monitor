@@ -1,0 +1,28 @@
+/* The top bar's "Other PCs" (lan.js), and what a page opened from another PC leaves out. */
+.lan { position: relative; flex: none; }
+.lan-btn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.lan-btn[hidden], .lan-panel[hidden], .lan-panel [hidden] { display: none; }
+.lan-btn:hover, .lan-btn[aria-expanded="true"] { background: #2a3142; color: var(--text); }
+.lan-btn svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lan-btn i { width: 8px; height: 8px; border-radius: 50%; background: #4a5268; }
+.lan-btn.on i { background: var(--on); }
+.lan-btn.warn i { background: var(--warn); }
+.lan-view { display: inline-block; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.lan-panel { position: fixed; z-index: 60; width: 370px; max-width: calc(100vw - 24px); padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: 0 12px 34px rgba(0, 0, 0, .55); white-space: normal; }
+.lan-panel h2 { font-size: 15px; margin-bottom: 10px; }
+.lan-panel p { margin: 10px 0 0; }
+.lan-panel ul { margin: 12px 0 0; padding-left: 18px; }
+.lan-panel li { margin-top: 3px; }
+.lan-off, .lan-more, .lan-wall { color: var(--muted); }
+.lan-more, .lan-main code { overflow-wrap: anywhere; }
+.lan-panel .lan-problem { color: var(--warn); }
+.lan-switch { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.lan-switch:hover { background: #2a3142; }
+.lan-switch:disabled { opacity: .6; cursor: progress; }
+.lan-switch i { position: relative; flex: none; width: 34px; height: 19px; border-radius: 999px; background: #4a5268; transition: background .15s; }
+.lan-switch i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.lan-switch[aria-checked="true"] i { background: var(--on); }
+.lan-switch[aria-checked="true"] i::after { transform: translateX(15px); }
+.lan-panel .lan-main { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.lan-main code { flex: 1; padding: 7px 10px; border-radius: 6px; background: var(--bg); color: var(--accent); font-size: 16px; font-weight: 600; user-select: all; }
+.lan-copy { flex: none; padding: 7px 12px; border: 0; border-radius: 6px; background: var(--accent); color: #1b1608; font: inherit; font-weight: 600; cursor: pointer; }

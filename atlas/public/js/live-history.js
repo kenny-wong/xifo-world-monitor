@@ -13,6 +13,8 @@ import {
 
 const SVGNS = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
+// a page opened from another PC only looks: the program takes no changes from there
+const viewOnly = !["127.0.0.1", "localhost"].includes(location.hostname);
 const getJson = (url) => fetch(url, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 export function setupHistory(ctx, live, opts, save) {
@@ -438,7 +440,7 @@ export function setupHistory(ctx, live, opts, save) {
       const meta = [shortTime(s.play, L()), tr("sessAreas", { n: areas }), s.ko ? tr("sessKo", { n: s.ko }) : "", s.open ? tr("sessNow") : ""].filter(Boolean).join(" · ");
       const where = s.zones.slice(0, 3).map((z) => (byId.get(z) ? nameOf(byId.get(z)) : z)).join(", ");
       return `<li><div><b>${esc(clock(s.start))}</b><small>${esc(meta)}</small><small class="sess-where">${esc(where)}</small></div>
-        <span class="sess-btns"><button type="button" class="pt-f" data-replay="${i}"${s.play < 10 ? " disabled" : ""}>${esc(tr("replay"))}</button>${s.open ? ""
+        <span class="sess-btns"><button type="button" class="pt-f" data-replay="${i}"${s.play < 10 ? " disabled" : ""}>${esc(tr("replay"))}</button>${s.open || viewOnly ? ""
           : `<button type="button" class="link-btn danger sess-forget" data-forget="${i}" title="${esc(tr("sessForgetTip"))}">${esc(tr(forgetArmed.key === `${s.start}` ? "sessForgetAgain" : "sessForget"))}</button>`}</span></li>`;
     }).join("") || `<li class="empty">${esc(tr("sessNone"))}</li>`;
     const all = hist.sessions.reduce((n, s) => n + (s.play || 0), 0);
@@ -673,6 +675,7 @@ export function setupHistory(ctx, live, opts, save) {
     load(true);
   });
   let clearArmed = 0;
+  if (viewOnly) $("liveClear").style.display = "none";
   $("liveClear").addEventListener("click", async () => {
     if (Date.now() - clearArmed > 4000) {
       clearArmed = Date.now();

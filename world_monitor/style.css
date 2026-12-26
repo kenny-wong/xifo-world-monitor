@@ -555,7 +555,7 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .top-chips { margin-left: auto; flex-wrap: nowrap; gap: 5px; font-size: 12px; }
 .top-chips .schip { padding: 2px 9px 2px 8px; gap: 5px; white-space: nowrap; }
 .top-chips + .live { margin-left: 0; }
-@media (max-width: 2340px) { .top-chips .schip .muted { display: none; } .brand .sub { display: none; } }
+@media (max-width: 2600px) { .top-chips .schip .muted { display: none; } .brand .sub { display: none; } }
 .top .tabs a, .brand h1 { white-space: nowrap; }
 @media (max-width: 1100px) { .top-chips { flex-wrap: wrap; margin-left: 0; } }
 /* the Server tab: every server program and the database */
@@ -1519,10 +1519,11 @@ td.added { white-space: nowrap; }
 
 /* (2.92.0) with eight tabs the top bar shrinks in steps, so that it never pushes the page sideways: the server chips
    become dots (the name and state are in each one's title), the tabs move closer, their icons go, then two rows */
+@media (max-width: 2340px) { .tabs a { padding-inline: 10px; } .top { gap: 10px 12px; } }   /* (2.118.0) room for Other PCs */
 @media (max-width: 2190px) { .top-chips .schip { font-size: 0; gap: 0; padding: 5px; } .top-chips .schip i { width: 9px; height: 9px; } }
 @media (max-width: 1935px) { .tabs a { padding: 7px 10px; gap: 6px; font-size: 14px; } .top { gap: 10px 12px; } }
-@media (max-width: 1770px) { .top .tabs .ticon { display: none; } }
-@media (max-width: 1585px) { .top { flex-wrap: wrap; } }
+@media (max-width: 1880px) { .top .tabs .ticon { display: none; } }
+@media (max-width: 1680px) { .top { flex-wrap: wrap; } }
 @media (max-width: 640px) { .brand { flex-wrap: wrap; row-gap: 6px; } }
 @media (max-width: 520px) { .brand h1 { font-size: 17px; } }
 /* (2.94.0) sharing with other players, on or off: share-switch.js */
@@ -1537,6 +1538,9 @@ td.added { white-space: nowrap; }
 .share-switch.on { color: var(--on); }
 .share-switch.wait { color: #8fb8e8; }
 .share-switch.warn { color: var(--warn); }
+/* (2.118.0) Other PCs (lan.css): an icon alone unless the bar has room; and a page opened from another PC is view only */
+@media (max-width: 2680px) { .lan-btn > span { display: none; } .lan-btn { padding: 5px 9px; } .lan-btn i { position: absolute; right: 3px; top: 3px; } }
+.view-only :is(#upd-check, #upd-act, #addon-act, #addon-no, #share-switch, #srv-start, #srv-restart, #srv-stop, [data-prog], [data-ai]) { display: none; }
 /* the frames of the World map and Live Players fill the window on narrow ones too */
 @media (max-width: 1150px) { .view-map:not([hidden]) { flex: 1 0 calc(100vh - 160px); } }
 
