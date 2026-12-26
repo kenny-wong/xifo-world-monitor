@@ -62,6 +62,10 @@ export function listPlayers(rows, { q = "", job = "", sort = "lv" } = {}, nameOf
     .sort((a, b) => (by[sort] || by.lv)(a, b) || nameOf(a).localeCompare(nameOf(b)));
 }
 
+// The list under a heading for each activity (2.121.0): [[doing, rows]] in DOING's order, only those somebody is in. The
+// rows keep the order they come in (listPlayers: by level).
+export const byDoing = (rows) => DOING.map((d) => [d, rows.filter((r) => doingOf(r) === d)]).filter(([, of]) => of.length);
+
 const counted = (rows, key) => {
   const n = new Map();
   for (const r of rows) n.set(key(r), (n.get(key(r)) || 0) + 1);

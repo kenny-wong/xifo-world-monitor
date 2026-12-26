@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, askAgainMs, botLook, byDoing, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -142,6 +142,13 @@ test("players on one spot stand beside each other, always the same way", () => {
   assert.deepEqual(fanOut([...spots].reverse()), out);
   const many = [...fanOut(Array.from({ length: 40 }, (_, i) => ({ r: row(`p${i}`), at }))).values()];
   for (let i = 0; i < many.length; i++) for (let j = i + 1; j < many.length; j++) assert.ok(Math.hypot(many[i][0] - many[j][0], many[i][1] - many[j][1]) > 12, "far enough apart");
+});
+
+test("the list under what they are doing: DOING's order, nobody's group left out, the given order kept", () => {
+  const rows = [row("a", { doing: "town" }), row("b", { doing: "fighting" }), row("c", { doing: "town" }), row("d", { doing: "dancing" })];
+  assert.deepEqual(byDoing(rows).map(([d, of]) => [d, of.map((r) => r.id).join("")]), [["fighting", "b"], ["travelling", "d"], ["town", "ac"]]);
+  assert.deepEqual(byDoing([]), []);
+  assert.match(read("players.html"), /<option value="doing" data-i18n="onSortDoing">/);
 });
 
 test("every job has a symbol, every activity a colour and words", async () => {

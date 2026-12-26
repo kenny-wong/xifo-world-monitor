@@ -965,7 +965,10 @@ import world_monitor_walk as walk_info
 #          2026-12-26)
 #   2.120.2 Live Players: the dates stay English when the top bar is on JP, like the words around them (user,
 #          2026-12-26)
-VERSION = "2.120.2"
+#   2.121.0 Live Players: the list can be grouped by what people are doing: order "Activity" puts a heading over those
+#          fighting, resting, travelling, in town and so on, each with its number (user, 2026-12-26: "Add group of what
+#          they are doing. e.g. fighting")
+VERSION = "2.121.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

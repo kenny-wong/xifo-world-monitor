@@ -114,6 +114,7 @@ export const OWN_WORDS = {
   onSortLv: { en: "Level", ja: "レベル" },
   onSortName: { en: "Name", ja: "名前" },
   onSortArea: { en: "Area", ja: "エリア" },
+  onSortDoing: { en: "Activity", ja: "行動" },
   onSortAge: { en: "Latest news", ja: "新しい順" },
   onNoMatch: { en: "No player matches.", ja: "該当するプレイヤーがいません。" },
   offH: { en: "Offline now", ja: "オフライン" },
