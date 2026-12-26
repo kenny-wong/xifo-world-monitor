@@ -42,7 +42,7 @@ Where the data comes from:
     <kit>/nm_checklist.json (the only file the page writes; only this page may change it).
 
 It only reads the game. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1), and
-other PCs of the home network, view only, while the top bar's Other PCs is on (world_monitor_lan.py).
+other PCs of the home network, view only, while the top bar's Other devices is on (world_monitor_lan.py).
 Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
 """
 import argparse
@@ -954,7 +954,9 @@ import world_monitor_walk as walk_info
 #   2.119.0 After an update a popup introduces the big features you do not have yet, each with a moving example: Live
 #          Players, Suggest route, Other PCs. It goes by the version you came from, so what you had already is left out,
 #          and each is introduced once (user, 2026-12-26: "it will check user from which version to the latest")
-VERSION = "2.119.0"
+#   2.119.1 The top bar's "Other PCs" is now "Other devices": it works for phones and tablets too, and says so. NMs tab: an
+#          area without NMs shows its name (Northern San d'Oria), not "Area 231"
+VERSION = "2.119.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

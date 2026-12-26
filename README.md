@@ -9,7 +9,7 @@ monster and its timers, your server's programs and performance, the local AI, an
 ![Bots tab: 370 bot players online by region on the map of Vana'diel, your area's own map (Selbina) with every bot where it stands, the bot list, what they are doing and the world news](docs/screenshots/bots.png)
 
 It runs on your own PC at `http://127.0.0.1:8870/` and refreshes itself every few seconds. Nothing outside this PC can
-open it, unless you turn on **Other PCs** in the top bar: then the other PCs on your home network can open it too, at the
+open it, unless you turn on **Other devices** in the top bar: then phones, tablets and other PCs on your home network can open it too, at the
 address shown there. They can look but not change anything. There is no password, so turn it off on a public network.
 
 ## What you can see

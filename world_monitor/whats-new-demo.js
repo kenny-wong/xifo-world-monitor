@@ -27,7 +27,7 @@ for (const from of CASES) {
       onClose: () => over('Closed. None of these is introduced again.'),
       onGo(f, looked) {
         const left = items.filter((it) => !looked.includes(it.f.id)).map((it) => it.f.name);
-        over(`${f.go.tab ? `This opens the ${f.go.label.replace(/^Open (the )?/, '')} tab.` : 'This opens the Other PCs panel in the top bar.'} ${left.length ? `Still to introduce the next time the page opens: ${left.join(', ')}.` : 'All of these are introduced now.'}`);
+        over(`${f.go.tab ? `This opens the ${f.go.label.replace(/^Open (the )?/, '')} tab.` : 'This opens the Other devices panel in the top bar.'} ${left.length ? `Still to introduce the next time the page opens: ${left.join(', ')}.` : 'All of these are introduced now.'}`);
       },
     });
     box.setAttribute('open', '');

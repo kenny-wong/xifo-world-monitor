@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Example: Other PCs</title>
+  <title>Example: Other devices</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/lan.css">
   <link rel="stylesheet" href="example.css">
@@ -16,6 +16,12 @@
     .pc h2 { margin: 14px 0 0; font-size: 15px; font-weight: 600; text-align: center; }
     .screen { position: relative; aspect-ratio: 4 / 3.6; overflow: hidden; border: 8px solid #05070b; border-radius: 12px; background: var(--bg); box-shadow: 0 0 0 1px #3a4358, 0 16px 34px rgba(0, 0, 0, .5); }
     .foot { width: 26%; height: 16px; margin: 0 auto; background: linear-gradient(#05070b, #2a3142); clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%); }
+    .phone { max-width: 300px; }
+    .phone .screen { width: min(230px, 100%); margin: 0 auto; aspect-ratio: 9 / 17; border-width: 9px 7px; border-radius: 26px; }
+    .phone .address { padding: 0 7px; font-size: 13px; }
+    .phone .address span { padding: 4px 9px; }
+    .phone .bar { padding: 7px 8px; }
+    .phone .pic { background-size: auto 210%; }
     .bar { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
     .bar b { flex: 1; overflow: hidden; text-overflow: ellipsis; }
     .pic { position: absolute; inset: 0; background: url(tiles/overview.webp) 62% 40% / 330% auto; }
@@ -34,25 +40,26 @@
     @media (max-width: 640px), (max-height: 480px) { body { padding: 38px 2% 56px; } .pc h2 { margin-top: 6px; font-size: 13px; } .screen { border-width: 5px; } .lan-btn span { display: none; } #panel { zoom: .8; } .address { font-size: 12px; } }
     @media (max-width: 640px) { .screen { aspect-ratio: 4 / 4.4; } #panel { zoom: .66; } #panel h2 { display: none; } #panel .lan-main code { padding: 6px; font-size: 13px; } }
     @media (max-height: 480px) { .pc { max-width: 330px; } }
+    @media (max-height: 480px) { .phone .screen { width: min(100%, calc((100vh - 115px) * .6)); aspect-ratio: 3 / 5; border-width: 5px; border-radius: 14px; } .phone .address { font-size: 9px; } .phone .bar b { display: none; } .phone h2 { font-size: 12px; } }
   </style>
   <script type="module" src="js/example-pcs.js"></script>
 </head>
 <body>
-  <!-- (monitor 2.119.0) what Other PCs does, for the popup that introduces it. The address is made up. -->
+  <!-- (monitor 2.119.0) what Other devices does, for the popup that introduces it. The address is made up. -->
   <p class="ex-tag">Example</p>
   <section class="pc" aria-hidden="true">
     <div class="screen"><div class="page">
-      <div class="bar"><b>World monitor</b><button type="button" class="lan-btn" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="13" height="9.5" rx="1.5"/><path d="M9 13.5V17M5.5 17h7"/><rect x="14" y="10" width="7.5" height="10" rx="1.5"/><path d="M17 17h1.5"/></svg><span>Other PCs</span><i></i></button></div>
+      <div class="bar"><b>World monitor</b><button type="button" class="lan-btn" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="13" height="9.5" rx="1.5"/><path d="M9 13.5V17M5.5 17h7"/><rect x="14" y="10" width="7.5" height="10" rx="1.5"/><path d="M17 17h1.5"/></svg><span>Other devices</span><i></i></button></div>
       <div><div class="pic"><i class="dot"></i></div></div></div>
-      <div id="panel" class="lan-panel" hidden><h2>Open this page on another PC</h2>
-        <div class="lan-switch" role="switch" aria-checked="false"><i></i><span>Let other PCs on my network view it</span></div>
-        <div id="open" hidden><p>On the other PC, open this address:</p><p class="lan-main"><code>http://192.168.1.20:8870/</code></p></div></div>
+      <div id="panel" class="lan-panel" hidden><h2>Open this page on another device</h2>
+        <div class="lan-switch" role="switch" aria-checked="false"><i></i><span>Let other devices on my network view it</span></div>
+        <div id="open" hidden><p>On the other device, open this address:</p><p class="lan-main"><code>http://192.168.1.20:8870/</code></p></div></div>
     </div><div class="foot"></div><h2>The PC you play on</h2>
   </section>
-  <section class="pc" aria-hidden="true">
+  <section class="pc phone" aria-hidden="true">
     <div class="screen"><div class="address"><span id="typed"></span></div><div id="blank"></div>
       <div id="web" hidden><div class="page"><div class="bar"><b>World monitor</b><span class="lan-view">View only</span></div><div><div class="pic"><i class="dot"></i></div></div></div></div>
-    </div><div class="foot"></div><h2>Another PC at home</h2>
+    </div><h2>Your phone, tablet or other PC</h2>
   </section>
 </body>
 </html>

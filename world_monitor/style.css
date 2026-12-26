@@ -1536,7 +1536,7 @@ td.added { white-space: nowrap; }
 
 /* (2.92.0) with eight tabs the top bar shrinks in steps, so that it never pushes the page sideways: the server chips
    become dots (the name and state are in each one's title), the tabs move closer, their icons go, then two rows */
-@media (max-width: 2340px) { .tabs a { padding-inline: 10px; } .top { gap: 10px 12px; } }   /* (2.118.0) room for Other PCs */
+@media (max-width: 2340px) { .tabs a { padding-inline: 10px; } .top { gap: 10px 12px; } }   /* (2.118.0) room for Other devices */
 @media (max-width: 2190px) { .top-chips .schip { font-size: 0; gap: 0; padding: 5px; } .top-chips .schip i { width: 9px; height: 9px; } }
 @media (max-width: 1935px) { .tabs a { padding: 7px 10px; gap: 6px; font-size: 14px; } .top { gap: 10px 12px; } }
 @media (max-width: 1880px) { .top .tabs .ticon { display: none; } }
@@ -1555,8 +1555,8 @@ td.added { white-space: nowrap; }
 .share-switch.on { color: var(--on); }
 .share-switch.wait { color: #8fb8e8; }
 .share-switch.warn { color: var(--warn); }
-/* (2.118.0) Other PCs (lan.css): an icon alone unless the bar has room; and a page opened from another PC is view only */
-@media (max-width: 2680px) { .lan-btn > span { display: none; } .lan-btn { padding: 5px 9px; } .lan-btn i { position: absolute; right: 3px; top: 3px; } }
+/* (2.118.0) Other devices (lan.css): an icon alone unless the bar has room; and a page opened on one is view only */
+@media (max-width: 2720px) { .lan-btn > span { display: none; } .lan-btn { padding: 5px 9px; } .lan-btn i { position: absolute; right: 3px; top: 3px; } }
 .view-only :is(#upd-check, #upd-act, #addon-act, #addon-no, #share-switch, #srv-start, #srv-restart, #srv-stop, [data-prog], [data-ai]) { display: none; }
 
 /* (2.96.0) the Maps page of My stats: the maps by region, and beside them who sells them */

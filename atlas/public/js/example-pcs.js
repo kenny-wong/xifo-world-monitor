@@ -1,4 +1,4 @@
-// example-pcs.html: the Other PCs switch on the PC you play on, and the page opened on another PC with the address it gives.
+// example-pcs.html: the Other devices switch on the PC you play on, and the page opened on a phone with the address it gives.
 import { click, goTo, play, say, wait } from "./example.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -22,7 +22,7 @@ function reset() {
   btn.className = "lan-btn";
   sw.classList.remove("hot");
   sw.setAttribute("aria-checked", "false");
-  say("Click <b>Other PCs</b> in the top bar");
+  say("Click <b>Other devices</b> in the top bar");
 }
 
 const press = async (el, still) => {
@@ -48,7 +48,7 @@ play([
     if (!still) await wait(1500);
   },
   async (still) => {
-    say("Open the address in a browser on the other PC");
+    say("Open the address in the browser on your phone");
     await goTo(typed);
     await click();
     for (let i = 1; i <= ADDRESS.length; i++) {

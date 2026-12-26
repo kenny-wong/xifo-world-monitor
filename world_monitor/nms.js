@@ -7,7 +7,7 @@
 // area's maps), /api/map (a map picture). Plain DOM and SVG.
 import { POS, WORLD_POS, EAST_POS, EAST_SKETCH, SHORT, NATION_TITLE, isCapital, isEast, landClass, nameAt, landOf, landsSvg, nationLegend, shieldPath, sheetFor, sheetButton, bindSheetButtons, regionOf as gameRegionOf, agoText, youMarkAway } from './areas.js';
 import { attachZoom, homeView, pictureTransform, project, zoomText } from './map-zoom.js';
-import { areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
+import { areaEn, areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
 import { $, esc, fmt } from './me-format.js';
 import { markHeads, nextSort, savedSort, sortRows } from './nm-sort.js';
 import { clock, levelText } from './nm-text.js';
@@ -306,7 +306,7 @@ export function store() {
   } catch { /* storage blocked: keep it for this visit only */ }
 }
 
-export const zoneName = (z) => S.cat?.zones[String(z)]?.name || `Area ${z}`;
+export const zoneName = (z) => S.cat?.zones[String(z)]?.name || areaEn(z); // (an area without NMs: the game client's name)
 export const zoneHtml = (z) => dual(zoneName(z), areaJa(z)); // both languages, the chosen one first
 export const regionOf = (z) => nmRegion(z, S.cat?.zones[String(z)]?.name);
 const shown = () => (S.cat ? S.cat.nms.filter((n) => own.shows(n) && keepNm(n, S, S.checklist)) : []);

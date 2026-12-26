@@ -1,4 +1,4 @@
-/* The top bar's "Other PCs" (lan.js), and what a page opened from another PC leaves out. */
+/* The top bar's "Other devices" (lan.js), and what a page opened from another device leaves out. */
 .lan { position: relative; flex: none; }
 .lan-btn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .lan-btn[hidden], .lan-panel[hidden], .lan-panel [hidden] { display: none; }

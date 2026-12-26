@@ -179,7 +179,7 @@ class PageTest(unittest.TestCase):
         one, bad, none, off = got["lines"]
         self.assertEqual((one["main"], one["more"], one["problem"]),
                          ("http://10.0.0.5:1/", ["http://192.168.1.2:1/", "http://pc:1/"], ""))
-        self.assertEqual((bad["main"], bad["problem"]), ("", "Other PCs cannot open the page: port 1 is taken."))
+        self.assertEqual((bad["main"], bad["problem"]), ("", "Other devices cannot open the page: port 1 is taken."))
         self.assertIn("not on a home network", none["problem"])
         self.assertEqual(off, {"main": "", "more": [], "problem": ""})
 
