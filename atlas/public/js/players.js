@@ -453,7 +453,7 @@ async function main() {
   function peakHtml() {
     const p = data.peak;
     if (!p) return "";
-    const date = (t) => (isToday(t, now()) ? clock(t) : new Date(t * 1000).toLocaleDateString(lang === "ja" ? "ja-JP" : "en-GB", { day: "numeric", month: "short" }));
+    const date = (t) => (isToday(t, now()) ? clock(t) : new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })); // (page words are English in JP too)
     const line = (label, one, when) => `<li><span>${esc(tr(label))} <small>${esc(when(one.t))}</small></span><b>${one.n}</b></li>`;
     return `<h3 title="${esc(tr("tip_onPeak"))}">${esc(tr("onPeak"))}</h3><ul class="areas peaks">${line("onPeakDay", p.day, clock)}${line("onPeakEver", p.ever, date)}</ul>`;
   }
@@ -481,10 +481,9 @@ async function main() {
   // broken off at every look at the monitor
   let drawnTrend = "", drawnRecords = "";
   function drawHistory(live) {
-    const locale = lang === "ja" ? "ja-JP" : "en-GB";
     const ctx = { tr, esc, iconHtml, nameOf, areaOf, you: data.you, range: opts.span,
       online: new Set([...shown().map((r) => r.id), ...(myRow() ? [data.you] : [])]),
-      date: (t) => new Date(t * 1000).toLocaleDateString(locale, { day: "numeric", month: "short" }),
+      date: (t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
       clock: (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       hourName: (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" }),
       setRange: (range) => {

@@ -963,7 +963,9 @@ import world_monitor_walk as walk_info
 #   2.120.1 Live Players: "Online now" shows everybody, without a scroll bar of its own, and "Offline now" comes under it.
 #          When the online list fills the column, "Offline now" folds to its heading; click it to open it (user,
 #          2026-12-26)
-VERSION = "2.120.1"
+#   2.120.2 Live Players: the dates stay English when the top bar is on JP, like the words around them (user,
+#          2026-12-26)
+VERSION = "2.120.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
