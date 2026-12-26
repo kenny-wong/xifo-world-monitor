@@ -11,11 +11,13 @@
   <h1>Adventurers online</h1>
   <p>This address is used by the World monitor for XI: Forever Offline. Players who turn sharing on see each other on a map, in its Live Players tab. Everyone still plays in their own world.</p>
   <h2>What is sent</h2>
-  <p>Only while sharing is on and you are logged in to your game: a name you choose, job, level, area, your position rounded to 10 yalms, and whether you are fighting, resting, travelling and so on.</p>
+  <p>Only while sharing is on and you are logged in to your game: a name you choose, job, level, area, your position rounded to 10 yalms, whether you are fighting, resting, travelling and so on, and whether you want to be in the records.</p>
   <h2>What is kept</h2>
   <ul>
     <li>One row for each player, replaced at every sync. After you log out it stays for up to a day, so that others see where you were last and when you were last active; then it is deleted. Turning sharing off deletes it at once. No history of where you were.</li>
-    <li>A count of visits and syncs for each day, and the most players sharing at the same time, without names.</li>
+    <li>A count of visits and syncs for each day, and how many were sharing in each hour, without names.</li>
+    <li>For the records: a scrambled code of everyone who has ever shared (to count them), and the time all players together spent in each area, job and activity, without names.</li>
+    <li>Unless you untick "Show me in the records": your name, job, level, total time online and longest visit. They are deleted when you untick it or turn sharing off.</li>
     <li>No account, email or IP address is stored by this service. It runs on Cloudflare, which handles the connection.</li>
   </ul>
   <h2>Who can see it</h2>

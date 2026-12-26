@@ -32,8 +32,9 @@ export function readStatus(body) {
   if (!DOING.includes(body.doing)) return { error: "unknown activity" };
   if (!EVERY.includes(body.every)) return { error: "bad interval" };
   if (body.keep !== undefined && typeof body.keep !== "boolean") return { error: "bad keep" };
+  if (body.stats !== undefined && typeof body.stats !== "boolean") return { error: "bad stats" };
   const [x, y, z] = pos.map(round10);
-  return { install: body.install, row: { name: name && name[0].toUpperCase() + name.slice(1).toLowerCase(), job: body.job, sub, lv, slv, zone, x, y, z, doing: body.doing, every: body.every, keep: body.keep ? 1 : 0 } };
+  return { install: body.install, row: { name: name && name[0].toUpperCase() + name.slice(1).toLowerCase(), job: body.job, sub, lv, slv, zone, x, y, z, doing: body.doing, every: body.every, keep: body.keep ? 1 : 0, stats: body.stats ? 1 : 0 } };
 }
 
 export const validInstall = (s) => typeof s === "string" && /^[0-9a-f]{32}$/.test(s);

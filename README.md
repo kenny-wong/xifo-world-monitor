@@ -42,14 +42,22 @@ sharing, on every tab, and turns it on or off.
 - **Offline now**: who logged out within the last day, in a list of their own with when they were last active, and grey
   on the map at their last place. After a day without playing they are gone.
 - **Most online at the same time**: the highest number in the last 24 hours and ever, among those who share.
+- **The graph**: players online over the last 24 hours, 7 days or 30 days, with everyone who has ever shared in grey.
+  The 24 hours also show the usual number at each hour of the day and the busiest one, in your own time. Above it: who
+  shared for the first time today.
+- **Records**: most time online, longest single visit, what people do, favourite areas and jobs, and hours played
+  together. Who is playing now is marked; click the name to find them on the map.
 - **Online now**: how many play, the busiest areas, the jobs and levels, and a list to search and sort.
 - **What is sent**, only while sharing is on and you are in the game: a name (your character's, one you type, or
-  none), job, levels, area, your position rounded to 10 yalms, what you are doing, and a random code made on your PC.
+  none), job, levels, area, your position rounded to 10 yalms, what you are doing, whether you want to be in the records,
+  and a random code made on your PC.
   The tab shows it word for word. When you log out, your last place stays on the others' map in grey for up to a day;
   turning sharing off takes you off at once.
 - **How often**: every 1, 5, 15, 30 or 60 minutes, as you like; less often for everyone while many people play.
 - **The shared service** is a small program in this project ([online-service/](online-service/README.md)). It keeps one
-  row for each player, deleted a day after they last played, and no IP addresses.
+  row for each player, deleted a day after they last played, and no IP addresses. For the graph and the records it also
+  keeps counts without names, a scrambled code of everyone who has ever shared, and, unless you untick **Show me in the
+  records**, your name, job, level, time online and longest visit until you untick it or turn sharing off.
 
 ### Bots
 

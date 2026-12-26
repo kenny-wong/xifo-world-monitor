@@ -28,6 +28,7 @@
           <input type="text" id="onName" maxlength="15" spellcheck="false" autocomplete="off"></label>
         <p id="onNameNote" class="note"></p>
         <label class="check" data-i18n-title="tip_onAnon" title="Others see Anonymous and a short code instead of a name"><input type="checkbox" id="onAnon"> <span data-i18n="onAnon">Show me as Anonymous</span></label>
+        <label class="check" data-i18n-title="tip_onBoard" title="Your name, time online and longest visit in the records. Off: they are deleted from them."><input type="checkbox" id="onBoard"> <span data-i18n="onBoard">Show me in the records</span></label>
         <div class="field"><span data-i18n="onEvery">Sync every (minutes)</span>
           <div id="onEvery" class="seg small" role="group" data-i18n-aria="onEvery" aria-label="Sync every (minutes)">
             <button type="button" data-every="60">1</button><button type="button" data-every="300">5</button><button type="button" data-every="900">15</button><button type="button" data-every="1800">30</button><button type="button" data-every="3600">60</button>
@@ -36,12 +37,18 @@
       <details>
         <summary data-i18n="onSends">Exactly what is sent</summary>
         <pre id="onSends"></pre>
-        <p class="note" data-i18n="onSendsNote">The install code is random, made on this PC and not tied to you; the service keeps only a scrambled form of it. Your row is replaced at every sync and deleted a day after the last one, or at once when you turn sharing off. No IP address is stored.</p>
+        <p class="note" data-i18n="onSendsNote">The install code is random, made on this PC and not tied to you; the service keeps only a scrambled form of it. Your row is replaced at every sync and deleted a day after the last one. For the records it keeps the scrambled code (to count who has ever shared), adds up areas and jobs without names, and, unless you turn that off, keeps your name, job, level, time online and longest visit. Turning sharing off deletes your row, name and times at once. No IP address is stored.</p>
       </details>
     </section>
     <section id="onNow" class="card" hidden>
       <h2 data-i18n="onNow">Online now</h2>
+      <div id="onTotal"></div>
+      <figure id="onTrend" class="trend" hidden></figure>
       <div id="onStats"></div>
+    </section>
+    <section id="onRecords" class="card" hidden>
+      <h2 data-i18n="recH">Records</h2>
+      <div id="recBody"></div>
     </section>
   </aside>
 

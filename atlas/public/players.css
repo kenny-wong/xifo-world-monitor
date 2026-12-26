@@ -55,7 +55,6 @@ input[type="text"], input[type="search"], select { min-width: 0; height: 32px; p
 /* ---- online now ---- */
 .total { display: flex; align-items: baseline; gap: 8px; color: var(--ink-2); }
 .total b { font-size: 30px; line-height: 1; color: var(--real); font-variant-numeric: tabular-nums; }
-#onStats h3 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .areas { list-style: none; margin: 0; padding: 0; }
 .areas li { display: flex; justify-content: space-between; gap: 8px; padding: 1px 0; }
 .peaks small { color: var(--muted); margin-left: 4px; }
@@ -265,3 +264,70 @@ body.example .mapbox { height: 100%; }
   .mark.me::before { animation: none; }
   body.example .mark { transition: none; }
 }
+
+/* ---- players over time (monitor 2.120.0): most online in each hour, and in grey all who have ever shared ---- */
+.trend { margin: 4px 0 0; display: grid; gap: 4px; }
+.trend figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 12px; color: var(--ink-2); }
+.trend figcaption b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.trend .key { display: inline-block; width: 12px; height: 3px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+.trend .on { --c: var(--real); }
+.trend .ever { --c: #8b93a5; }
+.trend .key { background: var(--c); }
+.trend .plot { position: relative; display: grid; gap: 8px; padding-top: 14px; cursor: crosshair; touch-action: pan-y; }
+.trend .strip { position: relative; height: 96px; }
+.trend .strip.small { height: 34px; margin-bottom: 8px; }
+.trend svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.trend svg path { fill: none; vector-effect: non-scaling-stroke; }
+.trend .grid { stroke: rgba(255, 255, 255, .07); stroke-width: 1; }
+.trend .axis { stroke: var(--line); stroke-width: 1; }
+.trend .line { stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend .ymax { position: absolute; left: 0; bottom: 100%; font-size: 10px; line-height: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.trend .pt { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--panel-2); pointer-events: none; }
+.trend .cross { position: absolute; top: 14px; bottom: 0; width: 1px; background: rgba(255, 255, 255, .35); pointer-events: none; }
+.trend .read { position: absolute; right: 0; top: 0; padding-left: 8px; font-size: 11px; line-height: 12px; white-space: nowrap; color: var(--text); background: var(--panel-2); pointer-events: none; }
+.trend .xaxis { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+
+/* ---- the records ---- */
+#onNow h3, #onRecords h3 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+#recBody h3[title] { cursor: help; }
+#recBody .total b { font-size: 22px; }
+#recBody .total { margin-top: 8px; }
+.ranks { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.ranks li > * { display: grid; grid-template-columns: 12px 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: calc(100% + 8px); padding: 2px 4px; margin: 0 -4px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.ranks li.mine > * { background: rgba(255, 207, 77, .12); }
+.ranks li button:hover { background: rgba(95, 212, 238, .16); }
+.ranks .who { display: flex; align-items: center; gap: 5px; }
+.ranks .nm { overflow: hidden; text-overflow: ellipsis; }
+.ranks .live { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 11px; color: var(--ok); }
+.ranks .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.ranks .rank { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.ranks .ico { width: 20px; height: 20px; }
+.ranks .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranks .who small { display: inline; flex: none; color: var(--muted); }
+.ranks b, .favs b { font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.favs { display: grid; gap: 6px; }
+.favs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+.favs .what { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.favs .ico { width: 16px; height: 16px; }
+.favs .bar { grid-column: 1 / -1; height: 5px; }
+
+@media (max-width: 1050px) {
+  #onRecords { order: 5; margin: 12px; }
+}
+.fresh { margin-top: 2px; font-size: 12px; color: var(--ok); }
+.trend .ranges { margin-bottom: 4px; }
+.trend .strip .pt { z-index: 1; }
+
+/* the 24 hours: the usual number at each hour as a soft bar behind the lines, the busiest hour brighter */
+.trend .busiest { font-weight: 600; }
+.trend svg rect.usual { fill: rgba(95, 212, 238, .2); }
+.trend svg rect.usual.best { fill: rgba(95, 212, 238, .75); }
+.trend .key.usual { height: 9px; background: rgba(95, 212, 238, .35); }
+
+/* what people do: one bar in parts, 2 px between them */
+.share { display: flex; gap: 2px; height: 10px; margin: 2px 0 6px; border-radius: 5px; overflow: hidden; }
+.share i { flex: 0 0 auto; flex-basis: 0; min-width: 3px; background: var(--do); }
+.sharekey { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.sharekey li { display: flex; align-items: center; gap: 7px; }
+.sharekey span { flex: 1; }
+.sharekey b { font-weight: 600; font-variant-numeric: tabular-nums; }
