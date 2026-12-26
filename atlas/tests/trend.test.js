@@ -20,11 +20,24 @@ test("the last day and week by the hour, the month by the day", () => {
   const n = Array.from({ length: 100 }, (_, i) => i);
   const trend = tidy({ t: 36001, n, ever: n, days: { t: 86399, n: [3, 4], ever: [null, 9] } });
   assert.equal(trend.t, 36000, "a second off is put right");
-  assert.deepEqual([pick(trend, "24h").n.length, pick(trend, "24h").t, pick(trend, "7d").n.length], [25, 36000 + 75 * 3600, 100]);
+  const hourOf = (t) => Math.floor(t / 3600) % 24, day = pick(trend, "24h", hourOf);
+  assert.deepEqual([day.n.length, day.t, pick(trend, "7d").n.length], [24, 36000 + 76 * 3600, 100]);
+  assert.equal(pick(trend, "7d").usual, undefined, "only the day view says what is usual");
   assert.deepEqual(pick(trend, "30d"), { t: 86400, n: [3, 4], ever: [null, 9], step: 86400 });
   assert.equal(trendShape(pick(trend, "30d")).points[1].t, 172800);
   assert.equal(pick(tidy({ t: 0, n: [1], ever: [1], days: null }), "30d").n.length, 1, "no days sent: the hours");
   assert.equal(tidy(null), null);
+});
+
+test("the day view: what is usual at each of its hours, and the busiest hour", () => {
+  const hourOf = (t) => Math.floor(t / 3600) % 24;
+  const n = Array.from({ length: 72 }, (_, i) => (i % 24 === 20 ? 30 : 2));
+  const day = pick({ t: 0, n, ever: n.map(() => null) }, "24h", hourOf);
+  assert.equal(day.best, 20);
+  assert.deepEqual([day.usual.length, day.usual[20], day.usual[3]], [24, 30, 2]);
+  assert.equal(trendShape(day).points[20].usual, 30);
+  assert.equal(trendShape({ t: 0, n: [1], ever: [null], usual: [40] }).top, 50, "the bars fit under the top");
+  assert.equal(pick({ t: 0, n: [1, 2], ever: [1, 1] }, "24h", hourOf).usual, undefined, "not before a day is known");
 });
 
 test("the best hour of the day, once there is a day of them", () => {
@@ -50,6 +63,7 @@ test("a line, broken where there is no value", () => {
   assert.equal(linePath([0, 5, 10], 10, 100, 50), "M0 50L50 25L100 0");
   assert.equal(linePath([null, null, 10], 10, 100, 50), "M100 0");
   assert.equal(xAt(0, 1, 100), 100);
+  assert.equal(linePath([10, 10], 10, 100, 50, true), "M25 0L75 0", "in the middle of the columns");
 });
 
 test("how long, in the two biggest parts", () => {

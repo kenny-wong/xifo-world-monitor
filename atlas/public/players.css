@@ -274,7 +274,7 @@ body.example .mapbox { height: 100%; }
 .trend .ever { --c: #8b93a5; }
 .trend .key { background: var(--c); }
 .trend .plot { position: relative; display: grid; gap: 8px; padding-top: 14px; cursor: crosshair; touch-action: pan-y; }
-.trend .strip { position: relative; height: 72px; }
+.trend .strip { position: relative; height: 96px; }
 .trend .strip.small { height: 34px; margin-bottom: 8px; }
 .trend svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .trend svg path { fill: none; vector-effect: non-scaling-stroke; }
@@ -318,15 +318,11 @@ body.example .mapbox { height: 100%; }
 .trend .ranges { margin-bottom: 4px; }
 .trend .strip .pt { z-index: 1; }
 
-/* when to play: a column an hour, the busiest bright, this hour underlined */
-#onBest .bestline { margin-bottom: 4px; }
-.hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; height: 46px; border-bottom: 1px solid var(--line); }
-.hours span { position: relative; display: flex; align-items: flex-end; }
-.hours i { width: 100%; min-height: 1px; border-radius: 2px 2px 0 0; background: rgba(95, 212, 238, .45); }
-.hours span:hover i { background: rgba(95, 212, 238, .75); }
-.hours .best i, .hours .best:hover i { background: var(--real); }
-.hours .here::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; background: #ffcf4d; }
-.best .xaxis { display: grid; grid-template-columns: repeat(4, 1fr) 0; margin-top: 5px; font-size: 10px; color: var(--muted); }
+/* the 24 hours: the usual number at each hour as a soft bar behind the lines, the busiest hour brighter */
+.trend .busiest { font-weight: 600; }
+.trend svg rect.usual { fill: rgba(95, 212, 238, .2); }
+.trend svg rect.usual.best { fill: rgba(95, 212, 238, .75); }
+.trend .key.usual { height: 9px; background: rgba(95, 212, 238, .35); }
 
 /* what people do: one bar in parts, 2 px between them */
 .share { display: flex; gap: 2px; height: 10px; margin: 2px 0 6px; border-radius: 5px; overflow: hidden; }

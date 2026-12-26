@@ -1,29 +1,36 @@
-// The Live Players tab's graph, best time to play and records (monitor 2.120.0): drawn from the monitor's /api/online
+// The Live Players tab's graph and records (monitor 2.120.0): drawn from the monitor's /api/online
 // "trend", "ever" and "records". The sums are in trend.js. ctx: { tr, date(t), clock(t), hourName(h), esc, iconHtml(job),
 // nameOf(row), areaOf({zone}), you, online (the ids playing now, yours among them), range, setRange(r) }.
 import { DOING } from "./online.js";
-import { RANGES, busyHours, linePath, pick, spanOf, trendShape, xAt } from "./trend.js";
+import { RANGES, linePath, pick, spanOf, trendShape, xAt } from "./trend.js";
 
 const W = 300, H = 100; // the pictures are stretched to the card; the lines keep their width (players.css)
 
 export function drawTrend(el, trend, ever, ctx) {
-  const range = RANGES.includes(ctx.range) ? ctx.range : "7d", line = pick(trend, range);
+  const range = RANGES.includes(ctx.range) ? ctx.range : "30d", line = pick(trend, range);
   el.hidden = !line || trend.n.length < 2;
   if (el.hidden) return;
   const shape = trendShape(line), { points } = shape, byDay = line.step > 3600;
+  const usual = !!line.usual; // (the day view: a bar an hour behind the lines, the busiest bright; they stand mid-column)
+  const across = (i, w) => xAt(i, points.length, w, usual);
   const series = [
     { key: "ever", values: points.map((p) => p.ever), top: shape.split ? shape.everTop : shape.top },
     { key: "on", values: points.map((p) => p.n), top: shape.top }, // (last: drawn over the grey one)
   ];
   // one point so far (the first day of the month view): a dot, as a line needs two
-  const path = (s) => (points.length < 2 ? "" : `<path class="line ${s.key}" d="${linePath(s.values, s.top, W, H)}"/>`);
+  const path = (s) => (points.length < 2 ? "" : `<path class="line ${s.key}" d="${linePath(s.values, s.top, W, H, usual)}"/>`);
+  const bars = (top) => (usual ? points.map((p, i) => {
+    const wide = (W / points.length) * 0.75, high = (p.usual / top) * H;
+    return `<rect class="usual${new Date(p.t * 1000).getHours() === line.best ? " best" : ""}" x="${(across(i, W) - wide / 2).toFixed(1)}" y="${(H - high).toFixed(1)}" width="${wide.toFixed(1)}" height="${high.toFixed(1)}"/>`;
+  }).join("") : "");
   const strip = (list, small) => `<div class="strip${small ? " small" : ""}"><span class="ymax">${list[0].top}</span>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="grid" d="M0 0H${W}M0 ${H / 2}H${W}"/><path class="axis" d="M0 ${H}H${W}"/>${list.map(path).join("")}</svg>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="grid" d="M0 0H${W}M0 ${H / 2}H${W}"/>${list.some((s) => s.key === "on") ? bars(list[0].top) : ""}<path class="axis" d="M0 ${H}H${W}"/>${list.map(path).join("")}</svg>
     ${list.map((s) => `<i class="pt ${s.key}" hidden></i>`).join("")}</div>`;
   const when = (t) => (byDay ? ctx.date(t) : `${ctx.date(t)} ${ctx.clock(t)}`);
   const held = el.contains(document.activeElement) ? document.activeElement.dataset.range : null;
   el.innerHTML = `<div class="seg small ranges" role="group">${RANGES.map((r) => `<button type="button" data-range="${r}" aria-pressed="${r === range}">${ctx.esc(ctx.tr(`trend${r}`))}</button>`).join("")}</div>
-    <figcaption><span><i class="key on"></i>${ctx.esc(ctx.tr(byDay ? "trendEachDay" : "trendOn"))}</span>${ever != null ? `<span><i class="key ever"></i>${ctx.esc(ctx.tr("trendEver"))} <b>${ever}</b></span>` : ""}</figcaption>
+    ${usual ? `<p class="busiest" title="${ctx.esc(ctx.tr("tip_best"))}">${ctx.esc(ctx.tr("bestLine", { h: ctx.hourName(line.best) }))}</p>` : ""}
+    <figcaption><span><i class="key on"></i>${ctx.esc(ctx.tr(byDay ? "trendEachDay" : usual ? "trendOnShort" : "trendOn"))}</span>${usual ? `<span><i class="key usual"></i>${ctx.esc(ctx.tr("trendUsual"))}</span>` : ""}${ever != null ? `<span><i class="key ever"></i>${ctx.esc(ctx.tr("trendEver"))} <b>${ever}</b></span>` : ""}</figcaption>
     <div class="plot" tabindex="0" role="img" aria-label="${ctx.esc(ctx.tr("trendAria"))}">${shape.split ? strip([series[0]], true) + strip([series[1]]) : strip(series)}<i class="cross" hidden></i><p class="read" hidden></p></div>
     <p class="xaxis"><span>${ctx.esc(range === "24h" ? when(points[0].t) : ctx.date(points[0].t))}</span><span>${ctx.esc(ctx.tr("trendNow"))}</span></p>`;
   for (const b of el.querySelectorAll("[data-range]")) b.addEventListener("click", () => ctx.setRange(b.dataset.range));
@@ -32,7 +39,7 @@ export function drawTrend(el, trend, ever, ctx) {
   let at = points.length - 1;
   function show(i) {
     at = Math.max(0, Math.min(points.length - 1, i));
-    const p = points[at], x = xAt(at, points.length, 100);
+    const p = points[at], x = across(at, 100);
     cross.hidden = read.hidden = false;
     cross.style.left = `${x}%`;
     for (const s of series) {
@@ -41,7 +48,7 @@ export function drawTrend(el, trend, ever, ctx) {
       pt.style.left = `${x}%`;
       pt.style.top = `${100 - ((v || 0) / s.top) * 100}%`;
     }
-    read.textContent = `${when(p.t)} · ${ctx.tr("trendAt", { n: p.n })}${p.ever != null ? ` · ${ctx.tr("trendEverAt", { n: p.ever })}` : ""}`;
+    read.textContent = `${usual ? ctx.clock(p.t) : when(p.t)} · ${ctx.tr("trendAt", { n: p.n })}${usual ? ` · ${ctx.tr("bestAt", { n: Math.round(p.usual) })}` : ""}${p.ever != null ? ` · ${ctx.tr("trendEverAt", { n: p.ever })}` : ""}`;
   }
   function hide() {
     cross.hidden = read.hidden = true;
@@ -49,7 +56,8 @@ export function drawTrend(el, trend, ever, ctx) {
   }
   plot.addEventListener("pointermove", (ev) => {
     const box = plot.getBoundingClientRect();
-    show(Math.round(((ev.clientX - box.left) / box.width) * (points.length - 1)));
+    const part = (ev.clientX - box.left) / box.width;
+    show(usual ? Math.floor(part * points.length) : Math.round(part * (points.length - 1)));
   });
   plot.addEventListener("pointerleave", hide);
   plot.addEventListener("blur", hide);
@@ -60,20 +68,6 @@ export function drawTrend(el, trend, ever, ctx) {
     ev.preventDefault();
     show(at + step);
   });
-}
-
-// When to play: a column for each hour of the day on this PC's clock, the busiest and this hour marked.
-export function drawBest(el, trend, ctx, nowHour = new Date().getHours()) {
-  const b = busyHours(trend);
-  el.hidden = !b || !b.avg[b.best];
-  if (el.hidden) return;
-  const most = b.avg[b.best], said = (h) => `${ctx.hourName(h)}: ${ctx.tr("bestAt", { n: +b.avg[h].toFixed(1) })}`;
-  el.innerHTML = `<h3 title="${ctx.esc(ctx.tr("tip_best", { d: b.days }))}">${ctx.esc(ctx.tr("bestH"))}</h3>
-    <p class="bestline">${ctx.esc(ctx.tr("bestLine", { h: ctx.hourName(b.best) }))}</p>
-    <div class="hours">${b.avg.map((v, h) => `<span class="${h === b.best ? "best" : ""}${h === nowHour ? " here" : ""}" title="${ctx.esc(said(h))}"><i data-h="${Math.round((v / most) * 100)}"></i></span>`).join("")}</div>
-    <p class="xaxis">${[0, 6, 12, 18].map((h) => `<span>${ctx.esc(ctx.hourName(h))}</span>`).join("")}<span></span></p>
-    <p class="note">${ctx.esc(ctx.tr("bestNote"))}</p>`;
-  for (const i of el.querySelectorAll("[data-h]")) i.style.height = `${i.dataset.h}%`;
 }
 
 export function drawRecords(el, body, r, ctx) {

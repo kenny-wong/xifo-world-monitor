@@ -8,7 +8,7 @@ import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, co
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { MapViewer } from "./viewer.js";
-import { drawBest, drawRecords, drawTrend } from "./players-records.js";
+import { drawRecords, drawTrend } from "./players-records.js";
 import { RANGES, newSince, tidy } from "./trend.js";
 import { edged, symbolUrl } from "./bot-icons.js";
 import { FRESH_MS, MANY_BOTS, MANY_PLAYERS, nextAreas, scatter, warpEvents } from "./warp.js";
@@ -39,7 +39,7 @@ const opts = {
   hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d) || d === "offline")),
   icons: typeof saved.icons === "string" ? saved.icons : null,
   sort: ["lv", "name", "area", "age"].includes(saved.sort) ? saved.sort : "lv",
-  range: RANGES.includes(saved.range) ? saved.range : "7d", // the graph's (2.120.0)
+  span: RANGES.includes(saved.span) ? saved.span : "30d", // the graph's (2.120.0)
 };
 function save() {
   if (EXAMPLE) return;
@@ -477,30 +477,25 @@ async function main() {
     $("greyNote").classList.toggle("gone", opts.onlineOnly);
     if (held) $("onActs").querySelector(`[data-act="${held}"]`)?.focus({ preventScroll: true });
   }
-  // (2.120.0) players over time, the best time to play and the records; drawn again only when they change, so that
-  // reading the graph is not broken off at every look at the monitor
-  let drawnTrend = "", drawnBest = "", drawnRecords = "";
+  // (2.120.0) players over time and the records; drawn again only when they change, so that reading the graph is not
+  // broken off at every look at the monitor
+  let drawnTrend = "", drawnRecords = "";
   function drawHistory(live) {
     const locale = lang === "ja" ? "ja-JP" : "en-GB";
-    const ctx = { tr, esc, iconHtml, nameOf, areaOf, you: data.you, range: opts.range,
+    const ctx = { tr, esc, iconHtml, nameOf, areaOf, you: data.you, range: opts.span,
       online: new Set([...shown().map((r) => r.id), ...(myRow() ? [data.you] : [])]),
       date: (t) => new Date(t * 1000).toLocaleDateString(locale, { day: "numeric", month: "short" }),
       clock: (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       hourName: (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" }),
       setRange: (range) => {
-        opts.range = range;
+        opts.span = range;
         save();
         drawHistory(live);
       } };
-    const trend = live ? tidy(data.trend) : null, t = JSON.stringify([lang, trend, data.ever, opts.range]);
+    const trend = live ? tidy(data.trend) : null, t = JSON.stringify([lang, trend, data.ever, opts.span]);
     if (t !== drawnTrend) {
       drawnTrend = t;
       drawTrend($("onTrend"), trend, data.ever, ctx);
-    }
-    const b = JSON.stringify([lang, trend?.t, trend?.n, new Date().getHours()]);
-    if (b !== drawnBest) {
-      drawnBest = b;
-      drawBest($("onBest"), trend, ctx);
     }
     const r = live ? data.records : null, k = JSON.stringify([lang, r && { ...r, since: ctx.date(r.since) }, data.you, iconSet(), [...ctx.online].sort()]);
     if (k === drawnRecords) return;
