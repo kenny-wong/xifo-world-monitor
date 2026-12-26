@@ -4,6 +4,7 @@
 import { movedTo, publicId, validInstall } from "../../lib/status.js";
 import { failed, json, readBody } from "../../lib/http.js";
 import { bookStatements, ended, listStatement, readPend } from "../../lib/records.js";
+import { dropStatement } from "../../lib/kept.js";
 
 export async function onRequestPost({ request, env }) {
   const { body, refuse } = await readBody(request);
@@ -24,6 +25,8 @@ export async function onRequestPost({ request, env }) {
         + "ON CONFLICT (day) DO UPDATE SET visits = visits + excluded.visits, syncs = syncs + excluded.syncs").bind(id),
       env.DB.prepare("DELETE FROM players WHERE id = ? AND hidden = 0 AND (keep = 0 OR ? = 0)").bind(id, off ? 1 : 0),
       env.DB.prepare("UPDATE players SET off = 1, syncs = 0, stay = 0, pend = NULL WHERE id = ? AND hidden = 0").bind(id),
+      // (sharing turned off: the kept list and records must not go on showing them)
+      ...(off || !was ? [] : [dropStatement(env.DB, "list"), dropStatement(env.DB, "extras")]),
     ]);
     return json({ v: 1, ok: true });
   } catch (err) {

@@ -1,34 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { FLUSH_S, count, daysOf, trendOf } from "../lib/records.js";
 import { publicId } from "../lib/status.js";
 import { onRequestPost as status } from "../functions/api/status.js";
 import { onRequestPost as leave } from "../functions/api/leave.js";
-
-// Just enough of D1 over SQLite, with the real migrations.
-function makeDb() {
-  const db = new DatabaseSync(":memory:");
-  const dir = new URL("../migrations/", import.meta.url);
-  for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
-  const prepare = (sql) => {
-    let args = [];
-    const run = () => {
-      const st = db.prepare(sql);
-      if (/^\s*SELECT/i.test(sql)) return { results: st.all(...args), meta: { changes: 0 } };
-      return { results: [], meta: { changes: Number(st.run(...args).changes) } };
-    };
-    const s = { bind: (...a) => ((args = a), s), run: async () => run(), all: async () => run(), first: async () => run().results[0] ?? null, exec: run };
-    return s;
-  };
-  return { raw: db, prepare, batch: async (list) => list.map((s) => s.exec()) };
-}
-
-const install = (c) => c.repeat(32);
-const body = (who, more = {}) => ({ v: 1, install: install(who), name: "Ayvel", job: "RDM", sub: "WHM", lv: 24, slv: 12, zone: 103, pos: [0, 0, 0], doing: "fighting", every: 60, keep: true, stats: true, ...more });
-let asked = 0; // (each from an address of its own: the flood limit goes by the real clock)
-const post = (handler, env, b) => handler({ env, waitUntil: (p) => p, request: new Request("https://x.example/api", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": String(asked++) }, body: JSON.stringify(b) }) });
+import { body, install, makeDb, post } from "./d1.js";
 
 test("a visit's time is counted between syncs, and written now and then", () => {
   const at = (s) => Date.parse("2026-12-26T12:00:00Z") + s * 1000;

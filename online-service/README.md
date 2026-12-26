@@ -33,6 +33,19 @@ A visit's seconds are counted in the player's own row and added to these tables 
 ends, so a sync still writes one row. Monitors older than 2.120.0 are counted in `ever` and in the area and job totals,
 and are never listed by name. A hidden player is left out. The records count from the day of migration 0004.
 
+## Keeping the rows read low
+
+The free plan also counts every row the database reads (5 million a day for the whole account). So the list everyone
+gets is made at most once a minute, and the graph with the records every 15 minutes, and each is kept as one row in the
+table `cache` (`lib/kept.js`). A sync reads that row. One sync makes the copy again while the others take the old one;
+someone who is not in the list yet has it made at once. Turning sharing off or leaving the records drops the copy.
+Old rows are tidied once an hour. Don't keep such copies in the program's memory: Cloudflare runs many short-lived
+copies of it, so they are rarely there at the next sync.
+
+So the graph, the total ever and the records can be 15 minutes old, and a player hidden by hand (below) stays in them
+that long. To see what reads the rows: `npx wrangler d1 insights xifo-online-db --timePeriod 1h --sort-type sum
+--sort-by reads`.
+
 ## Try it on this PC
 
 ```sh
