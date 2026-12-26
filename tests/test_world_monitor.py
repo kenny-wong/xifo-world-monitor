@@ -314,7 +314,7 @@ console.log(JSON.stringify({ up: page.rateOf(s, 160), window: page.rateOf(s, 430
     page.whoIsHere([{ lvl: 1, job: 'WAR' }, { lvl: 30, job: 'WAR' }]), page.whoIsHere([])] }));
 """)
     urls = ["file:///" + os.path.join(ROOT, "world_monitor", name).replace(os.sep, "/").lstrip("/") for name in ("areas.js", "area-panel.js")]
-    res = subprocess.run([node, js] + urls, capture_output=True, text=True, timeout=30)
+    res = subprocess.run([node, js] + urls, capture_output=True, text=True, encoding="utf-8", timeout=30)
     if res.returncode != 0:
         check(False, "areas.js and area-panel.js load in Node: %s" % res.stderr.strip()[-300:])
     else:

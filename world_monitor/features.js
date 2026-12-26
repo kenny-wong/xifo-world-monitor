@@ -1,0 +1,43 @@
+// (2.119.0) The features a popup introduces after an update (whats-new.js): once, and only to someone who comes from a
+// version older than the feature. Oldest first. To introduce a new one, add it at the end with the version that brings it:
+//   id       never change it: it is what "already introduced" is kept under
+//   since    the version it came with
+//   name     two or three words, for the list of steps
+//   title, lead, how (the steps), note (optional; may hold <b>)
+//   example  a page under /atlas/ that shows it moving, with made-up data (js/example.js plays its steps)
+//   go       the button that opens it: a tab of the page, or press: what to click
+//   ask      optional: an address whose answer d goes to skip(d) (true: nothing to introduce here) and to texts that
+//            are functions of d
+// whats-new.html shows them all as someone from three older versions gets them.
+export const FEATURES = [
+  {
+    id: 'live-players', since: '2.92.0', name: 'Live Players',
+    title: 'Live Players: see who else is playing',
+    lead: "Other people who play XI: Forever Offline show up on a map, with their job, level, area and what they are doing. Everyone stays in their own world: you can see each other, but you can't meet or trade.",
+    howTitle: (d) => (d?.share ? 'Where to find it' : 'How to turn it on'),
+    how: (d) => (d?.share ? ['Open the <b>Live Players</b> tab, the first one at the top. You are sharing already.']
+      : ['Open the <b>Live Players</b> tab, the first one at the top.', 'Choose <b>On, show me</b>.', 'Log in to the game. Your character and everyone else who shares appear on the map.']),
+    note: (d) => `${d?.share ? '' : '<b>It is off until you turn it on.</b> '}Only people who share can see each other. They see your name (or Anonymous), job, level, area, rough position and what you are doing. After you log out, your last place stays on their map in grey for up to a day. You can turn it off at any time, here or in the top bar: then you are taken off at once.`,
+    example: '/atlas/players.html?example',
+    go: { label: 'Open Live Players', tab: 'players' },
+    ask: '/api/online', skip: (d) => !d.here || d.state === 'none' || Boolean(d.chosen), // (chosen: turned on or off before)
+  },
+  {
+    id: 'route', since: '2.98.0', name: 'Suggest route',
+    title: 'Suggest route: the quickest way there',
+    lead: 'Pick any place on the World map and it finds the way from where you are. It knows the home points, survival guides, crags, outposts and spells your character has, and compares them with ships, airships and walking.',
+    how: ['Open the <b>World map</b> tab.', '<b>Right-click</b> the place you want to go to.', 'Choose <b>Suggest route</b>. The quickest way is drawn on the map.', 'Click another way in the list to see that one.'],
+    note: 'Want to start somewhere else? Right-click that place and choose <b>Start from here</b>.',
+    example: '/atlas/example-route.html',
+    go: { label: 'Open the World map', tab: 'map' },
+  },
+  {
+    id: 'other-pcs', since: '2.118.0', name: 'Other PCs',
+    title: 'Other PCs: open this page on another PC',
+    lead: 'Keep the World monitor open on a laptop or a second PC while you play on this one. It works for the PCs on your home network.',
+    how: ['Click <b>Other PCs</b> in the top bar.', 'Turn on <b>Let other PCs on my network view it</b>.', 'On the other PC, open the address it shows in a browser.'],
+    note: '<b>It is off until you turn it on.</b> Other PCs can look, but not change anything. There is no password: anyone on your network can open it, so turn it off on a public network.',
+    example: '/atlas/example-pcs.html',
+    go: { label: 'Show me the button', press: '.lan-btn' },
+  },
+];

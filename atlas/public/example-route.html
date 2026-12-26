@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Example: Suggest route</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="example.css">
+  <style>
+    #map, #map .world { cursor: default; }
+    #card { inset: 12px 12px auto auto; width: min(290px, 46vw); max-height: none; overflow: hidden; pointer-events: none; }
+    #card[hidden], #menu[hidden] { display: none; }
+    #menu { pointer-events: none; }
+    #menu button.hot, .trip-way > button.hot { background: rgba(255, 255, 255, .14); }
+    @media (max-width: 640px), (max-height: 520px) { #card { width: 200px; zoom: .8; } #card :is(.route-steps, small) { display: none; } #menu { zoom: .85; } }
+  </style>
+  <script type="module" src="js/example-route.js"></script>
+</head>
+<body>
+  <!-- (monitor 2.119.0) what Suggest route does, for the popup that introduces it. The route is a real one. -->
+  <div id="map" aria-hidden="true"><div class="world"><div class="tiles"></div><svg class="shapes"><g id="zones"></g><g class="route trip"></g></svg><div class="markers"></div></div></div>
+  <p class="ex-tag">Example</p>
+  <div id="menu" class="ctx-menu" hidden><p>Valkurm Dunes (G-8)</p><button type="button" tabindex="-1">Suggest route</button><button type="button" tabindex="-1">Start from here</button></div>
+  <div id="card" class="trip-card" hidden></div>
+</body>
+</html>

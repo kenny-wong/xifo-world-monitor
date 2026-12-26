@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Example: Other PCs</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/lan.css">
+  <link rel="stylesheet" href="example.css">
+  <style>
+    :root { --bg: #0f1218; --panel: #171b24; --panel-2: #1d2230; --line: #2a3142; --text: #e6e9ef; --muted: #98a1b5; --accent: #d9b45a; --on: #4fc38a; --warn: #e8a13c; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { display: flex; align-items: center; justify-content: center; gap: 4%; padding: 44px 3% 70px; background: radial-gradient(circle at 50% 30%, #2a3142, #12151d 75%); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+    .pc { flex: 1 1 0; min-width: 0; max-width: 480px; }
+    .pc h2 { margin: 14px 0 0; font-size: 15px; font-weight: 600; text-align: center; }
+    .screen { position: relative; aspect-ratio: 4 / 3.6; overflow: hidden; border: 8px solid #05070b; border-radius: 12px; background: var(--bg); box-shadow: 0 0 0 1px #3a4358, 0 16px 34px rgba(0, 0, 0, .5); }
+    .foot { width: 26%; height: 16px; margin: 0 auto; background: linear-gradient(#05070b, #2a3142); clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%); }
+    .bar { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
+    .bar b { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+    .pic { position: absolute; inset: 0; background: url(tiles/overview.webp) 62% 40% / 330% auto; }
+    .page { position: absolute; inset: 0; display: flex; flex-direction: column; }
+    .page > div:last-child { position: relative; flex: 1; }
+    .dot { position: absolute; width: 11px; height: 11px; margin: -5px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); transition: left 1.4s linear, top 1.4s linear; }
+    .address { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; background: #e8eaee; color: #1b1f28; font-size: 14px; }
+    .address span { flex: 1; min-width: 0; height: 26px; padding: 3px 12px; border-radius: 999px; background: #fff; overflow: hidden; white-space: nowrap; }
+    .address span::after { content: ""; display: inline-block; height: 15px; margin-left: 1px; border-left: 1.5px solid #1b1f28; vertical-align: -2px; }
+    #web { position: absolute; inset: 38px 0 0; }
+    #blank { position: absolute; inset: 38px 0 0; background: #f6f7f9; }
+    #panel { position: absolute; right: 8px; top: 44px; width: calc(100% - 16px); padding: 10px 12px; }
+    #panel h2 { margin: 0 0 8px; font-size: 14px; text-align: left; }
+    #panel .lan-main code { font-size: 15px; }
+    .lan-btn.hot, .lan-switch.hot { background: #2a3142; color: var(--text); }
+    @media (max-width: 640px), (max-height: 480px) { body { padding: 38px 2% 56px; } .pc h2 { margin-top: 6px; font-size: 13px; } .screen { border-width: 5px; } .lan-btn span { display: none; } #panel { zoom: .8; } .address { font-size: 12px; } }
+    @media (max-width: 640px) { .screen { aspect-ratio: 4 / 4.4; } #panel { zoom: .66; } #panel h2 { display: none; } #panel .lan-main code { padding: 6px; font-size: 13px; } }
+    @media (max-height: 480px) { .pc { max-width: 330px; } }
+  </style>
+  <script type="module" src="js/example-pcs.js"></script>
+</head>
+<body>
+  <!-- (monitor 2.119.0) what Other PCs does, for the popup that introduces it. The address is made up. -->
+  <p class="ex-tag">Example</p>
+  <section class="pc" aria-hidden="true">
+    <div class="screen"><div class="page">
+      <div class="bar"><b>World monitor</b><button type="button" class="lan-btn" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="13" height="9.5" rx="1.5"/><path d="M9 13.5V17M5.5 17h7"/><rect x="14" y="10" width="7.5" height="10" rx="1.5"/><path d="M17 17h1.5"/></svg><span>Other PCs</span><i></i></button></div>
+      <div><div class="pic"><i class="dot"></i></div></div></div>
+      <div id="panel" class="lan-panel" hidden><h2>Open this page on another PC</h2>
+        <div class="lan-switch" role="switch" aria-checked="false"><i></i><span>Let other PCs on my network view it</span></div>
+        <div id="open" hidden><p>On the other PC, open this address:</p><p class="lan-main"><code>http://192.168.1.20:8870/</code></p></div></div>
+    </div><div class="foot"></div><h2>The PC you play on</h2>
+  </section>
+  <section class="pc" aria-hidden="true">
+    <div class="screen"><div class="address"><span id="typed"></span></div><div id="blank"></div>
+      <div id="web" hidden><div class="page"><div class="bar"><b>World monitor</b><span class="lan-view">View only</span></div><div><div class="pic"><i class="dot"></i></div></div></div></div>
+    </div><div class="foot"></div><h2>Another PC at home</h2>
+  </section>
+</body>
+</html>

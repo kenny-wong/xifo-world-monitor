@@ -308,7 +308,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.118.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.119.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -470,10 +470,11 @@ window.addEventListener('hashchange', () => {
 
 showTab(view.tab);
 if (!location.hash) saveView(); // (so F5 stays on this tab, whatever another window of the page has open)
-// (2.92.0) the popup about Live Players, once after the update; the tab's "See an example" opens it again
-const showNews = setupNews(() => { showTab('players'); saveView(); });
+// (2.119.0) after an update, a popup introduces the features newer than the version before; the Live Players tab's
+// "See an example" opens its part again
+const showNews = setupNews((tab) => { showTab(tab); saveView(); });
 window.addEventListener('message', (e) => {
-  if (e.origin === location.origin && e.source === $('#players-frame').contentWindow && e.data?.wmNews) showNews();
+  if (e.origin === location.origin && e.source === $('#players-frame').contentWindow && e.data?.wmNews) showNews('live-players');
 });
 setupShare(() => { showTab('players'); saveView(); }, $('#players-frame'));
 setupPerf();

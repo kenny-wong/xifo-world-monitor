@@ -1492,29 +1492,46 @@ td.added { white-space: nowrap; }
 @keyframes mp-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(2.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mp-pin::after { animation: none; opacity: 0; } }
 
-/* ---- (2.92.0) the popup about a new feature: whats-new.js ---- */
-.news-pop { width: min(1180px, 94vw); height: min(680px, 90vh); max-width: none; max-height: none; margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--accent); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
-.news-pop[open] { display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+/* ---- (2.92.0, 2.119.0) the popup that introduces new features: whats-new.js ---- */
+.news-pop { width: min(1240px, 94vw); height: min(700px, 90vh); max-width: none; max-height: none; margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--accent); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+.news-pop[open] { display: grid; grid-template-columns: minmax(0, 1fr) 420px; }
 .news-pop::backdrop { background: rgba(0, 0, 0, .65); }
 .news-map { min-height: 0; background: #1d2027; }
 .news-map iframe { display: block; width: 100%; height: 100%; border: 0; }
-.news-text { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 24px; font-size: 14px; line-height: 1.5; }
+.news-side { min-height: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 1.5; }
+.news-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 0 24px; }
+.news-head p { margin: 0; }
+.news-new { color: var(--accent); font-weight: 600; }
+.news-x { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.news-x:hover { background: var(--panel-2); color: var(--text); }
+.news-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 10px 24px 0; }
+.news-steps button { display: grid; justify-items: start; gap: 4px; padding: 8px; border: 1px solid transparent; border-radius: 8px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: 13px; line-height: 1.25; text-align: left; cursor: pointer; }
+.news-steps button:hover { color: var(--text); }
+.news-steps i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #3a4358; color: var(--text); font: 700 12px/1 "Segoe UI", system-ui, sans-serif; }
+.news-steps [aria-current="step"] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.news-steps :is([aria-current="step"], .looked) i { background: var(--accent); color: #1b1608; }
+.news-text { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 24px; }
 .news-text p, .news-text ol { margin: 0; }
 .news-text h2 { font-size: 21px; line-height: 1.25; letter-spacing: 0; }
 .news-text h3 { margin: 4px 0 0; font-size: 14px; color: var(--text); text-transform: none; letter-spacing: 0; }
-.news-new { color: var(--accent); font-weight: 600; }
 .news-text ol { display: grid; gap: 8px; padding: 0; list-style: none; counter-reset: step; }
 .news-text li { position: relative; padding-left: 34px; min-height: 24px; counter-increment: step; }
-.news-text li::before { content: counter(step); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #1b1608; background: var(--accent); }
-.news-privacy { padding: 10px 12px; border-radius: 8px; background: var(--panel-2); font-size: 13px; }
-.news-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 6px; }
-.news-acts button { padding: 9px 18px; font-size: 14px; }
-.news-acts .news-go { border-color: var(--accent); background: var(--accent); color: #1b1608; font-weight: 600; }
-.news-acts .news-go:hover { background: #e9c876; color: #1b1608; }
+.news-text li::before { content: counter(step); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: var(--accent); border: 1.5px solid var(--accent); }
+.news-note { padding: 10px 12px; border-radius: 8px; background: var(--panel-2); font-size: 13px; }
+.news-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px 18px; border-top: 1px solid var(--line); }
+.news-acts span { flex: 1; }
+.news-acts button { padding: 9px 16px; font-size: 14px; }
+.news-acts button:disabled { opacity: .4; cursor: default; }
+.news-acts .main { border-color: var(--accent); background: var(--accent); color: #1b1608; font-weight: 600; }
+.news-acts .main:hover { background: #e9c876; color: #1b1608; }
 @media (max-width: 860px) {
-  .news-pop { height: 94vh; overflow: auto; }
-  .news-pop[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40vh auto; }
-  .news-text { overflow: visible; padding: 16px; }
+  .news-pop { height: 94vh; }
+  .news-pop[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: 38vh minmax(0, 1fr); }
+  .news-head { padding: 8px 8px 0 16px; }
+  .news-steps { padding: 6px 16px 0; }
+  .news-text { padding: 12px 16px; }
+  .news-acts { padding: 10px 16px 12px; }
+  .news-acts button { padding: 8px 11px; font-size: 13px; }
 }
 
 /* (2.92.0) with eight tabs the top bar shrinks in steps, so that it never pushes the page sideways: the server chips

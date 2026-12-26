@@ -72,6 +72,7 @@ import world_monitor_features as features_info
 import world_monitor_guide as guide_info
 import world_monitor_item_book as book_info
 import world_monitor_items as items_info
+import world_monitor_intro as intro_info
 import world_monitor_lan as lan_info
 import world_monitor_level_history as level_history
 import world_monitor_skill_caps as skill_caps
@@ -950,7 +951,10 @@ import world_monitor_walk as walk_info
 #          (pointing at one tells it), no longer big glowing dots that all looked the same. On a phone the map tabs fit
 #          the window, so the heatmap switch and what is under the Live Players map can be reached (user, 2026-12-26: "drag will scroll the map but
 #          cannot scroll down")
-VERSION = "2.118.1"
+#   2.119.0 After an update a popup introduces the big features you do not have yet, each with a moving example: Live
+#          Players, Suggest route, Other PCs. It goes by the version you came from, so what you had already is left out,
+#          and each is introduced once (user, 2026-12-26: "it will check user from which version to the latest")
+VERSION = "2.119.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1638,6 +1642,7 @@ class Monitor:
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
         self.lan = None                             # (2.118.0) the page on other PCs, view only (set by main)
+        self.intro = None                           # (2.119.0) the new features to introduce (set by main)
 
     def program(self):
         """This running copy against the files on disk, for the page's Restart monitor offer."""
@@ -2413,6 +2418,8 @@ def make_handler(monitor):
                     return self.send(200, monitor.program())
                 if url.path == "/api/lan":                    # (2.118.0) the top bar's Other PCs
                     return self.send(200, monitor.lan.report()) if monitor.lan else self.send(404, {"error": "not here"})
+                if url.path == "/api/intro":                  # (2.119.0) what the page still has to introduce
+                    return self.send(200, monitor.intro.report()) if monitor.intro else self.send(404, {"error": "not here"})
                 if url.path == "/api/perf":
                     q = parse_qs(url.query)
                     try:
@@ -2661,6 +2668,15 @@ def make_handler(monitor):
                     return self.send(400, {"error": str(e)})
                 except OSError as e:
                     return self.send(500, {"error": "the setting could not be saved: %s" % e})
+            if url.path == "/api/intro" and monitor.intro:  # (2.119.0) {"seen": [...]} or {"done": true}: introduced
+                if not page_allowed(self.headers, self.server.server_address[1], "intro"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can change this"})
+                try:
+                    return self.send(200, monitor.intro.change(json.loads(raw.decode("utf-8") or "null")))
+                except ValueError as e:
+                    return self.send(400, {"error": str(e)})
+                except OSError as e:
+                    return self.send(500, {"error": "it could not be saved: %s" % e})
             if url.path == "/api/nms/checklist":
                 if not page_allowed(self.headers, self.server.server_address[1], "checklist"):
                     return self.send(403, {"error": "only the World monitor page on this PC can change the checklist"})
@@ -2881,6 +2897,8 @@ def main(argv=None):
         return already_running()
     monitor.lan = lan_info.Lan(args.port, make_handler(monitor), PageServer, paths.store("lan.json"))    # (2.118.0)
     monitor.lan.start()
+    monitor.intro = intro_info.Intro(VERSION, paths.kit_file("logs", "world_monitor_intro.json"),      # (2.119.0)
+                                     paths.kit_file("logs", "world_monitor.log"), paths.kit_file("logs", "world_monitor_updates"))
     monitor.perf.rewrite()          # (keeps the readings file to its last few days)
     monitor.perf.start()
     monitor.status.start()

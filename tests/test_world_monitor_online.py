@@ -469,9 +469,10 @@ check(ask("/atlas/players.html")[0] == 200 and ask("/atlas/js/players.js")[0] ==
 if shutil.which("node"):
     news = "file:///" + os.path.abspath(os.path.join(HERE, "..", "world_monitor", "whats-new.js")).replace(os.sep, "/")
     out = subprocess.run(["node", "--input-type=module", "-e",
-                          "const {shouldShow: s, NEWS_ID: n} = await import(%s); console.log(JSON.stringify([s([], true), s([n], true), s(['x'], true), "
-                          "s([], false), s([], null), s(null, true)]))" % json.dumps(news)], capture_output=True, text=True, timeout=30)
-    check(out.stdout.strip() == "[true,false,true,false,false,false]", "the popup: once, only when the program has the feature (%s)" % (out.stdout + out.stderr)[:300])
+                          "const {FEATURES} = await import(%s); const s = FEATURES.find((f) => f.id === 'live-players').skip;"
+                          "console.log(JSON.stringify([s({here: true, state: 'off'}), s({here: true, state: 'none'}), s({here: true, state: 'off', chosen: true}), s({})]))"
+                          % json.dumps(news.replace("whats-new.js", "features.js"))], capture_output=True, text=True, timeout=30)
+    check(out.stdout.strip() == "[false,true,true,true]", "the popup leaves it out once it was turned on or off, or without a service (%s)" % (out.stdout + out.stderr)[:300])
     last = news.replace("whats-new.js", "last-tab.js")
     out = subprocess.run(["node", "--input-type=module", "-e",
                           "const {startTab: s, lastTab, keepTab} = await import(%s); const T = ['players','world','nms','ai']; keepTab('nms');"

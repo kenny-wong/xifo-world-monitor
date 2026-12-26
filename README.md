@@ -14,7 +14,9 @@ address shown there. They can look but not change anything. There is no password
 
 ## What you can see
 
-The page opens on the tab you had open last.
+The page opens on the tab you had open last. After an update, a popup introduces the big features that are newer than the
+version you had, each with a moving example and once only. (`http://127.0.0.1:8870/whats-new.html` shows how that looks for
+someone from three older versions.)
 
 ### Live Players
 

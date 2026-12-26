@@ -1,0 +1,15 @@
+/* whats-new.html: the popup as three people from older versions get it, on one page */
+html, body.intro-demo { height: auto; overflow: auto; }
+body.intro-demo { display: block; max-width: 1240px; margin: 0 auto; padding: 24px 16px 60px; font-size: 14px; line-height: 1.5; }
+.intro-demo h1 { margin: 0 0 6px; font-size: 24px; }
+.intro-demo > p { margin: 0 0 16px; }
+.intro-demo table { width: auto; border-collapse: collapse; }
+.intro-demo :is(th, td) { padding: 7px 18px 7px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.intro-demo td.yes { color: var(--accent); font-weight: 600; }
+.intro-demo td.no { color: var(--muted); }
+.intro-demo section { margin-top: 40px; }
+.intro-demo section > h2 { margin: 0; font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.intro-demo section > p { margin: 2px 0 12px; color: var(--muted); }
+.intro-demo dialog.news-pop { position: static; width: 100%; box-shadow: none; }
+.intro-demo .again { padding: 40px; border: 1px dashed var(--line); border-radius: 14px; text-align: center; }
+.intro-demo .again p { margin: 0 0 12px; }
