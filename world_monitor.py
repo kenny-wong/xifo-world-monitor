@@ -970,7 +970,11 @@ import world_monitor_walk as walk_info
 #          they are doing. e.g. fighting")
 #   2.121.1 Live Players: the list is grouped by activity unless you choose another order, and the players are indented
 #          under their heading (user, 2026-12-26: "give some indent, and group by actiivy by default")
-VERSION = "2.121.1"
+#   2.121.2 My stats: the first mission or quest clicked after a start opens at once. What its guide reads from the
+#          server's scripts (about 4 s) is now read in the background soon after start (user, 2026-12-26: "No caching
+#          on loading the missions?")
+VERSION = "2.121.2"
+WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -1830,6 +1834,16 @@ class Monitor:
             self.nms.warm_places()      # (2.11.1) every area's NM placements and map pictures, once (then from disk)
         except Exception as e:
             print("[world monitor] making the NM list ahead failed: %s" % e, file=sys.stderr)
+
+    def warm_guide(self, wait=WARM_GUIDE_S):
+        """(2.121.2) Reads what the quest guide needs (guide_data) once in the background, so the first mission or quest
+        clicked opens at once (the server's scripts took about 4 s then)."""
+        time.sleep(wait)
+        try:
+            self.stats()                # (the quest and mission names)
+            self.guide_data()
+        except Exception as e:
+            print("[world monitor] reading the quest guide ahead failed: %s" % e, file=sys.stderr)
 
     def commands(self):
         """Every command of the server (world_monitor_commands.py) and your characters' GM levels."""
@@ -2923,6 +2937,7 @@ def main(argv=None):
     threading.Thread(target=monitor.warm_atlas, daemon=True).start()       # (2.31.0) the travel log's backlog
     threading.Thread(target=monitor.stats_loop, daemon=True).start()       # (2.70.0) kills and dates for My stats
     threading.Thread(target=monitor.online.loop, daemon=True).start()      # (2.91.0) sharing with other players, if on
+    threading.Thread(target=monitor.warm_guide, daemon=True).start()       # (2.121.2) a mission's guide ready to open
     print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
     if not args.no_browser:
         webbrowser.open(url)

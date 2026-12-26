@@ -426,6 +426,9 @@ xi.mission.id =
     mon = wm.Monitor({"server_dir": server}, perf_csv=os.path.join(tmp, "perf.csv"), atlas_dir=os.path.join(tmp, "atlas"),
                      stats_dir=os.path.join(tmp, "mon-stats"))
     mon.db = FakeDb()
+    check(mon.guide_parts is None, "nothing read for the guide yet")
+    mon.warm_guide(0)
+    check(mon.guide_parts is not None and mon.quest_ids is not None, "read ahead: the guide's data and the names")
     g = mon.guide(1, "q", 3, 128)
     by = {(n["type"], n.get("id")): n for n in g["needs"]}
     check(g["state"]["current"] and not g["state"]["done"], "its state from the character's quests")
