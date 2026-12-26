@@ -8,7 +8,7 @@ test("a good status is taken, its position rounded to 10 yalms", () => {
   const { row, install, error } = readStatus(good);
   assert.equal(error, undefined);
   assert.equal(install, good.install);
-  assert.deepEqual(row, { name: "Ayvel", job: "RDM", sub: "WHM", lv: 24, slv: 12, zone: 103, x: -10, y: 0, z: 230, doing: "fighting", every: 60, keep: 0 });
+  assert.deepEqual(row, { name: "Ayvel", job: "RDM", sub: "WHM", lv: 24, slv: 12, zone: 103, x: -10, y: 0, z: 230, doing: "fighting", every: 60, keep: 0, stats: 0 });
   assert.equal(readStatus({ ...good, keep: true }).row.keep, 1);
   assert.equal(readStatus({ ...good, name: null }).row.name, null, "anonymous");
   assert.equal(readStatus({ ...good, sub: "", slv: 0 }).row.sub, "");

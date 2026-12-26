@@ -956,7 +956,9 @@ import world_monitor_walk as walk_info
 #          and each is introduced once (user, 2026-12-26: "it will check user from which version to the latest")
 #   2.119.1 The top bar's "Other PCs" is now "Other devices": it works for phones and tablets too, and says so. NMs tab: an
 #          area without NMs shows its name (Northern San d'Oria), not "Area 231"
-VERSION = "2.119.1"
+#   2.120.0 Live Players: a graph of the players online by the hour, with everyone who has ever shared in grey, and Records:
+#          the most time online, the longest visits, favourite areas and jobs (user, 2026-12-26)
+VERSION = "2.120.0"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
@@ -2651,7 +2653,7 @@ def make_handler(monitor):
                 if gone is False:
                     return self.send(409, {"error": "another World monitor on this PC keeps the history: forget it there"})
                 return self.send(200, {"ok": True, "points": gone})
-            if url.path == "/api/online":           # (2.91.0) the Live Players tab's settings: {share, name, anon, every, me}
+            if url.path == "/api/online":           # (2.91.0) the Live Players tab's settings: {share, name, anon, board, every, me}
                 if not page_allowed(self.headers, self.server.server_address[1], "online"):
                     return self.send(403, {"error": "only the World map on this PC can change what is shared"})
                 try:

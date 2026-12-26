@@ -5,8 +5,12 @@ This is the monitor's half: the settings (the kit's logs/online/settings.json), 
 add-on's live file), and a sync every 1 to 60 minutes with the shared service, whose code is in online-service/.
 
 What a sync sends: a random id made on this PC (the service keeps only a hash of it), the name you chose or none, job,
-support job, levels, area, position rounded to 10 yalms, what you are doing and how often you sync. The answer is
+support job, levels, area, position rounded to 10 yalms, what you are doing, how often you sync and whether you want to be in the records. The answer is
 everyone's list and how long to wait before the next sync; the service has no other way to read the list.
+
+(2.120.0) The answer also has the players over time and the records (the most time online, the longest visits, the
+favourite areas and jobs). "stats": true in a sync asks to be listed there by name; turning that off, or sharing, wipes
+your name and times from them.
 
 (2.94.0) Logging out leaves your last row there for a day, shown as offline ("keep" in a sync asks for that; the service
 drops the rows of older monitors, which told their players so). Turning sharing off takes it away at once: that is
@@ -85,6 +89,43 @@ def read_peak(data, now):
         return None
 
 
+def read_trend(data, now):
+    """(2.120.0) The answer's players over time -> {"t": the first hour on this PC's clock, "n": [most online, one an
+    hour], "ever": [all who had shared by then, or None]}, or None (a service from before, or a bad one)."""
+    try:
+        d, held = data["trend"], int(data["aged"])
+        n, ever = [int(v) for v in d["n"][:2500]], [None if v is None else int(v) for v in d["ever"][:2500]]
+        if not n or len(n) != len(ever):
+            return None
+        return {"t": int(now - held - int(d["age"])), "n": n, "ever": ever}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def read_records(data, now):
+    """(2.120.0) The answer's records -> {"since", "played", "total": [rows], "stay": [rows], "areas": [[zone, s]],
+    "jobs": [[job, s]]}; a row is {"id", "name", "job", "lvl", "s"}. A row that is not as it should be is left out."""
+    def people(rows):
+        out = []
+        for r in rows[:10]:
+            try:
+                pid, name, job, lv, s = r
+                if (name is not None and not NAME.fullmatch(name)) or job not in JOBS:
+                    continue
+                out.append({"id": str(pid)[:16], "name": name, "job": job, "lvl": int(lv), "s": int(s)})
+            except (TypeError, ValueError):
+                continue
+        return out
+
+    try:
+        d = data["records"]
+        return {"since": int(now - int(data["aged"]) - int(d["age"])), "played": int(d["played"]), "total": people(d["total"]),
+                "stay": people(d["stay"]), "areas": [[int(z), int(s)] for z, s in d["areas"][:10]],
+                "jobs": [[j, int(s)] for j, s in d["jobs"][:10] if j in JOBS]}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def post_json(url, body, version="", timeout=20):
     """POST body as JSON -> (HTTP status, the answer as a dict or None, its text). Network trouble raises OSError."""
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
@@ -139,6 +180,7 @@ class Online:
         self.spots = {}                     # (area, x, y, z) -> its place on the area's map
         self.pace, self.you = 60, None
         self.peak = None                    # the most players at once (read_peak)
+        self.ever, self.trend, self.records = None, None, None     # (2.120.0) read_trend, read_records
         self.next_at, self.last_try, self.fails = 0, 0, 0
         self.trouble, self.paused_until = None, 0
         self._take_last(self.clock())
@@ -155,10 +197,12 @@ class Online:
                 return
             rows, offline = ([dict(r, t=int(r["t"])) for r in d[key]] for key in ("players", "offline"))
             at, pace, you, peak = float(d["at"]), int(d["pace"]), str(d["you"]), d["peak"]
+            more = d.get("ever"), d.get("trend"), d.get("records")
         except (OSError, ValueError, KeyError, TypeError):
             return
         self.rows, self.offline, self.rows_at = rows, offline, at
         self.pace, self.you, self.peak = pace, you, peak
+        self.ever, self.trend, self.records = more
         self.on_map, self.last_try, self.next_at = True, at, at + SOON_S
 
     def _keep_last(self):
@@ -168,7 +212,8 @@ class Online:
             tmp = self.last_path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"v": 1, "url": self.url(), "at": self.rows_at, "pace": self.pace, "you": self.you,
-                           "peak": self.peak, "players": self.rows, "offline": self.offline}, f)
+                           "peak": self.peak, "players": self.rows, "offline": self.offline,
+                           "ever": self.ever, "trend": self.trend, "records": self.records}, f)
             os.replace(tmp, self.last_path)
         except OSError:
             pass            # (only a restart is slower without it)
@@ -176,6 +221,7 @@ class Online:
     def _forget(self):
         """Drops the others' list, here and in the file: only who shares and plays sees it (with self.lock held)."""
         self.rows, self.offline, self.rows_at = [], [], None
+        self.ever, self.trend, self.records = None, None, None
         try:
             os.remove(self.last_path)
         except OSError:
@@ -192,6 +238,7 @@ class Online:
         name = d.get("name")
         out = {"v": 1, "share": d.get("share") is True, "anon": d.get("anon") is True,
                "name": name if isinstance(name, str) and NAME.fullmatch(name) else "",
+               "board": d.get("board") is not False,      # (2.120.0) listed by name in the records
                "every": d.get("every") if d.get("every") in EVERY else EVERY[0],
                "me": d.get("me") if isinstance(d.get("me"), str) else "",
                "install": d.get("install") if re.fullmatch(r"[0-9a-f]{32}", str(d.get("install") or "")) else "",
@@ -216,11 +263,11 @@ class Online:
         return self.set["moved"]["to"] if self.set["moved"] else self.home
 
     def change(self, body):
-        """The page's changes: any of share, name ("" = the character's), anon, every, me. ValueError on a bad one."""
+        """The page's changes: any of share, name ("" = the character's), anon, board, every, me. ValueError on a bad one."""
         if not isinstance(body, dict):
             raise ValueError("bad request")
         new = {}
-        for key in ("share", "anon"):
+        for key in ("share", "anon", "board"):
             if key in body:
                 if not isinstance(body[key], bool):
                     raise ValueError("%s must be true or false" % key)
@@ -322,7 +369,7 @@ class Online:
         return {"v": 1, "install": self.set["install"] or "(made when you turn sharing on)", "name": name, "job": p["job"],
                 "sub": sub, "lv": int(p.get("lvl") or 1), "slv": int(p.get("slvl") or 0) if sub else 0,
                 "zone": int(p["zone"]), "pos": [round10(p.get(k) or 0) for k in ("x", "y", "z")],
-                "doing": self.doing(p, now), "every": self.set["every"], "keep": True}
+                "doing": self.doing(p, now), "every": self.set["every"], "keep": True, "stats": self.set["board"]}
 
     # ---- the syncs ----
     def look(self, now):
@@ -470,6 +517,8 @@ class Online:
             self.pace = min(3600, max(60, int(data.get("pace") or 60)))
             self.rows, self.offline, self.rows_at = rows, offline, now
             self.peak = read_peak(data, now)
+            self.ever = data["ever"] if isinstance(data.get("ever"), int) else None
+            self.trend, self.records = read_trend(data, now), read_records(data, now)
             self.next_at = now + min(3600, max(every, int(data.get("next") or 0)))
             return
         if code == 429 and data and data.get("next"):
@@ -531,6 +580,10 @@ class Online:
                     "next": int(max(0, self.next_at - now)), "sends": sends,
                     "players": self.rows if s["share"] and p else [],
                     "peak": self.peak if s["share"] and p else None,
+                    "board": s["board"],
+                    "ever": self.ever if s["share"] and p else None,
+                    "trend": self.trend if s["share"] and p else None,
+                    "records": self.records if s["share"] and p else None,
                     "offline": [r for r in self.offline if now - r["t"] < OFFLINE_S] if s["share"] and p else []}
 
 

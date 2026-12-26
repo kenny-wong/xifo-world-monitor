@@ -109,6 +109,31 @@ try:
 except ValueError as e:
     check("not running" in str(e) and n.o.report(T)["state"] == "none", "no service: sharing cannot be turned on")
 
+print("== the graph and the records (2.120.0)")
+m = World("records")
+m.o.change({"share": True, "board": False})
+m.service.answer = {"held": 10, "aged": 100, "ever": 49,
+                    "trend": {"age": 7200, "n": [3, 5, 4], "ever": [None, 40, 49]},
+                    "records": {"age": 3600, "played": 500, "total": [["aa11", "Ayvel", "RDM", 24, 900], ["bad", "<b>", "RDM", 1, 1], ["c", None, "THF", 9, 30], None],
+                                "stay": [], "areas": [[103, 400], [230, 100]], "jobs": [["RDM", 500], ["GM", 1]]}}
+m.o.tick(T)
+r = m.o.report(T + 1)
+check(m.syncs()[0]["stats"] is False and r["board"] is False, "not listed: the sync says so")
+check(r["ever"] == 49 and r["trend"] == {"t": T - 7300, "n": [3, 5, 4], "ever": [None, 40, 49]}, "the graph, on this PC's clock (%s)" % r["trend"])
+check([p["name"] for p in r["records"]["total"]] == ["Ayvel", None] and r["records"]["jobs"] == [["RDM", 500]]
+      and r["records"]["areas"] == [[103, 400], [230, 100]] and r["records"]["since"] == T - 3700, "the records, rows that are not right left out (%s)" % r["records"])
+again = on.Online(m.folder, lambda: m.players, url="https://one.example", post=m.service, clock=lambda: T + 5, cities={230})
+again.look(T + 5)
+check(again.report(T + 5)["records"] == r["records"] and again.report(T + 5)["trend"] == r["trend"], "kept for a restart")
+m.o.change({"share": False})
+r = m.o.report(T + 2)
+check(r["trend"] is None and r["records"] is None, "gone with sharing")
+m.service.answer = {"aged": 0, "trend": {"age": 1, "n": [1], "ever": []}, "records": {"total": 5}}
+m.o.change({"share": True})
+m.o.tick(T + 100)
+r = m.o.report(T + 101)
+check(r["state"] == "ok" and r["trend"] is None and r["records"] is None, "a bad graph or records: the list still shows")
+
 print("== on: a sync and its list")
 w = World("on")
 w.o.change({"share": True})
@@ -116,13 +141,14 @@ w.o.tick(T)
 url, body = w.service.sent[0]
 check(url == "https://one.example/api/status", "asks the service (%s)" % url)
 check({k: v for k, v in body.items() if k != "install"} == {"v": 1, "name": "Naruto", "job": "WAR", "sub": "NIN", "lv": 60, "slv": 30,
-      "zone": 230, "pos": [-110, 0, -40], "doing": "town", "every": 60, "keep": True}, "sends just this, the position rounded to 10 (%s)" % body)
+      "zone": 230, "pos": [-110, 0, -40], "doing": "town", "every": 60, "keep": True, "stats": True}, "sends just this, the position rounded to 10 (%s)" % body)
 check(len(body["install"]) == 32 and w.fresh().set["install"] == body["install"], "the random id is kept for next time")
 r = w.o.report(T + 1)
 check([p["id"] for p in r["players"]] == ["aa11", "bb22"], "the others, without ourselves (%s)" % r["players"])
 check(r["players"][0]["t"] == T - 100 and r["players"][0]["lvl"] == 24 and r["players"][1]["name"] is None, "how old each is, levels, anonymous")
 check(r["state"] == "ok" and r["last"] == T and r["next"] == 59, "synced, next in 59 s (%s)" % r)
 check(r["sends"]["install"] == body["install"][:6] + "...", "the page never shows the whole id")
+check(r["trend"] is None and r["records"] is None and r["board"], "a service from before 2.120.0 sends no graph or records; listed unless turned off")
 w.o.tick(T + 59)
 check(len(w.syncs()) == 1, "not again before a minute")
 w.o.tick(T + 60)

@@ -8,6 +8,7 @@ import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, co
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { MapViewer } from "./viewer.js";
+import { drawRecords, drawTrend } from "./players-records.js";
 import { edged, symbolUrl } from "./bot-icons.js";
 import { FRESH_MS, MANY_BOTS, MANY_PLAYERS, nextAreas, scatter, warpEvents } from "./warp.js";
 import { START_BOX, viewForBox, worldToScreen } from "./view.js";
@@ -435,6 +436,7 @@ async function main() {
     input.disabled = d.anon;
     $("onNameNote").textContent = d.anon ? tr("tip_onAnon") : d.name ? tr("onNameOwn", { n: d.char || "-" }) : tr("onNameChar");
     $("onAnon").checked = d.anon;
+    $("onBoard").checked = d.board !== false;
     // more than one of your characters in the game: which one the others see
     const here = d.here || [];
     $("onWhoRow").hidden = here.length < 2;
@@ -458,7 +460,8 @@ async function main() {
     $("onNow").hidden = !live;
     if (live) {
       const most = Math.max(1, ...c.jobs.map((x) => x[1])), mostLv = Math.max(1, ...c.bands.map((x) => x[1]));
-      $("onStats").innerHTML = `<p class="total"><b>${all.length}</b> <span>${esc(tr("onTotal"))}</span></p>${peakHtml()}${rows.length ? `
+      $("onTotal").innerHTML = `<p class="total"><b>${all.length}</b> <span>${esc(tr("onTotal"))}</span></p>${peakHtml()}`;
+      $("onStats").innerHTML = `${rows.length ? `
         <h3>${esc(tr("onAreas"))}</h3><ul class="areas">${c.areas.slice(0, 6).map(([z, n]) => `<li><span>${esc(areaOf({ zone: z }))}</span><b>${n}</b></li>`).join("")}</ul>
         <h3>${esc(tr("onJobs"))}</h3><div class="bars two">${c.jobs.map(([j, n]) => `<div>${iconHtml(j)}<span>${esc(j)}</span>${bar(n, most)}<b>${n}</b></div>`).join("")}</div>
         <h3>${esc(tr("onLevels"))}</h3><div class="bars">${c.bands.map(([[lo, hi], n]) => `<div><span>${lo >= 75 ? "75+" : `${lo}-${hi}`}</span>${bar(n, mostLv)}<b>${n}</b></div>`).join("")}</div>` : `<p class="note">${esc(tr("onAlone"))}</p>`}`;
@@ -469,6 +472,22 @@ async function main() {
       + `<button type="button" data-act="offline" class="${opts.onlineOnly ? "gone" : ""}" aria-pressed="${!opts.hide.has("offline")}"><i class="dot" data-do="offline"></i>${esc(tr("act_offline"))}<b>${offline().length}</b></button>`;
     $("greyNote").classList.toggle("gone", opts.onlineOnly);
     if (held) $("onActs").querySelector(`[data-act="${held}"]`)?.focus({ preventScroll: true });
+  }
+  // (2.120.0) players over time and the records; drawn again only when they change, so that reading the graph is not
+  // broken off at every look at the monitor
+  let drawnTrend = "", drawnRecords = "";
+  function drawHistory(live) {
+    const ctx = { tr, esc, iconHtml, nameOf, areaOf, you: data.you,
+      date: (t) => new Date(t * 1000).toLocaleDateString(lang === "ja" ? "ja-JP" : "en-GB", { day: "numeric", month: "short" }) };
+    const trend = live ? data.trend : null, t = JSON.stringify([lang, trend, data.ever]);
+    if (t !== drawnTrend) {
+      drawnTrend = t;
+      drawTrend($("onTrend"), trend, data.ever, ctx);
+    }
+    const r = live ? data.records : null, k = JSON.stringify([lang, r && { ...r, since: ctx.date(r.since) }, data.you, iconSet()]);
+    if (k === drawnRecords) return;
+    drawnRecords = k;
+    drawRecords($("onRecords"), $("recBody"), r, ctx);
   }
   function drawCard() {
     const r = rowOf(sel), el = $("onCard"), off = r && isOff(r);
@@ -511,7 +530,9 @@ async function main() {
     drawState();
     if (!data) return;
     drawSettings();
-    drawStats(data.share && ["ok", "limit", "error", "refused"].includes(data.state) && data.last != null);
+    const live = data.share && ["ok", "limit", "error", "refused"].includes(data.state) && data.last != null;
+    drawStats(live);
+    drawHistory(live);
     drawCard();
     drawList();
     drawMarks();
@@ -632,6 +653,7 @@ async function main() {
     if (b) change({ every: Number(b.dataset.every) });
   });
   $("onAnon").addEventListener("change", (ev) => change({ anon: ev.target.checked }));
+  $("onBoard").addEventListener("change", (ev) => change({ board: ev.target.checked }));
   $("onWho").addEventListener("change", (ev) => {
     ev.target.blur();
     change({ me: ev.target.value });
