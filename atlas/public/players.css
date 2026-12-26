@@ -293,12 +293,17 @@ body.example .mapbox { height: 100%; }
 #recBody .total b { font-size: 22px; }
 #recBody .total { margin-top: 8px; }
 .ranks { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
-.ranks li { display: grid; grid-template-columns: 12px 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 1px 4px; margin: 0 -4px; border-radius: 6px; }
-.ranks li.mine { background: rgba(255, 207, 77, .12); }
+.ranks li > * { display: grid; grid-template-columns: 12px 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: calc(100% + 8px); padding: 2px 4px; margin: 0 -4px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.ranks li.mine > * { background: rgba(255, 207, 77, .12); }
+.ranks li button:hover { background: rgba(95, 212, 238, .16); }
+.ranks .who { display: flex; align-items: center; gap: 5px; }
+.ranks .nm { overflow: hidden; text-overflow: ellipsis; }
+.ranks .live { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 11px; color: var(--ok); }
+.ranks .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .ranks .rank { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .ranks .ico { width: 20px; height: 20px; }
 .ranks .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ranks .who small { display: inline; color: var(--muted); }
+.ranks .who small { display: inline; flex: none; color: var(--muted); }
 .ranks b, .favs b { font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .favs { display: grid; gap: 6px; }
 .favs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
@@ -309,3 +314,24 @@ body.example .mapbox { height: 100%; }
 @media (max-width: 1050px) {
   #onRecords { order: 5; margin: 12px; }
 }
+.fresh { margin-top: 2px; font-size: 12px; color: var(--ok); }
+.trend .ranges { margin-bottom: 4px; }
+.trend .strip .pt { z-index: 1; }
+
+/* when to play: a column an hour, the busiest bright, this hour underlined */
+#onBest .bestline { margin-bottom: 4px; }
+.hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; height: 46px; border-bottom: 1px solid var(--line); }
+.hours span { position: relative; display: flex; align-items: flex-end; }
+.hours i { width: 100%; min-height: 1px; border-radius: 2px 2px 0 0; background: rgba(95, 212, 238, .45); }
+.hours span:hover i { background: rgba(95, 212, 238, .75); }
+.hours .best i, .hours .best:hover i { background: var(--real); }
+.hours .here::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; background: #ffcf4d; }
+.best .xaxis { display: grid; grid-template-columns: repeat(4, 1fr) 0; margin-top: 5px; font-size: 10px; color: var(--muted); }
+
+/* what people do: one bar in parts, 2 px between them */
+.share { display: flex; gap: 2px; height: 10px; margin: 2px 0 6px; border-radius: 5px; overflow: hidden; }
+.share i { flex: 0 0 auto; flex-basis: 0; min-width: 3px; background: var(--do); }
+.sharekey { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.sharekey li { display: flex; align-items: center; gap: 7px; }
+.sharekey span { flex: 1; }
+.sharekey b { font-weight: 600; font-variant-numeric: tabular-nums; }

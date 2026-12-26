@@ -20,7 +20,8 @@ CREATE TABLE people (
 CREATE INDEX people_s ON people (s DESC) WHERE board = 1;
 CREATE INDEX people_best ON people (best DESC) WHERE board = 1;
 
--- Seconds played by everyone together, by area ("a") and by job ("j"): no names. Time away is not counted.
+-- Seconds played by everyone together, by area ("a"), job ("j") and activity ("d"): no names. Time away counts only as
+-- an activity, not for an area or a job.
 CREATE TABLE tallies (
   kind TEXT NOT NULL,
   key  TEXT NOT NULL,

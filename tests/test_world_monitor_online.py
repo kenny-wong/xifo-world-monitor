@@ -113,13 +113,15 @@ print("== the graph and the records (2.120.0)")
 m = World("records")
 m.o.change({"share": True, "board": False})
 m.service.answer = {"held": 10, "aged": 100, "ever": 49,
-                    "trend": {"age": 7200, "n": [3, 5, 4], "ever": [None, 40, 49]},
+                    "trend": {"age": 7200, "n": [3, 5, 4], "ever": [None, 40, 49], "days": {"age": 86400, "n": [6, 5], "ever": [30, 49]}},
                     "records": {"age": 3600, "played": 500, "total": [["aa11", "Ayvel", "RDM", 24, 900], ["bad", "<b>", "RDM", 1, 1], ["c", None, "THF", 9, 30], None],
-                                "stay": [], "areas": [[103, 400], [230, 100]], "jobs": [["RDM", 500], ["GM", 1]]}}
+                                "stay": [], "areas": [[103, 400], [230, 100]], "jobs": [["RDM", 500], ["GM", 1]], "doing": [["town", 70], ["cheating", 1]]}}
 m.o.tick(T)
 r = m.o.report(T + 1)
 check(m.syncs()[0]["stats"] is False and r["board"] is False, "not listed: the sync says so")
-check(r["ever"] == 49 and r["trend"] == {"t": T - 7300, "n": [3, 5, 4], "ever": [None, 40, 49]}, "the graph, on this PC's clock (%s)" % r["trend"])
+check(r["ever"] == 49 and r["trend"] == {"t": T - 7300, "n": [3, 5, 4], "ever": [None, 40, 49], "days": {"t": T - 86500, "n": [6, 5], "ever": [30, 49]}},
+      "the graph, by the hour and by the day, on this PC's clock (%s)" % r["trend"])
+check(r["records"]["doing"] == [["town", 70]], "what people do (%s)" % r["records"]["doing"])
 check([p["name"] for p in r["records"]["total"]] == ["Ayvel", None] and r["records"]["jobs"] == [["RDM", 500]]
       and r["records"]["areas"] == [[103, 400], [230, 100]] and r["records"]["since"] == T - 3700, "the records, rows that are not right left out (%s)" % r["records"])
 again = on.Online(m.folder, lambda: m.players, url="https://one.example", post=m.service, clock=lambda: T + 5, cities={230})

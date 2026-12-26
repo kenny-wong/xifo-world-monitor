@@ -19,13 +19,14 @@ newer shows it). The `peaks` table keeps one row an hour for 90 days, and the ro
 ## The graph and the records (monitor 2.120.0)
 
 The answer also has `ever` (how many have ever shared), `trend` (the most online in each hour of the last 7 days, and
-`ever` as it was then) and `records` (most time online, longest visits, favourite areas and jobs, hours played together).
+`ever` as it was then, and the same by the day for the last 30) and `records` (most time online, longest visits,
+favourite areas and jobs, what people do, hours played together).
 The code is `lib/records.js`.
 
 | Table | What is kept | For how long |
 |---|---|---|
 | `people` | the hashed id of everyone who has shared; name, job, level, time online and longest visit of who asks to be listed (`stats`) | the id for good; the rest until sharing is turned off or the player leaves the records |
-| `tallies` | seconds by area and by job, everyone together, no names | for good |
+| `tallies` | seconds by area, job and activity, everyone together, no names | for good |
 | `counters` | how many ids, and since when | for good |
 
 A visit's seconds are counted in the player's own row and added to these tables every 15 minutes and when the visit

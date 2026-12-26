@@ -8,7 +8,8 @@ import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, co
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { MapViewer } from "./viewer.js";
-import { drawRecords, drawTrend } from "./players-records.js";
+import { drawBest, drawRecords, drawTrend } from "./players-records.js";
+import { RANGES, newSince, tidy } from "./trend.js";
 import { edged, symbolUrl } from "./bot-icons.js";
 import { FRESH_MS, MANY_BOTS, MANY_PLAYERS, nextAreas, scatter, warpEvents } from "./warp.js";
 import { START_BOX, viewForBox, worldToScreen } from "./view.js";
@@ -38,6 +39,7 @@ const opts = {
   hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d) || d === "offline")),
   icons: typeof saved.icons === "string" ? saved.icons : null,
   sort: ["lv", "name", "area", "age"].includes(saved.sort) ? saved.sort : "lv",
+  range: RANGES.includes(saved.range) ? saved.range : "7d", // the graph's (2.120.0)
 };
 function save() {
   if (EXAMPLE) return;
@@ -460,7 +462,9 @@ async function main() {
     $("onNow").hidden = !live;
     if (live) {
       const most = Math.max(1, ...c.jobs.map((x) => x[1])), mostLv = Math.max(1, ...c.bands.map((x) => x[1]));
-      $("onTotal").innerHTML = `<p class="total"><b>${all.length}</b> <span>${esc(tr("onTotal"))}</span></p>${peakHtml()}`;
+      const fresh = newSince(tidy(data.trend), data.ever, new Date().setHours(0, 0, 0, 0) / 1000); // (since your midnight)
+      const newLine = fresh ? `<p class="fresh" title="${esc(tr("tip_newToday"))}">${esc(tr(fresh === 1 ? "newToday1" : "newToday", { n: fresh }))}</p>` : "";
+      $("onTotal").innerHTML = `<p class="total"><b>${all.length}</b> <span>${esc(tr("onTotal"))}</span></p>${newLine}${peakHtml()}`;
       $("onStats").innerHTML = `${rows.length ? `
         <h3>${esc(tr("onAreas"))}</h3><ul class="areas">${c.areas.slice(0, 6).map(([z, n]) => `<li><span>${esc(areaOf({ zone: z }))}</span><b>${n}</b></li>`).join("")}</ul>
         <h3>${esc(tr("onJobs"))}</h3><div class="bars two">${c.jobs.map(([j, n]) => `<div>${iconHtml(j)}<span>${esc(j)}</span>${bar(n, most)}<b>${n}</b></div>`).join("")}</div>
@@ -473,18 +477,32 @@ async function main() {
     $("greyNote").classList.toggle("gone", opts.onlineOnly);
     if (held) $("onActs").querySelector(`[data-act="${held}"]`)?.focus({ preventScroll: true });
   }
-  // (2.120.0) players over time and the records; drawn again only when they change, so that reading the graph is not
-  // broken off at every look at the monitor
-  let drawnTrend = "", drawnRecords = "";
+  // (2.120.0) players over time, the best time to play and the records; drawn again only when they change, so that
+  // reading the graph is not broken off at every look at the monitor
+  let drawnTrend = "", drawnBest = "", drawnRecords = "";
   function drawHistory(live) {
-    const ctx = { tr, esc, iconHtml, nameOf, areaOf, you: data.you,
-      date: (t) => new Date(t * 1000).toLocaleDateString(lang === "ja" ? "ja-JP" : "en-GB", { day: "numeric", month: "short" }) };
-    const trend = live ? data.trend : null, t = JSON.stringify([lang, trend, data.ever]);
+    const locale = lang === "ja" ? "ja-JP" : "en-GB";
+    const ctx = { tr, esc, iconHtml, nameOf, areaOf, you: data.you, range: opts.range,
+      online: new Set([...shown().map((r) => r.id), ...(myRow() ? [data.you] : [])]),
+      date: (t) => new Date(t * 1000).toLocaleDateString(locale, { day: "numeric", month: "short" }),
+      clock: (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      hourName: (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: "numeric" }),
+      setRange: (range) => {
+        opts.range = range;
+        save();
+        drawHistory(live);
+      } };
+    const trend = live ? tidy(data.trend) : null, t = JSON.stringify([lang, trend, data.ever, opts.range]);
     if (t !== drawnTrend) {
       drawnTrend = t;
       drawTrend($("onTrend"), trend, data.ever, ctx);
     }
-    const r = live ? data.records : null, k = JSON.stringify([lang, r && { ...r, since: ctx.date(r.since) }, data.you, iconSet()]);
+    const b = JSON.stringify([lang, trend?.t, trend?.n, new Date().getHours()]);
+    if (b !== drawnBest) {
+      drawnBest = b;
+      drawBest($("onBest"), trend, ctx);
+    }
+    const r = live ? data.records : null, k = JSON.stringify([lang, r && { ...r, since: ctx.date(r.since) }, data.you, iconSet(), [...ctx.online].sort()]);
     if (k === drawnRecords) return;
     drawnRecords = k;
     drawRecords($("onRecords"), $("recBody"), r, ctx);
@@ -665,6 +683,16 @@ async function main() {
       return;
     }
     change({ name: v.toLowerCase() === (data?.char || "").toLowerCase() ? "" : v });
+  });
+  // a name in the records that is playing now: to them on the map
+  $("recBody").addEventListener("click", (ev) => {
+    const id = ev.target.closest("[data-find]")?.dataset.find;
+    if (!id) return;
+    if (window.matchMedia("(max-width: 1050px)").matches) $("map").scrollIntoView({ block: "nearest" }); // (the map is above)
+    if (id === data?.you) {
+      const s = data.me ? spotOf(data.me) : null;
+      if (s) flyToSpot(s.at);
+    } else pick(id, true);
   });
   $("onBots").checked = opts.showBots;
   $("onBots").addEventListener("change", (ev) => {

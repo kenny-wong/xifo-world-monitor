@@ -53,6 +53,7 @@ PLACE_AT_ONCE = 10
 MAX_REPLY = 4 * 1024 * 1024
 JOBS = ("WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN", "BLU",
         "COR", "PUP", "DNC", "SCH", "GEO", "RUN")
+DOING = ("fighting", "resting", "travelling", "town", "crafting", "fishing", "away")
 HEALING, SYNTH = 33, 44         # the game's animation numbers
 FISHING = {6, 38, 39, 40, 41, 42, 43, 50, 56, 57, 58, 59, 60, 61, 62}
 NAME = re.compile(r"[A-Za-z]{3,15}")
@@ -91,20 +92,28 @@ def read_peak(data, now):
 
 def read_trend(data, now):
     """(2.120.0) The answer's players over time -> {"t": the first hour on this PC's clock, "n": [most online, one an
-    hour], "ever": [all who had shared by then, or None]}, or None (a service from before, or a bad one)."""
-    try:
-        d, held = data["trend"], int(data["aged"])
+    hour], "ever": [all who had shared by then, or None], "days": the same with one a day, or None}, or None (a service
+    from before, or a bad one)."""
+    def line(d):
         n, ever = [int(v) for v in d["n"][:2500]], [None if v is None else int(v) for v in d["ever"][:2500]]
         if not n or len(n) != len(ever):
-            return None
-        return {"t": int(now - held - int(d["age"])), "n": n, "ever": ever}
+            raise ValueError("uneven")
+        return {"t": int(now - int(data["aged"]) - int(d["age"])), "n": n, "ever": ever}
+
+    try:
+        out = line(data["trend"])
     except (KeyError, TypeError, ValueError):
         return None
+    try:
+        out["days"] = line(data["trend"]["days"])
+    except (KeyError, TypeError, ValueError):
+        out["days"] = None
+    return out
 
 
 def read_records(data, now):
     """(2.120.0) The answer's records -> {"since", "played", "total": [rows], "stay": [rows], "areas": [[zone, s]],
-    "jobs": [[job, s]]}; a row is {"id", "name", "job", "lvl", "s"}. A row that is not as it should be is left out."""
+    "jobs": [[job, s]], "doing": [[activity, s]]}; a row is {"id", "name", "job", "lvl", "s"}. A row that is not as it should be is left out."""
     def people(rows):
         out = []
         for r in rows[:10]:
@@ -121,7 +130,8 @@ def read_records(data, now):
         d = data["records"]
         return {"since": int(now - int(data["aged"]) - int(d["age"])), "played": int(d["played"]), "total": people(d["total"]),
                 "stay": people(d["stay"]), "areas": [[int(z), int(s)] for z, s in d["areas"][:10]],
-                "jobs": [[j, int(s)] for j, s in d["jobs"][:10] if j in JOBS]}
+                "jobs": [[j, int(s)] for j, s in d["jobs"][:10] if j in JOBS],
+                "doing": [[k, int(s)] for k, s in d["doing"][:10] if k in DOING]}
     except (KeyError, TypeError, ValueError):
         return None
 

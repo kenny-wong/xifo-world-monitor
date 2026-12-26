@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { FLUSH_S, count, trendOf } from "../lib/records.js";
+import { FLUSH_S, count, daysOf, trendOf } from "../lib/records.js";
 import { publicId } from "../lib/status.js";
 import { onRequestPost as status } from "../functions/api/status.js";
 import { onRequestPost as leave } from "../functions/api/leave.js";
@@ -36,14 +36,14 @@ test("a visit's time is counted between syncs, and written now and then", () => 
   assert.deepEqual(count(null, 60, at(0)), { fresh: true, stay: 0, pend: null, book: null });
   const a = count(prev(), 60, at(60));
   assert.equal(a.stay, 60);
-  assert.deepEqual(JSON.parse(a.pend), { s: 60, a: { 103: 60 }, j: { RDM: 60 } });
+  assert.deepEqual(JSON.parse(a.pend), { s: 60, a: { 103: 60 }, j: { RDM: 60 }, d: { fighting: 60 } });
   const away = count(prev({ doing: "away" }), 60, at(60));
-  assert.deepEqual(JSON.parse(away.pend), { s: 60, a: {}, j: {} }, "time away is online time, but no area or job");
+  assert.deepEqual(JSON.parse(away.pend), { s: 60, a: {}, j: {}, d: { away: 60 } }, "time away is online time, but no area or job");
   const full = count(prev({ stay: 2000, pend: JSON.stringify({ s: FLUSH_S - 60, a: { 103: 100 }, j: {} }) }), 60, at(60));
   assert.equal(full.pend, null);
-  assert.deepEqual(full.book, { s: FLUSH_S, a: { 103: 160 }, j: { RDM: 60 }, stay: 2060 });
+  assert.deepEqual(full.book, { s: FLUSH_S, a: { 103: 160 }, j: { RDM: 60 }, d: { fighting: 60 }, stay: 2060 });
   const later = count(prev({ stay: 500, pend: JSON.stringify({ s: 120, a: {}, j: {} }) }), 60, at(4000));
-  assert.deepEqual(later, { fresh: true, stay: 0, pend: null, book: { s: 120, a: {}, j: {}, stay: 500 } }, "a long gap ends the visit");
+  assert.deepEqual(later, { fresh: true, stay: 0, pend: null, book: { s: 120, a: {}, j: {}, d: {}, stay: 500 } }, "a long gap ends the visit");
   assert.equal(count(prev({ off: 1 }), 60, at(60)).fresh, true, "so does logging out");
   assert.equal(count(prev(), 60, at(700), 600).stay, 700, "a slower pace for everyone allows longer gaps");
 });
@@ -54,6 +54,14 @@ test("the graph: an hour a value, empty hours nobody, the total carried on", () 
   const t = trendOf([{ hour: "2026-12-26T08", n: 3, ever: null }, { hour: "2026-12-26T10", n: 5, ever: 9 }, { hour: "2026-12-26T12", n: 4, ever: 11 }], since, now);
   assert.deepEqual(t, { age: 16200, n: [3, 0, 5, 0, 4], ever: [null, null, 9, 9, 11] });
   assert.equal(trendOf([], now / 1000 - 40 * 86400, now).n.length, 168, "seven days at most");
+});
+
+test("by the day: the most at once, and all by the day's end", () => {
+  const now = Date.parse("2026-12-26T12:30:00Z");
+  const d = daysOf([{ hour: "2026-12-24T01", n: 7, ever: 10 }, { hour: "2026-12-24T20", n: 4, ever: 14 }, { hour: "2026-12-26T08", n: 9, ever: null }], Date.parse("2026-12-24T01:00:00Z") / 1000, now);
+  assert.deepEqual([d.n, d.ever], [[7, 0, 9], [14, 14, 14]]);
+  assert.equal(d.age, 2 * 86400 + 12.5 * 3600);
+  assert.equal(daysOf([], now / 1000 - 90 * 86400, now).n.length, 30, "thirty days at most");
 });
 
 test("through the routes: counted, listed, and wiped when sharing is turned off", async (t) => {
@@ -87,6 +95,8 @@ test("through the routes: counted, listed, and wiped when sharing is turned off"
   assert.deepEqual(reply.records.stay, [[id, "Ayvel", "RDM", 24, 1200]]);
   assert.equal(reply.records.areas[0][0], 103);
   assert.equal(reply.records.jobs[0][0], "RDM");
+  assert.equal(reply.records.doing[0][0], "fighting");
+  assert.ok(reply.trend.days.n.length >= 1 && reply.trend.days.ever.at(-1) === 2); // (the migration took "since" from the real clock)
   assert.equal(reply.trend.ever.at(-1), 2);
   assert.ok(reply.trend.n.at(-1) >= 1);
 
