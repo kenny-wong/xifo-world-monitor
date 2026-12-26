@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, askAgainMs, botLook, byDoing, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, askAgainMs, botLook, byDoing, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts, startOrder } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -149,6 +149,14 @@ test("the list under what they are doing: DOING's order, nobody's group left out
   assert.deepEqual(byDoing(rows).map(([d, of]) => [d, of.map((r) => r.id).join("")]), [["fighting", "b"], ["travelling", "d"], ["town", "ac"]]);
   assert.deepEqual(byDoing([]), []);
   assert.match(read("players.html"), /<option value="doing" data-i18n="onSortDoing">/);
+});
+
+test("the list starts grouped by what people are doing, unless another order was chosen", () => {
+  assert.equal(startOrder({}), "doing");
+  assert.equal(startOrder({ sort: "lv" }), "doing", "written by 2.121.0 and older, chosen or not");
+  assert.equal(startOrder({ sort: "name" }), "name");
+  assert.equal(startOrder({ sort: "lv", order: "lv" }), "lv");
+  assert.equal(startOrder({ order: "zzz" }), "doing");
 });
 
 test("every job has a symbol, every activity a colour and words", async () => {

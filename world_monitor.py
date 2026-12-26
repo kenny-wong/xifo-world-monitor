@@ -968,7 +968,9 @@ import world_monitor_walk as walk_info
 #   2.121.0 Live Players: the list can be grouped by what people are doing: order "Activity" puts a heading over those
 #          fighting, resting, travelling, in town and so on, each with its number (user, 2026-12-26: "Add group of what
 #          they are doing. e.g. fighting")
-VERSION = "2.121.0"
+#   2.121.1 Live Players: the list is grouped by activity unless you choose another order, and the players are indented
+#          under their heading (user, 2026-12-26: "give some indent, and group by actiivy by default")
+VERSION = "2.121.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

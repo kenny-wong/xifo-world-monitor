@@ -62,6 +62,11 @@ export function listPlayers(rows, { q = "", job = "", sort = "lv" } = {}, nameOf
     .sort((a, b) => (by[sort] || by.lv)(a, b) || nameOf(a).localeCompare(nameOf(b)));
 }
 
+// The order the list starts in: the one chosen, else grouped by what people are doing (2.121.1). Until 2.121.0 it was kept
+// as `sort` and written with any other setting, so "lv" there does not say that somebody chose it.
+export const ORDERS = ["doing", "lv", "name", "area", "age"];
+export const startOrder = (saved) => (ORDERS.includes(saved.order) ? saved.order : ["name", "area", "age"].includes(saved.sort) ? saved.sort : "doing");
+
 // The list under a heading for each activity (2.121.0): [[doing, rows]] in DOING's order, only those somebody is in. The
 // rows keep the order they come in (listPlayers: by level).
 export const byDoing = (rows) => DOING.map((d) => [d, rows.filter((r) => doingOf(r) === d)]).filter(([, of]) => of.length);

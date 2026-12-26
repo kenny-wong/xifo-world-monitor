@@ -47,8 +47,8 @@ sharing, on every tab, and turns it on or off.
   shared for the first time today.
 - **Records**: most time online, longest single visit, what people do, favourite areas and jobs, and hours played
   together. Who is playing now is marked; click the name to find them on the map.
-- **Online now**: how many play, the busiest areas, the jobs and levels, and a list to search, sort, or
-  group by what they are doing (fighting, resting, in town and so on).
+- **Online now**: how many play, the busiest areas, the jobs and levels, and a list to search, grouped by
+  what they are doing (fighting, resting, in town and so on) or ordered by level, name, area or latest news.
 - **What is sent**, only while sharing is on and you are in the game: a name (your character's, one you type, or
   none), job, levels, area, your position rounded to 10 yalms, what you are doing, whether you want to be in the records,
   and a random code made on your PC.

@@ -231,6 +231,7 @@ body.example .mark { transition: left 1.8s linear, top 1.8s linear; }
 /* grouped by what they are doing (2.121.0): a heading for each, which stays at the top while its players scroll */
 .list .group { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 5px 9px 4px; font-size: 12px; font-weight: 600; background: var(--panel); border-bottom: 1px solid var(--line); }
 .list .group .count { font-weight: 400; color: var(--muted); }
+.list .group ~ li button { padding-left: 27px; } /* under the heading's words, not its dot (2.121.1) */
 .list button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; width: 100%; padding: 6px 7px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
 .list button:hover { background: rgba(255, 255, 255, .07); }
 .list button[aria-pressed="true"] { background: rgba(95, 212, 238, .2); }

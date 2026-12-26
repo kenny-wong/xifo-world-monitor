@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, byDoing, codeOf, countPlayers, doingOf, edgePins, fanOut, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, byDoing, codeOf, countPlayers, doingOf, edgePins, fanOut, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts, startOrder } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { MapViewer } from "./viewer.js";
@@ -38,7 +38,7 @@ const opts = {
   onlineOnly: saved.onlineOnly === true && !EXAMPLE,
   hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d) || d === "offline")),
   icons: typeof saved.icons === "string" ? saved.icons : null,
-  sort: ["lv", "name", "area", "doing", "age"].includes(saved.sort) ? saved.sort : "lv",
+  order: startOrder(saved),
   span: RANGES.includes(saved.span) ? saved.span : "30d", // the graph's (2.120.0)
 };
 function save() {
@@ -520,14 +520,14 @@ async function main() {
       const there = JOBS.filter((j) => [...shown(), ...away, ...(me ? [me] : [])].some((r) => r.job === j) || j === had);
       jobs.innerHTML = `<option value="">${esc(tr("onAllJobs"))}</option>${there.map((j) => `<option${j === had ? " selected" : ""}>${j}</option>`).join("")}`;
     }
-    const rows = listPlayers(onMap(), { q: $("onQuery").value, job: had, sort: opts.sort }, nameOf, areaOf);
+    const rows = listPlayers(onMap(), { q: $("onQuery").value, job: had, sort: opts.order }, nameOf, areaOf);
     // you come first whatever the order; the name and job boxes apply to you too
     const mine = me ? listPlayers([me], { q: $("onQuery").value, job: had }, nameOf, areaOf)[0] : null;
     const mineHtml = mine ? `<li class="me"><button type="button" data-player="me">${iconHtml(mine.job, doingOf(mine))}
       <span class="who"><b>${esc(nameOf(mine))} <span class="you">${esc(tr("plYou"))}</span></b><small>${tagHtml(mine)} ${esc(areaOf(mine))}</small></span><span class="lv">${esc(jobText(mine))}</span></button></li>` : "";
     $("onShown").textContent = data?.share ? rows.length + (mine ? 1 : 0) : "";
     // grouped by what they are doing, the heading says it and the rows leave their tag out
-    const grouped = opts.sort === "doing";
+    const grouped = opts.order === "doing";
     const rowHtml = (r) => `<li><button type="button" data-player="${esc(r.id)}" aria-pressed="${r.id === sel}">${iconHtml(r.job, doingOf(r))}
       <span class="who"><b>${esc(nameOf(r))}</b><small>${grouped ? "" : `${tagHtml(r)} `}${esc(areaOf(r))}</small></span><span class="lv">${esc(jobText(r))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`;
     const others = !grouped ? rows.map(rowHtml).join("") : byDoing(rows).map(([d, of]) =>
@@ -745,9 +745,9 @@ async function main() {
   new ResizeObserver(foldOff).observe(document.querySelector(".lists"));
   $("onQuery").addEventListener("input", drawList);
   $("onJob").addEventListener("change", drawList);
-  $("onSort").value = opts.sort;
+  $("onSort").value = opts.order;
   $("onSort").addEventListener("change", (ev) => {
-    opts.sort = ev.target.value;
+    opts.order = ev.target.value;
     save();
     drawList();
   });
