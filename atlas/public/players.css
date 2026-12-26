@@ -212,14 +212,20 @@ body.example .mark { transition: left 1.8s linear, top 1.8s linear; }
 /* ---- the list ---- */
 .right h2 .count { margin-left: 4px; font-weight: 400; color: var(--muted); }
 .tools { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; }
-/* online and offline scroll on their own, so that both headings always show */
+/* (2.120.1) "Online now" shows everybody and "Offline now" gets what is left under it; with no room left it folds to its
+   heading (players.js foldOff). Opened by hand then, it takes its share and both scroll; both headings always show */
 .lists { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .lists .list { overflow: auto; }
 #onList { flex: 0 1 auto; min-height: 0; } /* "Offline now" comes right under it */
-#offBox { flex: 0 0 auto; min-height: 0; max-height: 42%; display: flex; flex-direction: column; }
+#offBox { flex: 0 0 auto; min-height: 0; max-height: var(--room, 42%); display: flex; flex-direction: column; }
 .list { list-style: none; margin: 0 -8px; padding: 0 2px; }
 #offBox { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 #offBox .note { margin: 2px 0 6px; }
+#offFold { display: flex; align-items: center; gap: 4px; width: 100%; padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: 6px; background: none; text-align: left; font-weight: inherit; }
+#offFold:hover { background: rgba(255, 255, 255, .08); }
+#offFold::after { content: "\25be"; margin-left: auto; color: var(--muted); }
+#offFold[aria-expanded="false"]::after { content: "\25b8"; }
+#offBox.shut > .note, #offBox.shut > .list { display: none; }
 #offList .ico img, #offList .ico svg, .picked.off .ico img, .picked.off .ico svg { filter: grayscale(1) brightness(1.5) contrast(.7) drop-shadow(0 0 1px #a3a9b6); }
 #offList .who b, #offList .lv { color: var(--ink-2); }
 .list button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; width: 100%; padding: 6px 7px; border: 0; border-radius: 8px; background: transparent; text-align: left; }

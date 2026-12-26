@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, edgePins, fanOut, isToday, jobText, listAt, listPlayers, offlineNow, placeNames, present, regionCounts } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, codeOf, countPlayers, doingOf, edgePins, fanOut, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { MapViewer } from "./viewer.js";
@@ -537,7 +537,25 @@ async function main() {
     $("offList").innerHTML = gone.map((r) => `<li><button type="button" data-player="${esc(r.id)}" title="${esc(activeText(r))}" aria-pressed="${r.id === sel}">${iconHtml(r.job)}
       <span class="who"><b>${esc(nameOf(r))}</b><small>${esc(jobText(r))} · ${esc(areaOf(r))}</small></span><span class="lv">${esc(clock(r.t))}<small>${esc(tr("onAgo", { t: time(ageOf(r, t)) }))}</small></span></button></li>`).join("")
       || `<li class="empty">${esc(tr(away.length ? "onNoMatch" : "offNone"))}</li>`;
+    foldOff();
     if (held) document.querySelector(".lists").querySelector(`[data-player="${CSS.escape(held)}"]`)?.focus({ preventScroll: true }); // (the keyboard stays where it was)
+  }
+  // (2.120.1) "Online now" is shown whole: "Offline now" gets what is left under it, or folds to its heading
+  let offChosen = null; // a click on that heading (null: by the room there is)
+  function foldOff() {
+    const lists = document.querySelector(".lists"), box = $("offBox"), list = $("offList");
+    if (box.hidden || !lists.clientHeight) return; // (not shown, or the tab is not)
+    box.classList.remove("shut"); // (measured open)
+    const rows = [...list.children].slice(0, 2).reduce((sum, li) => sum + li.offsetHeight, 0);
+    const need = list.offsetTop - box.offsetTop + rows;
+    // (on a narrow window the page scrolls as a whole: everything is open)
+    const room = getComputedStyle(lists).display === "flex" ? lists.clientHeight - $("onList").scrollHeight - parseFloat(getComputedStyle(box).marginTop) : Infinity;
+    const f = offFold(room, need, offChosen);
+    box.classList.toggle("shut", !f.open);
+    if (f.max != null && Number.isFinite(f.max)) box.style.setProperty("--room", `${f.max}px`);
+    else box.style.removeProperty("--room");
+    $("offFold").setAttribute("aria-expanded", String(f.open));
+    box.dataset.fits = String(f.fits);
   }
   function draw() {
     drawState();
@@ -715,6 +733,12 @@ async function main() {
     save();
     draw();
   });
+  $("offFold").addEventListener("click", () => {
+    const want = $("offBox").classList.contains("shut");
+    offChosen = want === ($("offBox").dataset.fits === "true") ? null : want; // (as it would be anyway: by the room again)
+    foldOff();
+  });
+  new ResizeObserver(foldOff).observe(document.querySelector(".lists"));
   $("onQuery").addEventListener("input", drawList);
   $("onJob").addEventListener("change", drawList);
   $("onSort").value = opts.sort;

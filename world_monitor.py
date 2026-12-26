@@ -960,7 +960,10 @@ import world_monitor_walk as walk_info
 #          name in gold, on the area maps too (user, 2026-12-26: "Me is not quite clear in the map")
 #   2.120.0 Live Players: a graph of the players online by the hour, with everyone who has ever shared in grey, and Records:
 #          the most time online, the longest visits, favourite areas and jobs (user, 2026-12-26)
-VERSION = "2.120.0"
+#   2.120.1 Live Players: "Online now" shows everybody, without a scroll bar of its own, and "Offline now" comes under it.
+#          When the online list fills the column, "Offline now" folds to its heading; click it to open it (user,
+#          2026-12-26)
+VERSION = "2.120.1"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)

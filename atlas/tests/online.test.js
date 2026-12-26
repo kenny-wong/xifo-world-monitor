@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, offlineNow, placeNames, present, regionCounts } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, askAgainMs, botLook, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -198,4 +198,11 @@ test("the example: made-up players on real areas, the same each time, moving ins
     assert.ok(r.x >= Math.min(x0, x1) && r.x <= Math.max(x0, x1) && r.z >= Math.min(z0, z1) && r.z <= Math.max(z0, z1), `${r.zone} inside`);
   }
   assert.equal(present(w.rows, T + 400).length, 46, "nobody goes");
+});
+
+test("Offline now is open when there is room under Online now, else folded unless asked for", () => {
+  assert.deepEqual(offFold(400.6, 160), { open: true, fits: true, max: 400 });
+  assert.deepEqual(offFold(100, 160), { open: false, fits: false, max: null });
+  assert.deepEqual(offFold(-500, 160, true), { open: true, fits: false, max: null }, "opened by hand: its usual share");
+  assert.equal(offFold(400, 160, false).open, false, "folded by hand");
 });

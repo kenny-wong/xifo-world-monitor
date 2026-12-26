@@ -176,3 +176,10 @@ export function fanOut(spots, step = 15) {
   }
   return out;
 }
+
+// (2.120.1) "Offline now" under "Online now": open while what it needs (its heading and two rows) is left of the column,
+// else folded; chosen (true / false) is what a click asked for. max: how tall it may be (px; null: its usual share).
+export function offFold(room, need, chosen = null) {
+  const fits = room >= need;
+  return { open: chosen ?? fits, fits, max: fits ? Math.floor(room) : null };
+}
