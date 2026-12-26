@@ -1310,37 +1310,42 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .live-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
 .live-mark { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 6; }
 .live-mark .lm-dot { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: #38bdf8; border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
-.live-mark.me { z-index: 7; } /* over a party on the same spot */
-.live-mark.me .lm-dot { left: -9px; top: -9px; width: 18px; height: 18px; background: #22c55e; }
-.live-mark.me .lm-dot::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 2px solid rgba(34, 197, 94, .8); animation: me-ring 1.8s ease-out infinite; }
-@keyframes me-ring { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+/* (monitor 2.119.2, user: "Me is not quite clear in the map") you in gold: the dot's edge, your name, a ring round you
+   and a second one that spreads from it; above the cave badges (they let your clicks through) */
+.live-mark.me { z-index: 10; }
+.live-mark.me .lm-dot { left: -10px; top: -10px; width: 20px; height: 20px; background: #22c55e; border: 3px solid #ffcf4d; box-shadow: 0 0 0 1.5px #1b1608, 0 1px 5px rgba(0, 0, 0, .7); }
+.live-mark.me .lm-dot::before, .live-mark.me .lm-dot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 3px solid #ffcf4d; box-shadow: 0 0 0 1px rgba(27, 22, 8, .8), inset 0 0 0 1px rgba(27, 22, 8, .8); }
+.live-mark.me .lm-dot::after { animation: me-ring 2.4s ease-out infinite; }
+@keyframes me-ring { from { transform: scale(1); opacity: .95; } to { transform: scale(2.1); opacity: 0; } }
 .live-mark.rough .lm-dot { border-style: dashed; }
 .live-mark .lm-arrow { position: absolute; left: -7px; top: -30px; width: 14px; height: 30px; transform-origin: 7px 30px; transform: rotate(var(--h, 0deg)); }
 .live-mark .lm-arrow::before { content: ""; position: absolute; left: 0; top: 0; border: 7px solid transparent; border-bottom: 13px solid #fff; border-top: 0; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
 .live-mark .lm-name { position: absolute; left: 0; top: 12px; transform: translateX(-50%); white-space: nowrap; font: 600 12px/1.2 system-ui, sans-serif; color: #fff; background: rgba(15, 23, 42, .78); padding: 1px 6px; border-radius: 6px; }
-.live-mark.me .lm-name { top: 14px; background: #166534; }
+.live-mark.me .lm-name { top: 21px; color: #1b1608; background: #ffcf4d; font-weight: 800; box-shadow: 0 0 0 1.5px #1b1608; }
+.live-mark.me .lm-arrow { top: -35px; height: 35px; transform-origin: 7px 35px; }
 
 .pts .live-pts { pointer-events: none; }
 .lp > * { transform: scale(calc(var(--u) * 5.5)); }
 .lp .lp-dot { fill: #38bdf8; stroke: #fff; stroke-width: .35; }
 .lp .lp-ring { fill: none; stroke: #38bdf8; stroke-width: .25; opacity: .8; }
 .lp.me > * { transform: scale(calc(var(--u) * 8)); }
-.lp.me .lp-dot { fill: #22c55e; }
+.lp.me .lp-dot { fill: #22c55e; stroke: #ffcf4d; stroke-width: .42; }
 .lp .lp-edge { fill: #052e16; }
+.lp.me .lp-edge { stroke: #ffcf4d; stroke-width: .28; }
 .lp .lp-way path { fill: #fff; stroke: #052e16; stroke-width: .3; stroke-linejoin: round; paint-order: stroke; }
 .lp.me > .lp-tag { transform: scale(var(--u)); }
-.lp-tag rect { fill: #166534; stroke: rgba(255, 255, 255, .85); stroke-width: 1; }
-.lp-tag text { fill: #fff; font: 600 12px/1 system-ui, sans-serif; text-anchor: middle; }
-.lp.me .lp-ring { stroke: #22c55e; animation: lp-ring 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes lp-ring { 0% { opacity: 1; } 100% { opacity: 0; } }
+.lp-tag rect { fill: #ffcf4d; stroke: #1b1608; stroke-width: 1.5; }
+.lp-tag text { fill: #1b1608; font: 800 12px/1 system-ui, sans-serif; text-anchor: middle; }
+.lp.me .lp-ring { stroke: #ffcf4d; stroke-width: .34; animation: lp-ring 2.4s ease-out infinite; }
+@keyframes lp-ring { from { r: 1.7px; opacity: 1; } to { r: 3.5px; opacity: 0; } }
 /* (monitor 2.83.0) logged out: where you were last seen, hollow and dashed, no pulse */
-.live-mark.me.away .lm-dot { background: rgba(34, 197, 94, .25); border: 2.5px dashed #22c55e; }
-.live-mark.me.away .lm-dot::after { display: none; }
-.live-mark.me.away .lm-name { background: rgba(22, 101, 52, .72); font-weight: 500; }
-.lp.me.away .lp-dot { fill: rgba(34, 197, 94, .25); stroke: #22c55e; stroke-dasharray: .5 .3; }
+.live-mark.me.away .lm-dot { background: rgba(255, 207, 77, .3); border: 3px dashed #ffcf4d; }
+.live-mark.me.away .lm-dot::before, .live-mark.me.away .lm-dot::after { display: none; }
+.live-mark.me.away .lm-name { background: rgba(255, 207, 77, .85); font-weight: 600; }
+.lp.me.away .lp-dot { fill: rgba(255, 207, 77, .3); stroke: #ffcf4d; stroke-dasharray: .5 .3; }
 .lp.me.away .lp-ring { animation: none; opacity: 0; }
 .lp.me.away .lp-edge { fill: rgba(255, 255, 255, .75); }
-.lp.me.away .lp-tag rect { fill: #14532d; stroke-dasharray: 4 3; }
+.lp.me.away .lp-tag rect { fill: #ffe39a; stroke-dasharray: 4 3; }
 /* (monitor 2.83.1) Find me: yellow rings close in on your spot, then a ring pulses round it; your dot bounces */
 .live-ping { position: absolute; width: 0; height: 0; transform: scale(var(--inv)); z-index: 7; pointer-events: none; }
 .live-ping i, .live-ping b { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; box-sizing: border-box; }
@@ -1355,10 +1360,11 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 .live-ping b { width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 4px solid #facc15; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6), 0 0 18px 4px rgba(250, 204, 21, .55); animation: ping-hold .7s ease-in-out 1.8s 4 alternate both, ping-out .5s ease-in 4.1s forwards; }
 @keyframes ping-hold { from { opacity: 1; transform: scale(1); } to { opacity: .75; transform: scale(1.35); } }
 @keyframes ping-out { to { opacity: 0; } }
-.live-mark.found { z-index: 8; }
+.live-mark.found { z-index: 11; }
+.live-mark.found .lm-dot::before, .live-mark.found .lm-dot::after { display: none; }
 .live-mark.found .lm-dot { animation: me-found .45s ease-in-out .35s 8 alternate; }
 @keyframes me-found { to { transform: scale(1.45); } }
-.live-mark.found .lm-name { background: #166534; font-weight: 700; box-shadow: 0 0 0 2px #facc15, 0 2px 6px rgba(0, 0, 0, .6); }
+.live-mark.found .lm-name { box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .6); }
 .lp-ping { pointer-events: none; }
 .lp-ping .lpp { transform: scale(calc(var(--u) * 5.5)); }
 .lp-ping circle { fill: none; stroke: #facc15; stroke-width: .55; opacity: 0; animation: lpp-in .9s cubic-bezier(.3, .5, .4, 1) calc(var(--pt, 0s) + .3s) forwards; }
@@ -1370,6 +1376,7 @@ img.fam-pic.fam-box { object-fit: cover; border-radius: 4px; filter: none; }
 @media (prefers-reduced-motion: reduce) {
   .live-ping i, .lp-ping circle:not(.lpp-hold) { display: none; }
   .live-ping b, .lp-ping .lpp-hold, .live-mark.found .lm-dot { animation: none; opacity: 1; }
+  .live-mark.me .lm-dot::after, .lp.me .lp-ring { animation: none; }
 }
 
 /* a tag on a big NM's card (its colours are each page's own), killed cards greyed */

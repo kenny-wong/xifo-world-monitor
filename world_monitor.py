@@ -956,7 +956,9 @@ import world_monitor_walk as walk_info
 #          and each is introduced once (user, 2026-12-26: "it will check user from which version to the latest")
 #   2.119.1 The top bar's "Other PCs" is now "Other devices": it works for phones and tablets too, and says so. NMs tab: an
 #          area without NMs shows its name (Northern San d'Oria), not "Area 231"
-VERSION = "2.119.1"
+#   2.119.2 World map: you stand out more: a gold ring round you with a second one spreading from it, and your
+#          name in gold, on the area maps too (user, 2026-12-26: "Me is not quite clear in the map")
+VERSION = "2.119.2"
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
 HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
