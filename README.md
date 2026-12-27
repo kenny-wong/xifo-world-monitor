@@ -225,13 +225,15 @@ Japanese):
   full it is. Point at an item to see it as the game shows it (slot, races, stats, level, jobs), what it is used for
   (the NM it calls, quests, missions, battlefields, trades, crafts and guild points) and where you have it, or what you
   wear it on. Click it to keep that open: names open their wiki page, an NM opens its card.
-- **Magic**: every spell by job, with the icon of its scroll and how many you have. Point at one you are missing (or
-  tap it; a click keeps the box open) to see where to get it on your server: which shops sell it and for how much, the quest, mission or battlefield, which monsters drop it and how
-  often, the craft that makes it or the treasure chest. Each job's own collection is there: a Summoner's avatars and
-  spirits, a Blue Mage's blue magic (the monsters to learn each move from, with their levels and areas), a Corsair's
-  Phantom Rolls and a Puppetmaster's automaton heads, frames and attachments. Show all, only the missing or only the
-  ones you have, or only what your level lets you learn now. All of it is read from the game server's own files; spells
-  of expansions that are off and levels over your server's cap are left out unless you have them.
+- **Magic**: every spell by job, with the icon of its scroll and how many you have. The spells each job should learn
+  first are starred Important (a list picked by hand, the box says why). Point at one you are missing (or tap it; a
+  click keeps the box open) to see where to get it on your server: which shops sell it and for how much, the quest,
+  mission or battlefield, which monsters drop it and how often, the craft that makes it or the treasure chest. Each
+  job's own collection is there: a Summoner's avatars and spirits, a Blue Mage's blue magic (the monsters to learn
+  each move from, with their levels and areas), a Corsair's Phantom Rolls and a Puppetmaster's automaton heads, frames
+  and attachments. Show all, only the missing or only the ones you have, or only what your level lets you learn now, or only the important ones.
+  All of it is read from the game server's own files; spells of expansions that are off and levels over your server's
+  cap are left out unless you have them.
 - **Maps**: the magical maps (the key items that show an area's map in the game) by region, with a tick on each one you
   hold. For the others it says where to get them on your server: which towns' map shops sell it and for how much, the
   quest or mission (click it for its guide), the treasure chest or coffer, or the trader, with map squares that pop up

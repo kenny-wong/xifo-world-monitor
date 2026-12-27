@@ -96,6 +96,7 @@ check(cure.get("j") == {"WHM": 1}, "a job of an expansion that is off is left ou
 check([w[0] for w in cure.get("w", [])] == ["shop", "mission", "chest", "cipher"],
       "ways that are closed are left out: %r" % [w[0] for w in cure.get("w", [])])
 check(cure.get("h") == 0 and cure.get("en") == "Cure" and cure.get("ja") == "ja", "names and not held")
+check(cure.get("key") == {"WHM": "your main heal"} and "key" not in got[("s", 2)], "important, for the jobs that can learn it")
 check(cure.get("i") == 4609 and got[("s", 2)]["i"] == 0 and got[("p", 8193)]["i"] == 8193, "the item with the icon")
 check(cure["w"][-1] == ["cipher", "Item 500", ""], "a Trust cipher is named")
 check(got.get(("s", 2), {}).get("h") == 1 and got[("s", 2)]["j"] == {}, "a held spell over the level cap still shows")
@@ -133,6 +134,9 @@ for path in paths:
         book = json.loads(gzip.decompress(f.read()))
     kinds = {w[0] for part in ("spells", "rolls", "puppet") for e in book[part].values() for w in e["w"]}
     check(len(book["spells"]) > 500 and len(book["rolls"]) > 20 and len(book["puppet"]) > 100, "spells, rolls, parts")
+    names = {e["n"] for part in ("spells", "rolls") for e in book[part].values()}
+    unknown = sorted(set(spells.key_spells.KEY) - names)
+    check(not unknown, "every important spell is one the game has: %r" % unknown)
     check(kinds <= {"shop", "drop", "quest", "mission", "battle", "npc", "craft", "chest", "trade", "blue",
                     "reservoir", "cipher"}, "only ways the page can say: %r" % sorted(kinds))
 
@@ -153,6 +157,10 @@ console.log(JSON.stringify({
   ready: m.groups(all, 'all', { onlyReady: true, mine }).flatMap((g) => g.entries.map((x) => x.id)),
   text: m.groups(all, 'all', { text: 'spell 2' }).flatMap((g) => g.entries.map((x) => x.id)),
   icons: [m.iconHtml({ i: 4609 }), m.iconHtml({ i: 0 })],
+  key: [m.keyFor({ key: { WHM: 'heal', PLD: 'aggro' } }, 'PLD'), m.keyFor({ key: { WHM: 'heal' } }, 'all'), m.keyFor({ key: { WHM: 'heal' } }, 'trust'),
+    m.groups([{ ...e(7, 'white', { WHM: 1 }, 0), key: { WHM: 'heal' } }, e(8, 'white', { WHM: 1 }, 0)], 'WHM', { onlyKey: true }).flatMap((g) => g.entries.map((x) => x.id))],
+  keynote: m.keyNote([{ ...e(7, 'white', { WHM: 1 }, 0), key: { WHM: 'heal' } }, { ...e(8, 'white', { WHM: 9 }, 0), key: { WHM: 'heal' } }], 'WHM', { WHM: 5 }),
+  why: m.tipHtml({ en: 'Cure', ja: '', w: [] }, area, false, [['WHM', 'your <heal>'], ['PLD', 'your <heal>']]),
   learn: [m.learnState(e(9, 'white', { WHM: 5 }, 0), 'WHM', { WHM: 5 }), m.learnState(e(9, 'white', { WHM: 6 }, 0), 'WHM', { WHM: 5 }),
     m.learnState(e(9, 'white', { WHM: 1 }, 1), 'WHM', { WHM: 5 }), m.learnState(e(9, 'trust', { WHM: 1 }, 0), 'trust', {})],
   notes: [m.levelNote({ id: 'RDM', name: 'Red Mage', level: 36, have: 1, of: 9, now: 3 }),
@@ -183,6 +191,9 @@ console.log(JSON.stringify({
         check("&lt;b&gt;" in lines, "names are escaped")
         check('src="/api/item/icon?id=4609"' in r["icons"][0] and "<svg" in r["icons"][1],
               "the item's icon, else a plain scroll")
+        check(r["key"] == [[["PLD", "aggro"]], [["WHM", "heal"]], [], [7]], "important for the list shown: %r" % r["key"])
+        check("<b>2</b> you are missing" in r["keynote"] and "1</b> of them" in r["keynote"], "the important ones at the top")
+        check("Important for White Mage, Paladin: your &lt;heal&gt;" in r["why"], "the box says why")
         check(r["learn"] == ["now", "later", "", ""], "learn now, level too low, or no mark")
         check("Red Mage Lv 36" in r["notes"][0] and "no Blue Mage level" in r["notes"][1], "the note about your level")
         check("Guy" in r["tips"][0] and "data-close" not in r["tips"][0] and "No way" in r["tips"][1] and "data-close" in r["tips"][1],

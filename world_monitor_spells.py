@@ -14,6 +14,7 @@ import os
 import re
 import struct
 
+import world_monitor_key_spells as key_spells
 import world_monitor_maps as maps_info
 import world_monitor_stats as stats_info
 
@@ -159,7 +160,9 @@ def page(book, client, spells=None, rolls=None, parts=None, *, client_levels=Fal
 
     {"entries": [{"k": "s" spell | "r" roll | "p" automaton part, "id", "en", "ja", "c": category, "j": {job: level},
                   "i": the item that teaches it (its scroll, die or the part itself), 0 none,
-                  "h": 1 | 0 | null, "w": [way, ...]}], "areas": {zone id: [en, ja]}, "known": {"s", "r", "p"}}"""
+                  "h": 1 | 0 | null, "w": [way, ...],
+                  "key": {job: why} only on the ones worth learning first (world_monitor_key_spells.py)}],
+     "areas": {zone id: [en, ja]}, "known": {"s", "r", "p"}}"""
     areas = areas or {}
     used = {}
 
@@ -202,6 +205,13 @@ def page(book, client, spells=None, rolls=None, parts=None, *, client_levels=Fal
         return {j: lv for j, lv in jobs.items() if enabled(JOB_TAGS.get(j, ""))
                 and (max_level is None or lv <= max_level)}
 
+    def marked(entry, name):
+        """The entry, saying which of its jobs should learn it first and why."""
+        key = {j: why for j, why in key_spells.KEY.get(name, {}).items() if j in entry["j"]}
+        if key:
+            entry["key"] = key
+        return entry
+
     entries = []
     for sid in sorted(client.spells if client_levels else book.spells):
         b = book.spells.get(sid) or {}
@@ -221,8 +231,8 @@ def page(book, client, spells=None, rolls=None, parts=None, *, client_levels=Fal
             continue
         if not jobs and not have:
             continue
-        entries.append({"k": "s", "id": sid, "en": en or words(b.get("n", "")), "ja": ja, "c": cat, "j": jobs,
-                        "i": b.get("i") or 0, "h": have, "w": ways(b.get("w") or [])})
+        entries.append(marked({"k": "s", "id": sid, "en": en or words(b.get("n", "")), "ja": ja, "c": cat, "j": jobs,
+                               "i": b.get("i") or 0, "h": have, "w": ways(b.get("w") or [])}, b.get("n")))
     for rid, b in sorted(book.rolls.items()):
         have = _known(rolls, rid)
         jobs = {"COR": b.get("lv") or 1}
@@ -231,8 +241,8 @@ def page(book, client, spells=None, rolls=None, parts=None, *, client_levels=Fal
         if not jobs and not have:
             continue
         en, ja = client.ability_names.get(ABILITY_OFFSET + rid) or ("", "")
-        entries.append({"k": "r", "id": rid, "en": en or words(b.get("n", "")), "ja": ja, "c": "roll", "j": jobs,
-                        "i": b.get("item") or 0, "h": have, "w": ways(b.get("w") or [])})
+        entries.append(marked({"k": "r", "id": rid, "en": en or words(b.get("n", "")), "ja": ja, "c": "roll", "j": jobs,
+                               "i": b.get("item") or 0, "h": have, "w": ways(b.get("w") or [])}, b.get("n")))
     if client_levels or enabled(JOB_TAGS["PUP"]) or parts:
         for iid, b in sorted(book.puppet.items()):
             name = item_name(iid)

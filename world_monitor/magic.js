@@ -71,6 +71,30 @@ export function levelNote(l) {
     : `None of the missing ones can be learnt yet ${at}.`;
 }
 
+// the jobs for which a list marks an entry important, with why: [[job, why], ...]
+export function keyFor(e, list) {
+  if (!e.key || list === 'trust') return [];
+  return Object.entries(e.key).filter(([job]) => list === 'all' || job === list);
+}
+
+// what the top of a list says about the important ones
+export function keyNote(entries, list, mine) {
+  const key = entries.filter((e) => inList(e, list) && keyFor(e, list).length);
+  if (!key.length || key.every((e) => e.h == null)) return '';
+  const missing = key.filter((e) => e.h === 0);
+  const tag = '<span class="mg-key">&#9733; Important</span>';
+  if (!missing.length) return `${tag} You have every one of them.`;
+  const now = missing.filter((e) => ready(e, list, mine)).length;
+  return `${tag} <b>${fmt(missing.length)}</b> you are missing${now ? `, <b class="mg-can">${fmt(now)}</b> of them you can learn now` : ''}.`;
+}
+
+// why it is important, one line for each reason: "Important for White Mage and Paladin: ..."
+export function whyLines(why) {
+  const by = new Map();
+  for (const [job, text] of why) by.set(text, [...(by.get(text) || []), JOB_NAMES[job] || job]);
+  return [...by].map(([text, names]) => `&#9733; Important for ${esc(names.join(', '))}: ${esc(text)}`);
+}
+
 // the lists to offer: [{id, name, have, of, now, unknown, level}]
 export function lists(entries, mine) {
   const ids = ['all', ...JOBS, 'trust'];
@@ -85,10 +109,11 @@ export function lists(entries, mine) {
 }
 
 // a list's entries as the page shows them: [{c, entries}], each by level then name
-export function groups(entries, list, { show = 'all', onlyReady = false, text = '', mine = {} } = {}) {
+export function groups(entries, list, { show = 'all', onlyReady = false, onlyKey = false, text = '', mine = {} } = {}) {
   const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
   const fits = (e) => inList(e, list) && (show === 'all' || e.h === (show === 'have' ? 1 : 0) || (show === 'missing' && e.h == null))
     && (!onlyReady || ready(e, list, mine))
+    && (!onlyKey || keyFor(e, list).length > 0)
     && words.every((w) => `${e.en} ${e.ja}`.toLowerCase().includes(w));
   const at = (e) => levelIn(e, list) ?? 9999;
   return ORDER.map((c) => ({
@@ -162,10 +187,11 @@ export const iconHtml = (e) => (e.i
   : PLAIN_SCROLL);
 
 // what the box says about an entry; kept: the one a click leaves open, with its close button
-export function tipHtml(e, area, kept = false) {
+export function tipHtml(e, area, kept = false, why = []) {
   const lines = wayLines(e.w, area);
   return `${kept ? '<button type="button" class="mg-x" data-close title="Close (Esc)" aria-label="Close">&#215;</button>' : ''}`
     + `<div class="mg-tip-name">${dual(e.en, e.ja)}</div>`
+    + whyLines(why).map((l) => `<div class="mg-why">${l}</div>`).join('')
     + (lines.length ? `<ul class="mg-how">${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
       : '<div class="mg-how">No way to get it found: see the wiki</div>');
 }
@@ -173,7 +199,8 @@ export function tipHtml(e, area, kept = false) {
 // ------------------------------------------------------------------ drawing
 const $ = (sel) => document.querySelector(sel);
 let data = null;            // {char, entries, areas, known, jobs, job, sub}
-let chosen = { list: '', show: 'all', onlyReady: false };
+let chosen = { list: '', show: 'all', onlyReady: false, onlyKey: false };
+let current = '';           // the list on the page
 let says = {};              // what each program says when it cannot tell what you have: {s, r, p}
 let byKey = new Map();      // the entries by the key their row carries
 let tip = null;             // the box
@@ -211,9 +238,10 @@ function row(e, list) {
   }).join(', ') : '';
   const need = list === 'trust' || level == null ? '' : level > 99 ? levelText(level) : `Lv ${level}`;
   const state = e.h === 1 ? ['done', '&#10003;', 'You have it'] : e.h === 0 ? ['', '', 'Missing'] : ['unknown', '?', 'Not known yet'];
-  const how = e.h !== 1;       // only what you do not have says how to get it
-  // the second line, under the name: the tag, so that it does not squeeze the name, and under All spells the jobs
-  const sub = `${learn === 'now' ? '<span class="mg-learn">Learn now</span>' : ''}${jobs && e.c !== 'trust' ? `<span class="mg-jobs-of">${jobs}</span>` : ''}`;
+  const how = e.h !== 1;       // only what you do not have says how to get it, and whether it is important
+  // the second line, under the name: the tags, so that they do not squeeze the name, and under All spells the jobs
+  const star = how && keyFor(e, list).length ? '<span class="mg-key">&#9733; Important</span>' : '';
+  const sub = `${learn === 'now' ? '<span class="mg-learn">Learn now</span>' : ''}${star}${jobs && e.c !== 'trust' ? `<span class="mg-jobs-of">${jobs}</span>` : ''}`;
   return `<li class="mg-row ${state[0]}${learn === 'now' ? ' ready' : ''}${learn === 'later' ? ' later' : ''}${how ? ' how' : ''}"${how ? ` data-way="${e.k}${e.id}"` : ''}>`
     + `<span class="me-tick ${state[0]}" role="img" aria-label="${state[2]}">${state[1]}</span>`
     + `<span class="mg-level">${need}</span>`
@@ -248,7 +276,7 @@ function showTip(key, keep) {
   if (!e) { hideTip(); return; }
   shown = key;
   kept = keep;
-  tip.innerHTML = tipHtml(e, areaName, keep);
+  tip.innerHTML = tipHtml(e, areaName, keep, keyFor(e, current));
   tip.classList.toggle('kept', keep);
   tip.hidden = false;
   tip.scrollTop = 0;
@@ -311,6 +339,8 @@ function draw() {
     b.setAttribute('aria-pressed', String(b.dataset.show === chosen.show));
   });
   $('#mg-ready').checked = chosen.onlyReady;
+  $('#mg-only-key').checked = chosen.onlyKey;
+  current = list;
   if (!l) {
     $('#mg-title').textContent = 'Magic';
     $('#mg-sum').textContent = 'No spells found: is the game folder right?';
@@ -323,14 +353,16 @@ function draw() {
   const text = $('#mg-q').value.trim();
   const found = groups(data.entries, list, { ...chosen, text, mine: data.jobs });
   const hint = found.some((g) => g.entries.some((e) => e.h !== 1)) ? '<span class="muted">Point at one, or tap it, to see how to get it.</span>' : '';
-  $('#mg-sum').innerHTML = [have, ...notes.map((n) => `<span class="mg-warn">${esc(n)}</span>`), hint].filter(Boolean).join(' ');
+  const important = keyNote(data.entries, list, data.jobs);
+  $('#mg-sum').innerHTML = [have, ...notes.map((n) => `<span class="mg-warn">${esc(n)}</span>`), hint].filter(Boolean).join(' ')
+    + (important ? `<span class="mg-keyline">${important}</span>` : '');
   $('#mg-list').innerHTML = found.map((g) => {
     const own = data.entries.filter((e) => e.c === g.c && inList(e, list));
     const got = own.filter((e) => e.h === 1).length;
     const [title, note] = CATEGORIES[g.c];
     return `<section class="mg-group"><h3>${title} <span class="me-pg-n">${own.every((e) => e.h == null) ? own.length : `${got} / ${own.length}`}</span></h3>`
       + `${note ? `<p class="hint">${note}</p>` : ''}<ul class="mg-rows">${g.entries.map((e) => row(e, list)).join('')}</ul></section>`;
-  }).join('') || `<p class="muted">${text ? 'Nothing by that name here' : chosen.onlyReady ? 'Nothing left to learn at your level' : chosen.show === 'have' ? 'None yet' : 'You have them all'}</p>`;
+  }).join('') || `<p class="muted">${text ? 'Nothing by that name here' : chosen.onlyKey ? 'No important ones to show here' : chosen.onlyReady ? 'Nothing left to learn at your level' : chosen.show === 'have' ? 'None yet' : 'You have them all'}</p>`;
   if (was && $(`#mg-list [data-way="${was}"]`)) showTip(was, wasKept);    // a fresh read does not close what you are reading
 }
 
@@ -371,7 +403,12 @@ export function setupMagic(words = {}) {
   says = words;
   try {
     const kept = JSON.parse(localStorage.getItem(KEY));
-    if (kept) chosen = { list: String(kept.list || ''), show: Object.hasOwn(SHOWS, kept.show) ? kept.show : 'all', onlyReady: !!kept.onlyReady };
+    if (kept) {
+      chosen = {
+        list: String(kept.list || ''), show: Object.hasOwn(SHOWS, kept.show) ? kept.show : 'all',
+        onlyReady: !!kept.onlyReady, onlyKey: !!kept.onlyKey,
+      };
+    }
   } catch { /* storage blocked or nothing kept */ }
   $('#mg-show').innerHTML = Object.entries(SHOWS).map(([k, name]) => `<button type="button" data-show="${k}">${name}</button>`).join('');
   const again = () => { keep(); if (data) drawMagic(); };
@@ -382,6 +419,7 @@ export function setupMagic(words = {}) {
     again();
   });
   $('#mg-ready').addEventListener('change', () => { chosen.onlyReady = $('#mg-ready').checked; again(); });
+  $('#mg-only-key').addEventListener('change', () => { chosen.onlyKey = $('#mg-only-key').checked; again(); });
   $('#mg-lists').addEventListener('click', (e) => {
     const b = e.target.closest('[data-list]');
     if (!b) return;

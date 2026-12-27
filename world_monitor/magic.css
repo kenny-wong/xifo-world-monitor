@@ -36,6 +36,11 @@
 .mg-row.later a.mg-name, .mg-row.later .mg-jobs-of, .mg-row.later .mg-level { opacity: .5; }
 .mg-learn { font-size: 11px; font-weight: 700; color: #14171f; background: var(--accent); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 .mg-can { color: var(--accent); font-weight: 700; }
+/* worth learning first: a star, and why in the box */
+.mg-key { font-size: 11px; font-weight: 700; color: #9cc0ff; border: 1px solid #9cc0ff; border-radius: 999px; padding: 0 7px; white-space: nowrap; }
+.mg-row.later .mg-key { opacity: .7; }
+.mg-keyline { display: block; margin-top: 5px; }
+.mg-why { color: #9cc0ff; font-size: 12px; margin-bottom: 4px; }
 .mg-icon { width: 32px; height: 32px; }
 .mg-plain { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
 .mg-body { min-width: 0; overflow-wrap: anywhere; }
