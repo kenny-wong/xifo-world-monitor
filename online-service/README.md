@@ -29,7 +29,7 @@ The code is `lib/records.js`.
 | `tallies` | seconds by area, job and activity, everyone together, no names | for good |
 | `counters` | how many ids, and since when | for good |
 
-A visit's seconds are counted in the player's own row and added to these tables every 15 minutes and when the visit
+A visit's seconds are counted in the player's own row and added to these tables every hour and when the visit
 ends, so a sync still writes one row. Monitors older than 2.120.0 are counted in `ever` and in the area and job totals,
 and are never listed by name. A hidden player is left out. The records count from the day of migration 0004.
 
@@ -73,10 +73,14 @@ The one everybody uses is https://xifo-world-monitor.pages.dev. For another addr
 
 The free plan's 100,000 requests a day are for the whole Cloudflare account, its other sites included. `DAILY_SYNCS`
 in `wrangler.jsonc` (40,000) is this service's share: the more people play, the less often each monitor is told to sync.
-27 players can sync every minute, 138 every 5 minutes, 416 every 15 and 1,666 every hour. It holds back the monitors,
+Nobody syncs more often than every 3 minutes, whatever they chose.
+83 players can sync every 3 minutes, 138 every 5 minutes, 416 every 15 and 1,666 every hour. It holds back the monitors,
 not someone who floods the address on purpose: refused requests count towards the account's limit too.
 
 `npm run traffic` shows the visits and syncs of the last 30 days (`syncs` is nearly the number of requests).
+
+The free plan also allows 100,000 rows written a day for the whole account, and this is why the shortest interval is
+3 minutes: one player online all day writes about 700 rows.
 
 ## Move it to another account
 

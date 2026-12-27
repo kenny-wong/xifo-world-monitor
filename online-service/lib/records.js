@@ -3,7 +3,7 @@
 // A visit's seconds are counted in the player's own row (stay, pend), which a sync writes anyway. They go to the
 // records only every FLUSH_S, and when the visit ends: the free plan counts every row written.
 
-export const FLUSH_S = 900;
+export const FLUSH_S = 3600;
 export const HISTORY_DAYS = 90; // hourly counts kept
 export const TREND_DAYS = 7; // shown by the hour
 export const DAY_DAYS = 30; // and by the day

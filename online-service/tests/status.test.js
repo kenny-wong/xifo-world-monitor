@@ -32,21 +32,21 @@ test("the id others see does not give the install id away", async () => {
 
 test("the pace keeps a day of everyone's syncs within the budget", () => {
   const n = (count, every = 60, age = 0) => Array(count).fill({ every, age });
-  assert.equal(paceFor([]), 60);
-  assert.equal(paceFor(n(27)), 60);
-  assert.equal(paceFor(n(28)), 120);
+  assert.equal(paceFor([]), 180, "never faster than 3 minutes: every sync writes a row");
+  assert.equal(paceFor(n(83)), 180);
+  assert.equal(paceFor(n(84)), 300);
   assert.equal(paceFor(n(138)), 300);
   assert.equal(paceFor(n(416)), 900);
   assert.equal(paceFor(n(1666)), 3600);
   assert.equal(paceFor(n(5000)), 3600, "never slower than an hour");
-  assert.equal(paceFor(n(400, 3600)), 60, "players who sync hourly cost little");
-  assert.equal(paceFor(n(28), 100000), 60, "another budget");
-  for (const c of [1, 27, 60, 200, 900, 1600]) assert.ok((c * 86400) / paceFor(n(c)) <= 40000, `${c} players`);
+  assert.equal(paceFor(n(400, 3600)), 180, "players who sync hourly cost little");
+  assert.equal(paceFor(n(84), 100000), 180, "another budget");
+  for (const c of [1, 83, 84, 200, 900, 1600]) assert.ok((c * 86400) / paceFor(n(c)) <= 40000, `${c} players`);
 });
 
 test("the pace holds steady once everyone keeps to it", () => {
-  for (const count of [28, 60, 139, 200, 280, 450, 900, 1600]) {
-    let pace = 60;
+  for (const count of [28, 84, 139, 200, 280, 450, 900, 1600]) {
+    let pace = 180;
     const seen = [];
     for (let i = 0; i < 6; i++) {
       const at = pace; // everyone synced at some time within the last interval
@@ -61,11 +61,11 @@ test("the pace holds steady once everyone keeps to it", () => {
 test("the list: old news left out, newest first, in the order of the columns", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
   const row = (id, ago, every_s = 60) => ({ id, name: "Abc", job: "WAR", sub: "", lv: 5, slv: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every_s, seen: new Date(now - ago * 1000).toISOString() });
-  const { players, pace } = listOf([row("old", 200), row("b", 100), row("a", 10), row("hourly", 8000, 3600)], now);
+  const { players, pace } = listOf([row("old", 500), row("b", 100), row("a", 10), row("hourly", 8000, 3600)], now);
   assert.deepEqual(players.map((p) => p[0]), ["a", "b", "hourly"]);
   assert.equal(players[0].length, COLS.length);
   assert.equal(players[0][COLS.indexOf("age")], 10);
-  assert.equal(pace, 60);
+  assert.equal(pace, 180);
   // when everyone is asked to slow down, a row stays as long as the slower pace needs
   const many = Array.from({ length: 200 }, (_, i) => row(`p${i}`, i < 150 ? 10 : 400));
   const slow = listOf(many, now);
@@ -82,7 +82,7 @@ test("who logged out or went quiet: a list of their own for a day, only when the
   assert.deepEqual(players.map((p) => p[0]), ["on"]);
   assert.deepEqual(offline.map((p) => p[0]), ["left", "quiet", "almost"]);
   assert.equal(offline[0].length, COLS.length);
-  assert.equal(listOf(Array.from({ length: 200 }, (_, i) => row(`p${i}`, 10, { off: 1 })), now).pace, 60, "they do not slow anyone down");
+  assert.equal(listOf(Array.from({ length: 200 }, (_, i) => row(`p${i}`, 10, { off: 1 })), now).pace, 180, "they do not slow anyone down");
 });
 
 test("too many requests from one address in a minute are refused, then allowed again", () => {

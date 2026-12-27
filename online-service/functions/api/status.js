@@ -1,6 +1,6 @@
 // POST /api/status: a monitor sends its player's status and gets everyone's back. There is no way to read the list
 // without sending: only players who share see the others.
-import { COLS, DAILY_SYNCS, KEEP_S, MIN_GAP_S, OFFLINE_S, isoAt, listOf, movedTo, peakOf, publicId, readStatus } from "../../lib/status.js";
+import { COLS, DAILY_SYNCS, KEEP_S, MIN_GAP_S, OFFLINE_S, PACES, isoAt, listOf, movedTo, peakOf, publicId, readStatus } from "../../lib/status.js";
 import { failed, json, readBody } from "../../lib/http.js";
 import { HISTORY_DAYS, bookStatements, count, ended, listStatement, readExtras, readPend } from "../../lib/records.js";
 import { EXTRAS_MS, LIST_MS, dropStatement, dueClean, fresh, keptOf, keptStatement } from "../../lib/kept.js";
@@ -116,7 +116,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
       keptStatement(env.DB),
     ]);
     const prev = was.results[0] ?? null, kept = keptOf(copies.results);
-    const visit = count(prev, row.every, now, kept.list?.data?.pace);
+    // (no kept list, as after someone leaves: the shortest pace still holds, so a visit is not cut short)
+    const visit = count(prev, row.every, now, Math.max(kept.list?.data?.pace ?? 0, PACES[0]));
     const res = await env.DB.prepare("INSERT INTO players (id, name, job, sub, lv, slv, zone, x, y, z, doing, every_s, seen, keep, stay, pend, stats) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
       + "ON CONFLICT (id) DO UPDATE SET name = excluded.name, job = excluded.job, sub = excluded.sub, lv = excluded.lv, slv = excluded.slv, zone = excluded.zone, "
       + "x = excluded.x, y = excluded.y, z = excluded.z, doing = excluded.doing, every_s = excluded.every_s, seen = excluded.seen, keep = excluded.keep, stay = excluded.stay, pend = excluded.pend, stats = excluded.stats, off = 0, syncs = syncs + 1 WHERE players.seen <= ?")

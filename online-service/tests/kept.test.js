@@ -94,7 +94,7 @@ test("the graph and the records are made every quarter of an hour", async (t) =>
 
 test("sharing turned off, or leaving the records: the name goes from the kept copies at once", async (t) => {
   const { env, sync, pass } = start(t, "06");
-  for (let i = 0; i < 31; i++) {
+  for (let i = 0; i < 76; i++) { // (past the hourly booking and the next making of the records)
     await sync("a");
     await sync("c", { name: "Cid" });
     pass(60);

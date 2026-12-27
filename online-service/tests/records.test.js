@@ -41,7 +41,7 @@ test("by the day: the most at once, and all by the day's end", () => {
 });
 
 test("through the routes: counted, listed, and wiped when sharing is turned off", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-27T10:00:00Z") });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-02-01T10:00:00Z") });
   const env = { DB: makeDb() };
   const one = (sql, ...a) => env.DB.raw.prepare(sql).get(...a);
   const sync = async (who, more) => (await post(status, env, body(who, more))).json();
@@ -50,25 +50,25 @@ test("through the routes: counted, listed, and wiped when sharing is turned off"
   await sync("a");
   await sync("b", { name: "Old", stats: undefined }); // an older monitor: counted, never listed
   assert.equal(one("SELECT n FROM counters WHERE key = 'ever'").n, 2);
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 65; i++) {
     t.mock.timers.tick(60000);
     await sync("a");
     await sync("b", { name: "Old", stats: undefined });
   }
   assert.equal(one("SELECT n FROM counters WHERE key = 'ever'").n, 2, "counted once");
-  assert.deepEqual({ ...one("SELECT board, name, s, best FROM people WHERE id = ?", id) }, { board: 1, name: "Ayvel", s: 900, best: 900 });
-  assert.equal(one("SELECT s FROM tallies WHERE kind = 'a' AND key = '103'").s, 1800, "areas take everyone's time, without names");
+  assert.deepEqual({ ...one("SELECT board, name, s, best FROM people WHERE id = ?", id) }, { board: 1, name: "Ayvel", s: FLUSH_S, best: FLUSH_S });
+  assert.equal(one("SELECT s FROM tallies WHERE kind = 'a' AND key = '103'").s, 2 * FLUSH_S, "areas take everyone's time, without names");
   assert.equal(one("SELECT COUNT(*) AS n FROM people WHERE name = 'Old'").n, 0);
 
   t.mock.timers.tick(60000);
   await post(leave, env, { v: 1, install: install("a"), off: true }); // logged out: the rest goes in
-  assert.equal(one("SELECT s FROM people WHERE id = ?", id).s, 1200);
+  assert.equal(one("SELECT s FROM people WHERE id = ?", id).s, 3900);
 
   t.mock.timers.tick(600000);
   const reply = await sync("a");
   assert.equal(reply.ever, 2);
-  assert.deepEqual(reply.records.total, [[id, "Ayvel", "RDM", 24, 1200]]);
-  assert.deepEqual(reply.records.stay, [[id, "Ayvel", "RDM", 24, 1200]]);
+  assert.deepEqual(reply.records.total, [[id, "Ayvel", "RDM", 24, 3900]]);
+  assert.deepEqual(reply.records.stay, [[id, "Ayvel", "RDM", 24, 3900]]);
   assert.equal(reply.records.areas[0][0], 103);
   assert.equal(reply.records.jobs[0][0], "RDM");
   assert.equal(reply.records.doing[0][0], "fighting");
@@ -82,15 +82,27 @@ test("through the routes: counted, listed, and wiped when sharing is turned off"
 });
 
 test("a monitor that stops asking to be listed is taken off", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-28T10:00:00Z") });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-02-02T10:00:00Z") });
   const env = { DB: makeDb() };
   const id = await publicId(install("c"));
-  for (let i = 0; i < 17; i++) {
+  for (let i = 0; i < 62; i++) {
     await post(status, env, body("c"));
     t.mock.timers.tick(60000);
   }
   const row = () => ({ ...env.DB.raw.prepare("SELECT board, name, s FROM people WHERE id = ?").get(id) });
-  assert.equal(row().s, 900);
+  assert.equal(row().s, FLUSH_S);
   await post(status, env, body("c", { stats: false }));
   assert.deepEqual(row(), { board: 0, name: null, s: 0 });
+});
+
+test("a player who chose 1 minute but syncs every 3, with no kept list, stays on the same visit", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-02-03T10:00:00Z") });
+  const env = { DB: makeDb() };
+  const id = await publicId(install("d"));
+  const first = await (await post(status, env, body("d"))).json();
+  assert.equal(first.next, 180);
+  t.mock.timers.tick(181000);
+  env.DB.raw.prepare("DELETE FROM cache WHERE key = 'list'").run(); // someone turned sharing off
+  await post(status, env, body("d"));
+  assert.equal(env.DB.raw.prepare("SELECT stay FROM players WHERE id = ?").get(id).stay, 181);
 });

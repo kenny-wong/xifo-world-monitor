@@ -4,7 +4,9 @@
 export const JOBS = ["WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN", "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"];
 export const DOING = ["fighting", "resting", "travelling", "town", "crafting", "fishing", "away"];
 export const EVERY = [60, 300, 900, 1800, 3600]; // the player's choice, seconds
-export const PACES = [60, 120, 300, 600, 900, 1800, 3600]; // what the service may ask for
+// What the service may ask for. The first is the shortest anyone syncs, whatever their choice: every sync writes a row,
+// and the free plan counts them (100,000 a day for the whole account).
+export const PACES = [180, 300, 600, 900, 1800, 3600];
 export const DAILY_SYNCS = 40000;
 export const KEEP_S = 3 * 3600; // a row goes this long after its last sync
 export const OFFLINE_S = 86400; // or this long, shown as offline, when its monitor asked for that (keep)
