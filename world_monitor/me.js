@@ -6,6 +6,7 @@ import { dual } from './lang.js';
 import { openGuide, setupGuide } from './guide.js';
 import { setupCharacter } from './character.js';
 import { setupMaps } from './magic-maps.js';
+import { setupMagic } from './magic.js';
 import { setupTeleports } from './teleports.js';
 import { $, area, esc, fmt, hours, region, share, tile, when } from './me-format.js';
 import { drawLevelChart } from './level-chart.js';
@@ -17,7 +18,7 @@ import * as own from './me-own.js';
 const ASK_EVERY_MS = 30000;
 const KEY = `${KEYS}me-char:v1`;
 const PAGE_KEY = `${KEYS}me-page:v1`;
-const PAGES = ['overview', 'timeline', 'character', 'maps', 'teleports', 'missions', 'quests'];
+const PAGES = ['overview', 'timeline', 'character', 'magic', 'maps', 'teleports', 'missions', 'quests'];
 
 // Quest and mission logs as the Japanese client names them (only the ones known for sure; the rest stay English)
 const LOG_JA = {
@@ -299,6 +300,7 @@ export function setupMe() {
   }
   setupGuide(() => data?.char?.id);
   setupMaps(() => data?.char?.id);
+  setupMagic(own.MAGIC_UNKNOWN);
   setupCharacter();
   setupTeleports();
   setupTimelineViews($('#lvt-show'));

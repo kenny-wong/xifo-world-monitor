@@ -1,0 +1,51 @@
+/* The Magic page of My stats (magic.js): the job lists on the left, the chosen one's spells beside them. */
+.mg-page { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; padding: 12px 18px 0; align-items: start; }
+.mg-page h2 { margin: 0; font-size: 14px; }
+.mg-lists { display: flex; flex-direction: column; gap: 6px; }
+.mg-job { display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: var(--text); padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; }
+.mg-job:hover { background: var(--panel-2); }
+.mg-job.on { border-color: var(--accent); background: var(--panel-2); }
+.mg-job.on b { color: var(--accent); }
+.mg-job.none b, .mg-job.none .mg-job-count { opacity: .5; }
+.mg-job-top, .mg-job-count { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.mg-job-count { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mg-job .me-prog { display: block; width: 100%; flex: none; }
+.mg-job .me-prog i { display: block; height: 100%; }
+.mg-lv { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.mg-now { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.mg-panel .panel-head { flex-wrap: wrap; }
+.mg-panel .panel-head .seg { margin-left: 0; }
+.mg-ready { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.mg-sum { margin: 0; padding: 10px 14px 2px; }
+.mg-warn { color: var(--accent); }
+.mg-list { columns: 380px; column-gap: 26px; padding: 0 14px 12px; }
+.mg-group h3 { break-after: avoid; }
+.mg-group > .hint { margin: 0 0 4px; break-after: avoid; }
+.mg-rows { list-style: none; margin: 0; padding: 0; }
+.mg-row { display: grid; grid-template-columns: auto 34px minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; break-inside: avoid; border-bottom: 1px solid rgba(42, 49, 66, .6); }
+.mg-row .me-tick { margin-top: 2px; }
+.mg-row .me-tick.unknown { color: var(--muted); }
+.mg-level { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; padding-top: 1px; white-space: nowrap; }
+.mg-row.ready .mg-level { color: var(--accent); font-weight: 700; }
+.mg-body { min-width: 0; overflow-wrap: anywhere; }
+a.mg-name { color: var(--text); text-decoration: none; }
+a.mg-name:hover { color: #8fb6ff; text-decoration: none; }
+.mg-row.done a.mg-name { color: var(--on); }
+.mg-jobs-of { display: block; font-size: 11px; color: var(--muted); }
+.mg-how { list-style: none; margin: 1px 0 0; padding: 0; font-size: 12px; color: var(--muted); }
+.mg-how li { padding: 1px 0; }
+.mg-how b { font-weight: 600; color: var(--text); }
+.mg-how .muted { font-weight: 400; }
+.mg-price { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.mg-more { font: inherit; font-size: 11px; color: #8fb6ff; background: none; border: 0; padding: 0; cursor: pointer; }
+@media (min-width: 1151px) and (min-height: 640px) {
+  .view-me > .mg-page:not([hidden]) { flex: 1 1 0; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+  .mg-lists { min-height: 0; overflow: auto; }
+  .mg-job { flex: none; }
+  .mg-scroll { flex: 1; min-height: 0; overflow: auto; }
+}
+@media (max-width: 1150px) {
+  .mg-page { grid-template-columns: minmax(0, 1fr); }
+  .mg-lists { flex-direction: row; flex-wrap: wrap; }
+  .mg-job { flex: 1 1 130px; }
+}

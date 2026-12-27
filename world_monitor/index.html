@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="lan.css">
+<link rel="stylesheet" href="magic.css">
 </head>
 <body>
 <header class="top">
@@ -247,6 +248,7 @@
     <button type="button" role="tab" data-me-page="overview">Overview</button>
     <button type="button" role="tab" data-me-page="timeline">Timeline</button>
     <button type="button" role="tab" data-me-page="character">Character</button>
+    <button type="button" role="tab" data-me-page="magic">Magic <span class="me-pg-n" id="me-pg-magic"></span></button>
     <button type="button" role="tab" data-me-page="maps">Maps <span class="me-pg-n" id="me-pg-maps"></span></button>
     <button type="button" role="tab" data-me-page="teleports">Teleports <span class="me-pg-n" id="me-pg-teleports"></span></button>
     <button type="button" role="tab" data-me-page="missions">Missions <span class="me-pg-n" id="me-pg-missions"></span></button>
@@ -321,6 +323,15 @@
     <p class="hint tp-note">Also marked on the World map: switch on Home points, Survival guides or Teleport crags under Key places.</p>
     <div class="scroll mm-scroll"><div id="tp-list" class="me-cards mm-list"></div></div>
   </section>
+  <!-- every spell by job, with avatars, blue magic, rolls and automaton parts, and how to get each (magic.js) -->
+  <div class="me-page mg-page" data-page="magic" hidden>
+    <nav id="mg-lists" class="mg-lists" aria-label="Jobs"></nav>
+    <section class="panel mg-panel" aria-label="Magic">
+      <div class="panel-head"><h2 id="mg-title">Magic</h2><div id="mg-show" class="seg" role="group" aria-label="Spells: show"></div><label class="mg-ready" title="Only the missing ones your job level allows now"><input type="checkbox" id="mg-ready"> Can get now</label><input type="search" id="mg-q" class="me-find-map" placeholder="Spell name (or 日本語)" aria-label="Find a spell, English or Japanese"></div>
+      <p id="mg-sum" class="mm-sum">Reading your spells...</p>
+      <div class="scroll mg-scroll"><div id="mg-list" class="mg-list"></div></div>
+    </section>
+  </div>
   <!-- (2.71.0, user 2026-12-14: "Show all missions within my expansion and with tick when it is done") -->
   <!-- (2.96.0) the magical maps by region, and who sells them on this server (magic-maps.js) -->
   <div class="me-page mm-page" data-page="maps" hidden>

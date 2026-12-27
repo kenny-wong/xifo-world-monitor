@@ -2,12 +2,14 @@
 // Character, Maps and Teleports pages get their data.
 import { drawCharacter } from './character.js';
 import { drawMaps, refreshMaps } from './magic-maps.js';
+import { drawMagic, refreshMagic } from './magic.js';
 import { drawTeleports } from './teleports.js';
 import { $, esc, fmt, hours, tile, when } from './me-format.js';
 
 export const KILL_LEVELS = true;        // the kill log knows each monster's level: a column in both its tables
 export const NO_CHARACTER = 'No character of yours in the game database yet.';
 export const NO_SKILLS = 'Restart the monitor to see your skills: it is older than this page';
+export const MAGIC_UNKNOWN = {};       // the database always says what you have
 export const HERE = ' on this server';  // after "No missions" and "No quests"
 
 // ------------------------------------------------------------------ the head
@@ -77,9 +79,11 @@ async function refreshCharacter(char) {
 // draws them again from the last answers, and asks for newer ones
 export function drawPages(d) {
   drawMaps();
+  drawMagic();
   drawMine(d.char);
 }
 export function askPages(d) {
   refreshMaps(d.char.id, d.char.zone);
+  refreshMagic(d.char);
   refreshCharacter(d.char);
 }

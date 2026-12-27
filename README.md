@@ -202,8 +202,9 @@ The atlas's area maps and item icons come from your game client through the moni
 
 ### My stats
 
-Your character's own record, one of your characters at a time, on seven pages: **Overview**, **Timeline**, **Character**,
-**Maps**, **Teleports**, **Missions** and **Quests** (all but the first two with a find box that takes English or Japanese):
+Your character's own record, one of your characters at a time, on eight pages: **Overview**, **Timeline**, **Character**,
+**Magic**, **Maps**, **Teleports**, **Missions** and **Quests** (all but the first two with a find box that takes English or
+Japanese):
 
 - **Totals**: monsters defeated, NMs beaten, knockouts, time online, time on the move, areas visited, quests and
   missions done.
@@ -224,6 +225,13 @@ Your character's own record, one of your characters at a time, on seven pages: *
   full it is. Point at an item to see it as the game shows it (slot, races, stats, level, jobs), what it is used for
   (the NM it calls, quests, missions, battlefields, trades, crafts and guild points) and where you have it, or what you
   wear it on. Click it to keep that open: names open their wiki page, an NM opens its card.
+- **Magic**: every spell by job, with how many you have and, for each one you are missing, where to get it on your
+  server: which shops sell it and for how much, the quest, mission or battlefield, which monsters drop it and how
+  often, the craft that makes it or the treasure chest. Each job's own collection is there: a Summoner's avatars and
+  spirits, a Blue Mage's blue magic (the monsters to learn each move from, with their levels and areas), a Corsair's
+  Phantom Rolls and a Puppetmaster's automaton heads, frames and attachments. Show all, only the missing or only the
+  ones you have, or only what your level lets you learn now. All of it is read from the game server's own files; spells
+  of expansions that are off and levels over your server's cap are left out unless you have them.
 - **Maps**: the magical maps (the key items that show an area's map in the game) by region, with a tick on each one you
   hold. For the others it says where to get them on your server: which towns' map shops sell it and for how much, the
   quest or mission (click it for its guide), the treasure chest or coffer, or the trader, with map squares that pop up
@@ -276,7 +284,7 @@ The monitor works with a plain XI: Forever Offline server. Its live data comes f
 | World map: the atlas with its NMs, areas, routes and monster library | yes | yes |
 | World map: you on the map, live NMs, your travel history and heatmap | no | yes |
 | Live Players (other people who share) | no | yes |
-| My stats: totals, limit breaks, jobs, bags, maps, teleports, quests, missions, areas visited | yes | yes |
+| My stats: totals, limit breaks, jobs, bags, magic, maps, teleports, quests, missions, areas visited | yes | yes |
 | My stats: each monster you defeat, time on the move, knockouts, first visits and dates | no | yes |
 
 When a feed is missing, the tab that needs it says why. `python tools/install_server_addon.py <server> --status`
@@ -346,13 +354,13 @@ only when it starts). The page says so until you do.
 | Path | What |
 |---|---|
 | `world_monitor.py` | the web server and the World tab's data |
-| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab), `guide` (its quest guides), `magic_maps` (its Maps page), `teleports` (its Teleports page), `travel` (what Suggest route may use), `walk` (travel lines around walls) |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab), `guide` (its quest guides), `spells` (its Magic page), `magic_maps` (its Maps page), `teleports` (its Teleports page), `travel` (what Suggest route may use), `walk` (travel lines around walls) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `online-service/` | the shared service of the Live Players tab ([its README](online-service/README.md)); not needed on your PC |
 | `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |
 | `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `player_trail.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
-| `tools/` | data makers (`make_nm_data.py` with `nm_quest_pops.py`, `make_item_book.py` (what every item is used for), `make_map_table.py`, `make_regions.py`), `nm_data_check.py` (are the NM list's mob ids the server's?), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
+| `tools/` | data makers (`make_nm_data.py` with `nm_quest_pops.py`, `make_item_book.py` (what every item is used for), `make_spell_book.py` (where every spell comes from), `make_map_table.py`, `make_regions.py`), `nm_data_check.py` (are the NM list's mob ids the server's?), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
 | `tests/` | one script per part |
 | `docs/screenshots/` | the pictures in this README |
 

@@ -78,6 +78,7 @@ import world_monitor_level_history as level_history
 import world_monitor_skill_caps as skill_caps
 import world_monitor_skills as skills_info
 import world_monitor_magic_maps as magic_info
+import world_monitor_spells as spells_info
 import world_monitor_maps as maps_info
 import world_monitor_nms as nms_info
 import world_monitor_ollama as ollama_log
@@ -973,7 +974,10 @@ import world_monitor_walk as walk_info
 #   2.121.2 My stats: the first mission or quest clicked after a start opens at once. What its guide reads from the
 #          server's scripts (about 4 s) is now read in the background soon after start (user, 2026-12-26: "No caching
 #          on loading the missions?")
-VERSION = "2.121.2"
+#   2.122.0 My stats: a Magic page. Every spell by job with what you have and where to get the rest, and each job's own
+#          collection: avatars and spirits, blue magic, Phantom Rolls, automaton parts (user, 2026-12-27: "add magic
+#          and all spell learnt for each job in My stat tab ... also how to get them")
+VERSION = "2.122.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
@@ -1556,6 +1560,14 @@ class Database:
             pass
         return out
 
+    def learnt(self, char_id):
+        """(2.122.0) What the Magic page asks: (spell ids, the learnt abilities' bits, the unlocked automaton parts'
+        blob) of a character."""
+        spells = {int(r[0]) for r in self.query("SELECT spellid FROM char_spells WHERE charid = ?", (char_id,))}
+        a = self.query("SELECT abilities FROM chars WHERE charid = ?", (char_id,))
+        p = self.query("SELECT unlocked_attachments FROM char_pet WHERE charid = ?", (char_id,))
+        return spells, (bytes(a[0][0] or b"") if a else b""), (bytes(p[0][0] or b"") if p else b"")
+
     def char_stats(self, char_id):
         """(2.70.0) One of your characters for the My stats tab: who it is, its bit fields and the game's counters."""
         rows = self.query(
@@ -1653,6 +1665,7 @@ class Monitor:
         self.magic_parts = None                     # (2.96.0) the Maps page: (the server's switches, MagicMaps)
         self.magic_sources = None
         self.magic_lock = threading.Lock()
+        self.spell_parts = None                     # (2.122.0) the Magic page: (SpellBook, the client's spells and names)
         # (2.91.0) the Live Players tab: its settings are in the kit's logs/online/ (or a test's own folder).
         # online_service_url in config.json, or XIFO_ONLINE_URL: another shared service (for trying one on this PC)
         self.online = online_info.Online(online_dir or paths.kit_file("logs", "online"), self.live_players,
@@ -2168,6 +2181,34 @@ class Monitor:
         gil, keys = self.db.gil_and_keys(char_id)
         return dict(magic.of(lambda ki: guide_info.has_key_item(keys, ki)), char=char_id, gil=gil)
 
+    def magic(self, char_id=None):
+        """(2.122.0) GET /api/me/magic: every spell, Phantom Roll and automaton part of this server, which ones a
+        character of yours has, and where to get the others (world_monitor_spells.py)."""
+        ids = [p["id"] for p in self.db.players()]
+        if not ids:
+            return {"char": None}
+        char_id = char_id if char_id in ids else ids[0]
+        with self.magic_lock:
+            if self.spell_parts is None:
+                self.spell_parts = (spells_info.SpellBook(os.path.join(PAGE_DIR, "spell_book.json.gz")),
+                                    spells_info.Client(self.cfg.get("ffxi_client_dir") or ""))
+            book, client = self.spell_parts
+        server = self.paths["server"]
+        settings = nms_info.read_settings(server)
+        spells, abilities, pet = self.db.learnt(char_id)
+        parts = spells_info.held_parts(book.puppet, pet[0], pet[1], pet[4:]) if len(pet) > 4 else set()
+
+        def item_name(iid):
+            return {"en": self.nms.item_name(iid), "ja": (self.nms.items_ja.text(iid) or {}).get("name") or ""}
+
+        out = spells_info.page(
+            book, client, spells, {r for r in book.rolls if spells_info.bit(abilities, r)}, parts,
+            enabled=lambda tag: nms_info.content_on(tag, settings), zone_ok=self.zone_open(),
+            areas=self.maps.area_names(), item_name=item_name,
+            max_level=spells_info.server_setting(server, "MAX_LEVEL"),
+            trusts=bool(spells_info.server_setting(server, "ENABLE_TRUST_CASTING", 1)))
+        return dict(out, char=char_id, jobs=self.db.all_jobs(char_id))
+
     def character(self, char_id=None):
         """(2.100.0) GET /api/me/character: the Character and Teleports pages of one of your characters: every job's
         level, gil, rank points, key items, everything in the bags, and which teleports are unlocked."""
@@ -2427,12 +2468,13 @@ def make_handler(monitor):
                     return self.send(200, monitor.world())
                 if url.path.startswith("/api/guide"):         # (2.73.0) the My stats tab's quest guide
                     return self.guide_get(url)
-                if url.path in ("/api/me", "/api/me/maps", "/api/me/character"):   # (2.70.0) the My stats tab's pages
+                if url.path in ("/api/me", "/api/me/maps", "/api/me/magic", "/api/me/character"):   # (2.70.0) the My stats tab's pages
                     try:
                         cid = int((parse_qs(url.query).get("char") or ["0"])[0])
                     except ValueError:
                         cid = 0
-                    page = {"/api/me": monitor.me, "/api/me/maps": monitor.magic_maps}.get(url.path, monitor.character)
+                    page = {"/api/me": monitor.me, "/api/me/maps": monitor.magic_maps,
+                            "/api/me/magic": monitor.magic}.get(url.path, monitor.character)
                     return self.send(200, page(cid or None))
                 if url.path.startswith("/api/atlas/"):        # (2.31.0) the World map's live data and history
                     return self.atlas_get(url)
