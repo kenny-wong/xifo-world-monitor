@@ -977,7 +977,9 @@ import world_monitor_walk as walk_info
 #   2.122.0 My stats: a Magic page. Every spell by job with what you have and where to get the rest, and each job's own
 #          collection: avatars and spirits, blue magic, Phantom Rolls, automaton parts (user, 2026-12-27: "add magic
 #          and all spell learnt for each job in My stat tab ... also how to get them")
-VERSION = "2.122.0"
+#   2.122.1 Magic page: each spell with the icon of its scroll; how to get one now shows as you point at it, or tap it
+#          (user, 2026-12-27: "Add scroll icon for each magic", "Only show how to get it by hover")
+VERSION = "2.122.1"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

@@ -1,6 +1,6 @@
 // The Magic page of the My stats tab: every spell by job, with a Summoner's avatars and spirits, a Blue Mage's blue
-// magic, a Corsair's Phantom Rolls and a Puppetmaster's automaton parts: which ones you have, and for the others how to
-// get them. All of it comes from /api/me/magic (world_monitor_spells.py); this file only draws. Names follow the EN | JP
+// magic, a Corsair's Phantom Rolls and a Puppetmaster's automaton parts: which ones you have, and for the others, in a
+// box as you point at one, how to get it. All of it comes from /api/me/magic (world_monitor_spells.py); this file only draws. Names follow the EN | JP
 // switch.
 import { dual, lang } from './lang.js';
 import { KEYS } from './site.js';
@@ -25,7 +25,7 @@ export const CATEGORIES = {
   trust: ['Trusts', ''],
 };
 const ORDER = Object.keys(CATEGORIES);
-const SHOWN_WAYS = 3;       // lines of ways shown at once; the rest open on a click
+const PAD = 16;             // how far the box stands from the pointer
 
 // ------------------------------------------------------------------ the parts (DOM-free)
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -135,12 +135,34 @@ export const wikiLink = (e, which) => (which === 'ja' && e.ja
 
 export const levelText = (lv) => (lv == null ? '' : lv > 99 ? `${fmt(lv)} JP` : `${lv}`);
 
+// a plain rolled scroll, drawn for what no item teaches (blue magic, avatars) and where the game has no picture
+export const PLAIN_SCROLL = '<svg class="mg-icon mg-plain" viewBox="0 0 32 32" aria-hidden="true">'
+  + '<path d="M9 7h15a3 3 0 0 1 3 3v1h-5v12a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-1h5V9a2 2 0 0 0-1-2zM22 11V7M10 22h9v1a3 3 0 0 0 3 3M13 13h6M13 17h6"/></svg>';
+
+// the icon of an entry: the item that teaches it, as the game draws it
+export const iconHtml = (e) => (e.i
+  ? `<img class="mg-icon" src="/api/item/icon?id=${Number(e.i)}" alt="" width="32" height="32" loading="lazy">`
+  : PLAIN_SCROLL);
+
+// what the box says about an entry; kept: the one a click leaves open, with its close button
+export function tipHtml(e, area, kept = false) {
+  const lines = wayLines(e.w, area);
+  return `${kept ? '<button type="button" class="mg-x" data-close title="Close (Esc)" aria-label="Close">&#215;</button>' : ''}`
+    + `<div class="mg-tip-name">${dual(e.en, e.ja)}</div>`
+    + (lines.length ? `<ul class="mg-how">${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
+      : '<div class="mg-how">No way to get it found: see the wiki</div>');
+}
+
 // ------------------------------------------------------------------ drawing
 const $ = (sel) => document.querySelector(sel);
 let data = null;            // {char, entries, areas, known, jobs, job, sub}
 let chosen = { list: '', show: 'all', onlyReady: false };
 let says = {};              // what each program says when it cannot tell what you have: {s, r, p}
-const opened = new Set();   // entries whose ways are all open
+let byKey = new Map();      // the entries by the key their row carries
+let tip = null;             // the box
+let shown = '';             // the key of the entry it is about
+let kept = false;           // a click keeps it open
+let at = { x: 0, y: 0 };
 
 const areaName = (zone) => dual(...(data.areas[String(zone)] || [`Area ${zone}`, '']));
 
@@ -166,21 +188,13 @@ function row(e, list) {
   const level = levelIn(e, list);
   const jobs = list === 'all' ? Object.entries(e.j).sort((a, b) => a[1] - b[1]).map(([j, lv]) => `${j} ${levelText(lv)}`).join(', ') : '';
   const state = e.h === 1 ? ['done', '&#10003;', 'You have it'] : e.h === 0 ? ['', '', 'Missing'] : ['unknown', '?', 'Not known yet'];
-  let ways = '';
-  if (e.h !== 1) {
-    const lines = wayLines(e.w, areaName);
-    const key = `${e.k}${e.id}`;
-    const shown = opened.has(key) ? lines : lines.slice(0, SHOWN_WAYS);
-    ways = lines.length
-      ? `<ul class="mg-how">${shown.map((l) => `<li>${l}</li>`).join('')}</ul>${lines.length > SHOWN_WAYS
-        ? `<button type="button" class="mg-more" data-more="${key}">${opened.has(key) ? 'Fewer' : `${lines.length - SHOWN_WAYS} more ways`}</button>` : ''}`
-      : '<div class="mg-how muted">No way to get it found: see the wiki</div>';
-  }
-  return `<li class="mg-row ${state[0]}${ready(e, list, data.jobs) ? ' ready' : ''}">`
+  const how = e.h !== 1;       // only what you do not have says how to get it
+  return `<li class="mg-row ${state[0]}${ready(e, list, data.jobs) ? ' ready' : ''}${how ? ' how' : ''}"${how ? ` data-way="${e.k}${e.id}"` : ''}>`
     + `<span class="me-tick ${state[0]}" role="img" aria-label="${state[2]}">${state[1]}</span>`
     + `<span class="mg-level">${list === 'trust' ? '' : levelText(level)}</span>`
-    + `<div class="mg-body"><a class="mg-name" href="${esc(wikiLink(e, lang()))}" target="_blank" rel="noopener noreferrer" title="Open on the wiki">${dual(e.en, e.ja)}</a>`
-    + `${jobs && e.c !== 'trust' ? `<span class="mg-jobs-of">${esc(jobs)}</span>` : ''}${ways}</div></li>`;
+    + iconHtml(e)
+    + `<div class="mg-body"><a class="mg-name" href="${esc(wikiLink(e, lang()))}" target="_blank" rel="noopener noreferrer">${dual(e.en, e.ja)}</a>`
+    + `${jobs && e.c !== 'trust' ? `<span class="mg-jobs-of">${esc(jobs)}</span>` : ''}</div></li>`;
 }
 
 function unknownNotes(list) {
@@ -188,7 +202,79 @@ function unknownNotes(list) {
   return kinds.map((k) => says[k]).filter(Boolean);
 }
 
+function hideTip() {
+  shown = '';
+  kept = false;
+  if (tip) { tip.hidden = true; tip.classList.remove('kept'); }
+}
+
+// beside the pointer, on the side where it fits
+function placeTip() {
+  const w = tip.offsetWidth;
+  const h = tip.offsetHeight;
+  const x = at.x + PAD + w > window.innerWidth - 8 ? at.x - w - PAD : at.x + PAD;
+  const y = Math.min(at.y + PAD, window.innerHeight - h - 8);
+  tip.style.left = `${Math.max(8, x)}px`;
+  tip.style.top = `${Math.max(8, y)}px`;
+}
+
+function showTip(key, keep) {
+  const e = byKey.get(key);
+  if (!e) { hideTip(); return; }
+  shown = key;
+  kept = keep;
+  tip.innerHTML = tipHtml(e, areaName, keep);
+  tip.classList.toggle('kept', keep);
+  tip.hidden = false;
+  tip.scrollTop = 0;
+  placeTip();
+}
+
+// the box of how to get one: it follows the pointer; a click or a tap keeps it open; the keyboard gets it on focus
+function setupTip() {
+  const box = $('#mg-list');
+  tip = document.createElement('div');
+  tip.id = 'mg-tip';
+  tip.className = 'tip mg-tip';
+  tip.hidden = true;
+  document.body.append(tip);
+  const rowAt = (e) => e.target.closest?.('[data-way]');
+  box.addEventListener('mousemove', (e) => {
+    if (kept) return;
+    at = { x: e.clientX, y: e.clientY };
+    const key = rowAt(e)?.dataset.way || '';
+    if (!key) hideTip();
+    else if (key !== shown) showTip(key, false);
+    else placeTip();
+  });
+  box.addEventListener('mouseleave', () => { if (!kept) hideTip(); });
+  box.addEventListener('click', (e) => {
+    const row = rowAt(e);
+    if (!row || e.target.closest('a')) return;      // the name goes to the wiki
+    if (kept && shown === row.dataset.way) { hideTip(); return; }
+    at = { x: e.clientX, y: e.clientY };
+    showTip(row.dataset.way, true);
+  });
+  box.addEventListener('focusin', (e) => {
+    const row = rowAt(e);
+    if (!row || kept || !e.target.matches(':focus-visible')) return;
+    const r = row.getBoundingClientRect();
+    at = { x: r.left + Math.min(r.width / 2, 200), y: r.top + r.height / 2 };
+    showTip(row.dataset.way, false);
+  });
+  box.addEventListener('focusout', () => { if (!kept) hideTip(); });
+  tip.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) hideTip(); });
+  document.addEventListener('pointerdown', (e) => { if (kept && !tip.contains(e.target) && !box.contains(e.target)) hideTip(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+  $('.mg-scroll').addEventListener('scroll', () => { if (!kept) hideTip(); });
+  window.addEventListener('scroll', () => { if (!kept) hideTip(); });
+  window.addEventListener('hashchange', hideTip);
+}
+
 function draw() {
+  const [was, wasKept] = [shown, kept];
+  hideTip();
+  byKey = new Map(data.entries.map((e) => [`${e.k}${e.id}`, e]));
   const all = lists(data.entries, data.jobs);
   const list = listNow(all);
   const l = all.find((x) => x.id === list);
@@ -209,9 +295,10 @@ function draw() {
   $('#mg-title').textContent = l.name;
   const notes = unknownNotes(list);
   const have = l.unknown ? '' : `You have <b>${l.have}</b> of ${l.of}.${l.now ? ` <b>${l.now}</b> you are missing can be learnt at your level now.` : ''}`;
-  $('#mg-sum').innerHTML = [have, ...notes.map((n) => `<span class="mg-warn">${esc(n)}</span>`)].filter(Boolean).join(' ');
   const text = $('#mg-q').value.trim();
   const found = groups(data.entries, list, { ...chosen, text, mine: data.jobs });
+  const hint = found.some((g) => g.entries.some((e) => e.h !== 1)) ? '<span class="muted">Point at one, or tap it, to see how to get it.</span>' : '';
+  $('#mg-sum').innerHTML = [have, ...notes.map((n) => `<span class="mg-warn">${esc(n)}</span>`), hint].filter(Boolean).join(' ');
   $('#mg-list').innerHTML = found.map((g) => {
     const own = data.entries.filter((e) => e.c === g.c && inList(e, list));
     const got = own.filter((e) => e.h === 1).length;
@@ -219,6 +306,7 @@ function draw() {
     return `<section class="mg-group"><h3>${title} <span class="me-pg-n">${own.every((e) => e.h == null) ? own.length : `${got} / ${own.length}`}</span></h3>`
       + `${note ? `<p class="hint">${note}</p>` : ''}<ul class="mg-rows">${g.entries.map((e) => row(e, list)).join('')}</ul></section>`;
   }).join('') || `<p class="muted">${text ? 'Nothing by that name here' : chosen.onlyReady ? 'Nothing left to get at your level' : chosen.show === 'have' ? 'None yet' : 'You have them all'}</p>`;
+  if (was && $(`#mg-list [data-way="${was}"]`)) showTip(was, wasKept);    // a fresh read does not close what you are reading
 }
 
 // Drawn again only when something changed, so that what you read does not jump every half a minute
@@ -277,11 +365,7 @@ export function setupMagic(words = {}) {
     $('.mg-scroll').scrollTop = 0;
   });
   $('#mg-q').addEventListener('input', () => { if (data) { drawn = ''; drawMagic(); } });
-  $('#mg-list').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-more]');
-    if (!b) return;
-    if (!opened.delete(b.dataset.more)) opened.add(b.dataset.more);
-    drawn = '';
-    drawMagic();
-  });
+  // an item with no picture in this client: the plain scroll (a picture's error does not bubble: caught on the way down)
+  $('#mg-list').addEventListener('error', (e) => { if (e.target.matches('img.mg-icon')) e.target.outerHTML = PLAIN_SCROLL; }, true);
+  setupTip();
 }

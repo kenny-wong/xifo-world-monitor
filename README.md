@@ -225,8 +225,8 @@ Japanese):
   full it is. Point at an item to see it as the game shows it (slot, races, stats, level, jobs), what it is used for
   (the NM it calls, quests, missions, battlefields, trades, crafts and guild points) and where you have it, or what you
   wear it on. Click it to keep that open: names open their wiki page, an NM opens its card.
-- **Magic**: every spell by job, with how many you have and, for each one you are missing, where to get it on your
-  server: which shops sell it and for how much, the quest, mission or battlefield, which monsters drop it and how
+- **Magic**: every spell by job, with the icon of its scroll and how many you have. Point at one you are missing (or
+  tap it; a click keeps the box open) to see where to get it on your server: which shops sell it and for how much, the quest, mission or battlefield, which monsters drop it and how
   often, the craft that makes it or the treasure chest. Each job's own collection is there: a Summoner's avatars and
   spirits, a Blue Mage's blue magic (the monsters to learn each move from, with their levels and areas), a Corsair's
   Phantom Rolls and a Puppetmaster's automaton heads, frames and attachments. Show all, only the missing or only the

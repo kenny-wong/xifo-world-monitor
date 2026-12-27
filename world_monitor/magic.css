@@ -18,15 +18,18 @@
 .mg-ready { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .mg-sum { margin: 0; padding: 10px 14px 2px; }
 .mg-warn { color: var(--accent); }
-.mg-list { columns: 380px; column-gap: 26px; padding: 0 14px 12px; }
+.mg-list { columns: 250px; column-gap: 22px; padding: 0 14px 12px; }
 .mg-group h3 { break-after: avoid; }
 .mg-group > .hint { margin: 0 0 4px; break-after: avoid; }
 .mg-rows { list-style: none; margin: 0; padding: 0; }
-.mg-row { display: grid; grid-template-columns: auto 34px minmax(0, 1fr); gap: 8px; align-items: start; padding: 4px 0; break-inside: avoid; border-bottom: 1px solid rgba(42, 49, 66, .6); }
-.mg-row .me-tick { margin-top: 2px; }
+.mg-row { display: grid; grid-template-columns: auto 34px 32px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 0; break-inside: avoid; border-bottom: 1px solid rgba(42, 49, 66, .6); }
+.mg-row.how { cursor: pointer; }
+.mg-row.how:hover { background: var(--panel-2); }
 .mg-row .me-tick.unknown { color: var(--muted); }
-.mg-level { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; padding-top: 1px; white-space: nowrap; }
+.mg-level { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mg-row.ready .mg-level { color: var(--accent); font-weight: 700; }
+.mg-icon { width: 32px; height: 32px; }
+.mg-plain { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
 .mg-body { min-width: 0; overflow-wrap: anywhere; }
 a.mg-name { color: var(--text); text-decoration: none; }
 a.mg-name:hover { color: #8fb6ff; text-decoration: none; }
@@ -37,7 +40,12 @@ a.mg-name:hover { color: #8fb6ff; text-decoration: none; }
 .mg-how b { font-weight: 600; color: var(--text); }
 .mg-how .muted { font-weight: 400; }
 .mg-price { color: var(--accent); font-weight: 600; white-space: nowrap; }
-.mg-more { font: inherit; font-size: 11px; color: #8fb6ff; background: none; border: 0; padding: 0; cursor: pointer; }
+/* the box of how to get one; kept: a click holds it open, to scroll and close */
+.tip.mg-tip { width: max-content; min-width: 200px; max-width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden; padding: 9px 12px; }
+.tip.mg-tip.kept { pointer-events: auto; border-color: var(--accent); padding-right: 34px; overflow-y: auto; }
+.mg-tip-name { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.mg-tip .mg-how { margin: 0; }
+.mg-tip .mg-x { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0; line-height: 20px; font-size: 16px; }
 @media (min-width: 1151px) and (min-height: 640px) {
   .view-me > .mg-page:not([hidden]) { flex: 1 1 0; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
   .mg-lists { min-height: 0; overflow: auto; }

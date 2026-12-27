@@ -434,9 +434,11 @@ def make(server, root=ROOT_DIR):
         sid = s.get("id")
         jobs = {j.upper(): lv for j, lv in (s.get("jobs") or {}).items()}
         ways = blue.get(sid, []) + reservoirs.get(sid, []) + spells_handed.get(sid, [])
-        for iid in sorted(spell_items.get(sid, [])):
+        taught = sorted(spell_items.get(sid, []), key=lambda i: (item_names.get(i, "").endswith("_ex"), i))
+        for iid in sorted(taught):
             ways += item_ways(iid)
-        out["spells"][str(sid)] = {"n": name, "g": category(s), "jobs": jobs, "x": s.get("content") or "", "w": capped(ways)}
+        out["spells"][str(sid)] = {"n": name, "g": category(s), "jobs": jobs, "x": s.get("content") or "", "w": capped(ways),
+                                   "i": taught[0] if taught else 0}       # the item whose icon the page shows
     for name, a in rolls.items():
         dice = sorted(roll_items.get(a["id"], []))
         ways = [w for iid in dice for w in item_ways(iid)]

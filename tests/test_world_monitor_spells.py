@@ -69,7 +69,7 @@ print("== what the page is sent")
 
 class Book:
     spells = {
-        1: {"n": "cure", "g": "white", "jobs": {"WHM": 1, "SCH": 5}, "x": "", "w": [
+        1: {"n": "cure", "g": "white", "jobs": {"WHM": 1, "SCH": 5}, "x": "", "i": 4609, "w": [
             ["shop", 10, "Ann", 67, "", ""], ["shop", 99, "Bob", 68, "", ""], ["shop", 10, "Cid", 1, "wotg", ""],
             ["quest", "A Quest", "wotg"], ["mission", "A Mission", ""], ["chest", 10, "acp"], ["chest", 10],
             ["battle", "A fight", 99], ["trade", "Sparks of Eminence"], ["cipher", 500]]},
@@ -96,6 +96,7 @@ check(cure.get("j") == {"WHM": 1}, "a job of an expansion that is off is left ou
 check([w[0] for w in cure.get("w", [])] == ["shop", "mission", "chest", "cipher"],
       "ways that are closed are left out: %r" % [w[0] for w in cure.get("w", [])])
 check(cure.get("h") == 0 and cure.get("en") == "Cure" and cure.get("ja") == "ja", "names and not held")
+check(cure.get("i") == 4609 and got[("s", 2)]["i"] == 0 and got[("p", 8193)]["i"] == 8193, "the item with the icon")
 check(cure["w"][-1] == ["cipher", "Item 500", ""], "a Trust cipher is named")
 check(got.get(("s", 2), {}).get("h") == 1 and got[("s", 2)]["j"] == {}, "a held spell over the level cap still shows")
 check(("s", 3) not in got and ("s", 900) not in got, "content that is off and Trusts that are off are left out")
@@ -151,6 +152,8 @@ console.log(JSON.stringify({
   all: lists[0], missing: m.groups(all, 'all', { show: 'missing' }).map((g) => [g.c, g.entries.map((x) => x.id)]),
   ready: m.groups(all, 'all', { onlyReady: true, mine }).flatMap((g) => g.entries.map((x) => x.id)),
   text: m.groups(all, 'all', { text: 'spell 2' }).flatMap((g) => g.entries.map((x) => x.id)),
+  icons: [m.iconHtml({ i: 4609 }), m.iconHtml({ i: 0 })],
+  tips: [m.tipHtml({ en: 'Cure', ja: '', w: [['npc', 1, 'Guy']] }, area), m.tipHtml({ en: 'X', ja: '', w: [] }, area, true)],
   lines: m.wayLines([['shop', 1, 'Ann', 100, '', ''], ['shop', 2, 'Ann', 100, '', ''], ['drop', 1, 'Bat', 5],
     ['drop', 2, 'Bat', 5], ['blue', 1, 'Bee', 1, 2, 0], ['blue', 2, 'Bee', 1, 2, 0], ['quest', '<b>', ''],
     ['craft', 'Cooking', 3], ['chest', 1], ['npc', 1, 'Guy'], ['trade', 'Sparks'], ['battle', 'Fight', 1],
@@ -174,6 +177,10 @@ console.log(JSON.stringify({
         check(lines.count("<b>Ann</b>") == 1 and "Area1 or Area2" in lines, "a shopkeeper once, with both areas")
         check(lines.count("<b>Bat</b>") == 1 and lines.count("<b>Bee</b>") == 1, "a monster once, with both areas")
         check("&lt;b&gt;" in lines, "names are escaped")
+        check('src="/api/item/icon?id=4609"' in r["icons"][0] and "<svg" in r["icons"][1],
+              "the item's icon, else a plain scroll")
+        check("Guy" in r["tips"][0] and "data-close" not in r["tips"][0] and "No way" in r["tips"][1] and "data-close" in r["tips"][1],
+              "the box of how to get one")
 else:
     print("skipped: Node is not installed")
 
