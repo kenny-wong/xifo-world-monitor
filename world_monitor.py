@@ -979,7 +979,10 @@ import world_monitor_walk as walk_info
 #          and all spell learnt for each job in My stat tab ... also how to get them")
 #   2.122.1 Magic page: each spell with the icon of its scroll; how to get one now shows as you point at it, or tap it
 #          (user, 2026-12-27: "Add scroll icon for each magic", "Only show how to get it by hover")
-VERSION = "2.122.1"
+#   2.122.2 Magic page: the spells you can learn at your level are gold rows tagged "Learn now", the ones your level is
+#          too low for are faded, and the top says your level (user, 2026-12-27: "it is not clear that what spell I can
+#          learn at my leve[l]")
+VERSION = "2.122.2"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

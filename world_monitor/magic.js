@@ -54,6 +54,23 @@ export function ready(e, list, mine) {
   return jobs.some((j) => e.j[j] != null && e.j[j] <= 99 && e.j[j] <= (mine[j] || 0));
 }
 
+// how a row is marked: 'now' you can learn it at your level, 'later' your level is too low, '' neither (you have it,
+// it is not known, or a Trust, which asks for no level)
+export function learnState(e, list, mine) {
+  if (e.h !== 0 || list === 'trust') return '';
+  return ready(e, list, mine) ? 'now' : 'later';
+}
+
+// what the top of a list says about your level
+export function levelNote(l) {
+  if (l.id === 'trust' || l.unknown || l.have === l.of) return '';
+  const all = l.id === 'all';
+  if (!all && !l.level) return `You have no ${l.name} level yet.`;
+  const at = all ? 'with your job levels' : `(${l.name} Lv ${l.level})`;
+  return l.now ? `You can learn <b class="mg-can">${fmt(l.now)}</b> of the missing ones now ${at}: they are marked <span class="mg-learn">Learn now</span>.`
+    : `None of the missing ones can be learnt yet ${at}.`;
+}
+
 // the lists to offer: [{id, name, have, of, now, unknown, level}]
 export function lists(entries, mine) {
   const ids = ['all', ...JOBS, 'trust'];
@@ -181,20 +198,28 @@ function listButton(l, on) {
   return `<button type="button" class="mg-job${l.id === on ? ' on' : ''}${l.level || l.id === 'all' || l.id === 'trust' ? '' : ' none'}" data-list="${l.id}" aria-pressed="${l.id === on}">`
     + `<span class="mg-job-top"><b>${esc(l.name)}</b>${level}</span>`
     + `<span class="me-prog"><i style="width:${l.unknown ? 0 : (100 * l.have) / l.of}%"></i></span>`
-    + `<span class="mg-job-count"><span>${count}</span>${l.now ? `<span class="mg-now" title="Missing ones your level allows">${l.now} to get</span>` : ''}</span></button>`;
+    + `<span class="mg-job-count"><span>${count}</span>${l.now ? `<span class="mg-now" title="Missing ones you can learn at your level now">${l.now} to learn</span>` : ''}</span></button>`;
 }
 
 function row(e, list) {
   const level = levelIn(e, list);
-  const jobs = list === 'all' ? Object.entries(e.j).sort((a, b) => a[1] - b[1]).map(([j, lv]) => `${j} ${levelText(lv)}`).join(', ') : '';
+  const learn = learnState(e, list, data.jobs);
+  // under All spells, the jobs that can learn it now stand out
+  const jobs = list === 'all' ? Object.entries(e.j).sort((a, b) => a[1] - b[1]).map(([j, lv]) => {
+    const text = esc(`${j} ${levelText(lv)}`);
+    return learn === 'now' && ready(e, j, data.jobs) ? `<b class="mg-can">${text}</b>` : text;
+  }).join(', ') : '';
+  const need = list === 'trust' || level == null ? '' : level > 99 ? levelText(level) : `Lv ${level}`;
   const state = e.h === 1 ? ['done', '&#10003;', 'You have it'] : e.h === 0 ? ['', '', 'Missing'] : ['unknown', '?', 'Not known yet'];
   const how = e.h !== 1;       // only what you do not have says how to get it
-  return `<li class="mg-row ${state[0]}${ready(e, list, data.jobs) ? ' ready' : ''}${how ? ' how' : ''}"${how ? ` data-way="${e.k}${e.id}"` : ''}>`
+  // the second line, under the name: the tag, so that it does not squeeze the name, and under All spells the jobs
+  const sub = `${learn === 'now' ? '<span class="mg-learn">Learn now</span>' : ''}${jobs && e.c !== 'trust' ? `<span class="mg-jobs-of">${jobs}</span>` : ''}`;
+  return `<li class="mg-row ${state[0]}${learn === 'now' ? ' ready' : ''}${learn === 'later' ? ' later' : ''}${how ? ' how' : ''}"${how ? ` data-way="${e.k}${e.id}"` : ''}>`
     + `<span class="me-tick ${state[0]}" role="img" aria-label="${state[2]}">${state[1]}</span>`
-    + `<span class="mg-level">${list === 'trust' ? '' : levelText(level)}</span>`
+    + `<span class="mg-level">${need}</span>`
     + iconHtml(e)
     + `<div class="mg-body"><a class="mg-name" href="${esc(wikiLink(e, lang()))}" target="_blank" rel="noopener noreferrer">${dual(e.en, e.ja)}</a>`
-    + `${jobs && e.c !== 'trust' ? `<span class="mg-jobs-of">${esc(jobs)}</span>` : ''}</div></li>`;
+    + `${sub ? `<span class="mg-sub">${sub}</span>` : ''}</div></li>`;
 }
 
 function unknownNotes(list) {
@@ -294,7 +319,7 @@ function draw() {
   }
   $('#mg-title').textContent = l.name;
   const notes = unknownNotes(list);
-  const have = l.unknown ? '' : `You have <b>${l.have}</b> of ${l.of}.${l.now ? ` <b>${l.now}</b> you are missing can be learnt at your level now.` : ''}`;
+  const have = l.unknown ? '' : `You have <b>${l.have}</b> of ${l.of}. ${levelNote(l)}`;
   const text = $('#mg-q').value.trim();
   const found = groups(data.entries, list, { ...chosen, text, mine: data.jobs });
   const hint = found.some((g) => g.entries.some((e) => e.h !== 1)) ? '<span class="muted">Point at one, or tap it, to see how to get it.</span>' : '';
@@ -305,7 +330,7 @@ function draw() {
     const [title, note] = CATEGORIES[g.c];
     return `<section class="mg-group"><h3>${title} <span class="me-pg-n">${own.every((e) => e.h == null) ? own.length : `${got} / ${own.length}`}</span></h3>`
       + `${note ? `<p class="hint">${note}</p>` : ''}<ul class="mg-rows">${g.entries.map((e) => row(e, list)).join('')}</ul></section>`;
-  }).join('') || `<p class="muted">${text ? 'Nothing by that name here' : chosen.onlyReady ? 'Nothing left to get at your level' : chosen.show === 'have' ? 'None yet' : 'You have them all'}</p>`;
+  }).join('') || `<p class="muted">${text ? 'Nothing by that name here' : chosen.onlyReady ? 'Nothing left to learn at your level' : chosen.show === 'have' ? 'None yet' : 'You have them all'}</p>`;
   if (was && $(`#mg-list [data-way="${was}"]`)) showTip(was, wasKept);    // a fresh read does not close what you are reading
 }
 

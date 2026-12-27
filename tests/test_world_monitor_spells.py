@@ -153,6 +153,10 @@ console.log(JSON.stringify({
   ready: m.groups(all, 'all', { onlyReady: true, mine }).flatMap((g) => g.entries.map((x) => x.id)),
   text: m.groups(all, 'all', { text: 'spell 2' }).flatMap((g) => g.entries.map((x) => x.id)),
   icons: [m.iconHtml({ i: 4609 }), m.iconHtml({ i: 0 })],
+  learn: [m.learnState(e(9, 'white', { WHM: 5 }, 0), 'WHM', { WHM: 5 }), m.learnState(e(9, 'white', { WHM: 6 }, 0), 'WHM', { WHM: 5 }),
+    m.learnState(e(9, 'white', { WHM: 1 }, 1), 'WHM', { WHM: 5 }), m.learnState(e(9, 'trust', { WHM: 1 }, 0), 'trust', {})],
+  notes: [m.levelNote({ id: 'RDM', name: 'Red Mage', level: 36, have: 1, of: 9, now: 3 }),
+    m.levelNote({ id: 'BLU', name: 'Blue Mage', level: 0, have: 0, of: 9, now: 0 })],
   tips: [m.tipHtml({ en: 'Cure', ja: '', w: [['npc', 1, 'Guy']] }, area), m.tipHtml({ en: 'X', ja: '', w: [] }, area, true)],
   lines: m.wayLines([['shop', 1, 'Ann', 100, '', ''], ['shop', 2, 'Ann', 100, '', ''], ['drop', 1, 'Bat', 5],
     ['drop', 2, 'Bat', 5], ['blue', 1, 'Bee', 1, 2, 0], ['blue', 2, 'Bee', 1, 2, 0], ['quest', '<b>', ''],
@@ -179,6 +183,8 @@ console.log(JSON.stringify({
         check("&lt;b&gt;" in lines, "names are escaped")
         check('src="/api/item/icon?id=4609"' in r["icons"][0] and "<svg" in r["icons"][1],
               "the item's icon, else a plain scroll")
+        check(r["learn"] == ["now", "later", "", ""], "learn now, level too low, or no mark")
+        check("Red Mage Lv 36" in r["notes"][0] and "no Blue Mage level" in r["notes"][1], "the note about your level")
         check("Guy" in r["tips"][0] and "data-close" not in r["tips"][0] and "No way" in r["tips"][1] and "data-close" in r["tips"][1],
               "the box of how to get one")
 else:

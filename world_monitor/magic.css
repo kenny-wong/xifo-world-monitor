@@ -18,23 +18,33 @@
 .mg-ready { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .mg-sum { margin: 0; padding: 10px 14px 2px; }
 .mg-warn { color: var(--accent); }
-.mg-list { columns: 250px; column-gap: 22px; padding: 0 14px 12px; }
+.mg-list { columns: 280px; column-gap: 22px; padding: 0 14px 12px; }
 .mg-group h3 { break-after: avoid; }
 .mg-group > .hint { margin: 0 0 4px; break-after: avoid; }
 .mg-rows { list-style: none; margin: 0; padding: 0; }
-.mg-row { display: grid; grid-template-columns: auto 34px 32px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 0; break-inside: avoid; border-bottom: 1px solid rgba(42, 49, 66, .6); }
+.mg-row { display: grid; grid-template-columns: auto 40px 32px minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 6px; break-inside: avoid; border-bottom: 1px solid rgba(42, 49, 66, .6); }
 .mg-row.how { cursor: pointer; }
 .mg-row.how:hover { background: var(--panel-2); }
 .mg-row .me-tick.unknown { color: var(--muted); }
 .mg-level { font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* you can learn it now: a gold row with a tag; your level is too low: faded */
+.mg-row.ready { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.mg-row.ready.how:hover { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .mg-row.ready .mg-level { color: var(--accent); font-weight: 700; }
+.mg-row.ready .me-tick { border-color: var(--accent); }
+.mg-row.later .mg-icon { opacity: .35; }
+.mg-row.later a.mg-name, .mg-row.later .mg-jobs-of, .mg-row.later .mg-level { opacity: .5; }
+.mg-learn { font-size: 11px; font-weight: 700; color: #14171f; background: var(--accent); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.mg-can { color: var(--accent); font-weight: 700; }
 .mg-icon { width: 32px; height: 32px; }
 .mg-plain { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
 .mg-body { min-width: 0; overflow-wrap: anywhere; }
 a.mg-name { color: var(--text); text-decoration: none; }
 a.mg-name:hover { color: #8fb6ff; text-decoration: none; }
 .mg-row.done a.mg-name { color: var(--on); }
-.mg-jobs-of { display: block; font-size: 11px; color: var(--muted); }
+.mg-row .alt { display: inline-block; }   /* the second name goes to the next line whole, never broken in two */
+.mg-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 1px; }
+.mg-jobs-of { font-size: 11px; color: var(--muted); }
 .mg-how { list-style: none; margin: 1px 0 0; padding: 0; font-size: 12px; color: var(--muted); }
 .mg-how li { padding: 1px 0; }
 .mg-how b { font-weight: 600; color: var(--text); }
