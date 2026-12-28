@@ -11,6 +11,8 @@ export const NO_CHARACTER = 'No character of yours in the game database yet.';
 export const NO_SKILLS = 'Restart the monitor to see your skills: it is older than this page';
 export const MAGIC_UNKNOWN = {};       // the database always says what you have
 export const HERE = ' on this server';  // after "No missions" and "No quests"
+export const MORE_PAGES = [];          // pages only one program has: none here
+export function setupPages() {}
 
 // ------------------------------------------------------------------ the head
 export function chips(c) {

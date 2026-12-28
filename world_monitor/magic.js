@@ -189,7 +189,7 @@ export const iconHtml = (e) => (e.i
 // what the box says about an entry; kept: the one a click leaves open, with its close button
 export function tipHtml(e, area, kept = false, why = []) {
   const lines = wayLines(e.w, area);
-  return `${kept ? '<button type="button" class="mg-x" data-close title="Close (Esc)" aria-label="Close">&#215;</button>' : ''}`
+  return `${kept ? CLOSE : ''}`
     + `<div class="mg-tip-name">${dual(e.en, e.ja)}</div>`
     + whyLines(why).map((l) => `<div class="mg-why">${l}</div>`).join('')
     + (lines.length ? `<ul class="mg-how">${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
@@ -203,10 +203,7 @@ let chosen = { list: '', show: 'all', onlyReady: false, onlyKey: false };
 let current = '';           // the list on the page
 let says = {};              // what each program says when it cannot tell what you have: {s, r, p}
 let byKey = new Map();      // the entries by the key their row carries
-let tip = null;             // the box
-let shown = '';             // the key of the entry it is about
-let kept = false;           // a click keeps it open
-let at = { x: 0, y: 0 };
+let tip = null;             // the box (hoverBox)
 
 const areaName = (zone) => dual(...(data.areas[String(zone)] || [`Area ${zone}`, '']));
 
@@ -255,78 +252,85 @@ function unknownNotes(list) {
   return kinds.map((k) => says[k]).filter(Boolean);
 }
 
-function hideTip() {
-  shown = '';
-  kept = false;
-  if (tip) { tip.hidden = true; tip.classList.remove('kept'); }
-}
-
-// beside the pointer, on the side where it fits
-function placeTip() {
-  const w = tip.offsetWidth;
-  const h = tip.offsetHeight;
-  const x = at.x + PAD + w > window.innerWidth - 8 ? at.x - w - PAD : at.x + PAD;
-  const y = Math.min(at.y + PAD, window.innerHeight - h - 8);
-  tip.style.left = `${Math.max(8, x)}px`;
-  tip.style.top = `${Math.max(8, y)}px`;
-}
-
-function showTip(key, keep) {
-  const e = byKey.get(key);
-  if (!e) { hideTip(); return; }
-  shown = key;
-  kept = keep;
-  tip.innerHTML = tipHtml(e, areaName, keep, keyFor(e, current));
-  tip.classList.toggle('kept', keep);
-  tip.hidden = false;
-  tip.scrollTop = 0;
-  placeTip();
-}
-
-// the box of how to get one: it follows the pointer; a click or a tap keeps it open; the keyboard gets it on focus
-function setupTip() {
-  const box = $('#mg-list');
-  tip = document.createElement('div');
-  tip.id = 'mg-tip';
+// A box that says more about what you point at: an element of `box` with data-way="key". It follows the pointer; a
+// click or a tap keeps it open; the keyboard gets it on focus. scroller: what scrolls the rows. html(key, kept): what
+// the box says, '' for no box. Returns {show(key, kept), hide(), state() -> [key, kept]}. The Magic page's, and of any
+// page of My stats that shows how to get something.
+export function hoverBox(id, box, scroller, html) {
+  let shown = '';             // the key of the entry it is about
+  let kept = false;           // a click keeps it open
+  let at = { x: 0, y: 0 };
+  const tip = document.createElement('div');
+  tip.id = id;
   tip.className = 'tip mg-tip';
   tip.hidden = true;
   document.body.append(tip);
+  const hide = () => {
+    shown = '';
+    kept = false;
+    tip.hidden = true;
+    tip.classList.remove('kept');
+  };
+  // beside the pointer, on the side where it fits
+  const place = () => {
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    const x = at.x + PAD + w > window.innerWidth - 8 ? at.x - w - PAD : at.x + PAD;
+    const y = Math.min(at.y + PAD, window.innerHeight - h - 8);
+    tip.style.left = `${Math.max(8, x)}px`;
+    tip.style.top = `${Math.max(8, y)}px`;
+  };
+  const show = (key, keep) => {
+    const inside = html(key, keep);
+    if (!inside) { hide(); return; }
+    shown = key;
+    kept = keep;
+    tip.innerHTML = inside;
+    tip.classList.toggle('kept', keep);
+    tip.hidden = false;
+    tip.scrollTop = 0;
+    place();
+  };
   const rowAt = (e) => e.target.closest?.('[data-way]');
   box.addEventListener('mousemove', (e) => {
     if (kept) return;
     at = { x: e.clientX, y: e.clientY };
     const key = rowAt(e)?.dataset.way || '';
-    if (!key) hideTip();
-    else if (key !== shown) showTip(key, false);
-    else placeTip();
+    if (!key) hide();
+    else if (key !== shown) show(key, false);
+    else place();
   });
-  box.addEventListener('mouseleave', () => { if (!kept) hideTip(); });
+  box.addEventListener('mouseleave', () => { if (!kept) hide(); });
   box.addEventListener('click', (e) => {
     const row = rowAt(e);
     if (!row || e.target.closest('a')) return;      // the name goes to the wiki
-    if (kept && shown === row.dataset.way) { hideTip(); return; }
+    if (kept && shown === row.dataset.way) { hide(); return; }
     at = { x: e.clientX, y: e.clientY };
-    showTip(row.dataset.way, true);
+    show(row.dataset.way, true);
   });
   box.addEventListener('focusin', (e) => {
     const row = rowAt(e);
     if (!row || kept || !e.target.matches(':focus-visible')) return;
     const r = row.getBoundingClientRect();
     at = { x: r.left + Math.min(r.width / 2, 200), y: r.top + r.height / 2 };
-    showTip(row.dataset.way, false);
+    show(row.dataset.way, false);
   });
-  box.addEventListener('focusout', () => { if (!kept) hideTip(); });
-  tip.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) hideTip(); });
-  document.addEventListener('pointerdown', (e) => { if (kept && !tip.contains(e.target) && !box.contains(e.target)) hideTip(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
-  $('.mg-scroll').addEventListener('scroll', () => { if (!kept) hideTip(); });
-  window.addEventListener('scroll', () => { if (!kept) hideTip(); });
-  window.addEventListener('hashchange', hideTip);
+  box.addEventListener('focusout', () => { if (!kept) hide(); });
+  tip.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) hide(); });
+  document.addEventListener('pointerdown', (e) => { if (kept && !tip.contains(e.target) && !box.contains(e.target)) hide(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+  scroller.addEventListener('scroll', () => { if (!kept) hide(); });
+  window.addEventListener('scroll', () => { if (!kept) hide(); });
+  window.addEventListener('hashchange', hide);
+  return { show, hide, state: () => [shown, kept] };
 }
 
+// the close button of a box a click holds open
+export const CLOSE = '<button type="button" class="mg-x" data-close title="Close (Esc)" aria-label="Close">&#215;</button>';
+
 function draw() {
-  const [was, wasKept] = [shown, kept];
-  hideTip();
+  const [was, wasKept] = tip.state();
+  tip.hide();
   byKey = new Map(data.entries.map((e) => [`${e.k}${e.id}`, e]));
   const all = lists(data.entries, data.jobs);
   const list = listNow(all);
@@ -363,7 +367,7 @@ function draw() {
     return `<section class="mg-group"><h3>${title} <span class="me-pg-n">${own.every((e) => e.h == null) ? own.length : `${got} / ${own.length}`}</span></h3>`
       + `${note ? `<p class="hint">${note}</p>` : ''}<ul class="mg-rows">${g.entries.map((e) => row(e, list)).join('')}</ul></section>`;
   }).join('') || `<p class="muted">${text ? 'Nothing by that name here' : chosen.onlyKey ? 'No important ones to show here' : chosen.onlyReady ? 'Nothing left to learn at your level' : chosen.show === 'have' ? 'None yet' : 'You have them all'}</p>`;
-  if (was && $(`#mg-list [data-way="${was}"]`)) showTip(was, wasKept);    // a fresh read does not close what you are reading
+  if (was && $(`#mg-list [data-way="${was}"]`)) tip.show(was, wasKept);   // a fresh read does not close what you are reading
 }
 
 // Drawn again only when something changed, so that what you read does not jump every half a minute
@@ -390,7 +394,9 @@ export async function refreshMagic(char) {
     if (res.status === 404) throw new Error('restart the monitor, it is older than this page');
     if (!res.ok || body.error) throw new Error(body.error || `HTTP ${res.status}`);
     if (!body.entries) return;
-    data = { ...body, job: char.job, sub: char.sub };
+    // where Trusts have a page of their own (with their pictures), they are not listed here as well
+    const apart = !!document.querySelector('[data-me-page="trusts"]');
+    data = { ...body, entries: apart ? body.entries.filter((e) => e.c !== 'trust') : body.entries, job: char.job, sub: char.sub };
     drawMagic();
   } catch (e) {
     if (n === asked && data?.char !== char.id) $('#mg-sum').textContent = `Could not read your magic: ${e.message || e}`;
@@ -430,5 +436,8 @@ export function setupMagic(words = {}) {
   $('#mg-q').addEventListener('input', () => { if (data) { drawn = ''; drawMagic(); } });
   // an item with no picture in this client: the plain scroll (a picture's error does not bubble: caught on the way down)
   $('#mg-list').addEventListener('error', (e) => { if (e.target.matches('img.mg-icon')) e.target.outerHTML = PLAIN_SCROLL; }, true);
-  setupTip();
+  tip = hoverBox('mg-tip', $('#mg-list'), $('.mg-scroll'), (key, keep) => {
+    const e = byKey.get(key);
+    return e ? tipHtml(e, areaName, keep, keyFor(e, current)) : '';
+  });
 }

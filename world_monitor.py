@@ -984,7 +984,8 @@ import world_monitor_walk as walk_info
 #          learn at my leve[l]")
 #   2.123.0 Magic page: the spells each job should learn first are starred "Important", with why in their box, and can be
 #          shown alone (user, 2026-12-27: "mark which spell is important to learn")
-VERSION = "2.123.0"
+#   2.123.1 No new functions: some of the Magic page's code was tidied
+VERSION = "2.123.1"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

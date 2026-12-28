@@ -18,7 +18,8 @@ import * as own from './me-own.js';
 const ASK_EVERY_MS = 30000;
 const KEY = `${KEYS}me-char:v1`;
 const PAGE_KEY = `${KEYS}me-page:v1`;
-const PAGES = ['overview', 'timeline', 'character', 'magic', 'maps', 'teleports', 'missions', 'quests'];
+const PAGES = ['overview', 'timeline', 'character', 'magic', 'maps', 'teleports', 'missions', 'quests',
+  ...own.MORE_PAGES];             // (what only one program has)
 
 // Quest and mission logs as the Japanese client names them (only the ones known for sure; the rest stay English)
 const LOG_JA = {
@@ -303,6 +304,7 @@ export function setupMe() {
   setupMagic(own.MAGIC_UNKNOWN);
   setupCharacter();
   setupTeleports();
+  own.setupPages();
   setupTimelineViews($('#lvt-show'));
   $('#me-head').addEventListener('change', (e) => {
     if (e.target.id !== 'me-char') return;
