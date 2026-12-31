@@ -232,6 +232,13 @@ export function keepNm(nm, f, done) {
   return true;
 }
 
+// The kept sizes of the panels, checked: { key: share of the board }. list / map: the left panel's width with the list or
+// the world map in it, right: the right list's, table: the table's beside the area map (all of the board's width), under:
+// the map's height while the table is under it (of the board's height). DOM-free (tested).
+export function savedSizes(o) {
+  return Object.fromEntries(['list', 'map', 'right', 'table', 'under'].map((k) => [k, o?.[k]]).filter(([, v]) => Number.isFinite(v) && v > 0 && v < 1));
+}
+
 // ------------------------------------------------------------------ state
 const saved = (() => {
   try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; }
@@ -259,6 +266,7 @@ export const S = {
   sort: Object.fromEntries(own.SORTS.map((table) => [table, savedSort(saved.sort?.[table])])),
   now: null, // the number button that is on (nms-own.js numbers), for this visit only
   side: saved.side === 'map' ? 'map' : 'list', // the left panel: the list of areas or the world map
+  sizes: savedSizes(saved.sizes), // the panels' sizes you dragged, as shares of the board (boardSizes)
   flipped: new Set(), // regions of that list you opened or closed by hand (nm-areas.js isOpen)
   checkError: '',
   events: [], // the NM log, oldest first (/api/nms/events)
@@ -306,7 +314,7 @@ export function youText(p, many, area, now) {
 
 export function store() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, ...own.ownSaved(), sort: S.sort, side: S.side }));
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, ...own.ownSaved(), sort: S.sort, side: S.side, sizes: S.sizes }));
   } catch { /* storage blocked: keep it for this visit only */ }
   window.dispatchEvent(new Event('wm-nm-filters')); // (the World map's "NMs here" counts with them: atlas-link.js)
 }
@@ -1389,21 +1397,31 @@ function clearSearch() {
 }
 
 // The board's three columns: the areas, the picked area (its square map with the table beside it) and the right list, in
-// px. boardW / boardH: the board's inner size; side: what the left panel shows. The map is as big as the height allows
-// while the table keeps its room beside it; where that would leave less than AREA_LEAST, the table goes under the map
-// (under). DOM-free (tested).
+// px. boardW / boardH: the board's inner size; side: what the left panel shows; mine: the sizes you dragged (savedSizes),
+// kept within what leaves every panel its least. Without one, the map is as big as the height allows while the table keeps
+// its room beside it. Where that would leave less than AREA_LEAST, the table goes under the map (under). DOM-free (tested).
 const AREA_CHROME = 38 + 2 + 16;      // the area panel's head, border and the map's padding
 export const AREA_LEAST = 280;
+const LEAST = { left: 180, right: 240, mid: 430, table: 220, map: 160 }; // (for sizes of your own)
 
-export function boardSizes(boardW, boardH, side = 'list') {
+export function boardSizes(boardW, boardH, side = 'list', mine = {}) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   const narrow = boardW < 1664; // (a window under 1700 px)
-  const left = side === 'map' ? clamp(boardW * 0.24, 330, 560) : narrow ? 250 : 280;
-  const right = clamp(boardW * 0.219, 330, 640);
-  const mid = boardW - left - right - 24; // (two gaps)
-  const beside = Math.round(Math.min(boardH - AREA_CHROME, mid - 18 - (narrow ? 370 : 430)));
-  const under = beside < AREA_LEAST && mid - 18 > beside;
-  return { left, right, under, area: under ? clamp(Math.min(mid - 18, (boardH - AREA_CHROME) * 0.56), 200, 900) : beside };
+  const leftKey = side === 'map' ? 'map' : 'list';
+  const room = boardW - 24 - LEAST.mid; // for the left and right panels (two gaps)
+  const left = mine[leftKey] ? clamp(mine[leftKey] * boardW, LEAST.left, Math.max(LEAST.left, room - LEAST.right))
+    : side === 'map' ? clamp(boardW * 0.24, 330, 560) : narrow ? 250 : 280;
+  const right = clamp(mine.right ? mine.right * boardW : clamp(boardW * 0.219, 330, 640), LEAST.right, Math.max(LEAST.right, room - left));
+  const inner = boardW - left - right - 24 - 18; // the area panel, without its border and the map's padding
+  const tall = boardH - AREA_CHROME;
+  const usual = narrow ? 370 : 430;
+  const table = mine.table ? Math.max(LEAST.table, mine.table * boardW) : usual;
+  const beside = Math.round(Math.min(tall, inner - Math.min(usual, table)));
+  const under = beside < AREA_LEAST && inner > beside;
+  let area = beside;
+  if (under) area = mine.under ? clamp(mine.under * boardH, LEAST.map, Math.min(inner, tall - 120)) : clamp(Math.min(inner, tall * 0.56), 200, 900);
+  else if (mine.table) area = clamp(inner - table, LEAST.map, tall);
+  return { left, right, under, area, table: inner - area };
 }
 
 // the three columns side by side, not the narrow windows' panels one under another (nms.css)
@@ -1411,24 +1429,94 @@ const onePage = () => getComputedStyle($('.nm-board')).getPropertyValue('--one-p
 
 function fitNmBoard() {
   const board = $('.nm-board');
-  if (!board || board.closest('.view')?.hidden) return;
+  if (!board || board.closest('.view')?.hidden) return null;
   const cs = getComputedStyle(board);
   const w = board.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = board.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   if (!onePage()) {
     board.classList.remove('under');
-    return;
+    return null;
   }
-  const { left, right, area, under } = boardSizes(w, h, S.side);
+  const size = boardSizes(w, h, S.side, S.sizes);
+  const { left, right, area, under } = size;
   board.style.setProperty('--left', `${left}px`);
   board.style.setProperty('--right', `${right}px`);
   board.style.setProperty('--am', `${area}px`);
   board.classList.toggle('under', under);
+  return { ...size, w, h };
+}
+
+// The bars in the gaps between the panels: drag one (or the arrow keys on it) to share the room between the panels at its
+// sides, double-click for the usual size. The sizes are kept as shares, so they fit another window too.
+const GRIPS = {
+  left: ['the areas', (at) => ({ key: S.side === 'map' ? 'map' : 'list', px: at.left, of: at.w, way: 1 })],
+  right: ['the right list', (at) => ({ key: 'right', px: at.right, of: at.w, way: -1 })],
+  map: ['the area map', (at) => (at.under ? { key: 'under', px: at.area, of: at.h, way: 1, down: true } : { key: 'table', px: at.table, of: at.w, way: -1 })],
+};
+
+function setupGrips() {
+  for (const [name, [what, read]] of Object.entries(GRIPS)) {
+    const el = document.createElement('div');
+    el.className = `nm-grip g-${name}`;
+    el.tabIndex = 0;
+    el.setAttribute('role', 'separator');
+    el.setAttribute('aria-label', `Size of ${what}`);
+    el.title = 'Drag to change the size (or the arrow keys); double-click for the usual size';
+    $(name === 'map' ? '.nm-area-body' : '.nm-board').append(el);
+    // d: how far the bar goes from where g says it was, in px
+    const move = (g, d) => {
+      S.sizes[g.key] = Math.max(1, g.px + d * g.way) / g.of;
+      return fitNmBoard();
+    };
+    // what it came to, once it stopped at the least of a panel, is what is kept
+    const keep = (g, at) => {
+      const now = at && read(at);
+      if (now?.key === g.key) S.sizes[g.key] = now.px / now.of;
+      S.sizes = savedSizes(S.sizes);
+      store();
+    };
+    let drag = null;
+    el.addEventListener('pointerdown', (e) => {
+      const at = e.button === 0 && fitNmBoard();
+      if (!at) return;
+      e.preventDefault(); // (no text gets selected)
+      el.setPointerCapture(e.pointerId);
+      drag = { g: read(at), x: e.clientX, y: e.clientY, at: null };
+      el.classList.add('dragging');
+    });
+    el.addEventListener('pointermove', (e) => {
+      const d = drag && (drag.g.down ? e.clientY - drag.y : e.clientX - drag.x);
+      if (d || drag?.at) drag.at = move(drag.g, d);
+    });
+    const end = () => {
+      if (drag?.at) keep(drag.g, drag.at);
+      drag = null;
+      el.classList.remove('dragging');
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('dblclick', () => {
+      const at = fitNmBoard();
+      if (!at) return;
+      delete S.sizes[read(at).key];
+      fitNmBoard();
+      store();
+    });
+    el.addEventListener('keydown', (e) => {
+      const at = fitNmBoard();
+      const g = at && read(at);
+      const d = g && { [g.down ? 'ArrowUp' : 'ArrowLeft']: -1, [g.down ? 'ArrowDown' : 'ArrowRight']: 1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      keep(g, move(g, d * (e.shiftKey ? 80 : 16)));
+    });
+  }
 }
 
 export function setupNms() {
   window.addEventListener('wm-lang', () => { if (S.cat) drawAll(); }); // EN / JA: draw again
   new ResizeObserver(fitNmBoard).observe($('.nm-board'));
+  setupGrips();
   $('#nm-q').addEventListener('input', (e) => { S.q = e.target.value; drawAll(); });
   $('#nm-exps').addEventListener('click', (e) => {
     const b = e.target.closest('[data-exp]');

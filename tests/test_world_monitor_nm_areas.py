@@ -25,7 +25,7 @@ SCRIPT = r"""
 globalThis.location = { hash: '', origin: 'http://here' };
 globalThis.window = new EventTarget();
 const { areaGroups, isOpen, areaListHtml, zoneCounts } = await import(process.argv[2]);
-const { boardSizes, AREA_LEAST } = await import(process.argv[3]);
+const { boardSizes, savedSizes, AREA_LEAST } = await import(process.argv[3]);
 const { setupAtlasLink } = await import(process.argv[4]);
 const nms = [{ zone: 1, kind: 'timed', up: 1 }, { zone: 1, kind: 'unused' }, { zone: 2, kind: 'quest' }, { zone: 3, kind: 'timed', up: 1 }, { zone: 4, kind: 'timed' }];
 const regions = { 1: 'Zulkheim', 2: 'Zulkheim', 3: 'Aragoneu', 4: '<Other>' };
@@ -69,6 +69,11 @@ console.log(JSON.stringify({
     isOpen('b', 'a', new Set(), true), isOpen('b', 'a', new Set(['b']), true)],
   counts: zoneCounts(nms, (n) => n.kind === 'timed'),
   sizes: [[1500, 541], [1884, 794], [2175, 981], [2808, 1348]].map((s) => boardSizes(...s)), low: boardSizes(1124, 541), map: boardSizes(1884, 794, 'map'), least: AREA_LEAST,
+  mine: { left: boardSizes(1884, 794, 'list', { list: 0.2 }), other: boardSizes(1884, 794, 'map', { list: 0.2 }), wide: boardSizes(1884, 794, 'list', { list: 0.9 }),
+    tiny: boardSizes(1884, 794, 'list', { list: 0.001, right: 0.001 }), right: boardSizes(1884, 794, 'list', { right: 0.3 }), table: boardSizes(1884, 794, 'list', { table: 0.35 }),
+    tableLeast: boardSizes(1884, 794, 'list', { table: 0.01 }), tableMost: boardSizes(1884, 794, 'list', { table: 0.9 }), under: boardSizes(1124, 541, 'list', { under: 0.4 }),
+    small: boardSizes(1124, 541, 'list', { table: 0.19 }) },
+  kept: savedSizes({ list: 0.2, right: 2, table: 'x', under: null, junk: 0.5 }), none: savedSizes(undefined),
   link: { before, strangers, told, shown: shown.length, opened },
 }));
 """
@@ -104,6 +109,16 @@ else:
             check(w - s["left"] - s["right"] - 24 - 18 - s["area"] >= 370, "the table keeps its room beside the map (%d px wide): %s" % (w, s))
         check(o["low"]["under"] and 200 <= o["low"]["area"] <= 900, "a small board: the table goes under the map: %s" % o["low"])
         check(o["map"]["left"] > o["sizes"][1]["left"] and o["map"]["right"] == o["sizes"][1]["right"], "with the world map the left column is wider")
+        m = o["mine"]
+        check(m["left"]["left"] == 377 and m["left"]["right"] == 413 and m["other"]["left"] == o["map"]["left"], "a left panel of your own width, for the list alone: %s" % m["left"])
+        check(m["wide"]["left"] + m["wide"]["right"] + 24 + 430 == 1884 and m["wide"]["right"] == 240, "as wide as it goes: the others keep their least: %s" % m["wide"])
+        check(m["tiny"]["left"] == 180 and m["tiny"]["right"] == 240, "and never under its own: %s" % m["tiny"])
+        check(m["right"]["right"] == 565 and m["right"]["left"] == 280, "a right list of your own width: %s" % m["right"])
+        check(abs(m["table"]["table"] - 659) <= 1 and m["tableLeast"]["area"] == 794 - 56 and m["tableMost"]["area"] == 160,
+              "the table beside the map: the map takes the rest, up to the board's height: %s" % [m["table"], m["tableLeast"], m["tableMost"]])
+        check(m["under"]["under"] and m["under"]["area"] == 216, "the map's height over the table: %s" % m["under"])
+        check(not m["small"]["under"] and m["small"]["area"] == 282, "a small table of your own stays beside the map where it fits: %s" % m["small"])
+        check(o["kept"] == {"list": 0.2} and o["none"] == {}, "kept sizes are checked: %s" % o["kept"])
         link = o["link"]
         check(link["before"] == 0 and link["strangers"] == 0, "nothing is told before the map says it is ready, and only its own word counts")
         check(link["told"] == [[{"wmSpot": {"zone": 5}}, "http://here"], [{"wmNmCounts": {"1": [1, 2]}}, "http://here"],

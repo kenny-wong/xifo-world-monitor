@@ -55,7 +55,7 @@
 .nm-pop-foot span { flex: 1; }
 
 /* ---- the board ---- */
-.nm-board { --one-page: 1; --left: 280px; --right: 413px; --am: 480px; flex: 1 0 440px; min-height: 440px; display: grid; gap: 12px; padding: 10px 18px 12px; grid-template-columns: var(--left) minmax(0, 1fr) var(--right); }
+.nm-board { position: relative; --one-page: 1; --left: 280px; --right: 413px; --am: 480px; flex: 1 0 440px; min-height: 440px; display: grid; gap: 12px; padding: 10px 18px 12px; grid-template-columns: var(--left) minmax(0, 1fr) var(--right); }
 .nm-board > * { min-width: 0; min-height: 0; }
 .nm-board .panel { overflow: hidden; }
 .nm-board .panel-head { flex: none; height: 38px; padding: 0 12px; }
@@ -100,7 +100,7 @@
 .nm-area .panel-head .seg:empty { border: 0; }
 .nm-area .panel-head .seg button { flex: none; white-space: nowrap; }
 #nm-floors .you { margin-left: 5px; }
-.nm-area-body { flex: 1; min-height: 0; display: flex; }
+.nm-area-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .nm-map { flex: none; width: calc(var(--am) + 16px); padding: 8px; }
 .nm-list { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); container: nm-list / inline-size; }
 .under .nm-area-body { flex-direction: column; }
@@ -166,6 +166,17 @@
   .ev-area { max-width: 160px; }
 }
 
+/* the bars that change the panels' sizes, in the gaps between them (setupGrips in nms.js) */
+.nm-board .nm-grip { position: absolute; z-index: 3; top: 10px; bottom: 12px; width: 12px; cursor: col-resize; touch-action: none; }
+.nm-grip.g-left { left: calc(18px + var(--left)); }
+.nm-grip.g-right { right: calc(18px + var(--right)); }
+.nm-board .nm-grip.g-map { top: 0; bottom: 0; left: calc(var(--am) + 11px); }
+.nm-grip::after { content: ""; position: absolute; left: 4px; top: calc(50% - 32px); width: 4px; height: 64px; border-radius: 2px; background: var(--line); transition: background .15s; }
+.nm-grip:is(:hover, :focus-visible, .dragging)::after { background: var(--accent); }
+.nm-grip:focus-visible { outline: none; }
+.under .nm-grip.g-map { top: calc(var(--am) + 11px); bottom: auto; left: 0; right: 0; width: auto; height: 12px; cursor: row-resize; }
+.under .nm-grip.g-map::after { left: calc(50% - 32px); top: 4px; width: 64px; height: 4px; }
+
 /* a window with little width: short words, so the row on top stays one row */
 @media (max-width: 1700px) { .nm-bar .long { display: none; } .nm-bar { gap: 6px; } .nm-num { padding: 0 9px; } }
 @media (min-width: 1151px) and (max-width: 1480px) {
@@ -186,6 +197,7 @@
   .nm-bar-end { flex: 0 1 auto; }
   .nm-pop { top: 50px; }
   .nm-board { --one-page: 0; flex: none; min-height: 0; grid-template-columns: 250px minmax(0, 1fr); }
+  .nm-board .nm-grip { display: none; }
   .nm-side { height: 0; min-height: 100%; } /* (as tall as the area beside it, whatever its list needs) */
   .nm-right { grid-column: 1 / -1; }
   .nm-area-body { flex-direction: column; }

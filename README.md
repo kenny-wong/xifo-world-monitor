@@ -94,6 +94,8 @@ times it killed you.
   goes back.
 - **To the World map and back.** **World map** above an area's map shows that area there. On the World map, right-click
   an area and choose **NMs here**, or use the same button on the area's card.
+- **Change the panels' sizes.** Drag the bar between two panels (or click it and use the arrow keys). Your sizes are
+  kept in your browser. Double-click a bar for the usual size. A narrow window has no bars: the panels are under each other.
 - **Sort the lists.** Click a column heading in the area's NMs, Up now or the NMs found by name: again for the other way
   round, a third time for the usual order.
 - **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as

@@ -989,7 +989,9 @@ import world_monitor_walk as walk_info
 #          the totals are small buttons that show only those NMs, a list of areas stands in the world map's place (List /
 #          Map), and Up now, or the picked NM's card, is on the right. World map: right-click an area, or use the button
 #          on its card, for its NMs
-VERSION = "2.124.0"
+#   2.125.0 NMs tab: drag the bar between two panels to change their sizes; kept in the browser (user, 2026-12-31: "can each
+#          pane size can be adjusted dynamically by user and it will be saved")
+VERSION = "2.125.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
