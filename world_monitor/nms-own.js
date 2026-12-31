@@ -3,13 +3,13 @@
 // is off, the timers nm_timers.lua saved), the Up now list, the times and chances under your RULES, and its words.
 // The words and sums of the states: nm-state.js.
 // (nms.js reads the names below while it loads, so this file uses nms.js's only inside its functions)
-import { regionJa, dual } from './lang.js';
+import { areaJa, dual, dualText, order, regionJa } from './lang.js';
 import { $, esc, fmt } from './me-format.js';
 import { featureMissing } from './monitor-state.js';
 import { countText, eventText, mapPixel, markSpots, nextUpdateIn, phLabel, popsBySpawn, stateRank, stateText, upNow, upSince, worldDeltas } from './nm-state.js';
 import { markHeads, sortRows } from './nm-sort.js';
 import { clock, levelText } from './nm-text.js';
-import { KIND_HELP, KIND_LABEL, S, addedCell, area, doneBox, drawAll, entryOf, isBeaten, keepNm, lostTo, nameCell, pickZone, ratesText, refreshNms, regionOf, rollsOf, sortValue as sharedSortValue, store, thText, zoneHtml, zoneName } from './nms.js';
+import { S, area, doneBox, drawAll, keepNm, markOf, nameCell, pickZone, ratesText, refreshNms, regionOf, rollsOf, sortValue as sharedSortValue, store, thText, zoneName } from './nms.js';
 
 export { eventText };
 
@@ -26,9 +26,8 @@ export const statsNote = (st) => `worked out as the map server does (family rank
 export const SORTS = ['area', 'up', 'found'];
 export const ownState = (saved) => ({
   live: null, // the newest /api/nms/live answer
-  upOnly: false,
   eventsReason: null, // why there is no log, when there is none
-  feed: saved.feed === 'log' ? 'log' : 'up', // (2.19.0) the lower panel: the Up now list or the NM log
+  feed: saved.feed === 'log' ? 'log' : 'up', // (2.19.0) the right panel: the Up now list or the NM log
   prevWorld: null, // each region's NM counts at the last drawing of the world map (for the +1 / -1 animation)
   worldSig: '', // the filters at that drawing: a change of filters is not animated
   anims: {}, // region -> { d: +n / -n, start: performance.now() } while its animation runs
@@ -40,82 +39,72 @@ export const ownSaved = () => ({ feed: S.feed });
 const stateOf = (i) => S.live?.states?.[i] || null;
 const wordsOf = (n) => stateText(stateOf(n.i), n.kind);
 const isUp = (n) => stateOf(n.i)?.s === 'up';
-export const shows = (n) => !S.upOnly || isUp(n); // (the "up now only" box)
+export const upCount = (list) => list.filter(isUp).length;
+// the picked area's table: what is up first, then what can pop, then the ones with a timer; by level within each
+export const rank = (n) => ({ up: 0, ready: 1, respawn: 2, cooldown: 2 }[stateOf(n.i)?.s] ?? 3);
 
-// ------------------------------------------------------------------ the Now column, and the times under your RULES
-export const STATE_COL = { key: 'now', label: 'Now' };
+// ------------------------------------------------------------------ the Now column
 export function stateCell(n) {
   const st = wordsOf(n);
-  return `<td class="${st.cls}">${esc(st.text)}</td>`;
+  return `<td class="now ${st.cls}">${esc(st.text)}</td>`;
 }
-// (after the spawn rule of the zone data: the one under your RULES)
-export const ruleCells = (n) => `<td class="rule yours${n.yours !== n.retail ? ' changed' : ''}" title="${esc(n.yours)}">${n.yours !== n.retail ? esc(n.yours) : '<span class="muted">same</span>'}</td>`;
+// (after the area's name in the NMs found by name)
+export function stateNote(n) {
+  const st = wordsOf(n);
+  return st.text ? `, <span class="${st.cls}">${esc(st.text)}</span>` : '';
+}
 // upFor: seconds it has been up (the Up now list only)
 export function sortValue(n, key, { upFor } = {}) {
   switch (key) {
     case 'now': return stateRank(stateOf(n.i));
-    case 'era': return n.retail;
-    case 'yours': return n.yours !== n.retail ? n.yours : null; // ("same" goes last)
     case 'upfor': return upFor;
     default: return null;
   }
 }
 
-// ------------------------------------------------------------------ tiles, releases and the live line
-export const TILE_ICONS = {
-  up: '<path d="M12 20V5M6 11l6-6 6 6"/>',
-  soon: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.8 2M9.5 2.5h5"/>',
-  ready: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.1"/><circle cx="15" cy="15" r="1.1"/><circle cx="15" cy="9" r="1.1"/><circle cx="9" cy="15" r="1.1"/>',
-  cool: '<path d="M7 3h10M7 21h10M8 3v2.5c0 2 4 4.5 4 6.5s-4 4.5-4 6.5V21M16 3v2.5c0 2-4 4.5-4 6.5s4 4.5 4 6.5V21"/>',
+// ------------------------------------------------------------------ the number buttons, releases and the live line
+const NOW = {
+  up: ['Up now', (st) => st.s === 'up', 'Spawned on your server'],
+  soon: ['Within an hour', (st) => st.s === 'respawn' && st.left < 3600, 'Their respawn timer ends within an hour'],
+  ready: ['Can pop', (st) => st.s === 'ready', 'Lottery NMs with no cooldown: kill the placeholder'],
+  cool: ['Cooling', (st) => st.s === 'cooldown', 'Lottery NMs a placeholder cannot roll yet'],
 };
-export function tiles(list) {
-  const c = { up: 0, soon: 0, ready: 0, cool: 0 };
-  for (const n of list) {
-    const st = stateOf(n.i);
-    if (!st) continue;
-    if (st.s === 'up') c.up += 1;
-    else if (st.s === 'respawn' && st.left < 3600) c.soon += 1;
-    else if (st.s === 'ready') c.ready += 1;
-    else if (st.s === 'cooldown') c.cool += 1;
-  }
-  const upAll = S.live?.counts?.up ?? c.up;
-  const upHidden = Math.max(0, upAll - c.up);
-  return [
-    // (the Up now tile opens the Up now list: every NM up, the filters' hidden ones too)
-    ['up', 'Up now', `${fmt(c.up)}${upHidden ? `<span class="t-of"> +${fmt(upHidden)}</span>` : ''}`,
-      upHidden ? `${fmt(upHidden)} more outside your filters: see the list` : 'spawned on your server: see the list',
-      { cls: ' t-act', attrs: ' data-act="up" role="button" tabindex="0" title="Show the list of every NM up now"' }],
-    ['soon', 'Within an hour', fmt(c.soon), 'their respawn timer ends'],
-    ['ready', 'Lottery: can pop', fmt(c.ready), 'no cooldown: kill the placeholder'],
-    ['cool', 'Lottery: cooling', fmt(c.cool), 'a placeholder cannot roll them yet'],
-  ];
+export function isNow(key, n) {
+  const st = stateOf(n.i);
+  return !!st && NOW[key][1](st);
+}
+export function numbers(list) {
+  return Object.entries(NOW).map(([key, [label, , title]]) => {
+    const n = list.filter((nm) => isNow(key, nm)).length;
+    const more = key === 'up' ? Math.max(0, (S.live?.counts?.up ?? n) - n) : 0;
+    return { key, label, n, title: `${title}${more ? `; ${fmt(more)} more are outside your filters, dimmed in the Up now list` : ''}` };
+  });
 }
 
 export const expOff = (e) => (e.on ? { title: '', html: '' }
   : { title: ' (not on your server)', html: ' <b class="exp-off" title="This release is switched off on your server">off</b>' });
 
+// the live line on the top row: a word or two, the rest when you point at it
 function drawLive() {
   const el = $('#nm-live');
+  const say = (cls, text, title) => {
+    if (el.textContent !== text) el.textContent = text;
+    el.title = title;
+    el.className = `nm-live ${cls}`;
+  };
   const l = S.live;
-  if (!l) { el.textContent = 'Reading...'; el.className = 'nm-live off'; return; }
+  if (!l) return say('off', 'Reading...', '');
   if (l.live?.ok && !l.live.stale) {
-    el.textContent = `NM timers: live from the game (${clock(l.live.age)} ago)`;
-    el.title = 'The map server writes the state of every NM every 10 s while this tab is open, from its memory.';
-    el.className = 'nm-live on';
-  } else if (l.server_up === false) {
-    const mode = l.mode === 2 ? 'real time: they keep running' : l.mode === 1 ? 'paused until the next start' : 'off: fresh timers at every start';
-    el.textContent = l.db_error ? 'NM timers: none (server stopped, game database not answering)' : `NM timers: saved (server stopped; ${mode})`;
-    el.title = l.db_error || '';
-    el.className = 'nm-live off';
-  } else if (featureMissing(l.features?.nm_status)) {
-    el.textContent = 'NM timers: saved only (no live NM state from this server)';
-    el.title = featureMissing(l.features.nm_status);
-    el.className = 'nm-live off';
-  } else {
-    el.textContent = l.live?.ok ? `NM timers: ${clock(l.live.age)} old, waiting for the map server` : 'NM timers: waiting for the map server (up to 10 s)';
-    el.title = '';
-    el.className = 'nm-live warn';
+    return say('on', 'Live', `NM timers: live from the game (${clock(l.live.age)} ago). The map server writes the state of every NM every 10 s while this tab is open, from its memory.`);
   }
+  if (l.server_up === false) {
+    if (l.db_error) return say('off', 'No timers', `The server is stopped and the game database does not answer: ${l.db_error}`);
+    const mode = l.mode === 2 ? 'they run in real time' : l.mode === 1 ? 'they are paused until the next start' : 'every start gives fresh timers';
+    return say('off', 'Saved timers', `The server is stopped. These are the timers it saved; ${mode}.`);
+  }
+  const missing = featureMissing(l.features?.nm_status);
+  if (missing) return say('off', 'Saved timers', `No live NM state from this server. ${missing}`);
+  return say('warn', 'Waiting', l.live?.ok ? `The NM timers are ${clock(l.live.age)} old, waiting for the map server.` : 'Waiting for the map server (up to 10 s).');
 }
 
 // ------------------------------------------------------------------ the world map: how many are up in each region
@@ -131,7 +120,7 @@ export function worldMarks(list) {
   }
   // (2026-12-03) a region whose NMs came up or went down since the last drawing gets a pulse, a floating +1 / -1 and
   // its count rolling to the new number. Only the game's changes: a change of filters redraws without them.
-  const sig = JSON.stringify([[...S.exps].sort(), [...S.kinds].sort(), S.q, S.upOnly, S.done]);
+  const sig = JSON.stringify([[...S.exps].sort(), [...S.kinds].sort(), S.q, S.now, S.done]);
   const deltas = sig === S.worldSig ? worldDeltas(S.prevWorld, byRegion) : {};
   S.worldSig = sig;
   S.prevWorld = byRegion;
@@ -150,7 +139,7 @@ export function worldMarks(list) {
     if (t.up) {
       const rr = r + 2.2 * k;
       // (all or nearly all up: a whole ring. An arc whose two ends almost meet has no settled centre, and the
-      // browser drew it off to one side, as with "up now only" where every NM shown is up)
+      // browser drew it off to one side, as with only the NMs up now shown)
       // (2.12.0) drawn twice, a light halo under the green, so it stands apart from Windurst's colour
       let ring;
       if (t.up / t.nms > 0.98) ring = (cls) => `<circle cx="${x}" cy="${y}" r="${rr.toFixed(1)}" class="${cls}"/>`;
@@ -205,14 +194,15 @@ export const logEmpty = (some) => S.eventsReason || (some ? 'Nothing of this kin
 export const popsOf = (events) => popsBySpawn(events);
 export const dropTo = (x) => (x.to ? ` <span class="muted">to ${esc(x.to)}${x.mine ? '' : ' (a bot)'}</span>` : '');
 
-// (2.19.0, user 2026-12-04: "add a list of every up NM across all regions") the right column's lower panel has two
+// (2.19.0, user 2026-12-04: "add a list of every up NM across all regions") the right panel has two
 // tabs: Up now (every NM up, grouped by region, the filters' hidden ones marked) and the NM log
+export const feedName = () => (S.feed === 'log' ? 'NM log' : 'Up now'); // (what Back on an NM's card goes back to)
 function drawFeed() {
   const tabs = $('#nm-feed-tabs');
   if (!tabs) return;
   const ups = upNow(S.cat.nms, S.live?.states, (n) => keepNm(n, { ...S, q: '' }, S.checklist), regionOf, zoneName);
-  const tab = (key, label, count) => `<button role="tab" data-feed="${key}" class="${S.feed === key ? 'on' : ''}" aria-selected="${S.feed === key}">${label} <span class="muted">${count}</span></button>`;
-  tabs.innerHTML = tab('up', 'Up now', fmt(ups.length)) + tab('log', 'NM log', S.events.length ? `last ${fmt(S.events.length)}` : '');
+  const tab = (key, label, count) => `<button type="button" role="tab" data-feed="${key}" class="${S.feed === key ? 'on' : ''}" aria-selected="${S.feed === key}">${label} <span class="muted">${count}</span></button>`;
+  tabs.innerHTML = tab('up', 'Up now', fmt(ups.length)) + tab('log', 'NM log', S.events.length ? fmt(S.events.length) : '');
   $('#nm-log-kinds').hidden = S.feed !== 'log';
   $('#nm-log').hidden = S.feed !== 'log';
   $('#nm-uplist').hidden = S.feed !== 'up';
@@ -235,7 +225,7 @@ function drawUpList(ups) {
   // (while the server is stopped, up for as long as it was up when the map server last wrote the NMs' state)
   const stopped = S.live?.server_up === false && S.live?.live?.time;
   const now = stopped ? S.live.live.time : Date.now() / 1000 + S.clockOff;
-  let html = '<table class="grid nm-up-table"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM</th><th class="num" data-sort="lvl">Lv</th><th data-sort="area">Area</th><th data-sort="how">How</th><th data-sort="added" title="The release it came with (Japan)">Added</th><th data-sort="now">Now</th><th data-sort="upfor" title="How long ago it came up (from the NM log)">Up for</th></tr></thead><tbody>';
+  let html = '<table class="grid nm-up-table"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM</th><th class="num" data-sort="lvl">Lv</th><th data-sort="area">Area</th><th class="now" data-sort="now">Now</th><th class="upfor" data-sort="upfor" title="How long ago it came up (from the NM log)">Up for</th></tr></thead><tbody>';
   // (2.85.0) sorted by a column: one list, without the region headings
   const upFor = (n) => {
     const since = upSince(S.events, n.i);
@@ -248,15 +238,14 @@ function drawUpList(ups) {
     if (!S.sort.up && u.region !== region) {
       region = u.region;
       const count = ups.filter((x) => x.region === region).length;
-      html += `<tr class="nm-up-region" data-region="${esc(region)}"><th colspan="8">${dual(region, regionJa(region))} <span class="muted">${fmt(count)}</span></th></tr>`;
+      html += `<tr class="nm-up-region" data-region="${esc(region)}"><th colspan="6">${dual(region, regionJa(region))} <span class="muted">${fmt(count)}</span></th></tr>`;
     }
     const st = stateText(u.st, n.kind);
     const up = upFor(n);
-    const cls = [n.i === S.sel ? 'sel' : '', u.hidden ? 'filtered' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
-    html += `<tr data-zone="${n.zone}" data-i="${n.i}" class="${cls}"${u.hidden ? ' title="Your filters (Added with / How they spawn / checklist) hide it on the maps and lists"' : ''}>`
-      + `<td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td>`
-      + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td><td class="${st.cls}">${esc(st.text)}</td>`
-      + `<td class="muted">${up != null ? esc(clock(up)) : ''}</td></tr>`;
+    const cls = [n.i === S.sel ? 'sel' : '', u.hidden ? 'filtered' : '', markOf(n)].filter(Boolean).join(' ');
+    html += `<tr data-zone="${n.zone}" data-i="${n.i}" class="${cls}"${u.hidden ? ' title="Your filters (Filters button, checklist) hide it on the maps and lists"' : ''}>`
+      + `<td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td><td class="area" title="${esc(dualText(zoneName(n.zone), areaJa(n.zone)))}">${esc(order(zoneName(n.zone), areaJa(n.zone))[0])}</td><td class="now ${st.cls}">${esc(st.text)}</td>`
+      + `<td class="upfor muted">${up != null ? esc(clock(up)) : ''}</td></tr>`;
   }
   html += '</tbody></table>';
   if (el.dataset.drawn !== html) { el.innerHTML = html; el.dataset.drawn = html; }
@@ -272,7 +261,7 @@ function tickNext() {
   const left = S.live.server_up === false ? null : nextUpdateIn(live, now);
   if (left == null) {
     el.className = 'nm-next off';
-    el.textContent = S.live.server_up === false ? 'map data: saved timers (server stopped)' : 'map data: waiting for the map server';
+    el.textContent = '';
     return;
   }
   const every = live.every || 10;
@@ -281,7 +270,7 @@ function tickNext() {
   el.className = 'nm-next on';
   el.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" class="nx-track"/>`
     + `<circle cx="8" cy="8" r="6" class="nx-fill" stroke-dasharray="${(ring * frac).toFixed(2)} ${ring.toFixed(2)}"/></svg>`
-    + `<span>${left > 0.5 ? `next map update in ${Math.ceil(left)} s` : 'updating...'}</span>`;
+    + `<span>${left > 0.5 ? `next in ${Math.ceil(left)} s` : 'updating'}</span>`;
   el.title = `The map server writes every NM's state every ${every} s; last at ${new Date(live.time * 1000).toLocaleTimeString()}.`;
   if (left <= 0.5 && now - S.lastForce > 2) {
     S.lastForce = now;
@@ -297,11 +286,6 @@ export function moved(i) {
   const st = stateOf(i);
   return st?.s === 'up' && st.x != null;
 }
-export function cardNote(list) {
-  const up = list.filter(isUp).length;
-  return up ? `, <b class="s-up">${up} up</b>` : '';
-}
-
 // The live marks on an area's small map (the region's cards): the dot of each up NM where it stands (its spawn dots are
 // left out), a small square where each of its placeholders does. Only for NMs with a spawn area on that map (the one
 // the card shows).
@@ -436,9 +420,8 @@ export function drawMore() {
 
 // checklistClick(e): a tick box in a list; sortBy(root, table): its column headers sort it
 export function setup({ checklistClick, sortBy }) {
-  $('#nm-up').addEventListener('change', (e) => { S.upOnly = e.target.checked; drawAll(); });
   sortBy($('#nm-uplist'), 'up');
-  // (2.19.0) the Up now / NM log tabs, the Up now tile, and an NM in the Up now list opens it on its map
+  // (2.19.0) the Up now / NM log tabs, and an NM in the Up now list opens it on its map
   const showFeed = (feed) => {
     S.feed = feed;
     store();
@@ -448,15 +431,6 @@ export function setup({ checklistClick, sortBy }) {
     const b = e.target.closest('[data-feed]');
     if (b) showFeed(b.dataset.feed);
   });
-  const upTile = (e) => {
-    const t = e.target.closest('[data-act="up"]');
-    if (!t || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
-    e.preventDefault();
-    showFeed('up');
-    $('.nm-log-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  };
-  $('#nm-tiles').addEventListener('click', upTile);
-  $('#nm-tiles').addEventListener('keydown', upTile);
   $('#nm-uplist').addEventListener('click', async (e) => {
     if (checklistClick(e)) return;
     const t = e.target.closest('tr[data-i]');

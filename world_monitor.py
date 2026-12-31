@@ -985,7 +985,11 @@ import world_monitor_walk as walk_info
 #   2.123.0 Magic page: the spells each job should learn first are starred "Important", with why in their box, and can be
 #          shown alone (user, 2026-12-27: "mark which spell is important to learn")
 #   2.123.1 No new functions: some of the Magic page's code was tidied
-VERSION = "2.123.1"
+#   2.124.0 NMs tab: a new layout with more room (user, 2026-12-31, from a player's ideas). The filters are behind a button,
+#          the totals are small buttons that show only those NMs, a list of areas stands in the world map's place (List /
+#          Map), and Up now, or the picked NM's card, is on the right. World map: right-click an area, or use the button
+#          on its card, for its NMs
+VERSION = "2.124.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

@@ -620,7 +620,25 @@ async function main() {
     if (ev.origin !== location.origin || ev.source !== window.parent) return;
     if (ev.data?.wmLang) setLanguage(ev.data.wmLang);
     if (ev.data?.wmSpot) showSpot(ev.data.wmSpot);
+    if (ev.data?.wmNmCounts) {
+      nmCounts = ev.data.wmNmCounts;
+      paintNmsHere();
+    }
   });
+  // "NMs here", in the right-click menu and on an area's card: opens the World monitor's NMs tab at that area. nmCounts:
+  // { area: [the NMs its filters show, all of them] }, told by the monitor's page
+  let nmCounts = null;
+  function nmsHereText(id) { // '' where the area has no NMs, or outside the monitor
+    const [shown, all] = nmCounts?.[id] || [0, 0];
+    return !all ? "" : shown === all ? tr("nmsHere", { n: all }) : tr("nmsHereOf", { n: shown, all });
+  }
+  const openNms = (id) => window.parent.postMessage({ wmNms: id }, location.origin);
+  function paintNmsHere() {
+    const b = $("nmsHere");
+    if (!b || state.selected == null) return;
+    b.textContent = nmsHereText(state.selected);
+    b.parentElement.hidden = !b.textContent;
+  }
   window.addEventListener("storage", (ev) => { if (ev.key === LANG_KEY && ev.newValue) setLanguage(ev.newValue); });
 
   // ---- filters ----
@@ -1012,7 +1030,7 @@ async function main() {
     closeLightbox();
     live?.leaveMe?.(); // the view stays on the spot, not on you
     select(null);
-    pin = s;
+    pin = s.map != null ? s : null; // (an area without a spot: from the NMs tab)
     select(z.id);
     const idx = (gameMaps?.[z.id] || []).findIndex((f) => f.map === s.map);
     if (idx < 0) return;
@@ -1169,6 +1187,7 @@ async function main() {
         ${z.released ? `<dt>${esc(tr("added"))}</dt><dd>${esc(z.released)}</dd>` : ""}
         <dt>${esc(tr("onMap"))}</dt><dd>${where}</dd>
       </dl>
+      <p class="actions" hidden><button type="button" class="btn" id="nmsHere" title="${esc(tr("nmsHereHint"))}"></button></p>
       ${routeSection()}
       ${mapSection(z)}
       ${lib.ok ? lib.areaSection(z) : ""}
@@ -1182,6 +1201,8 @@ async function main() {
     paint($("infoBody"));
     $("info").hidden = false;
     $("zoomTo").addEventListener("click", () => flyToZone(z));
+    $("nmsHere").addEventListener("click", () => openNms(z.id));
+    paintNmsHere();
     const floors = gameMaps?.[z.id] || [];
     const card = { z, floors, shown: 0, data: null };
     infoCard = card;
@@ -2702,7 +2723,7 @@ async function main() {
   drawMinimap();
 
   trip = setupTrip({
-    viewer, mapEl, byId, graph, keys: mobsData?.keys, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox, look,
+    viewer, mapEl, byId, graph, keys: mobsData?.keys, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox, look, nmsHereText, openNms,
     shown: () => state.exps,
     showPin: (p) => {
       tripPin = p;

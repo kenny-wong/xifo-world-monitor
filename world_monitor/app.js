@@ -5,7 +5,8 @@ import { refreshAi } from './ai.js';
 import { refreshActivity, setupActivity } from './activity.js';
 import { refreshParty, setupParty } from './party.js';
 import { clock } from './nm-text.js';
-import { refreshNms, setNmPlayers, setupNms } from './nms.js';
+import { nmCounts, refreshNms, setNmPlayers, setupNms } from './nms.js';
+import { setupAtlasLink } from './atlas-link.js';
 import { drawAreas as drawAreaPanel, inPlace, placeLabel, rateOf } from './area-panel.js';
 import { youOrLast } from './areas.js';
 import { featureMissing, worldAsker } from './monitor-state.js';
@@ -308,7 +309,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.123.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.124.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -437,27 +438,10 @@ const tellFrame = (f) => { if (f.getAttribute('src')) f.contentWindow?.postMessa
 for (const f of frames) f.addEventListener('load', () => tellFrame(f));
 window.addEventListener('wm-lang', () => { drawAll(); frames.forEach(tellFrame); });
 
-// a quest guide's map square: the World map opens the area with the spot marked (the atlas says when it is ready)
-let atlasReady = false;
-let spot = null;
-const sendSpot = () => {
-  if (!spot || !atlasReady) return;
-  $('#atlas-frame').contentWindow.postMessage({ wmSpot: spot }, location.origin);
-  spot = null;
-};
-window.addEventListener('message', (e) => {
-  if (e.origin !== location.origin || e.source !== $('#atlas-frame')?.contentWindow || !e.data?.wmReady) return;
-  atlasReady = true;
-  sendSpot();
-});
-window.addEventListener('wm-map-spot', (e) => {
-  spot = e.detail;
-  showTab('map');
-  saveView();
-  sendSpot();
-});
+// the World map: a quest guide's map square or an area opens there, and an area's NMs open here (atlas-link.js)
+setupAtlasLink({ frame: $('#atlas-frame'), showMap: () => { showTab('map'); saveView(); }, counts: nmCounts });
 
-// (2.102.0) an NM named in the item box of the Character page: the NMs tab with its card (nms.js picks it)
+// (2.102.0) an NM named in the item box of the Character page: the NMs tab with its card (nms.js picks it); or an area's NMs, from the World map
 window.addEventListener('wm-open-nm', () => { showTab('nms'); saveView(); refreshTab(); });
 
 // a typed address or a link with another #tab= switches tabs too

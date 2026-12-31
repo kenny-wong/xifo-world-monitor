@@ -8,6 +8,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="icon-16.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="nms.css">
 <link rel="stylesheet" href="lan.css">
 <link rel="stylesheet" href="magic.css">
 </head>
@@ -162,75 +163,76 @@
 </div>
 
 <div class="view view-nms" data-view="nms" hidden>
-  <section id="nm-tiles" class="tiles" aria-label="NM totals"></section>
+  <!-- (2.124.0, user 2026-12-31, from ideas of a player) one row on top, the filters behind a button; the areas | the picked
+       area's map with its NMs beside it | what is up now, or the picked NM's card. Layout: nms.css -->
   <div class="nm-bar">
     <input id="nm-q" type="search" placeholder="Find an NM or family..." aria-label="Find an NM">
-    <label class="check"><input type="checkbox" id="nm-up"> up now only</label>
-    <span class="nm-done-wrap"><span class="hint">Checklist:</span> <span id="nm-done" class="seg" role="group" aria-label="Checklist: show"></span></span>
-    <span id="nm-you" class="nm-you" hidden></span>
-    <span id="nm-check-msg" class="nm-check-msg" role="alert" hidden></span>
-    <span id="nm-vclock" class="nm-vclock" title="Vana'diel time: some NMs and placeholders come out only in certain game hours. A game hour is 2 min 24 s.">Vana'diel --:--</span>
-    <span id="nm-live" class="nm-live off" role="status">Reading...</span>
-  </div>
-  <!-- (2026-12-03, kenny-wong: "the big map can be reduced and show more mini map, and better not much scroll"; layout
-       B3 picked from drawn options) the filters in two short rows, their help on hover -->
-  <div class="nm-exps-row"><span class="hint nm-flabel" title="Release dates in Japan; your server's are on at first. Click to show or hide, Ctrl+click for one only, Shift+click for the world as of that release.">Added with</span>
-    <div id="nm-exps" class="exp-chips" role="group" aria-label="Expansions"></div></div>
-  <div class="nm-kinds-row"><span class="hint nm-flabel" title="Click to show or hide, Ctrl+click for one kind only.">How they spawn</span>
-    <div id="nm-kinds" class="seg wrap" role="group" aria-label="How they spawn"></div></div>
-  <!-- (2.20.0, user 2026-12-04: "re organize the layout in NM", option A picked from drawn options: like the Bots tab)
-       the world and its region's maps | the area's map with its NMs beside it, the Up now list / NM log under them |
-       the picked NM in a closable panel at the right that opens when an NM is clicked -->
-  <main class="nm-board">
-    <div class="nm-col nm-col-world">
-      <section class="panel nm-world">
-        <div class="panel-head"><h2 title="The game's world map: bubble = NMs of a region (up now / all when some are up), green arc = up now. A bubble pulses with +1 / -1 when NMs there come up or go down.">Vana'diel</h2>
-          <div class="legend nm-legend" aria-label="Colours">
-            <span><i class="swatch s-up"></i>up</span><span><i class="swatch s-soon"></i>&lt; 1 h</span>
-            <span title="lottery NM: its placeholder can pop it"><i class="swatch s-ready"></i>can pop</span><span title="respawn later, or a cooldown runs"><i class="swatch s-wait"></i>later</span>
-            <span><i class="swatch s-none"></i>no timer</span>
-            <span title="an NM that is up: its dot, ringed, stands where it is now (live, every 10 s); otherwise dots mark its spawn areas"><i class="now-key"></i>NM now</span>
-            <span title="where a lottery NM's placeholders stand now (live, every 10 s); kill one to give the NM a chance"><i class="ph-key"></i>placeholder now</span>
-          </div>
-          <span id="nm-next" class="nm-next off" role="timer" aria-live="off"></span></div>
-        <div id="nm-worldmap" class="nm-worldmap"></div>
-        <div id="nm-nations" class="legend nm-nations" aria-label="Nation colours"></div>
-      </section>
-      <section class="panel nm-region">
-        <div class="panel-head"><h2 id="nm-region-title">Region</h2><span class="hint">the game's own maps</span></div>
-        <div id="nm-areas" class="nm-cards scroll"></div>
-      </section>
+    <button id="nm-filter" class="nm-btn" type="button" aria-expanded="false" aria-controls="nm-pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M7 12h10M10 18h4"/></svg>Filters <span id="nm-filter-sum" class="muted"></span></button>
+    <div id="nm-pop" class="nm-pop" role="dialog" aria-label="Filters" hidden>
+      <h3>Added with</h3>
+      <p class="hint">Release dates in Japan; your server's are on at first. Click to show or hide, Ctrl+click for one only, Shift+click for the world as of that release.</p>
+      <div id="nm-exps" class="exp-chips" role="group" aria-label="Releases"></div>
+      <h3>How they spawn</h3>
+      <p class="hint">Click to show or hide, Ctrl+click for one kind only.</p>
+      <div id="nm-kinds" class="seg wrap" role="group" aria-label="How they spawn"></div>
+      <div class="nm-pop-foot"><span id="nm-pop-sum" class="muted" role="status"></span><button id="nm-usual" class="nm-btn" type="button">Usual filters</button><button id="nm-pop-close" class="nm-btn" type="button">Done</button></div>
     </div>
-    <div class="nm-col nm-col-main">
-      <section class="panel nm-area">
-        <div class="panel-head"><h2 id="nm-area-title">Pick an area</h2><div id="nm-floors" class="seg" role="group" aria-label="Maps of this area"></div></div>
-        <div class="nm-area-body">
-          <div id="nm-map" class="nm-map"></div>
-          <div class="nm-list">
-            <div class="nm-list-head"><h3>NMs here <span class="muted" id="nm-count"></span></h3><span class="hint">times under your RULES</span></div>
-            <div class="scroll nm-table-scroll">
-              <table id="nm-table" class="grid">
-                <thead><tr><th data-sort="done" class="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM</th><th data-sort="lvl" class="num">Lv</th><th data-sort="how">How</th><th data-sort="ph" title="A lottery NM's placeholder: kill it to roll for the NM">Placeholder</th><th data-sort="added" title="The release it came with (Japan)">Added</th><th data-sort="now">Now</th><th data-sort="where" title="Grid square on the map">Where</th><th data-sort="era" title="How it spawns by the zone data's own values for the era the server plays, before your RULES (not always retail today)">Era default</th><th data-sort="yours" title="How it spawns with your RULES (Timed NM wait, lottery chance and cooldown)">Yours</th></tr></thead>
-                <tbody></tbody>
-              </table>
-            </div>
+    <span id="nm-done" class="seg" role="group" aria-label="Checklist: show"></span>
+    <div id="nm-nums" class="nm-nums" role="group" aria-label="Show only"></div>
+    <span id="nm-check-msg" class="nm-check-msg" role="alert" hidden></span>
+    <div class="nm-bar-end">
+      <span id="nm-you" class="nm-you" hidden></span>
+      <span id="nm-vclock" class="nm-vclock" title="Vana'diel time: some NMs and placeholders come out only in certain game hours. A game hour is 2 min 24 s.">Vana'diel --:--</span>
+      <span id="nm-live" class="nm-live off" role="status">Reading...</span>
+    </div>
+  </div>
+  <main class="nm-board">
+    <section class="panel nm-side">
+      <div class="panel-head"><h2><span id="nm-side-title">Areas</span> <span id="nm-side-count" class="muted"></span></h2><div id="nm-side" class="seg" role="group" aria-label="Areas as a list or a map"></div></div>
+      <div class="scroll nm-side-body">
+        <div id="nm-worldmap" class="nm-worldmap" title="The game's world map: bubble = NMs of a region (up now / all when some are up), green arc = up now. A bubble pulses with +1 / -1 when NMs there come up or go down." hidden></div>
+        <div id="nm-nations" class="legend nm-nations" aria-label="Nation colours" hidden></div>
+        <h3 id="nm-region-title" class="nm-region-title" hidden></h3>
+        <div id="nm-areas"></div>
+      </div>
+    </section>
+    <section class="panel nm-area">
+      <div class="panel-head"><h2 id="nm-area-title">Pick an area</h2><div id="nm-floors" class="seg" role="group" aria-label="Maps of this area"></div>
+        <button id="nm-to-map" class="nm-btn small" type="button" title="Shows this area on the World map tab" hidden>World map</button></div>
+      <div class="nm-area-body">
+        <div id="nm-map" class="nm-map"></div>
+        <div class="nm-list">
+          <div class="scroll nm-table-scroll">
+            <table id="nm-table" class="grid">
+              <thead><tr><th data-sort="done" class="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM <span class="muted" id="nm-count"></span></th><th data-sort="lvl" class="num">Lv</th><th data-sort="ph" class="ph" title="A lottery NM's placeholder: kill it to roll for the NM">Placeholder</th><th data-sort="now" class="now">Now</th><th data-sort="where" class="where" title="Grid square on the map">Where</th><th data-sort="how" class="how" title="How it spawns">How</th></tr></thead>
+              <tbody></tbody>
+            </table>
           </div>
+            <div class="legend nm-legend" aria-label="Colours">
+              <span><i class="swatch s-up"></i>up</span><span><i class="swatch s-soon"></i>&lt; 1 h</span>
+              <span title="lottery NM: its placeholder can pop it"><i class="swatch s-ready"></i>can pop</span><span title="respawn later, or a cooldown runs"><i class="swatch s-wait"></i>later</span>
+              <span><i class="swatch s-none"></i>no timer</span>
+              <span title="an NM that is up: its dot, ringed, stands where it is now (live, every 10 s); otherwise dots mark its spawn areas"><i class="now-key"></i>NM now</span>
+              <span title="where a lottery NM's placeholders stand now (live, every 10 s); kill one to give the NM a chance"><i class="ph-key"></i>placeholder now</span>
+              <span id="nm-next" class="nm-next off" role="timer" aria-live="off"></span>
+            </div>
         </div>
-      </section>
-      <div id="nm-split" class="nm-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Height of the Up now / NM log list"
-        title="Drag up or down to change the list's height (or the arrow keys); double-click for the usual size"></div>
+      </div>
+    </section>
+    <div class="nm-right">
       <section class="panel nm-log-panel">
         <!-- (2.19.0, user 2026-12-04) two tabs: every NM up now across all regions, and the NM log -->
-        <div class="panel-head"><div id="nm-feed-tabs" class="nm-feed-tabs" role="tablist" aria-label="Up now or NM log"></div>
-          <span id="nm-up-note" class="hint" hidden></span><div id="nm-log-kinds" class="seg" role="group" aria-label="NM log: show"></div></div>
+        <div class="panel-head"><div id="nm-feed-tabs" class="nm-feed-tabs" role="tablist" aria-label="Up now or NM log"></div></div>
+        <p id="nm-up-note" class="hint nm-feed-note" hidden></p>
+        <div id="nm-log-kinds" class="seg wrap nm-log-kinds" role="group" aria-label="NM log: show"></div>
         <div id="nm-uplist" class="nm-uplist scroll" aria-label="Every NM up now, by region" hidden></div>
         <ol id="nm-log" class="nm-log scroll" aria-label="What happened to NMs, newest first"></ol>
       </section>
+      <aside class="panel nm-pick" hidden aria-label="The picked NM">
+        <div class="panel-head"><button id="nm-pick-close" class="nm-btn small" type="button" title="Close the card (Esc)">Back</button></div>
+        <div id="nm-detail" class="nm-detail scroll"></div>
+      </aside>
     </div>
-    <aside class="panel nm-pick" hidden aria-label="The picked NM">
-      <button id="nm-pick-close" class="close" type="button" title="Close (Esc)" aria-label="Close">&times;</button>
-      <div id="nm-detail" class="nm-detail scroll"></div>
-    </aside>
   </main>
 </div>
 <!-- (2.34.0, user 2026-12-08: "I want the Map inside the tab of World monitor") the Vana'diel Atlas in a frame, loaded

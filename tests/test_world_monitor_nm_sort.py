@@ -32,8 +32,8 @@ table = html[html.index('<table id="nm-table"'):]
 table = table[:table.index("</thead>")]
 nms, own = read("world_monitor", "nms.js"), read("world_monitor", "nms-own.js")
 keys = re.findall(r'data-sort="(\w+)"', table)
-check(len(keys) == len(re.findall(r"<th[ >]", table)) >= 9, "every column of NMs here sorts: %s" % keys)
-keys += re.findall(r'data-sort="(\w+)"', nms + own) + re.findall(r"STATE_COL = \{ key: '(\w+)'", own)
+check(len(keys) == len(re.findall(r"<th[ >]", table)) >= 7, "every column of NMs here sorts: %s" % keys)
+keys += re.findall(r'data-sort="(\w+)"', nms + own)
 cases = {key for text in (nms, own) for key in re.findall(r"case '(\w+)':", re.search(r"function sortValue\(.*?\n\}", text, re.S).group())}
 check(set(keys) == cases, "each header's key has its value in a sortValue (nms.js, nms-own.js), and no more: %s" % sorted(set(keys) ^ cases))
 

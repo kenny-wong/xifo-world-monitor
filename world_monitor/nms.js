@@ -1,14 +1,16 @@
-// The "NMs" tab: every notorious monster on a sketch of Vana'diel (a bubble per region), on the game's own map of each
-// area (pictures read from your FFXI client by world_monitor_maps.py), and in a list with level, family and how it
-// spawns; the picked NM's card with its drops, your checklist, and the NM log.
+// The "NMs" tab: every notorious monster, by region and area (a list, nm-areas.js, or the world map with a bubble per
+// region), on the game's own map of each area (pictures read from your FFXI client by world_monitor_maps.py) and in a
+// table beside it; the picked NM's card with its drops, your checklist, and the NM log. One row on top: search, the
+// filters behind a button, the checklist and small numbers that filter too. Its layout: nms.css.
 // A shared file (core_files.json). What differs between the programs is in nms-own.js: what each knows about an NM's
-// state (a column, the marks on the maps, tiles, lines on the card), which chances and rules it shows, and the words.
+// state (a column, the marks on the maps, the number buttons, lines on the card), which chances and rules it shows, and the words.
 // /api/nms (every NM, asked once), /api/nms/events (the NM log), /api/nms/checklist, /api/nms/area (spawn areas on an
 // area's maps), /api/map (a map picture). Plain DOM and SVG.
 import { POS, WORLD_POS, EAST_POS, EAST_SKETCH, SHORT, NATION_TITLE, isCapital, isEast, landClass, nameAt, landOf, landsSvg, nationLegend, shieldPath, sheetFor, sheetButton, bindSheetButtons, regionOf as gameRegionOf, agoText, youMarkAway } from './areas.js';
 import { attachZoom, homeView, pictureTransform, project, zoomText } from './map-zoom.js';
 import { areaEn, areaJa, dual, dualText, lang, order, regionJa, regionLabel } from './lang.js';
 import { $, esc, fmt } from './me-format.js';
+import { areaGroups, areaListHtml, isOpen, zoneCounts } from './nm-areas.js';
 import { markHeads, nextSort, savedSort, sortRows } from './nm-sort.js';
 import { clock, levelText } from './nm-text.js';
 import * as own from './nms-own.js'; // (it uses this file's helpers too, inside its functions only)
@@ -255,7 +257,9 @@ export const S = {
   done: ['all', 'todo', 'beaten'].includes(saved.done) ? saved.done : 'all',
   // each table's sorted column, null: its own order (nm-sort.js)
   sort: Object.fromEntries(own.SORTS.map((table) => [table, savedSort(saved.sort?.[table])])),
-  split: saved.split > 0 && saved.split < 1 ? saved.split : null, // the bottom list's share of the board's height
+  now: null, // the number button that is on (nms-own.js numbers), for this visit only
+  side: saved.side === 'map' ? 'map' : 'list', // the left panel: the list of areas or the world map
+  flipped: new Set(), // regions of that list you opened or closed by hand (nm-areas.js isOpen)
   checkError: '',
   events: [], // the NM log, oldest first (/api/nms/events)
   newEvents: new Set(), // keys of events that came since the last drawing (they flash once)
@@ -302,14 +306,17 @@ export function youText(p, many, area, now) {
 
 export function store() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, ...own.ownSaved(), sort: S.sort, split: S.split }));
+    localStorage.setItem(STORE, JSON.stringify({ region: S.region, zone: S.zone, kinds: [...S.kinds], exps: [...S.exps], done: S.done, logKind: S.logKind, ...own.ownSaved(), sort: S.sort, side: S.side }));
   } catch { /* storage blocked: keep it for this visit only */ }
+  window.dispatchEvent(new Event('wm-nm-filters')); // (the World map's "NMs here" counts with them: atlas-link.js)
 }
 
 export const zoneName = (z) => S.cat?.zones[String(z)]?.name || areaEn(z); // (an area without NMs: the game client's name)
 export const zoneHtml = (z) => dual(zoneName(z), areaJa(z)); // both languages, the chosen one first
 export const regionOf = (z) => nmRegion(z, S.cat?.zones[String(z)]?.name);
-const shown = () => (S.cat ? S.cat.nms.filter((n) => own.shows(n) && keepNm(n, S, S.checklist)) : []);
+// the filters a new browser starts with: the releases that are on, and every way to spawn out in the world
+const usualExps = () => new Set(S.cat.expansions.filter((e) => e.on).map((e) => e.id));
+const usualKinds = () => new Set(S.cat.open_world);
 
 export const entryOf = (n) => S.checklist[n.key] || null;
 export const lostTo = (n) => isLost(entryOf(n), S.deaths[n.key]);
@@ -317,7 +324,7 @@ export const lostTo = (n) => isLost(entryOf(n), S.deaths[n.key]);
 export const markOf = (n) => (isBeaten(entryOf(n)) ? 'beaten' : lostTo(n) ? 'lost' : '');
 // class names in one text: the empty ones left out, each once
 const names = (...list) => [...new Set(list.filter(Boolean).flatMap((c) => c.split(' ')))].join(' ');
-export const nameCell = (n) => `<td class="nm-name">${esc(n.name)}${tallyHtml(entryOf(n), S.deaths[n.key])}</td>`;
+export const nameCell = (n, under = '', span = 1) => `<td class="nm-name"${span > 1 ? ` colspan="${span}"` : ''}>${esc(n.name)}${tallyHtml(entryOf(n), S.deaths[n.key])}${under}</td>`;
 export const doneBox = (n) => `<input type="checkbox" class="done-box" data-key="${esc(n.key)}"${isBeaten(entryOf(n)) ? ' checked' : ''} `
   + `aria-label="${esc(n.name)} beaten" title="${isBeaten(entryOf(n)) ? 'Beaten: untick to clear it (kills and drops)' : 'Tick when you have beaten it'}">`;
 
@@ -331,7 +338,6 @@ export function sortValue(n, key, more = {}) {
     case 'area': return order(zoneName(n.zone), areaJa(n.zone))[0]; // (the name shown first)
     case 'how': return KIND_LABEL[n.kind];
     case 'ph': return phText(n, true);
-    case 'added': return Date.parse(addedWhen(n, expOf(n.exp))?.date);
     case 'where': return more.where?.join(', ');
     default: return own.sortValue(n, key, more);
   }
@@ -369,42 +375,66 @@ export async function area(zone) {
   return S.areas[zone];
 }
 
-// ------------------------------------------------------------------ tiles
-function drawTiles(list) {
-  const icons = { ...NM_TILE_ICONS, ...own.TILE_ICONS };
-  // (more: a tile that does something: { cls, attrs })
-  const tile = ([icon, label, value, note, more]) => `<div class="tile has-icon${more?.cls ?? ''}"${more?.attrs ?? ''}>`
-    + `<svg class="t-icon ic-${icon}" viewBox="0 0 24 24" aria-hidden="true">${icons[icon]}</svg>`
-    + `<span class="t-label">${label}</span><span class="t-value">${value}</span><span class="t-note">${note}</span></div>`;
-  const beaten = beatenCount(list, S.checklist);
-  const areas = new Set(list.map((n) => n.zone)).size;
-  $('#nm-tiles').innerHTML = [
-    ['shown', 'NMs shown', fmt(list.length), `in ${fmt(areas)} areas`],
-    ['beaten', 'Beaten', `${fmt(beaten)}<span class="t-of"> / ${fmt(list.length)}</span>`, S.done === 'all' ? 'your checklist' : `showing ${S.done === 'todo' ? 'to do' : 'beaten'} only`],
-    ...own.tiles(list),
-  ].map(tile).join('');
+// ------------------------------------------------------------------ the row on top
+// puts html into el when it changed; the button you were on keeps the keyboard's focus
+function fill(el, html) {
+  if (el.dataset.drawn === html) return;
+  const at = el.contains(document.activeElement) ? Object.entries(document.activeElement.dataset)[0] : null;
+  el.innerHTML = html;
+  el.dataset.drawn = html;
+  if (at) [...el.querySelectorAll('button')].find((b) => b.dataset[at[0]] === at[1])?.focus({ preventScroll: true });
 }
 
-// the NMs tiles' icons (24 x 24 line drawings, tinted per tile in style.css: .t-icon.ic-<key>)
-const NM_TILE_ICONS = {
-  shown: '<path d="M12 3l8 4.5-8 4.5-8-4.5z"/><path d="M4 12l8 4.5 8-4.5M4 16.5L12 21l8-4.5"/>',
-  beaten: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.7 2.7L16.2 9.5"/>',
-};
+// The number buttons (nms-own.js numbers): how many NMs are up, seen lately ...; a click shows only those, a second one
+// all of them again. list: the NMs the filters and the checklist show.
+function drawNumbers(list) {
+  fill($('#nm-nums'), own.numbers(list).map(({ key, label, n, title }) =>
+    `<button type="button" class="nm-num c-${key}${S.now === key ? ' on' : ''}" data-now="${key}" aria-pressed="${S.now === key}" title="${esc(title)}. ${S.now === key ? 'Click to show all again' : 'Click to show only these'}">`
+    + `<b>${fmt(n)}</b> <span>${esc(label)}</span></button>`).join(''));
+}
 
-const DONE_LABEL = { all: 'All', todo: 'To do', beaten: 'Beaten' };
-function drawDone() {
-  $('#nm-done').innerHTML = Object.entries(DONE_LABEL).map(([k, label]) =>
-    `<button data-done="${k}" class="${S.done === k ? 'on' : ''}" aria-pressed="${S.done === k}">${label}</button>`).join('');
+// the checklist's buttons, with their numbers; list: the NMs the filters show
+function drawDone(list) {
+  const beaten = beatenCount(list, S.checklist);
+  const kills = list.reduce((sum, n) => sum + (entryOf(n)?.kills || 0), 0);
+  const parts = { all: ['All', list.length, 'Every NM of your filters'], todo: ['To do', list.length - beaten, 'The ones you have not beaten yet'],
+    beaten: ['Beaten', beaten, `The ones on your checklist, beaten ${fmt(kills)} time${kills === 1 ? '' : 's'} in all`] };
+  fill($('#nm-done'), Object.entries(parts).map(([k, [label, n, title]]) =>
+    `<button type="button" data-done="${k}" class="${S.done === k ? 'on' : ''}" aria-pressed="${S.done === k}" title="${title}">${label} <span class="muted">${fmt(n)}</span></button>`).join(''));
   const msg = $('#nm-check-msg');
   msg.textContent = S.checkError;
   msg.hidden = !S.checkError;
 }
 
+// What the Filters button says: how many releases and ways to spawn are on; marked when that is not the usual choice, so
+// hidden filters never hide NMs without a word. list: the NMs the filters show.
+function drawFilters(list) {
+  const exps = S.cat.expansions.filter((e) => S.exps.has(e.id)).length;
+  const kinds = S.cat.kinds.filter((k) => S.kinds.has(k)).length;
+  const same = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+  const usual = same(S.exps, usualExps()) && same(S.kinds, usualKinds());
+  const none = !exps || !kinds;
+  const b = $('#nm-filter');
+  b.classList.toggle('changed', !usual);
+  b.classList.toggle('none', none);
+  b.title = `Which releases and which ways to spawn are shown${usual ? '' : '. Not the usual choice'}`;
+  $('#nm-filter-sum').innerHTML = `${exps}/${S.cat.expansions.length}<span class="long"> releases</span> &middot; ${kinds}/${S.cat.kinds.length}<span class="long"> ways to spawn</span>`;
+  $('#nm-pop-sum').innerHTML = none ? '<b class="s-soon">Nothing is picked, so no NM is shown.</b>' : `${fmt(list.length)} NMs shown`;
+  $('#nm-usual').disabled = usual;
+}
+
+// opens or closes the filters; toButton: the keyboard's focus goes back to the button
+function showFilters(open, toButton = false) {
+  $('#nm-pop').hidden = !open;
+  $('#nm-filter').setAttribute('aria-expanded', String(open));
+  if (toButton) $('#nm-filter').focus();
+}
+
 function drawKinds() {
   const counts = {};
   for (const n of S.cat.nms) if (S.exps.has(n.exp)) counts[n.kind] = (counts[n.kind] || 0) + 1;
-  $('#nm-kinds').innerHTML = S.cat.kinds.map((k) =>
-    `<button data-kind="${k}" class="${S.kinds.has(k) ? 'on' : ''}" title="${esc(KIND_HELP[k])}">${esc(KIND_LABEL[k])} <span class="muted">${fmt(counts[k] || 0)}</span></button>`).join('');
+  fill($('#nm-kinds'), S.cat.kinds.map((k) =>
+    `<button type="button" data-kind="${k}" class="${S.kinds.has(k) ? 'on' : ''}" aria-pressed="${S.kinds.has(k)}" title="${esc(KIND_HELP[k])}">${esc(KIND_LABEL[k])} <span class="muted">${fmt(counts[k] || 0)}</span></button>`).join(''));
 }
 
 // ------------------------------------------------------------------ expansions: the game's own Japanese logos
@@ -414,10 +444,6 @@ export function addedWhen(n, exp) {
   if (n.added) return { date: n.added.date, update: n.added.update, source: n.added.source };
   return exp ? { date: exp.date, update: null, source: null } : null;
 }
-export const addedCell = (n) => {
-  const e = expOf(n.exp);
-  return e ? `${expLogo(e, 'exp-logo tiny')}<span class="exp-when">${esc(addedWhen(n, e).date)}</span>` : '';
-};
 const expLogo = (e, cls) => (e.logo
   ? `<img class="${cls}" src="/api/logo?exp=${e.id}&lang=${lang()}" alt="${esc(order(e.en, e.ja)[0])}" title="${esc(dualText(e.en, e.ja))}">`
   : `<span class="${cls} exp-text" title="${esc(dualText(e.en, e.ja))}">${esc(order(e.en, e.ja)[0])}</span>`);
@@ -425,12 +451,11 @@ const expLogo = (e, cls) => (e.logo
 function drawExps() {
   const counts = {};
   for (const n of S.cat.nms) if (S.kinds.has(n.kind)) counts[n.exp] = (counts[n.exp] || 0) + 1;
-  $('#nm-exps').innerHTML = S.cat.expansions.map((e) => {
+  fill($('#nm-exps'), S.cat.expansions.map((e) => {
     const off = own.expOff(e); // (a release that is switched off: words for its title and its count)
-    return `<button data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(dualText(e.en, e.ja))}, ${esc(e.date)}${off.title}">`
-      + `${expLogo(e, 'exp-logo')}<span class="exp-name">${esc(order(e.en, e.ja)[0])} <span class="exp-date">${esc(e.date)}</span></span>`
-      + `<span class="exp-count">${fmt(counts[e.id] || 0)} NMs${off.html}</span></button>`;
-  }).join('');
+    return `<button type="button" data-exp="${e.id}" class="exp-chip${S.exps.has(e.id) ? ' on' : ''}" aria-pressed="${S.exps.has(e.id)}" title="${esc(dualText(e.en, e.ja))}, ${esc(e.date)}${off.title}">`
+      + `${expLogo(e, 'exp-logo')}<span class="exp-count">${fmt(counts[e.id] || 0)}${off.html}</span></button>`;
+  }).join(''));
 }
 
 // ------------------------------------------------------------------ the world: a bubble per region
@@ -572,27 +597,75 @@ function dotsSvg(a, list, size) {
   return html;
 }
 
+// The left panel: the list of areas (nm-areas.js) or the world map with the picked region's area maps; while a name is
+// searched for, the NMs found in the place of the list or of those maps.
+async function drawSide(list) {
+  const map = S.side === 'map';
+  const q = S.q.trim();
+  fill($('#nm-side'), [['list', 'List', 'The areas by region'], ['map', 'Map', "The world map, and each area's own map"]].map(([k, label, title]) =>
+    `<button type="button" data-side="${k}" class="${S.side === k ? 'on' : ''}" aria-pressed="${S.side === k}" title="${title}">${label}</button>`).join(''));
+  $('#nm-side-title').textContent = q ? 'Found' : 'Areas';
+  $('#nm-side-count').textContent = fmt(q ? list.length : new Set(list.map((n) => n.zone)).size);
+  for (const id of ['#nm-worldmap', '#nm-nations']) $(id).hidden = !map;
+  $('#nm-region-title').hidden = !map || !!q;
+  if (map) drawWorld(list);
+  if (q) drawFound(list);
+  else if (map) await drawRegion(list);
+  else drawList(list);
+}
+
+const NOTHING = '<p class="empty">No NM fits what you picked.<br><button type="button" class="nm-btn" data-act="all">Show all</button></p>';
+
+function drawFound(list) {
+  const el = $('#nm-areas');
+  el.className = 'nm-found';
+  const found = sortRows(list, S.sort.found, sortValue); // (sorted before the cut at 300)
+  const rows = found.slice(0, 300).map((n) => `<tr data-zone="${n.zone}" data-i="${n.i}" class="${names(n.i === S.sel && 'sel', markOf(n))}">`
+    + `<td class="done">${doneBox(n)}</td>${nameCell(n, `<small title="${esc(dualText(zoneName(n.zone), areaJa(n.zone)))}">${esc(shortName(n.zone))}${own.stateNote(n)}</small>`, 2)}`
+    + `<td class="num">${levelText(n.lvl)}</td></tr>`).join('');
+  fill(el, list.length ? '<table class="grid"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th>'
+    + '<th data-sort="name">NM</th><th data-sort="area">Area</th><th class="num" data-sort="lvl">Lv</th></tr></thead>'
+    + `<tbody>${rows}</tbody></table>${list.length > 300 ? '<p class="empty">Only the first 300 are shown.</p>' : ''}` : NOTHING);
+  markHeads(el, S.sort.found);
+}
+
+const shortName = (z) => order(zoneName(z), areaJa(z))[0]; // (narrow places: the chosen language only)
+const upCount = (list) => own.upCount(list);
+
+function drawList(list) {
+  const el = $('#nm-areas');
+  el.className = 'nm-arealist';
+  const groups = areaGroups(list, { regionOf, landOf, upCount,
+    inOrder: (ids) => areaOrder(ids, (z) => S.cat.zones[String(z)], zoneName, regionOf) });
+  fill(el, areaListHtml(groups, {
+    open: (region) => isOpen(region, S.region, S.flipped, !!S.now),
+    zone: S.zone,
+    you: new Map(S.players.map((p) => [p.zone, p.seen != null ? 'last' : true])),
+    regionName: (r) => order(r, regionJa(r))[0],
+    regionTitle: (r) => dualText(r, regionJa(r)),
+    zoneName: shortName,
+    zoneTitle: (z) => dualText(zoneName(z), areaJa(z)),
+    landClass,
+    beaten: (nms) => beatenCount(nms, S.checklist),
+  }) || NOTHING);
+  if (S.listed === S.zone) return;
+  S.listed = S.zone; // another area was picked: its row into view, by the list's own scrolling only
+  const row = el.querySelector('.nl-zone.sel');
+  if (!row) return;
+  const box = el.closest('.scroll');
+  const [a, b] = [row.getBoundingClientRect(), box.getBoundingClientRect()];
+  if (a.top < b.top || a.bottom > b.bottom) box.scrollTop += a.top - b.top - (b.height - a.height) / 2;
+}
+
+// the picked region's areas, each with its small map
 async function drawRegion(list) {
   const el = $('#nm-areas');
-  const q = S.q.trim();
-  if (q) {
-    $('#nm-region-title').textContent = `Found: ${list.length} NM${list.length === 1 ? '' : 's'}`;
-    el.dataset.drawn = '';
-    el.style.gridTemplateColumns = ''; // (the mini maps' grid)
-    el.className = 'nm-found scroll';
-    const found = sortRows(list, S.sort.found, sortValue); // (sorted before the cut at 300)
-    el.innerHTML = list.length ? `<table class="grid"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM</th><th class="num" data-sort="lvl">Lv</th><th data-sort="area">Area</th><th data-sort="how">How</th><th data-sort="added">Added</th><th data-sort="${own.STATE_COL.key}">${own.STATE_COL.label}</th></tr></thead><tbody>${found.slice(0, 300).map((n) => {
-      return `<tr data-zone="${n.zone}" data-i="${n.i}" class="${isBeaten(entryOf(n)) ? 'beaten' : ''}${lostTo(n) ? ' lost' : ''}"><td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td><td>${zoneHtml(n.zone)}</td><td>${esc(KIND_LABEL[n.kind])}</td><td class="added">${addedCell(n)}</td>${own.stateCell(n)}</tr>`;
-    }).join('')}</tbody></table>` : '<p class="empty">No NM by that name with these filters.</p>';
-    markHeads(el, S.sort.found);
-    return;
-  }
   $('#nm-region-title').innerHTML = dual(S.region, regionJa(S.region));
-  el.className = 'nm-cards scroll';
+  el.className = 'nm-cards';
   const zones = {};
   for (const n of list) if (regionOf(n.zone) === S.region) (zones[n.zone] = zones[n.zone] || []).push(n);
   const ids = areaOrder(Object.keys(zones).map(Number), (z) => S.cat.zones[String(z)], zoneName, regionOf);
-  if (!ids.length) { el.innerHTML = '<p class="empty">No NMs here with these filters.</p>'; el.dataset.drawn = ''; el.style.gridTemplateColumns = ''; return; }
+  if (!ids.length) { fill(el, NOTHING); return; }
   // (every area's spawn data first, so the cards are drawn once, pictures and all: no flicker at each refresh)
   if (S.cat.maps_ok) await Promise.all(ids.filter((z) => S.cat.zones[String(z)]?.maps).map((z) => area(z).catch(() => null)));
   const html = ids.map((z) => {
@@ -606,18 +679,14 @@ async function drawRegion(list) {
     const thumb = S.cat.maps_ok && m
       ? `<img src="${mapUrl(m.file, true)}" alt="" loading="lazy"><svg viewBox="0 0 512 512" aria-hidden="true">${dotsSvg(a, zones[z], 9)}${youDots}</svg>`
       : '<span class="muted">no map</span>';
-    return `<button class="nm-card${z === S.zone ? ' sel' : ''}${you ? ' you-here' : ''}" data-zone="${z}">
+    return `<button type="button" class="nm-card${z === S.zone ? ' sel' : ''}${you ? ' you-here' : ''}" data-zone="${z}" title="${esc(dualText(zoneName(z), areaJa(z)))}">
       <div class="nm-thumb">${thumb}</div>
-      <span class="nm-card-name">${you ? (away ? '<span class="you away" title="You were here when you logged out">you</span> ' : '<span class="you" title="You are here">you</span> ') : ''}${zoneHtml(z)}</span>
-      <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${own.cardNote(zones[z])}</span>
+      <span class="nm-card-name">${you ? (away ? '<span class="you away" title="You were here when you logged out">you</span> ' : '<span class="you" title="You are here">you</span> ') : ''}${esc(shortName(z))}</span>
+      <span class="nm-card-note">${zones[z].length} NM${zones[z].length === 1 ? '' : 's'}${upCount(zones[z]) ? `, <b class="s-up">${fmt(upCount(zones[z]))} up</b>` : ''}</span>
       ${beaten ? `<span class="nm-card-done${beaten === zones[z].length ? ' all' : ''}">&#10003; ${beaten}/${zones[z].length} beaten</span>` : ''}</button>`;
   }).join('');
-  if (el.dataset.drawn !== html) { // (unchanged cards are left alone, pictures and all)
-    el.innerHTML = html;
-    el.dataset.drawn = html;
-  }
+  fill(el, html); // (unchanged cards are left alone, pictures and all)
   own.cardsDrawn(el, zones);
-  fitRegionCards();
 }
 
 // ------------------------------------------------------------------ the area: its map and its NMs
@@ -655,7 +724,8 @@ async function drawArea(list) {
   const z = S.zone;
   if (z == null) {
     $('#nm-area-title').textContent = 'Pick an area';
-    $('#nm-map').innerHTML = '<p class="empty">Click an area card (or an NM found by name) to see its map and NMs.</p>';
+    $('#nm-to-map').hidden = true;
+    $('#nm-map').innerHTML = '<p class="empty">Pick an area (or an NM found by name) to see its map and NMs.</p>';
     $('#nm-floors').innerHTML = '';
     $('#nm-table tbody').innerHTML = '';
     $('#nm-count').textContent = '';
@@ -665,14 +735,15 @@ async function drawArea(list) {
   // an NM picked from the NM log or by name is shown even when the filters hide it
   const picked = S.sel != null ? S.cat.nms[S.sel] : null;
   const keepPicked = picked && picked.zone === z && !list.includes(picked) ? [picked] : [];
-  const here = list.filter((n) => n.zone === z).concat(keepPicked).sort((a, b) => (a.lvl?.[0] ?? 999) - (b.lvl?.[0] ?? 999) || a.name.localeCompare(b.name));
+  const here = list.filter((n) => n.zone === z).concat(keepPicked).sort((a, b) => own.rank(a) - own.rank(b) || (a.lvl?.[0] ?? 999) - (b.lvl?.[0] ?? 999) || a.name.localeCompare(b.name));
+  $('#nm-to-map').hidden = false;
   $('#nm-area-title').innerHTML = zoneHtml(z);
   $('#nm-count').textContent = `${here.length}`;
   const a = S.cat.maps_ok ? await area(z) : { maps: [], spawns: [] };
   if (a.zone !== z && S.cat.maps_ok) return;
   if (!a.maps.some((m) => m.map === S.map)) S.map = a.maps[0]?.map ?? 0;
   $('#nm-floors').innerHTML = a.maps.length > 1
-    ? a.maps.map((m, k) => `<button data-map="${m.map}" class="${m.map === S.map ? 'on' : ''}">Map ${esc(m.label ?? String(k + 1))}`
+    ? a.maps.map((m, k) => `<button type="button" data-map="${m.map}" class="${m.map === S.map ? 'on' : ''}">Map ${esc(m.label ?? String(k + 1))}`
       + `${S.players.some((p) => p.zone === z && p.map === m.map) ? (S.players[0].seen ? ' <span class="you away" title="You were on this map when you logged out">last seen</span>' : ' <span class="you" title="You are on this map">you</span>') : ''}</button>`).join('') : '';
 
   const spawnsOf = {};
@@ -684,11 +755,13 @@ async function drawArea(list) {
   markHeads($('#nm-table'), S.sort.area);
   $('#nm-table tbody').innerHTML = rows.map((n) => {
     const where = gridsOf(n.i);
-    const cls = [n.i === S.sel ? 'sel' : '', isBeaten(entryOf(n)) ? 'beaten' : '', lostTo(n) ? 'lost' : ''].filter(Boolean).join(' ');
-    return `<tr data-i="${n.i}" class="${cls}"><td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td>`
-      + `<td title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td><td class="ph" title="${esc(phText(n))}">${esc(phText(n, true))}</td><td class="added">${addedCell(n)}</td>${own.stateCell(n)}`
-      + `<td>${esc(where.slice(0, 3).join(', '))}${where.length > 3 ? '...' : ''}</td><td class="rule" title="${esc(n.retail)}">${esc(n.retail)}</td>${own.ruleCells(n)}</tr>`;
-  }).join('') || `<tr><td colspan="${$('#nm-table').querySelectorAll('thead th').length}" class="empty">No NMs here with these filters.</td></tr>`;
+    const ph = phText(n, true); // (in a column of its own where there is room, else under the name: nms.css)
+    return `<tr data-i="${n.i}" class="${names(n.i === S.sel && 'sel', markOf(n))}"><td class="done">${doneBox(n)}</td>`
+      + `${nameCell(n, ph ? `<small class="ph-under" title="${esc(phText(n))}">placeholder: ${esc(ph)}</small>` : '')}<td class="num">${levelText(n.lvl)}</td>`
+      + `<td class="ph" title="${esc(phText(n))}">${esc(ph)}</td>${own.stateCell(n)}`
+      + `<td class="where" title="${esc(where.join(', '))}">${esc(where.slice(0, 2).join(', '))}${where.length > 2 ? '...' : ''}</td><td class="how" title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td></tr>`;
+  }).join('') || `<tr class="none"><td colspan="${$('#nm-table').querySelectorAll('thead th').length}" class="empty">${S.cat.nms.some((n) => n.zone === z)
+    ? 'No NM here fits what you picked.<br><button type="button" class="nm-btn" data-act="here">Show all NMs here</button>' : 'This area has no NMs.'}</td></tr>`;
 
   // the map
   const m = a.maps.find((mm) => mm.map === S.map);
@@ -1083,14 +1156,12 @@ function drawDetail(spawnsOf = {}) {
   lastSpawnsOf = spawnsOf;
   const el = $('#nm-detail');
   const n = S.sel != null ? S.cat?.nms[S.sel] : null;
-  // the picked NM's column opens only while an NM of the shown area is picked (its close button or Esc closes
-  // it); the map keeps its size, the middle column gets narrower
+  // the picked NM's card is in the place of the right list while an NM of the shown area is picked (Back or Esc closes
+  // it), so the map keeps its size
   const open = !!n && n.zone === S.zone;
-  const pick = el.closest('.nm-pick');
-  if (pick.hidden === open) {
-    pick.hidden = !open;
-    $('.nm-board').classList.toggle('picking', open);
-  }
+  $('.nm-pick').hidden = !open;
+  $('.nm-log-panel').hidden = open;
+  $('#nm-pick-close').innerHTML = `&larr; ${esc(own.feedName())}`;
   if (!open) { el.innerHTML = ''; delete el.dataset.nm; return; }
   const d = DETAILS[n.i];
   if (!d) loadDetail(n.i);
@@ -1187,7 +1258,7 @@ function drawYou() {
   const many = S.players.length > 1;
   el.hidden = !S.players.length;
   const html = S.players.map((p, k) => `<button class="nm-you-btn${p.seen ? ' away' : ''}" data-k="${k}" title="${p.seen ? `Show where ${esc(p.name)} was when you logged out` : `Show ${esc(p.name)}'s area and where ${many ? 'they are' : 'you are'} on its map`}">`
-    + `<span class="nm-you-dot" aria-hidden="true"></span>${esc(youText(p, many, zoneName(p.zone)))}</button>`).join('');
+    + `<span class="nm-you-dot" aria-hidden="true"></span><span>${esc(youText(p, many, zoneName(p.zone)))}</span></button>`).join('');
   if (el.dataset.drawn !== html) {
     el.innerHTML = html;
     el.dataset.drawn = html;
@@ -1197,19 +1268,37 @@ function drawYou() {
 export async function drawAll() {
   if (!S.cat) return;
   drawYou();
-  const list = shown();
-  drawTiles(list);
+  const fits = S.cat.nms.filter((n) => keepNm(n, { ...S, done: 'all' }, S.checklist)); // (the filters and the search)
+  const some = S.done === 'all' ? fits : fits.filter((n) => isBeaten(entryOf(n)) === (S.done === 'beaten'));
+  const list = S.now ? some.filter((n) => own.isNow(S.now, n)) : some;
+  drawFilters(fits);
   drawExps();
-  drawDone();
   drawKinds();
-  drawWorld(list);
+  drawDone(fits);
+  drawNumbers(some);
   drawLog();
   own.drawMore();
-  await drawRegion(list);
+  await drawSide(list);
   await drawArea(list);
 }
 
 const getJson = async (url) => (await fetch(url)).json();
+
+// the list of every NM, asked for once
+let catAsked = null;
+const getCat = () => {
+  catAsked ||= getJson('/api/nms').catch((e) => { catAsked = null; throw e; });
+  return catAsked;
+};
+
+// For the World map's "NMs here": { area: [NMs your filters show, all its NMs] } (nm-areas.js), read before this tab was
+// ever opened too. The search, the checklist and the number buttons do not count: opening an area from there leaves them.
+export async function nmCounts() {
+  const cat = S.cat || await getCat();
+  const exps = S.exps.size ? S.exps : new Set(cat.expansions.filter((e) => e.on).map((e) => e.id));
+  const kinds = S.kinds.size ? S.kinds : new Set(cat.open_world);
+  return zoneCounts(cat.nms, (n) => exps.has(n.exp) && kinds.has(n.kind));
+}
 
 export async function refreshNms() {
   const first = !S.cat && !S.loading;
@@ -1219,7 +1308,7 @@ export async function refreshNms() {
   // the list, the checklist, the log and what nms-own.js asks for are asked side by side: one after another, each waiting
   // for the one before, they added up on the tab's first open
   const [cat, checklist, log, more] = await Promise.allSettled([
-    first ? getJson('/api/nms') : null,
+    first ? getCat() : null,
     first ? getJson('/api/nms/checklist') : null,
     getJson(`/api/nms/events?since=${since}`),
     own.askMore(),
@@ -1231,12 +1320,12 @@ export async function refreshNms() {
       S.cat = cat.value;
       S.checklist = (checklist.status === 'fulfilled' && checklist.value.nms) || {};
       S.deaths = (checklist.status === 'fulfilled' && checklist.value.deaths) || {};
-      if (!S.kinds.size) S.cat.open_world.forEach((k) => S.kinds.add(k));
+      if (!S.kinds.size) S.kinds = usualKinds();
       if (S.zone != null) S.region = regionOf(S.zone);
       if (S.linkedNm) S.sel = S.cat.nms.find((n) => n.zone === S.zone && n.name === S.linkedNm)?.i ?? null;
-      if (!S.exps.size) S.cat.expansions.filter((e) => e.on).forEach((e) => S.exps.add(e.id));
+      if (!S.exps.size) S.exps = usualExps();
       openYourArea();
-      if (S.asked) { pickZone(S.asked.zone, S.asked.i); S.asked = null; }
+      if (S.asked) { openAsked(S.asked); S.asked = null; }
     }
     if (!S.cat) return;
     own.takeMore(more); // (throws when that failed)
@@ -1275,6 +1364,8 @@ export function pickZone(z, i = null) {
   S.picked = true;
   S.zone = z;
   S.region = regionOf(z);
+  if (S.now) S.flipped.delete(S.region); // (the area's region opens in the list)
+  else S.flipped.clear();
   S.sel = i;
   S.map = 0;
   if (i != null && S.areas[z]) {
@@ -1285,142 +1376,59 @@ export function pickZone(z, i = null) {
   drawAll();
 }
 
-// The world and area maps are square, so their sizes come from the board's size. The world map's column: 61.34% of the
-// board's height (the region's mini maps under it), at most 31% of its width. The area map at the top of the middle
-// column with the NM list beside it: 51.9% of the height (the list under it keeps the rest), and small enough that the
-// list keeps 360 px beside it while the picked NM's column is open. That column (23.66% of the window) pushes the
-// middle only on a board 1564 px or wider (narrower, it lies over the middle: style.css). boardW / boardH: the board's
-// inner size. feed: the share of the height you gave the list under it by dragging the bar above it, or null. DOM-free
-// (tested).
-const AREA_CHROME = 37 + 16 + 12; // the area panel's head and padding, the gap under it
-export const AREA_LEAST = 160;    // the smallest area map a drag leaves
-const FEED_LEAST = 90;            // and the shortest list: its tabs and a row or two
-
-// the list's share when the area map is made `area` px on a board boardH px high. DOM-free (tested).
-export function feedShare(boardH, area) {
-  const size = Math.max(AREA_LEAST, Math.min(area, boardH - AREA_CHROME - FEED_LEAST));
-  return (boardH - AREA_CHROME - size) / boardH;
+// an area (and an NM of it) named elsewhere in the page: shown whatever was searched for or picked here before
+function openAsked({ zone, i }) {
+  clearSearch();
+  S.now = null;
+  pickZone(zone, i ?? null);
 }
 
-export function boardSizes(boardW, boardH, feed = null) {
+function clearSearch() {
+  S.q = '';
+  $('#nm-q').value = '';
+}
+
+// The board's three columns: the areas, the picked area (its square map with the table beside it) and the right list, in
+// px. boardW / boardH: the board's inner size; side: what the left panel shows. The map is as big as the height allows
+// while the table keeps its room beside it; where that would leave less than AREA_LEAST, the table goes under the map
+// (under). DOM-free (tested).
+const AREA_CHROME = 38 + 2 + 16;      // the area panel's head, border and the map's padding
+export const AREA_LEAST = 280;
+
+export function boardSizes(boardW, boardH, side = 'list') {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
-  const world = clamp(Math.min(boardW * 0.31, boardH * 0.6134), 300, 760);
-  let area = feed == null
-    ? clamp(Math.min(boardH * 0.519, boardH - AREA_CHROME - 200), 260, 760) // (200: the feed)
-    : clamp(Math.min(boardH * (1 - feed) - AREA_CHROME, boardH - AREA_CHROME - FEED_LEAST), AREA_LEAST, 900);
-  const pick = boardW >= 1564 ? clamp((boardW + 36) * 0.2366, 460, 800) + 12 : 0;    // the picked NM's column, a gap
-  const room = boardW - world - 12 - pick - 16 - 360;                                       // a gap, the map's padding, the list
-  if (area > room) area = Math.min(area, Math.max(240, room)); // (never larger than asked)
-  return { world, area };
+  const narrow = boardW < 1664; // (a window under 1700 px)
+  const left = side === 'map' ? clamp(boardW * 0.24, 330, 560) : narrow ? 250 : 280;
+  const right = clamp(boardW * 0.219, 330, 640);
+  const mid = boardW - left - right - 24; // (two gaps)
+  const beside = Math.round(Math.min(boardH - AREA_CHROME, mid - 18 - (narrow ? 370 : 430)));
+  const under = beside < AREA_LEAST && mid - 18 > beside;
+  return { left, right, under, area: under ? clamp(Math.min(mid - 18, (boardH - AREA_CHROME) * 0.56), 200, 900) : beside };
 }
 
-// the region's mini maps: the number of columns and the map size
-// that show at least `want` cards without scrolling in a w x h box, the maps as big as that allows (more columns when
-// the size is the same, so the row is filled). chrome: a card's height besides its map (name, beaten line, padding,
-// border); a card is 14 px wider than its map. A box too small even for 56 px maps keeps 56 px ones and scrolls.
-// DOM-free (tested).
-export function cardFit(w, h, chrome, gap = 6, want = 8) {
-  let best = null;
-  for (let cols = 4; cols <= 10; cols++) {
-    const rows = Math.ceil(want / cols);
-    const size = Math.floor(Math.min((w - (cols - 1) * gap) / cols - 14, (h - (rows - 1) * gap) / rows - chrome));
-    if (!best || size >= best.size) best = { cols, size };
-  }
-  if (best.size < 56) return { cols: Math.max(1, Math.floor((w + gap) / (56 + 14 + gap))), size: 56 };
-  return best;
-}
+// the three columns side by side, not the narrow windows' panels one under another (nms.css)
+const onePage = () => getComputedStyle($('.nm-board')).getPropertyValue('--one-page').trim() === '1';
 
-// The mini map cards sized by cardFit from the cards as drawn (whether any has a beaten line) and the room the region
-// panel has under the world map; the narrow layout (one panel under another) keeps the stylesheet's own grid.
-function fitRegionCards() {
-  const el = $('#nm-areas');
-  if (!el) return;
-  const cards = el.classList.contains('nm-cards') ? el.querySelectorAll('.nm-card') : [];
-  const col = $('.nm-col-world');
-  if (!cards.length || !col || getComputedStyle(col).display === 'contents' || el.closest('.view')?.hidden) {
-    el.style.gridTemplateColumns = '';
-    return;
-  }
-  const cs = getComputedStyle(el);
-  const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  let chrome = 0;
-  for (const c of cards) chrome = Math.max(chrome, c.offsetHeight - (c.querySelector('.nm-thumb')?.offsetHeight || 0));
-  const { cols, size } = cardFit(w, h, chrome, parseFloat(cs.rowGap) || 6);
-  el.style.gridTemplateColumns = `repeat(${cols}, ${size + 14}px)`;
-}
-
-// the board's inner size, or null while the tab is hidden or the panels are one under another
-function boardRoom() {
+function fitNmBoard() {
   const board = $('.nm-board');
-  if (!board || board.closest('.view')?.hidden) return null;
+  if (!board || board.closest('.view')?.hidden) return;
   const cs = getComputedStyle(board);
   const w = board.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const h = board.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  return w < 900 ? null : { board, w, h }; // (narrower: the stylesheet's narrow layout)
-}
-
-function fitNmBoard() {
-  const room = boardRoom();
-  if (!room) return;
-  const { board, w, h } = room;
-  board.classList.toggle('nm-own-height', S.split != null);
-  const { world, area } = boardSizes(w, h, S.split);
-  const view = board.closest('.view-nms');
-  view.style.setProperty('--wm', `${world}px`);
-  view.style.setProperty('--am', `${area}px`);
-  fitRegionCards();
-}
-
-// the bar between the area panel and the list under it: drag it, or the arrow keys on it, to share the height between
-// them; a double click (or Enter) puts the usual size back. The share is kept, so it follows the window.
-function setupSplit() {
-  const bar = $('#nm-split');
-  // the area map as it is drawn now (the board may hold it narrower than asked)
-  const areaNow = () => $('#nm-map').offsetWidth - 16;
-  const sizeTo = (area) => {
-    const room = boardRoom();
-    if (!room) return;
-    S.split = feedShare(room.h, area);
-    fitNmBoard();
-  };
-  const reset = () => {
-    S.split = null;
-    store();
-    fitNmBoard();
-  };
-  let drag = null;
-  bar.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    drag = { y: e.clientY, area: areaNow() };
-    bar.setPointerCapture(e.pointerId);
-    bar.classList.add('dragging');
-  });
-  bar.addEventListener('pointermove', (e) => { if (drag && e.clientY !== drag.y) { drag.moved = true; sizeTo(drag.area + e.clientY - drag.y); } });
-  const end = () => {
-    if (drag?.moved) store(); // (a click alone changes nothing)
-    drag = null;
-    bar.classList.remove('dragging');
-  };
-  bar.addEventListener('pointerup', end);
-  bar.addEventListener('pointercancel', end);
-  bar.addEventListener('dblclick', reset);
-  bar.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') return reset();
-    const step = { ArrowUp: -24, ArrowDown: 24 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    sizeTo(areaNow() + step);
-    store();
-  });
+  if (!onePage()) {
+    board.classList.remove('under');
+    return;
+  }
+  const { left, right, area, under } = boardSizes(w, h, S.side);
+  board.style.setProperty('--left', `${left}px`);
+  board.style.setProperty('--right', `${right}px`);
+  board.style.setProperty('--am', `${area}px`);
+  board.classList.toggle('under', under);
 }
 
 export function setupNms() {
-  setupSplit();
   window.addEventListener('wm-lang', () => { if (S.cat) drawAll(); }); // EN / JA: draw again
   new ResizeObserver(fitNmBoard).observe($('.nm-board'));
-  new ResizeObserver(fitRegionCards).observe($('#nm-areas')); // the region panel's room changes
   $('#nm-q').addEventListener('input', (e) => { S.q = e.target.value; drawAll(); });
   $('#nm-exps').addEventListener('click', (e) => {
     const b = e.target.closest('[data-exp]');
@@ -1434,6 +1442,50 @@ export function setupNms() {
     store();
     drawAll();
   });
+  // the filters: a panel over the page, closed by its button, Done, Esc or a press elsewhere
+  $('#nm-filter').addEventListener('click', () => showFilters($('#nm-pop').hidden));
+  $('#nm-pop-close').addEventListener('click', () => showFilters(false, true));
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('#nm-pop').hidden && !e.target.closest('#nm-pop, #nm-filter')) showFilters(false);
+  });
+  $('#nm-usual').addEventListener('click', () => {
+    S.exps = usualExps();
+    S.kinds = usualKinds();
+    store();
+    drawAll();
+  });
+  $('#nm-nums').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-now]');
+    if (!b) return;
+    S.now = S.now === b.dataset.now ? null : b.dataset.now;
+    S.flipped.clear();
+    drawAll();
+  });
+  $('#nm-side').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-side]');
+    if (!b || b.dataset.side === S.side) return;
+    S.side = b.dataset.side;
+    store();
+    fitNmBoard();
+    drawAll();
+  });
+  // nothing fits: "Show all" puts the usual filters back; "Show all NMs here" adds what this area's NMs need to yours
+  const showAll = (here) => {
+    clearSearch();
+    S.now = null;
+    S.done = 'all';
+    const there = S.cat.nms.filter((n) => n.zone === S.zone);
+    const spawns = there.filter((n) => n.kind !== 'unused');
+    if (here) for (const n of spawns.length ? spawns : there) { S.exps.add(n.exp); S.kinds.add(n.kind); }
+    else { S.exps = usualExps(); S.kinds = usualKinds(); }
+    store();
+    drawAll();
+  };
+  $('.nm-board').addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'all' || act === 'here') showAll(act === 'here');
+  });
+  $('#nm-to-map').addEventListener('click', () => window.dispatchEvent(new CustomEvent('wm-map-spot', { detail: { zone: S.zone } })));
   $('#nm-done').addEventListener('click', (e) => {
     const b = e.target.closest('[data-done]');
     if (!b) return;
@@ -1464,12 +1516,15 @@ export function setupNms() {
     pickZone(Number(a.dataset.gotoZone), Number(a.dataset.gotoI));
   });
   // an NM named in the item box of the Character page: its card, once the list is here
-  window.addEventListener('wm-open-nm', (e) => { if (S.cat) pickZone(e.detail.zone, e.detail.i); else S.asked = e.detail; });
-  // closing the picked NM's column
+  // (or an area alone, from the World map)
+  window.addEventListener('wm-open-nm', (e) => { if (S.cat) openAsked(e.detail); else S.asked = e.detail; });
+  // closing the picked NM's card
   const closePick = () => { S.sel = null; drawAll(); };
   $('#nm-pick-close').addEventListener('click', closePick);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && S.sel != null && !$('.view-nms').hidden && !$('.nm-pick').hidden) closePick();
+    if (e.key !== 'Escape' || $('.view-nms').hidden) return;
+    if (!$('#nm-pop').hidden) showFilters(false, $('#nm-pop').contains(document.activeElement));
+    else if (S.sel != null && !$('.nm-pick').hidden) closePick();
   });
   // an item's details while the mouse is on it (drops and steal)
   $('#nm-detail').addEventListener('mousemove', showItemTip);
@@ -1505,8 +1560,8 @@ export function setupNms() {
     if (!g || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
     S.region = g.dataset.region;
-    S.q = '';
-    $('#nm-q').value = '';
+    S.flipped.clear();
+    clearSearch();
     store();
     drawAll();
   };
@@ -1514,6 +1569,17 @@ export function setupNms() {
   $('#nm-worldmap').addEventListener('keydown', pickRegion);
   $('#nm-areas').addEventListener('click', async (e) => {
     if (checklistClick(e)) return;
+    const r = e.target.closest('[data-list-region]')?.dataset.listRegion;
+    if (r) { // a region of the list: opened or closed (one at a time, but with a number button on)
+      if (S.now || r === S.region) S.flipped.has(r) ? S.flipped.delete(r) : S.flipped.add(r);
+      else {
+        S.region = r;
+        S.flipped.clear();
+        store();
+      }
+      drawAll();
+      return;
+    }
     const t = e.target.closest('[data-zone]');
     if (!t) return;
     const z = Number(t.dataset.zone);
@@ -1525,8 +1591,7 @@ export function setupNms() {
     const b = e.target.closest('[data-k]');
     const p = b && S.players[Number(b.dataset.k)];
     if (!p || !S.cat) return;
-    S.q = '';
-    $('#nm-q').value = '';
+    clearSearch();
     if (S.cat.maps_ok) await area(p.zone).catch(() => null);
     pickZone(p.zone);
     if (p.map != null && p.map !== S.map) {
@@ -1548,7 +1613,9 @@ export function setupNms() {
     S.sel = S.sel === i ? null : i;
     const sp = S.areas[S.zone]?.spawns.find((s) => s.i === i && s.map != null);
     if (S.sel != null && sp && sp.map !== S.map) S.map = sp.map;
-    drawAll();
+    drawAll().then(() => { // (one panel under another: the card is further down)
+      if (S.sel === i && !onePage()) $('.nm-pick').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   };
   attachZoom($('#nm-map'), () => VIEW, setView);
   $('#nm-map').addEventListener('click', select);

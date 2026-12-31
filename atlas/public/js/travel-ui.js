@@ -19,7 +19,7 @@ function gridOf(px, py) {
 }
 
 // ctx: viewer, mapEl, byId, graph, keys, exits, tr, esc, nameOf, extOf, spotAt(ev), flyToBox, showPin, clearAreaRoute,
-// closeInfo, look (look.js: the areas on the way stand out)
+// closeInfo, look (look.js: the areas on the way stand out), nmsHereText(area), openNms(area) (the menu's "NMs here")
 export function setupTrip(ctx) {
   const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
   let table = {}; // the area maps' scale and offsets, from the World monitor
@@ -71,9 +71,11 @@ export function setupTrip(ctx) {
     ev.preventDefault();
     const mark = ev.target.closest(".kp"); // an NM or key place: it stays bright on the way there
     $("tip").hidden = true; // the hover's words would show round the menu
+    const nms = ctx.nmsHereText(spot.zone);
     menu.innerHTML = `<p>${esc(spotName({ ...spot, grid: spot.grid || (spot.px != null ? gridOf(spot.px, spot.py) : "") }))}</p>`
       + `<button type="button" role="menuitem" data-act="to">${esc(tr("tripSuggest"))}</button>`
-      + `<button type="button" role="menuitem" data-act="from">${esc(tr("tripStartHere"))}</button>`;
+      + `<button type="button" role="menuitem" data-act="from">${esc(tr("tripStartHere"))}</button>`
+      + (nms ? `<button type="button" role="menuitem" data-act="nms" title="${esc(tr("nmsHereHint"))}">${esc(nms)}</button>` : "");
     menu.hidden = false;
     const r = menu.getBoundingClientRect();
     menu.style.left = `${Math.max(6, Math.min(window.innerWidth - r.width - 6, ev.clientX))}px`;
@@ -82,6 +84,10 @@ export function setupTrip(ctx) {
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (!act) return;
       closeMenu();
+      if (act === "nms") {
+        ctx.openNms(spot.zone);
+        return;
+      }
       const at = await placeOf(spot);
       if (act === "from") {
         st.from = at;

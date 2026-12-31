@@ -73,7 +73,7 @@ instead: every bot's level, jobs and last area.
 
 ### NMs
 
-![NMs tab: NMs up and to come on the map of Vana'diel, Gustav Tunnel's area map with its NMs and their placeholders, and every NM up now](docs/screenshots/nms.png)
+![NMs tab: the areas by region, Valkurm Dunes' map with its NMs beside it, and every NM up now](docs/screenshots/nms.png)
 
 Every notorious monster on Vana'diel's map and on each area's own map, filtered by expansion and by how it spawns.
 For each NM: its level, family, drops with the retail chance and yours (equipment with its level, and what each drop
@@ -86,9 +86,15 @@ placeholder rolls, and says why an NM left or how it came. Your checklist of bea
 you, your squad or your pet kill an NM, and each NM's card keeps its whole kill and drop history, and counts the
 times it killed you.
 
-- **The bottom list's height.** Drag the bar above Up now / NM log: up for a taller list and a smaller area map.
-  Double-click it for the usual size.
-- **Sort the lists.** Click a column heading in NMs here, Up now or the NMs found by name: again for the other way
+- **Pick an area.** The list on the left has every region and its areas, with how many NMs are there and how many are
+  up. **Map** shows the world map and each area's own map instead.
+- **Filters.** The **Filters** button opens the choice of expansions and of ways to spawn, and says how many are on.
+- **Up now, Within an hour, Can pop, Cooling.** Click one of these numbers to show only those NMs, again to show all.
+- **An NM's card.** Click an NM: its card opens on the right, in the place of Up now / NM log. The button on top, or Esc,
+  goes back.
+- **To the World map and back.** **World map** above an area's map shows that area there. On the World map, right-click
+  an area and choose **NMs here**, or use the same button on the area's card.
+- **Sort the lists.** Click a column heading in the area's NMs, Up now or the NMs found by name: again for the other way
   round, a third time for the usual order.
 - **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as
   Remapster's 2048 x 2048 maps, they are the pack's maps, the same as the game's map screen.

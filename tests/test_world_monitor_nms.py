@@ -1263,10 +1263,6 @@ const out = {
     page.keepNm({ exp: 'orig', kind: 'timed', name: 'Argus', species: 'bat', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: 'arg' }),
     page.keepNm({ exp: 'wotg', kind: 'timed', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }),
     page.keepNm({ exp: 'orig', kind: 'quest', name: 'Argus', i: 0 }, { exps: new Set(['orig']), kinds: new Set(['timed']), q: '' }),
-    (() => { Object.assign(page.S, { upOnly: true, live: { states: { 0: { s: 'respawn' }, 1: { s: 'up' } } } });
-      const shown = [page.shows({ i: 0 }), page.shows({ i: 1 })];
-      Object.assign(page.S, { upOnly: false, live: null });
-      return !shown[1] || shown[0] || !page.shows({ i: 0 }); })(),
   ],
   rates: [page.rateText(24), page.rateText(1.5), page.rateText(0.1), page.rateText(0.25)],
   rolls: [page.rollsMark({ rolls: [{}, {}] }), page.rollsMark({}), Math.round(page.atLeastOnce([10, 10]) * 10) / 10, page.atLeastOnce([25, 2.5]),
@@ -1318,12 +1314,13 @@ const out = {
     page.eventView({ e: 'spawn', lvl: 28 }, { kind: 'linked', yours: 'Appears at 03:00 and 15:00. Leaves after 3.5 minutes.' }),
     page.eventView({ e: 'spawn' }, { kind: 'forcepop', yours: 'at the ???: a pot of honey' }), page.eventView({ e: 'spawn', lvl: 9 }, { kind: 'quest' }),
     page.eventView({ e: 'spawn', lvl: 80 }, { kind: 'timed', has_how: true, yours: 'Once 1 min has passed, it comes out in sand storms. Leaves when it ends.' })],
-  split: [page.boardSizes(1764, 719, null), page.boardSizes(1764, 719, 0.6), page.boardSizes(1764, 719, 0.95), page.boardSizes(1764, 719, 0.01),
-    page.boardSizes(1100, 600, 0.3), page.feedShare(719, 311), page.feedShare(719, 40), page.feedShare(719, 5000),
-    page.boardSizes(1764, 719, page.feedShare(719, 300)).area],
-  board: [page.boardSizes(1764, 719), page.boardSizes(1884, 849), page.boardSizes(1100, 600), page.boardSizes(1000, 900),
-    page.boardSizes(2808, 1058)],
-  cards: [page.cardFit(631, 287, 36), page.cardFit(631, 287, 54), page.cardFit(631, 800, 36), page.cardFit(300, 100, 36)],
+  now: (() => {
+    const list = [0, 1, 2, 3, 4].map((i) => ({ i }));
+    page.S.live = { states: { 0: { s: 'up' }, 1: { s: 'respawn', left: 60 }, 2: { s: 'respawn', left: 9000 }, 3: { s: 'ready' }, 4: { s: 'cooldown' } }, counts: { up: 3 } };
+    const out = [page.numbers(list).map((x) => [x.key, x.n]), page.numbers(list)[0].title, page.isNow('up', { i: 9 }), list.map(page.rank), page.upCount(list)];
+    page.S.live = null;
+    return [...out, page.numbers(list).map((x) => x.n), page.stateNote({ i: 0, kind: 'timed' })];
+  })(),
   pops: (() => {
     const pop = { t: 100, e: 'ph', i: 7, roll: 'pop', ph: 'Rock Lizard' };
     const late = { t: 200, e: 'spawn', i: 7 };
@@ -1410,7 +1407,7 @@ console.log(JSON.stringify(out));
               "state: out of its game hours (2.67.0): %s" % o["hours"])
         check(o["readyUntil"]["text"] == "Can pop now, until 06:00 (24 min)", "state: can pop until its hours end: %s" % o["readyUntil"])
         check(o["vclock"] == ["07:58", "23:00"], "the Vana'diel clock: %s" % o["vclock"])
-        check(o["keep"] == [True, False, False, False], "filters: search, expansion, kind, up only")
+        check(o["keep"] == [True, False, False], "filters: search, expansion, kind")
         check(o["rates"] == ["24%", "1.5%", "0.1%", "0.25%"], "drop rates: %s" % o["rates"])
         check(o["rolls"][0].endswith('&times;2</span>') and o["rolls"][1] == "" and o["rolls"][2] == 19 and abs(o["rolls"][3] - 26.875) < 1e-9,
               "drops rolled twice: the x2 tag and the chance of at least one: %s" % o["rolls"][:4])
@@ -1478,20 +1475,11 @@ console.log(JSON.stringify(out));
                      "level 28: Appears at 03:00 and 15:00.", "called at the ???: a pot of honey", "level 9",
                      "level 80: Once 1 min has passed, it comes out in sand storms."],
               "eventView: how a spawn came about (timer, placeholder roll, its How words, ???, not known; How words before the timer): %s" % sp)
-        check(o["board"] == [{"world": 441, "area": 373}, {"world": 521, "area": 441}, {"world": 341, "area": 311},
-                             {"world": 310, "area": 302}, {"world": 649, "area": 549}],
-              "(2.22.0) boardSizes: the user's sizes as shares of the board (world map 61.34 %% of the height, at most 31 "
-              "%% of the width; area map 51.9 %% of the height), the NM list beside it at least 360 px (also while the picked "
-              "NM's column is open on a wide board); the user's own board 2808 x 1058 gives their 649 / 549: %s" % o["board"])
-        sp = o["split"]
-        check([b["area"] for b in sp[:4]] == [373, 223, 160, 463] and sp[4]["area"] == 355
-              and abs(sp[5] - 343 / 719) < 1e-9 and abs(sp[6] - 494 / 719) < 1e-9 and abs(sp[7] - 90 / 719) < 1e-9 and sp[8] == 300,
-              "(2.86.0) your own list height: the area map takes the rest, never under 160 px, the list never under 90 px "
-              "and the map never wider than the NM list beside it allows: %s" % sp)
-        check(o["cards"] == [{"cols": 5, "size": 104}, {"cols": 6, "size": 86}, {"cols": 4, "size": 139}, {"cols": 4, "size": 56}],
-              "(2.22.1) cardFit: 8 mini maps without scrolling, as big as the room allows (5 across rather than 4 for the "
-              "same size; 6 across when a beaten line makes the cards taller); a tall box keeps 4 across; too small a box "
-              "keeps 56 px maps and scrolls: %s" % o["cards"])
+        now = o["now"]
+        check(now[0] == [["up", 1], ["soon", 1], ["ready", 1], ["cool", 1]] and "2 more are outside your filters" in now[1]
+              and now[2] is False and now[3] == [0, 2, 2, 1, 2] and now[4] == 1,
+              "(2.124.0) the number buttons: up, back within an hour, can pop, cooling; the area's table has what is up first: %s" % now)
+        check(now[5] == [0, 0, 0, 0], "no live state: every number is 0: %s" % now[5:])
         check(o["pops"] == [True, False, False, False],
               "popsBySpawn: a placeholder pop goes with the NM's next spawn only, within 20 minutes: %s" % o["pops"])
         why = [v["text"] for v in o["evWhy"]]
