@@ -32,9 +32,12 @@ ELEMENT_MARKS = {0x1F: "[Fire]", 0x20: "[Ice]", 0x21: "[Wind]", 0x22: "[Earth]",
 JA_MARKS = dict(zip(ELEMENT_MARKS, ("【火】", "【氷】", "【風】", "【土】", "【雷】", "【水】", "【光】", "【闇】")))
 
 
+UNROTATED = bytes(((b >> 5) | (b << 3)) & 0xFF for b in range(256))
+
+
 def unrotate(data):
     """Undo the item DATs' byte rotation (each byte rotated right by 5 bits)."""
-    return bytes(((b >> 5) | (b << 3)) & 0xFF for b in data)
+    return data.translate(UNROTATED)
 
 
 def decode_text(raw, ja=False):

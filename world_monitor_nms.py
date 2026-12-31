@@ -1753,15 +1753,7 @@ class Nms:
         # some list the same item or "one of" set again: Kirin's two identical groups, King Behemoth's Abjurations at
         # 100% and 10%. One row per item or set: "rolls" = each roll's chances, highest first; its own chances are the
         # highest roll's. A group holding a key drop is a key row too (listed first, as on the World map)
-        merged = []
-        for dr in nm.get("drops") or []:
-            same = next((m for m in merged if m[0][0] == dr[0] and (dr[0] or m[0][2] == dr[2])), None)
-            if same:
-                same[1].append(dr[1])
-            else:
-                merged.append([dr, [dr[1]]])
-        for dr, rates in merged:
-            rates.sort(reverse=True)
+        for dr, rates in self.merged_drops(nm):
             if dr[0]:
                 row = dict(info(dr[0]), **chances(rates[0]))
                 shares = [(row, 1.0)]
@@ -1778,6 +1770,51 @@ class Nms:
         out["pops"] = self.pops_of(nm)
         out["history"] = self.history_of(nm)
         return out
+
+    @staticmethod
+    def merged_drops(nm):
+        """An NM's drop list with an item or set listed again as one: [[the entry, its rolls' rates, highest first]]"""
+        merged = []
+        for dr in nm.get("drops") or []:
+            same = next((m for m in merged if m[0][0] == dr[0] and (dr[0] or m[0][2] == dr[2])), None)
+            if same:
+                same[1].append(dr[1])
+            else:
+                merged.append([dr, [dr[1]]])
+        for _, rates in merged:
+            rates.sort(reverse=True)
+        return merged
+
+    LIST_DROPS = 8      # the most drops of one NM in a list; its card has them all
+
+    def lists(self):
+        """What a wide NM list shows besides the catalogue, asked for after it so the page is not held up: {"nms": {i:
+        {"hp", "behave", "drops": [[slug, chance in % on retail, and here]]}}, "items": {slug: the item, for its icon and
+        hover box}}. Drops: equipment and Rare items first, the rarest of them first, then the rest by their chance."""
+        data = self._data()
+        table, items, out = data.get("items") or {}, {}, {}
+        mults = {big: drop_multiplier(self.server, notorious=not big)[0] for big in (False, True)}
+        reader = getattr(self, "items", None)
+        for i, nm in enumerate(data.get("nms") or []):
+            mult, best = mults[bool(nm.get("big"))], {}
+            for dr, rates in self.merged_drops(nm):
+                total = sum(w for _, w in dr[2]) or 1 if not dr[0] else 1
+                for slug, share in [(dr[0], 1.0)] if dr[0] else [(k, w / total) for k, w in dr[2]]:
+                    row = [slug, round(rates[0] / 10.0 * share, 2), round(drop_chance(rates[0], mult) * share, 2)]
+                    if slug not in best or best[slug][1] < row[1]:
+                        best[slug] = row
+            for slug in best:
+                if slug not in items:
+                    it = items[slug] = item_info(slug, table)
+                    client = reader.text(it["id"]) if reader is not None and it.get("id") else None
+                    if client:
+                        it["name"], it["desc"], it["icon"] = client["name"], client["desc"], True
+            drops = sorted(best.values(), key=lambda d: (0, d[1]) if items[d[0]]["key"] else (1, -d[1]))
+            row = {"hp": nm.get("hp"), "behave": nm.get("behave"), "drops": drops[:self.LIST_DROPS]}
+            row = {k: v for k, v in row.items() if v}
+            if row:
+                out[i] = row
+        return {"nms": out, "items": items}
 
     def item_card(self, slug):
         """One item for a card: item_info with the client's own name and description when the client is there

@@ -264,6 +264,7 @@ export const S = {
   done: ['all', 'todo', 'beaten'].includes(saved.done) ? saved.done : 'all',
   // each table's sorted column, null: its own order (nm-sort.js)
   sort: Object.fromEntries(own.SORTS.map((table) => [table, savedSort(saved.sort?.[table])])),
+  lists: null, // HP, behaviour and drops for the wide lists (askLists)
   now: null, // the number button that is on (nms-own.js numbers), for this visit only
   side: saved.side === 'map' ? 'map' : 'list', // the left panel: the list of areas or the world map
   sizes: savedSizes(saved.sizes), // the panels' sizes you dragged, as shares of the board (boardSizes)
@@ -345,10 +346,46 @@ export function sortValue(n, key, more = {}) {
     case 'lvl': return n.lvl?.[0] != null ? [n.lvl[0], n.lvl[1]] : null;
     case 'area': return order(zoneName(n.zone), areaJa(n.zone))[0]; // (the name shown first)
     case 'how': return KIND_LABEL[n.kind];
+    case 'fam': return famText(n);
+    case 'job': return jobText(n);
+    case 'hp': return S.lists?.nms[n.i]?.hp;
+    case 'acts': return actsText(S.lists?.nms[n.i]?.behave);
+    case 'loot': return S.lists?.items[S.lists.nms[n.i]?.drops?.[0]?.[0]]?.name;
     case 'ph': return phText(n, true);
     case 'where': return more.where?.join(', ');
     default: return own.sortValue(n, key, more);
   }
+}
+
+// ------------------------------------------------------------------ the columns only a wide list has
+// Which of them a list shows goes by its own width (nms.css); S.lists: HP, behaviour and drops (/api/nms/lists)
+const ACTS = { aggressive: 'Aggressive', links: 'Links', true_detection: 'True sight and sound' };
+const actsText = (list) => (list || []).map((b) => ACTS[b] || b).join(', ');
+const famText = (n) => (n.species ? n.species[0].toUpperCase() + n.species.slice(1).replace(/_/g, ' ') : '');
+const jobText = (n) => [...new Set(n.jobs || [])].map((j) => j.toUpperCase()).join(' / ');
+
+export const INFO_HEADS = '<th data-sort="fam" class="x-fam">Family</th><th data-sort="job" class="x-job" title="Main job / support job">Job</th>'
+  + '<th data-sort="hp" class="x-hp num" title="Empty: the game works it out from its level and family">HP</th><th data-sort="acts" class="x-acts">Behaviour</th>';
+export const LOOT_HEADS = '<th data-sort="how" class="x-how">How it spawns</th><th data-sort="loot" class="x-loot" '
+  + 'title="Equipment and Rare items first, the rarest of them first; other drops are grey">Drops</th>';
+
+export function infoCells(n) {
+  const d = S.lists?.nms[n.i];
+  const acts = actsText(d?.behave);
+  return `<td class="x-fam">${esc(famText(n))}</td><td class="x-job">${esc(jobText(n))}</td>`
+    + `<td class="x-hp num">${d?.hp ? fmt(d.hp) : ''}</td><td class="x-acts" title="${esc(acts)}">${esc(acts)}</td>`;
+}
+export function lootCells(n) {
+  const kind = KIND_LABEL[n.kind];
+  const how = own.howText(n).replace(new RegExp(`^${kind}: `, 'i'), ''); // (the kind is said once)
+  const drops = (S.lists?.nms[n.i]?.drops || []).map((dr) => {
+    const it = S.lists.items[dr[0]];
+    const key = `${n.i}:${dr[0]}`; // (the same item has another chance from another NM)
+    CARD_ITEMS[key] ||= { ...it, ...own.listChance(dr) };
+    return `<span class="lt${it.key ? '' : ' muted'}" data-item="${esc(key)}">${itemIcon(it)}${esc(it.name)}</span>`;
+  });
+  return `<td class="x-how" title="${esc(how)}"><div><span class="muted">${esc(kind)}${how ? ':' : ''}</span> ${esc(how)}</div></td>`
+    + `<td class="x-loot"><div>${drops.join(' ')}</div></td>`;
 }
 
 // saves one NM's checklist entry: shown at once, put back if the save fails
@@ -630,9 +667,10 @@ function drawFound(list) {
   const found = sortRows(list, S.sort.found, sortValue); // (sorted before the cut at 300)
   const rows = found.slice(0, 300).map((n) => `<tr data-zone="${n.zone}" data-i="${n.i}" class="${names(n.i === S.sel && 'sel', markOf(n))}">`
     + `<td class="done">${doneBox(n)}</td>${nameCell(n, `<small title="${esc(dualText(zoneName(n.zone), areaJa(n.zone)))}">${esc(shortName(n.zone))}${own.stateNote(n)}</small>`, 2)}`
-    + `<td class="num">${levelText(n.lvl)}</td></tr>`).join('');
+    + `<td class="num">${levelText(n.lvl)}</td>${infoCells(n)}${lootCells(n)}</tr>`).join('');
   fill(el, list.length ? '<table class="grid"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th>'
-    + '<th data-sort="name">NM</th><th data-sort="area">Area</th><th class="num" data-sort="lvl">Lv</th></tr></thead>'
+    + '<th data-sort="name">NM</th><th data-sort="area">Area</th><th class="num" data-sort="lvl">Lv</th>'
+    + `${INFO_HEADS}${LOOT_HEADS}</tr></thead>`
     + `<tbody>${rows}</tbody></table>${list.length > 300 ? '<p class="empty">Only the first 300 are shown.</p>' : ''}` : NOTHING);
   markHeads(el, S.sort.found);
 }
@@ -761,13 +799,16 @@ async function drawArea(list) {
   const gridsOf = (i) => [...new Set((spawnsOf[i] || []).map((sp) => sp.grid).filter(Boolean))];
   const rows = sortRows(here, S.sort.area, (n, key) => sortValue(n, key, { where: gridsOf(n.i) }));
   markHeads($('#nm-table'), S.sort.area);
+  // (a column nobody here has anything for is left out)
+  const has = { ph: (n) => n.ph?.length, hp: (n) => S.lists?.nms[n.i]?.hp, acts: (n) => S.lists?.nms[n.i]?.behave, loot: (n) => S.lists?.nms[n.i]?.drops };
+  for (const [k, of] of Object.entries(has)) $('#nm-table').classList.toggle(`no-${k}`, !here.some(of));
   $('#nm-table tbody').innerHTML = rows.map((n) => {
     const where = gridsOf(n.i);
     const ph = phText(n, true); // (in a column of its own where there is room, else under the name: nms.css)
     return `<tr data-i="${n.i}" class="${names(n.i === S.sel && 'sel', markOf(n))}"><td class="done">${doneBox(n)}</td>`
-      + `${nameCell(n, ph ? `<small class="ph-under" title="${esc(phText(n))}">placeholder: ${esc(ph)}</small>` : '')}<td class="num">${levelText(n.lvl)}</td>`
+      + `${nameCell(n, ph ? `<small class="ph-under" title="${esc(phText(n))}">placeholder: ${esc(ph)}</small>` : '')}<td class="num">${levelText(n.lvl)}</td>${infoCells(n)}`
       + `<td class="ph" title="${esc(phText(n))}">${esc(ph)}</td>${own.stateCell(n)}`
-      + `<td class="where" title="${esc(where.join(', '))}">${esc(where.slice(0, 2).join(', '))}${where.length > 2 ? '...' : ''}</td><td class="how" title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td></tr>`;
+      + `<td class="where" title="${esc(where.join(', '))}">${esc(where.slice(0, 2).join(', '))}${where.length > 2 ? '...' : ''}</td><td class="how" title="${esc(KIND_HELP[n.kind])}">${esc(KIND_LABEL[n.kind])}</td>${lootCells(n)}</tr>`;
   }).join('') || `<tr class="none"><td colspan="${$('#nm-table').querySelectorAll('thead th').length}" class="empty">${S.cat.nms.some((n) => n.zone === z)
     ? 'No NM here fits what you picked.<br><button type="button" class="nm-btn" data-act="here">Show all NMs here</button>' : 'This area has no NMs.'}</td></tr>`;
 
@@ -871,7 +912,7 @@ export function rateText(r) {
 
 const KIND_ITEM = { weapon: 'Weapon', equip: 'Armour', item: 'Item' };
 
-// items on the open card, by slug, for the hover details
+// items on the open card, by slug, and in the lists, by NM and slug, for the hover details
 const CARD_ITEMS = {};
 
 const itemIcon = (it, cls = 'iicon') => (it.icon && it.id ? `<img class="${cls}" src="/api/item/icon?id=${it.id}" alt="" loading="lazy">` : '');
@@ -1180,7 +1221,7 @@ function drawDetail(spawnsOf = {}) {
   const mine = own.cardRows(n); // (this program's own lines: top, how, more, end: [[name, html]]; hp, note: html)
   const hp = mine.hp ? mine.hp : d?.hp ? `${fmt(d.hp)} <span class="muted">(${own.DATA})</span>`
     : (d ? '<span class="muted">worked out by the game from its level and family</span>' : '');
-  const behave = d ? [...d.behave.map((b) => ({ aggressive: 'Aggressive', links: 'Links', true_detection: 'True sight and sound' }[b] || b)),
+  const behave = d ? [...d.behave.map((b) => ACTS[b] || b),
     ...d.detects.map((x) => `detects ${x}`)] : [];
   const added = (() => {
     const e = expOf(n.exp);
@@ -1308,6 +1349,19 @@ export async function nmCounts() {
   return zoneCounts(cat.nms, (n) => exps.has(n.exp) && kinds.has(n.kind));
 }
 
+// what only wide lists show, asked for once, after the first drawing, and not where the panels stand one under another
+let listsAsked = false;
+async function askLists() {
+  if (listsAsked || !S.cat || !onePage()) return;
+  listsAsked = true;
+  try {
+    const got = await getJson('/api/nms/lists');
+    if (!got.nms || !got.items) return; // (a program that does not have it yet)
+    S.lists = got;
+    drawAll();
+  } catch { listsAsked = false; }
+}
+
 export async function refreshNms() {
   const first = !S.cat && !S.loading;
   if (first) S.loading = true;
@@ -1352,6 +1406,7 @@ export async function refreshNms() {
     S.loading = false;
   }
   drawAll();
+  askLists();
 }
 
 async function refreshHistory() {
@@ -1615,8 +1670,10 @@ export function setupNms() {
     else if (S.sel != null && !$('.nm-pick').hidden) closePick();
   });
   // an item's details while the mouse is on it (drops and steal)
-  $('#nm-detail').addEventListener('mousemove', showItemTip);
-  $('#nm-detail').addEventListener('mouseleave', () => { $('#tip').hidden = true; });
+  for (const el of [$('#nm-detail'), $('.nm-list'), $('#nm-areas'), $('#nm-uplist')]) {
+    el?.addEventListener('mousemove', showItemTip);
+    el?.addEventListener('mouseleave', () => { $('#tip').hidden = true; });
+  }
   $('#nm-kinds').addEventListener('click', (e) => {
     const b = e.target.closest('[data-kind]');
     if (!b) return;

@@ -96,6 +96,8 @@ times it killed you.
   an area and choose **NMs here**, or use the same button on the area's card.
 - **Change the panels' sizes.** Drag the bar between two panels (or click it and use the arrow keys). Your sizes are
   kept in your browser. Double-click a bar for the usual size. A narrow window has no bars: the panels are under each other.
+- **More about each NM in a wide list.** The wider you make a list, the more it shows: drops (equipment and Rare items
+  first; point at one for its details), how the NM spawns, family, job, HP and behaviour.
 - **Sort the lists.** Click a column heading in the area's NMs, Up now or the NMs found by name: again for the other way
   round, a third time for the usual order.
 - **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as

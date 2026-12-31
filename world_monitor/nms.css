@@ -90,6 +90,7 @@
 .nm-found .grid td { white-space: nowrap; }
 .nm-found th.done { width: 30px; } .nm-found th[data-sort=lvl] { width: 56px; }
 .nm-found th[data-sort=name] { width: 52px; }
+.nm-side-body { container: nm-found / inline-size; }
 .nm-found .nm-name { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .nm-name small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11.5px; font-weight: 400; }
 .view-nms .empty .nm-btn { margin-top: 10px; }
@@ -117,6 +118,36 @@
 @container nm-list (max-width: 639px) { #nm-table .ph { display: none; } #nm-table .ph-under { display: block; } }
 @container nm-list (max-width: 479px) { #nm-table .how { display: none; } #nm-table .now { max-width: 130px; } }
 @container nm-list (max-width: 339px) { #nm-table .where { display: none; } }
+
+/* the columns a list has only when it is wide, the most useful first: drops, how it spawns, then the rest */
+.view-nms :is(.x-fam, .x-job, .x-hp, .x-acts, .x-how, .x-loot), #nm-table.no-ph .ph { display: none; }
+.view-nms .grid td:is(.x-how, .x-loot) { white-space: normal; line-height: 1.35; }
+:is(.x-how, .x-loot) > div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.x-loot .lt { margin-right: 8px; white-space: nowrap; }
+.x-loot .lt:not(.muted):hover { color: var(--accent); }
+.x-loot .iicon { width: 16px; height: 16px; margin-right: 3px; vertical-align: -3px; }
+.view-nms .x-acts { overflow: hidden; text-overflow: ellipsis; }
+#nm-table .x-acts { max-width: 220px; }
+#nm-table .x-loot { width: 50%; min-width: 190px; }
+#nm-table .x-how { width: 50%; min-width: 200px; }
+@container nm-list (min-width: 700px) {
+  #nm-table:not(.no-loot) .x-loot { display: table-cell; }
+  #nm-table .nm-name { width: auto; max-width: 240px; }
+  #nm-table.no-loot .nm-name { width: 50%; }
+}
+@container nm-list (min-width: 900px) { #nm-table .x-how { display: table-cell; } #nm-table .how { display: none; } #nm-table.no-loot .nm-name { width: auto; } }
+@container nm-list (min-width: 1000px) { #nm-table .x-fam { display: table-cell; } }
+@container nm-list (min-width: 1080px) { #nm-table .x-job { display: table-cell; } }
+@container nm-list (min-width: 1150px) { #nm-table:not(.no-hp) .x-hp { display: table-cell; } }
+@container nm-list (min-width: 1320px) { #nm-table:not(.no-acts) .x-acts { display: table-cell; } }
+@container nm-found (min-width: 480px) {
+  .nm-found .x-loot { display: table-cell; }
+  .nm-found th[data-sort=area] { width: 180px; }
+}
+@container nm-found (min-width: 720px) { .nm-found .x-how { display: table-cell; } .nm-found th.x-how { width: 26%; } }
+@container nm-found (min-width: 860px) { .nm-found .x-fam { display: table-cell; } .nm-found th.x-fam { width: 100px; } }
+@container nm-found (min-width: 960px) { .nm-found .x-job { display: table-cell; } .nm-found th.x-job { width: 84px; } }
+@container nm-found (min-width: 1050px) { .nm-found .x-hp { display: table-cell; } .nm-found th.x-hp { width: 70px; } }
 .nm-legend { flex: none; border: 0; border-top: 1px solid var(--line); padding: 5px 10px; font-size: 11px; gap: 2px 10px; }
 .nm-next { margin-left: auto; font-variant-numeric: tabular-nums; }
 .nm-next.on { color: var(--text); }
@@ -145,9 +176,15 @@
 @container nm-right (max-width: 559px) { .nm-up-table .upfor { display: none; } }
 @container nm-right (max-width: 479px) {
   .nm-up-table .now { display: none; }
-  .nm-up-table th[data-sort=name] { width: calc(66cqw - 98px); } /* (the region rows span the hidden columns too: they get no width) */
-  .nm-up-table th[data-sort=area] { width: 34cqw; }
 }
+@container nm-right (min-width: 740px) {
+  .nm-up-table .x-loot { display: table-cell; } /* (Drops takes what the others leave) */
+  .nm-up-table th[data-sort=name] { width: 168px; } .nm-up-table th[data-sort=area] { width: 150px; } .nm-up-table th.upfor { width: 92px; }
+}
+@container nm-right (min-width: 920px) { .nm-up-table .x-how { display: table-cell; } .nm-up-table th.x-how { width: 22%; } }
+@container nm-right (min-width: 1060px) { .nm-up-table .x-fam { display: table-cell; } .nm-up-table th.x-fam { width: 100px; } }
+@container nm-right (min-width: 1160px) { .nm-up-table .x-job { display: table-cell; } .nm-up-table th.x-job { width: 98px; } }
+@container nm-right (min-width: 1260px) { .nm-up-table .x-hp { display: table-cell; } .nm-up-table th.x-hp { width: 70px; } }
 .nm-detail { padding: 10px 14px 14px; }
 .nm-photo a, .nm-links a { text-decoration: none; }
 .nm-photo a:hover, .nm-links a:hover { filter: brightness(1.25); }
@@ -164,6 +201,10 @@
   .drops tr[data-item] td:not(:nth-child(3)) { border-bottom: 0; }
   .ev { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "time badge ago" "nm nm area" "text text text"; column-gap: 8px; }
   .ev-area { max-width: 160px; }
+}
+@container nm-right (max-width: 319px) { /* (a very narrow NM log: the area on a line of its own) */
+  .ev { grid-template-areas: "time badge ago" "nm nm nm" "area area area" "text text text"; }
+  .ev-area { max-width: none; }
 }
 
 /* the bars that change the panels' sizes, in the gaps between them (setupGrips in nms.js) */

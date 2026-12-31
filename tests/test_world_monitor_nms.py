@@ -957,6 +957,25 @@ check((marked["drop_rule"], marked["drop_rate"], marked["drops"][0]["yours"]) ==
 check((unmarked["drop_rule"], unmarked["drop_rate"], unmarked["drops"][0]["yours"]) == ("Monster item drops", 2.0, 2.0),
       "detail: a monster not marked notorious keeps the common rate, 1% at x2 = 2%")
 
+print("== the wide lists' drops, HP and behaviour")
+list_file = os.path.join(tmp, "nm_lists.json")
+with open(list_file, "w") as f:
+    row = lambda i, **more: dict({"zone": 100, "name": "N%d" % i, "kind": "timed", "ids": [i], "spawn": [], "time": {}}, **more)
+    many = [["thing_%d" % k, 10 + k] for k in range(12)]
+    json.dump({"zones": {}, "items": {"ice_shield": items["ice_shield"], "bounding_boots": items["bounding_boots"]}, "nms": [
+        row(1, hp=900, behave=["links"], drops=[["hide", 500], ["bounding_boots", 20], ["hide", 100],
+                                                [None, 100, [["ice_shield", 1], ["hide", 3]]]]),
+        row(2), row(3, drops=many, big=True)]}, f)
+ln = nms.Nms(rate_server, None, mp, data_path=list_file, checklist_path=os.path.join(tmp, "ck_lists.json"))
+got = ln.lists()
+check(got["nms"][0] == {"hp": 900, "behave": ["links"], "drops": [["bounding_boots", 2.0, 20.0], ["ice_shield", 2.5, 25.0], ["hide", 50.0, 100.0]]},
+      "equipment first, the rarest of it first; an item once, at its best chance; retail's chance and here: %s" % got["nms"][0])
+check(1 not in got["nms"], "an NM with nothing to say is left out")
+check([d[0] for d in got["nms"][2]["drops"]] == ["thing_%d" % k for k in range(11, 3, -1)] and got["nms"][2]["drops"][0][2] == 2.0,
+      "other drops by their chance, no more than %d; a monster not marked notorious has the common rate" % ln.LIST_DROPS)
+check(set(got["items"]) >= {"hide", "ice_shield", "thing_0"} and got["items"]["ice_shield"]["key"] and not got["items"]["hide"]["key"],
+      "every item is described once")
+
 print("== routes")
 os.makedirs(os.path.join(server, "settings", "default"))
 with open(os.path.join(server, "settings", "default", "main.lua"), "w") as f:

@@ -9,7 +9,7 @@ import { featureMissing } from './monitor-state.js';
 import { countText, eventText, mapPixel, markSpots, nextUpdateIn, phLabel, popsBySpawn, stateRank, stateText, upNow, upSince, worldDeltas } from './nm-state.js';
 import { markHeads, sortRows } from './nm-sort.js';
 import { clock, levelText } from './nm-text.js';
-import { S, area, doneBox, drawAll, keepNm, markOf, nameCell, pickZone, ratesText, refreshNms, regionOf, rollsOf, sortValue as sharedSortValue, store, thText, zoneName } from './nms.js';
+import { S, area, doneBox, drawAll, infoCells, INFO_HEADS, keepNm, lootCells, LOOT_HEADS, markOf, nameCell, pickZone, ratesText, refreshNms, regionOf, rollsOf, sortValue as sharedSortValue, store, thText, zoneName } from './nms.js';
 
 export { eventText };
 
@@ -225,7 +225,10 @@ function drawUpList(ups) {
   // (while the server is stopped, up for as long as it was up when the map server last wrote the NMs' state)
   const stopped = S.live?.server_up === false && S.live?.live?.time;
   const now = stopped ? S.live.live.time : Date.now() / 1000 + S.clockOff;
-  let html = '<table class="grid nm-up-table"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM</th><th class="num" data-sort="lvl">Lv</th><th data-sort="area">Area</th><th class="now" data-sort="now">Now</th><th class="upfor" data-sort="upfor" title="How long ago it came up (from the NM log)">Up for</th></tr></thead><tbody>';
+  let html = '<table class="grid nm-up-table"><thead><tr><th class="done" data-sort="done" title="Beaten (tick to mark)">&#10003;</th><th data-sort="name">NM</th><th class="num" data-sort="lvl">Lv</th>'
+    + `${INFO_HEADS}<th data-sort="area">Area</th><th class="now" data-sort="now">Now</th>`
+    + '<th class="upfor" data-sort="upfor" title="How long ago it came up (from the NM log)">Up for</th>'
+    + `${LOOT_HEADS}</tr></thead><tbody>`;
   // (2.85.0) sorted by a column: one list, without the region headings
   const upFor = (n) => {
     const since = upSince(S.events, n.i);
@@ -244,12 +247,20 @@ function drawUpList(ups) {
     const up = upFor(n);
     const cls = [n.i === S.sel ? 'sel' : '', u.hidden ? 'filtered' : '', markOf(n)].filter(Boolean).join(' ');
     html += `<tr data-zone="${n.zone}" data-i="${n.i}" class="${cls}"${u.hidden ? ' title="Your filters (Filters button, checklist) hide it on the maps and lists"' : ''}>`
-      + `<td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td><td class="area" title="${esc(dualText(zoneName(n.zone), areaJa(n.zone)))}">${esc(order(zoneName(n.zone), areaJa(n.zone))[0])}</td><td class="now ${st.cls}">${esc(st.text)}</td>`
-      + `<td class="upfor muted">${up != null ? esc(clock(up)) : ''}</td></tr>`;
+      + `<td class="done">${doneBox(n)}</td>${nameCell(n)}<td class="num">${levelText(n.lvl)}</td>${infoCells(n)}<td class="area" title="${esc(dualText(zoneName(n.zone), areaJa(n.zone)))}">${esc(order(zoneName(n.zone), areaJa(n.zone))[0])}</td><td class="now ${st.cls}">${esc(st.text)}</td>`
+      + `<td class="upfor muted">${up != null ? esc(clock(up)) : ''}</td>${lootCells(n)}</tr>`;
   }
   html += '</tbody></table>';
   if (el.dataset.drawn !== html) { el.innerHTML = html; el.dataset.drawn = html; }
   markHeads(el, S.sort.up);
+  spanRegions();
+}
+
+// a region's row spans the columns shown and no more: a span over hidden ones would take width from the others
+function spanRegions() {
+  const el = $('#nm-uplist');
+  const n = [...el.querySelectorAll('thead th')].filter((th) => th.offsetWidth).length || 1;
+  for (const th of el.querySelectorAll('.nm-up-region th')) if (th.colSpan !== n) th.colSpan = n;
 }
 
 // the countdown to the map server's next NM file, once a second while the NMs tab is open; at zero it asks at once
@@ -379,6 +390,8 @@ export function chanceCells(it) {
 }
 
 // ------------------------------------------------------------------ the picked NM's card
+export const howText = (n) => n.yours || n.retail || '';  // (how it spawns, in a wide list)
+export const listChance = ([, rate, yours]) => ({ rate, yours }); // (a drop's chance in a list's hover box)
 export function cardRows(n) {
   const st = stateOf(n.i);
   const s = wordsOf(n);
@@ -420,6 +433,7 @@ export function drawMore() {
 
 // checklistClick(e): a tick box in a list; sortBy(root, table): its column headers sort it
 export function setup({ checklistClick, sortBy }) {
+  new ResizeObserver(spanRegions).observe($('#nm-uplist'));
   sortBy($('#nm-uplist'), 'up');
   // (2.19.0) the Up now / NM log tabs, and an NM in the Up now list opens it on its map
   const showFeed = (feed) => {

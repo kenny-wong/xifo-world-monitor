@@ -991,7 +991,9 @@ import world_monitor_walk as walk_info
 #          on its card, for its NMs
 #   2.125.0 NMs tab: drag the bar between two panels to change their sizes; kept in the browser (user, 2026-12-31: "can each
 #          pane size can be adjusted dynamically by user and it will be saved")
-VERSION = "2.125.0"
+#   2.126.0 NMs tab: a wide list shows more of each NM: drops, how it spawns, family, job, HP and behaviour (user,
+#          2026-12-31: "Should show more info on the NM lists when it has more space"); an empty column is left out
+VERSION = "2.126.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
@@ -2528,6 +2530,8 @@ def make_handler(monitor):
                     return self.send(200, monitor.party())
                 if url.path == "/api/nms":
                     return self.send(200, monitor.nms.catalogue())
+                if url.path == "/api/nms/lists":
+                    return self.send(200, monitor.nms.lists())
                 if url.path == "/api/nms/live":
                     return self.send(200, monitor.nms_live())
                 if url.path == "/api/server/control":
