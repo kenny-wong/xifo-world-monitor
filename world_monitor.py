@@ -1014,7 +1014,8 @@ import world_monitor_walk as walk_info
 #          Norg (Adoulin where it is open), with the points and how many more the next rank takes (user, 2027-01-01)
 #   2.132.0 Live Players: each player's level is on their icon (Lv45), gold for you and grey for who is offline; untick
 #          "Level badges" under the map to hide it (user, 2027-01-01)
-VERSION = "2.132.0"
+#   2.132.1 World map, Items: the job filter has Geomancer and Rune Fencer too
+VERSION = "2.132.1"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

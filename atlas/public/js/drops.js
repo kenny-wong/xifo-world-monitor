@@ -91,7 +91,7 @@ export function shelfOf(key, info = {}) {
 
 // Is it gear (weapons, armour, accessories)? Those get the job and level filters.
 export const isGear = (shelf) => shelf === "weapon" || shelf === "armour" || shelf === "acc";
-const JOB_KEYS = ["war", "mnk", "whm", "blm", "rdm", "thf", "pld", "drk", "bst", "brd", "rng", "sam", "nin", "drg", "smn", "blu", "cor", "pup", "dnc", "sch"];
+const JOB_KEYS = ["war", "mnk", "whm", "blm", "rdm", "thf", "pld", "drk", "bst", "brd", "rng", "sam", "nin", "drg", "smn", "blu", "cor", "pup", "dnc", "sch", "geo", "run"];
 export const JOBS = JOB_KEYS.map((k) => k.toUpperCase());
 export const jobBit = (job) => 1 << JOB_KEYS.indexOf(String(job).toLowerCase());
 

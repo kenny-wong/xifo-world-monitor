@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { SHELVES, SHELF, shelfOf, catalogue, shelfCounts, filterItems, whereItDrops, areaDrops, jobBit, isGear } from "../public/js/drops.js";
+import { SHELVES, SHELF, shelfOf, catalogue, shelfCounts, filterItems, whereItDrops, areaDrops, jobBit, isGear, JOBS } from "../public/js/drops.js";
+import { jobsText } from "../public/js/items.js";
 
 const DATA = new URL("../public/game/drops.json", import.meta.url);
 const MOBS = new URL("../public/game/mobs.json", import.meta.url);
@@ -69,6 +70,14 @@ test("the catalogue, its counts and the item list's filters", () => {
   assert.deepEqual(keys({ query: "never" }), []); // drops nowhere
   // an expansion switched off takes its areas' drops away
   assert.deepEqual(filterItems(catalogue(sample, new Set([100, 104])), { shelf: "weapon" }).map((x) => x.key), ["bronze_sword"]);
+});
+
+test("the job filter has all 22 jobs, in the order of the job bits", () => {
+  assert.equal(JOBS.length, 22);
+  JOBS.forEach((job, k) => {
+    assert.equal(jobBit(job), 1 << k);
+    assert.equal(jobsText(1 << k), job); // the same names as the item box
+  });
 });
 
 test("where an item drops: best place first, with Treasure Hunter", () => {
