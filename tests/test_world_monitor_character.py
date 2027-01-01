@@ -147,7 +147,34 @@ class TeleportTests(unittest.TestCase):
         bastok = [r for r in out[1]["regions"] if r["name"] == "Bastok"][0]
         self.assertEqual(bastok["ja"], "JA")
         mines = [a for a in bastok["areas"] if a["zone"] == 234][0]
+        spot = mines["points"][0].pop("spot")
         self.assertEqual(mines, {"zone": 234, "area": "Bastok Mines", "points": [{"kind": "home", "name": "Home Point #1", "have": True}]})
+        with open(os.path.join(tp.ATLAS, "game", "mobs", "234.json"), encoding="utf-8") as f:
+            self.assertEqual(spot, next(t for t in json.load(f)["tp"] if t[1] == "Home Point #1")[2:6])
+
+    def test_spots_on_the_area_s_map(self):
+        """(2.127.0) Where a click shows each point: its mark, else where it puts you."""
+        t, asked = self.teleports(), []
+
+        def place(zone, pos):
+            asked.append((zone, *pos))
+            return {"map": 0, "c": [224.5, 291.8], "grid": "G-9"} if zone == 100 else {}
+
+        spot = {(p["kind"], p["zone"]): t.spot(p, place) for p in t.points()}
+        self.assertEqual(spot["outpost", 100], [0, 224.5, 291.8, "G-9"])
+        self.assertIsNone(spot["outpost", 103])                                  # no map has it
+        self.assertEqual({zone for zone, *_ in asked}, {p["zone"] for p in t.points() if not p["marks"]})
+        with open(os.path.join(tp.ATLAS, "game", "mobs", "102.json"), encoding="utf-8") as f:
+            maw = next(m for m in json.load(f)["tp"] if m[0] == "maw")
+        self.assertEqual(spot["maw", 102], maw[2:6])                             # the end in the page's own area
+
+    def test_runic_portals_stand_on_their_own_floor(self):
+        """Caedarva Mire's two are on different maps: the nearest portal on its own floor counts."""
+        here = {1: (350, 290), 2: (456, 372)}
+        self.assertEqual(tp.Teleports._portal_spot(79, 0, 0, lambda zone, m, x, z: here[m])[0], 1)
+        here = {1: (195, 198), 2: (300, 280)}
+        self.assertEqual(tp.Teleports._portal_spot(79, 0, 0, lambda zone, m, x, z: here[m])[0], 2)
+        self.assertIsNone(tp.Teleports._portal_spot(79, 0, 0, lambda *at: (None, None)))
 
     def test_marks_of_the_world_map(self):
         t = self.teleports(hp=bits(35), maw=1 << 1)

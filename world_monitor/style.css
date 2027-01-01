@@ -1507,6 +1507,9 @@ input[type=search].ch-find { width: 180px; margin-left: auto; font-size: 12px; p
 .tp-chip.done .tp-mark { background: var(--k); border-color: var(--k); color: #10141c; }
 /* unlocked, but of no use now (its hover text says why) */
 .tp-chip.done.shut { border-style: dashed; background: none; color: var(--muted); }
+/* a click shows it on the map */
+button.tp-chip { font-family: inherit; background: none; cursor: pointer; }
+button.tp-chip:hover, button.tp-chip.done:hover, button.tp-chip:focus-visible { border-color: var(--k); color: var(--text); background: color-mix(in srgb, var(--k) 32%, transparent); }
 @media (max-width: 520px) { .me-find-map { width: 100%; margin-left: 0; } }
 @media (max-width: 640px) {
   .me-pages { overflow: auto hidden; }

@@ -251,7 +251,7 @@ Japanese):
   game server's own scripts; maps of expansions that are off are left out.
 - **Teleports**: every Home Point, Survival Guide, outpost, teleport crag, Runic Portal, Cavernous Maw and Waypoint of
   your server by region, with a tick on each one you have unlocked; show only the missing ones, or one kind. An outpost
-  says when another nation holds its region. Points of expansions that are off are left out.
+  says when another nation holds its region. Points of expansions that are off are left out. Click a point to see where it is on its area's map.
 - **Missions**: every mission of your nation's story (by rank, 1-1 to 9-2) and of each expansion your server has on
   (Promathia by chapter), with a tick on each one done and the current one marked. The other two nations' stories are
   there too, after yours: click one to open it. They count in your totals once you have done any of them. **Quests**: every quest of each

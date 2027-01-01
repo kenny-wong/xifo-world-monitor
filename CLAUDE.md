@@ -281,6 +281,8 @@ Only for big features a player would not find alone, not for every version.
   menu favourites; outpost bit = region id + 5, one column per nation; a maw has two ends and one bit), crags = gate
   crystals. Points of expansions that are off are left out unless held. Tests: `tests/test_world_monitor_character.py`.
   Only here, not on retail: outposts, Runic Portals and maws (the game does not send them to the add-on).
+  (2.127.0) Where a click shows an unmarked point (`Teleports.spot`): an outpost where it puts you; a Runic Portal at the
+  atlas's NPC of that name, since the pictures alone put Caedarva Mire's two on each other's map.
 - (2.102.0, user 2026-12-24: "hover on the item in bags should show the detail like XI Forever Character Editor bags does")
   **Item box on the Character page**: gear values, recipes and guild points come live from the database, races and
   texts from the client; uses and recipes of expansions that are off are left out. After `make_nm_data.py` run `python tools/make_item_book.py <server>`.

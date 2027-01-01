@@ -1,7 +1,7 @@
-// The popup a quest guide's map square opens: that area's map with the spot ringed, over the page you are on. It zooms
-// (wheel, pinch, double-click, the buttons, + - 0) and moves (drag, arrows); the ring and its name keep their size. A
-// button in it opens the same spot on the World map (app.js hears 'wm-map-spot'). A walkthrough's picture opens in it
-// too, with no ring (showPicture). zoomAt and panBy are DOM-free (tested).
+// The popup a quest guide's map square or a point of the Teleports page opens: that area's map with the spot ringed, over
+// the page you are on. It zooms (wheel, pinch, double-click, the buttons, + - 0) and moves (drag, arrows); the ring and
+// its name keep their size. A button in it opens the same spot on the World map (app.js hears 'wm-map-spot'). A
+// walkthrough's picture opens in it too, with no ring (showPicture). zoomAt and panBy are DOM-free (tested).
 import { areaJa, dual } from './lang.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

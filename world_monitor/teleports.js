@@ -1,7 +1,9 @@
 // The Teleports page of My stats: the teleport points by region, and which ones you have unlocked, from the "teleports"
-// part of the character's data: {lands, seen}. A point's `have` is true, false or null (not known yet). The kinds of point
-// and their names are in tp-own.js. Names follow the EN | JP switch.
+// part of the character's data: {lands, seen}. A point's `have` is true, false or null (not known yet); its `spot`
+// [map, x, y, grid] is where it stands on the area's map, which a click on it opens. The kinds of point and their names are
+// in tp-own.js. Names follow the EN | JP switch.
 import { areaJa, dual } from './lang.js';
+import { showMapPop } from './map-pop.js';
 import { KEYS } from './site.js';
 import { KINDS, fullName, shortName, sumNote } from './tp-own.js';
 
@@ -44,6 +46,12 @@ export function pointTitle(p) {
   return `${fullName(p)}: ${stateOf(p)[2].toLowerCase()}${p.level ? `, from level ${p.level}` : ''}${p.note ? ` (${p.note})` : ''}`;
 }
 
+// what the map popup shows of a point of the area a
+export function spotOf(p, a) {
+  const [map, x, y, grid] = p.spot;
+  return { zone: a.zone, map, x, y, grid, name: fullName(p), area: a.area };
+}
+
 // the lands with only the points of the chosen kind ('all' or one), to show ('all', 'missing' or 'have'), whose area,
 // region, land or point name holds every word of text; areas, regions and lands left without any go
 export function pickTeleports(lands, which, showing, text, jaOf = () => '') {
@@ -60,15 +68,18 @@ export function pickTeleports(lands, which, showing, text, jaOf = () => '') {
 }
 
 // ------------------------------------------------------------------ drawing
-function chip(p) {
+function chip(p, a) {
   const [cls, mark, words] = stateOf(p);
   const classes = ['tp-chip', `tp-${p.kind}`, cls, p.have && p.note ? 'shut' : ''].filter(Boolean).join(' ');
-  return `<li class="${classes}" title="${esc(pointTitle(p))}"><span class="tp-mark" aria-label="${words}">${mark}</span>${esc(shortName(p))}</li>`;
+  const inside = `<span class="tp-mark" aria-label="${words}">${mark}</span>${esc(shortName(p))}`;
+  if (!p.spot) return `<li><span class="${classes}" title="${esc(pointTitle(p))}">${inside}</span></li>`;
+  return `<li><button type="button" class="${classes}" data-spot="${esc(JSON.stringify(spotOf(p, a)))}" `
+    + `title="${esc(pointTitle(p))}. Click to see it on the map">${inside}</button></li>`;
 }
 
 function areaRow(a) {
   return `<div class="tp-area${a.zone === zone ? ' here' : ''}"><h5>${dual(a.area, areaJa(a.zone))}${a.zone === zone ? ' <span class="me-state now">you are here</span>' : ''}</h5>`
-    + `<ul class="tp-chips">${a.points.map(chip).join('')}</ul></div>`;
+    + `<ul class="tp-chips">${a.points.map((p) => chip(p, a)).join('')}</ul></div>`;
 }
 
 // the points of the chosen kind, of a land or of everything
@@ -141,6 +152,10 @@ export function setupTeleports() {
     if (data) drawList();
   });
   $('#tp-q').addEventListener('input', () => { if (data) drawList(); });
+  $('#tp-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-spot]');
+    if (b) showMapPop(JSON.parse(b.dataset.spot));
+  });
   // a land opened or closed by hand stays so when the list draws again (not what a find opens)
   $('#tp-list').addEventListener('toggle', (e) => {
     if (e.target.dataset?.land && !$('#tp-q').value.trim()) opened.set(e.target.dataset.land, e.target.open);

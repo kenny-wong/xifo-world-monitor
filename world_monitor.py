@@ -993,7 +993,9 @@ import world_monitor_walk as walk_info
 #          pane size can be adjusted dynamically by user and it will be saved")
 #   2.126.0 NMs tab: a wide list shows more of each NM: drops, how it spawns, family, job, HP and behaviour (user,
 #          2026-12-31: "Should show more info on the NM lists when it has more space"); an empty column is left out
-VERSION = "2.126.0"
+#   2.127.0 Teleports page: click a point (a home point, survival guide, outpost and so on) to see where it is: its area's
+#          map opens with the spot ringed, and a button there shows it on the World map (user, 2027-01-01)
+VERSION = "2.127.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
@@ -2255,7 +2257,8 @@ class Monitor:
         return {"char": char_id, "jobs": self.db.all_jobs(char_id), "gil": gil, "rank": c["rank"],
                 "rankpoints": self.db.rank_points(char_id), "keyitems": sorted(keys, key=by_name),
                 "items": sorted(items.values(), key=by_name), "bags": guide_info.open_bags(*self.db.bag_slots(char_id)),
-                "teleports": self.teleports.of(char_id, self.zone_open(), self.db.zones(), self.maps.region_names())}
+                "teleports": self.teleports.of(char_id, self.zone_open(), self.db.zones(), self.maps.region_names(),
+                                               self.spot_on_map, self.floor_spot)}
 
     def item_box(self, iid):
         """(2.102.0) GET /api/item/box?id=: an item as the game shows it, what it is used for and its crafts, by this

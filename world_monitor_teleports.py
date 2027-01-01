@@ -65,7 +65,7 @@ def _json(*parts):
 
 def build_points(static, maws, waypoints, keys):
     """Every point: {"kind", "zone", "name", "bit" (or "ki"), "marks": [(zone, nth)], "region" and "level" (outposts), "past" (a
-    maw's other end)}.
+    maw's other end), "at": (x, z) where it puts you}.
     static: Travel.static(); keys: the World map's marks (mobs.json "keys")."""
     placed = {}                                             # (kind, zone) -> [(name, x, z)] in the map's order
     for k in keys:
@@ -86,19 +86,22 @@ def build_points(static, maws, waypoints, keys):
         points.append(dict(how, kind=kind, zone=zone, name=name, marks=marks))
 
     for bit, p in sorted(static["home"].items()):
-        add("home", p["zone"], p["name"], mark("home", p["zone"], p["x"], p["z"], p["name"]), bit=bit)
+        add("home", p["zone"], p["name"], mark("home", p["zone"], p["x"], p["z"], p["name"]), bit=bit,
+            at=(p["x"], p["z"]))
     for g in static["guide"]:
         add("guide", g["zone"], "Survival Guide", mark("guide", g["zone"], g["x"], g["z"], "Survival Guide"),
-            bit=(g["group"] - 1) * 32 + g["index"] - 1)
+            bit=(g["group"] - 1) * 32 + g["index"] - 1, at=(g["x"], g["z"]))
     for region, op in sorted(static["outposts"].items()):
-        add("outpost", op["zone"], "Outpost", [], bit=region + 5, region=region, level=op["level"])
+        add("outpost", op["zone"], "Outpost", [], bit=region + 5, region=region, level=op["level"],
+            at=(op["x"], op["z"]))
     for where, (crystal, name) in CRYSTALS.items():
         if where in static["dest"]:
             zone, x, z = static["dest"][where]
-            add("crag", zone, name, mark("crag", zone, x, z, name), ki=crystal)
+            add("crag", zone, name, mark("crag", zone, x, z, name), ki=crystal, at=(x, z))
     for where, bit, label in travel_info.RUNIC:
         if where in static["dest"]:
-            add("runic", static["dest"][where][0], label, [], bit=bit)
+            zone, x, z = static["dest"][where]
+            add("runic", zone, label, [], bit=bit, at=(x, z))
     # a maw has two ends and one bit: listed once, at its end in the present (the first the server names), marked at both
     ends = {}
     for m in maws:
@@ -107,7 +110,7 @@ def build_points(static, maws, waypoints, keys):
         marks = [spot for m in pair for spot in mark("maw", *m["to"])]
         add("maw", pair[0]["zone"], "Cavernous Maw", marks, bit=bit, past=pair[0]["to"][0])
     for w in waypoints:
-        add("waypoint", w["zone"], w["name"], mark("waypoint", w["zone"], w["x"], w["z"]), bit=w["bit"])
+        add("waypoint", w["zone"], w["name"], mark("waypoint", w["zone"], w["x"], w["z"]), bit=w["bit"], at=(w["x"], w["z"]))
     return points
 
 
@@ -123,6 +126,7 @@ class Teleports:
         self._points = None
         self._zones = None
         self._marks = {}
+        self._spots = {}
 
     def points(self):
         """Every point of the server, read once."""
@@ -182,9 +186,45 @@ class Teleports:
             out.append((p, have, note))
         return out
 
-    def of(self, char_id, zone_ok=lambda zone: True, area_names=None, region_ja=None):
+    def spot(self, p, place=None, on_floor=None):
+        """Where a point is on its area's map: [map, x, y (on the 512 picture), grid], or None where no map has it. Its
+        mark on the World map; a point without one (an outpost) stands where it puts you. place(zone, (x, height,
+        north)) -> {"map", "c", "grid"}; on_floor(zone, map, x, north) -> (x, y) on that map's picture."""
+        key = (p["kind"], p["zone"], p["name"])
+        if key not in self._spots:
+            spot = next((s for s in (self._mark_spot(p["kind"], *m) for m in p["marks"] if m[0] == p["zone"]) if s), None)
+            if spot is None and p["kind"] == "runic" and on_floor:
+                spot = self._portal_spot(p["zone"], *p["at"], on_floor)
+            if spot is None and place and p.get("at"):
+                on = place(p["zone"], (p["at"][0], None, p["at"][1]))
+                spot = [on["map"], *on["c"], on["grid"]] if "map" in on else None
+            if spot is None:
+                return None
+            self._spots[key] = spot
+        return self._spots[key]
+
+    @staticmethod
+    def _mark_spot(kind, zone, nth):
+        """The area map's mark that is the nth of its kind (both maps list them in the same order)."""
+        marks = [t for t in _json("game", "mobs", "%d.json" % zone).get("tp") or [] if t[0] == kind]
+        return marks[nth][2:6] if nth < len(marks) and marks[nth][2] is not None else None
+
+    @staticmethod
+    def _portal_spot(zone, x, z, on_floor):
+        """The area map's Runic Portal nearest to where it puts you. (By the pictures alone the two of Caedarva Mire
+        came out on each other's map.)"""
+        found = []
+        for npc in _json("game", "points", "%d.json" % zone).get("npc") or []:
+            if npc.get("n") == "Runic Portal" and npc.get("at"):
+                px, py = on_floor(zone, npc["at"][0], x, z)
+                if px is not None:
+                    found.append(((npc["at"][1] - px) ** 2 + (npc["at"][2] - py) ** 2, npc["at"]))
+        return min(found)[1] if found else None
+
+    def of(self, char_id, zone_ok=lambda zone: True, area_names=None, region_ja=None, place=None, on_floor=None):
         """What the page draws: {"lands": [{"name", "regions": [{"name", "ja", "areas": [{"zone", "area", "points":
-        [{"kind", "name", "have", "note"?, "level"?}]}]}]}]}. zone_ok(zone): the area is part of this server."""
+        [{"kind", "name", "have", "note"?, "level"?, "spot"?}]}]}]}]}. zone_ok(zone): the area is part of this server;
+        place, on_floor: for spot()."""
         area_names, region_ja = area_names or {}, region_ja or {}
         areas = {}                                          # region -> area -> points
         for p, have, note in self.states(char_id):
@@ -195,6 +235,9 @@ class Teleports:
                 row["note"] = note
             if p.get("level"):
                 row["level"] = p["level"]
+            spot = self.spot(p, place, on_floor)
+            if spot:
+                row["spot"] = spot
             areas.setdefault(self.zones().get(p["zone"], ("",))[0] or "Elsewhere", {}).setdefault(p["zone"], []).append(row)
         listed = {r for _, regions in LANDS for r in regions}
         name_of = lambda zone: area_names.get(zone) or "Area %d" % zone
