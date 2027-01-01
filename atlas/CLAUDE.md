@@ -118,6 +118,12 @@ Plain HTML/CSS/JS modules in `public/`, no build step, no runtime dependencies.
   Ways between an area's own maps: `python tools/extract_ways.py` -> `game/ways.json` (collision mesh floor numbers along the
   navmesh's links, lifts and gates from the server's YAML; `--zone <id>` redoes one area). After a change of its rules look at the
   marks on the pictures: they belong on the stairs drawn there.
+  Teleporters, portals, ladders and doors that are events, not zone lines (2.128.0): `python tools/extract_warps.py` ->
+  `game/warps.json` (seconds; `--server` plain LandSandBoat gives the same file). It runs the server's area scripts in lupa with a stand-in
+  player; landings inside an area come from the client's event files (file 5820 + zone, 84735 + zone from 256; opcode 0x47
+  moves the player: x, z, height, heading in 1/1000). Run it after `extract_points.py` / `extract_ways.py` (it leaves out what
+  they have). `joinWarps` (points.js) adds it to both lists in the page; exits.json stays zone lines only, since the NMs
+  tab reads which areas lie inside which from it. The route planner does not use the teleporters.
   Walking distances for routes: `python tools/extract_walk.py` -> `game/walk.bin.gz` (the navmeshes as points about 12
   yalms apart, with the ways between them; it reuses extract_ways' navmesh reader, lifts, gates and doors). `walk.js`
   reads it; its `SMOOTH` (0.88) takes off the zigzag through the points, set against 270 exact paths in eight areas

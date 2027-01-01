@@ -11,7 +11,7 @@ import { ordinals, unlockClass, unlockState } from "./unlocks.js";
 import { LANG_KEY, WORDS, abyssiteName, areaName, expName, kindName, namePair, otherName, regionName, startLang, t, wordsFor } from "./i18n.js";
 import { iconHtml, mergeDrops } from "./items.js";
 import { goods, personName, personNotes, PEOPLE_KINDS, roleText, tieNpcs } from "./people.js";
-import { capList, dropText, logName, mapLists, nmKindName, nmNames, placesOn, plainName, POINT_KINDS, spawnLines, TP_KINDS, tpShown, voidSpots, wayEnds } from "./points.js";
+import { capList, dropText, joinWarps, logName, mapLists, nmKindName, nmNames, placesOn, plainName, POINT_KINDS, spawnLines, TP_KINDS, tpShown, voidSpots, wayEnds } from "./points.js";
 import { buildGraph, exitsTowards, findRoute, throughAreas } from "./routes.js";
 import { linkPath, routeChain, smoothPath, routeLines } from "./curves.js";
 import { applyRoads, bestPair, gateLinks, pairMid } from "./gates.js";
@@ -122,7 +122,7 @@ async function main() {
   const firstLive = askLive(); // the live layers' first answer, asked for beside the map's data
   firstPanelPage();
   // game/ is made on this PC from the FFXI client (tools/extract_game.py); the page works without it
-  const [info, data, roadsData, names, gameMaps, pointsIndex, exitsData, mobsData, picsData, famsData, peopleIndex, waysData, wikiData] = await Promise.all([
+  const [info, data, roadsData, names, gameMaps, pointsIndex, lineExits, mobsData, picsData, famsData, peopleIndex, groundWays, warpsData, wikiData] = await Promise.all([
     getJson("tiles/info.json"),
     getJson("data/zones.json"),
     getJson("data/roads.json"), // ways traced along the grey lines drawn on the base map (tools/make_roads.py)
@@ -135,8 +135,10 @@ async function main() {
     getJson("game/fam.json"), // one picture per monster family, as icons (tools/fetch_family_pics.py)
     getJson("game/people.json"), // {zone: [shops, guild NPCs, services, townspeople]} (tools/extract_people.py)
     getJson("game/ways.json"), // {zone: [[kind, place, place]]}: the ways between an area's own maps (tools/extract_ways.py)
+    getJson("game/warps.json"), // teleporters, portals, ladders and doors, more of both (tools/extract_warps.py)
     getJson("game/wiki.json"), // {nms: {name: {bg, ffx}}}: NMs whose wiki page is not their name (tools/make_wiki_names.py)
   ]);
+  const [exitsData, waysData] = joinWarps(lineExits, groundWays, warpsData);
   const logos = new Set(names?.logos || []);
   const zones = data.zones.filter((z) => EXP_BY_KEY[z.exp]);
   for (const z of zones) z.en = z.name;
@@ -1727,7 +1729,7 @@ async function main() {
     if (pk === "way") {
       const w = d.ways[i];
       return `<b>${esc(wayText(d, w))}</b><span class="tip-kind">${esc(w.at[3] || "")}</span>`
-        + (w.to[3] ? `<span class="tip-line">${esc(tr("wayLands", { g: w.to[3] }))}</span>` : "") + `<span class="tip-kind">${esc(tr("wayClick"))}</span>`;
+        + `<span class="tip-line">${esc(w.to[3] ? tr("wayLands", { g: w.to[3] }) : tr("wayLandsAny"))}</span>` + `<span class="tip-kind">${esc(tr("wayClick"))}</span>`;
     }
     if (pk === "vw") {
       const spots = voidSpots(d);
@@ -1863,7 +1865,7 @@ async function main() {
     const w = d?.ways[i];
     if (!w) return;
     leavePoint();
-    if (inLightbox) lbGoTo(w.to[0], [w.to[1], w.to[2]]);
+    if (inLightbox) lbGoTo(w.to[0], w.to.length > 1 ? [w.to[1], w.to[2]] : null);
     else card0SetFloor(w.to[0]);
   }
   // through an exit into the next area, its big map too when you came from the big map
@@ -2106,11 +2108,11 @@ async function main() {
     lbGoTo(at[0], [at[1], at[2]]);
   }
   // the big map on a floor, zoomed in on a spot of its picture
-  function lbGoTo(map, at) {
+  function lbGoTo(map, at) { // at null: the whole of that map
     const idx = gameMaps[lb.zone.id].findIndex((f) => f.map === map);
     if (idx >= 0 && idx !== lb.idx) openLightbox(lb.zone, idx);
     lbImg.decode().catch(() => {}).then(() => {
-      if (lbMap() !== map) return;
+      if (lbMap() !== map || !at) return;
       const w = $("lbFrame").offsetWidth, h = $("lbFrame").offsetHeight, st = $("lbStage").getBoundingClientRect();
       lb.s = Math.max(lb.s, 2.2);
       const keep = (v, size, room) => { // no empty space beside the picture

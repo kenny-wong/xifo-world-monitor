@@ -18,12 +18,25 @@ export function voidSpots(data) {
 
 // The ways between an area's own maps, one row for each end you can leave from: rows of game/ways.json are
 // [kind, [map, px, py, grid], [map, px, py, grid]]; a jump down ("drop") and a one-way gate ("gate1") start only at the
-// first. [{ kind, at, to }], both places as [map, px, py, grid]
+// first, and so do the teleporters, doors, ladders and lifts of game/warps.json ("warp", "walk1", "lift1"), whose second
+// place is [map] alone where it is not always the same spot. [{ kind, at, to }], both places as [map, px, py, grid]
+const ONE_WAY = new Set(["drop", "gate1", "warp", "walk1", "lift1"]);
 export function wayEnds(rows) {
   return (rows || []).flatMap(([kind, a, b]) => [
     { kind, at: a, to: b },
-    ...(kind === "drop" || kind === "gate1" ? [] : [{ kind, at: b, to: a }]),
+    ...(ONE_WAY.has(kind) ? [] : [{ kind, at: b, to: a }]),
   ]);
+}
+
+// The exits and ways of every area with the teleporters, portals, ladders and doors that are no zone lines:
+// warps = game/warps.json (tools/extract_warps.py), {zone: { exits: [exit row], ways: [way row] }}. [exits, ways]
+export function joinWarps(exits, ways, warps) {
+  const join = (all, key) => {
+    const out = { ...all };
+    for (const [zone, w] of Object.entries(warps || {})) if (w[key]) out[zone] = [...(out[zone] || []), ...w[key]];
+    return out;
+  };
+  return [join(exits, "exits"), join(ways, "ways")];
 }
 
 const NM_KINDS = {
