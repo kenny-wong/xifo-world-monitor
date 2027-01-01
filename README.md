@@ -29,7 +29,7 @@ once you turned sharing on or off, the popup does not come up again. The switch 
 sharing, on every tab, and turns it on or off.
 
 - **The map**: each player's job icon with a coloured dot for what they are doing (fighting, resting, travelling, in
-  town, crafting, fishing, away) and level, the name of everyone online, and you in gold. Untick **Level badges** to
+  town, crafting, fishing, away), the level and name of everyone online, and you in gold. Untick **Level badges** to
   hide the levels. Who is online outside the part you look at has a tag at the edge
   of the map, pointing their way; click it to go there. Drag to move, scroll to zoom, point at a
   player for more. Zoomed far out, crowded regions show a count. A player who logs out, or misses two syncs, turns grey.

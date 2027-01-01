@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BANDS, DOING, JOBS, askAgainMs, botLook, byDoing, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, markBoxes, nameTop, nameUp, offFold, offlineNow, placeNames, present, regionCounts, startOrder } from "../public/js/online.js";
+import { BANDS, DOING, JOBS, askAgainMs, botLook, byDoing, codeOf, countPlayers, edgePins, fanOut, isGone, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts, startOrder } from "../public/js/online.js";
 
 const T = 1000000;
 const row = (id, more = {}) => ({ id, name: `N${id}`, job: "WAR", sub: "", lvl: 10, slvl: 0, zone: 100, x: 0, y: 0, z: 0, doing: "town", every: 60, t: T, ...more });
@@ -108,22 +108,10 @@ test("every online name shows; an offline one only where it covers nothing", () 
   assert.deepEqual(names([tag("o:b", 0, 33, 999)], [box("p:a", 10, 35)]), { "o:b": 0 }, "the picked one");
 });
 
-test("the level on an icon: on until turned off, and the names keep clear of it", () => {
+test("the level in front of a name: on until turned off", () => {
   assert.match(read("js/players.js"), /showLevels: saved\.showLevels !== false \|\| EXAMPLE/);
   assert.match(read("players.html").match(/<input[^>]*id="onLevel"[^>]*>/)[0], /checked/);
-  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  for (const plates of [true, false]) {
-    for (const key of ["p:a", "o:a"]) {
-      const boxes = markBoxes(key, 100, 100, plates), tag = { key, x: 70, y: 100 + nameTop(key, plates), w: 60, h: 21, prio: 1 };
-      assert.equal(boxes.length, plates ? 2 : 1);
-      assert.ok(!boxes.some((b) => hit(tag, b)), `${key} its own name under it`);
-      assert.ok(!boxes.some((b) => hit({ ...tag, y: tag.y + nameUp(plates) }, b)), `${key} and above it`);
-    }
-    const tag = { key: "p:a", x: 70, y: 100 + nameTop("p:a", plates), w: 60, h: 21, prio: 1 };
-    const icons = [...markBoxes("p:a", 100, 100, plates), ...markBoxes("p:b", 100, 138, plates)];
-    assert.equal(placeNames([tag], icons, nameUp(plates)).get("p:a"), nameUp(plates), "above, when someone stands under it");
-  }
-  assert.ok(markBoxes("me", 0, 0, true)[0].h > markBoxes("me", 0, 0, false)[0].h);
+  assert.match(read("players.css"), /^\.lvb \{ display: none;/m, "hidden without .levels on the map");
 });
 
 test("who is out of view gets a tag at the edge, towards them", () => {

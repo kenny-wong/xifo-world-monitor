@@ -1015,7 +1015,9 @@ import world_monitor_walk as walk_info
 #   2.132.0 Live Players: each player's level is on their icon (Lv45), gold for you and grey for who is offline; untick
 #          "Level badges" under the map to hide it (user, 2027-01-01)
 #   2.132.1 World map, Items: the job filter has Geomancer and Rune Fencer too
-VERSION = "2.132.1"
+#   2.132.2 Live Players: the level stands in a light box in front of the name, in one tag, no longer on a dark plate that
+#          ran into the name (user, 2027-01-01: "the name and LV badge mixed together")
+VERSION = "2.132.2"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
