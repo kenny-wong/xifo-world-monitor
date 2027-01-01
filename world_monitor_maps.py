@@ -115,6 +115,9 @@ MAP_LABELS = {
     53303: 1, 53304: 4, 53305: 5, 53398: 6, 53399: 7, 53400: 8, 53401: 9, 53402: 10, 53403: 11, 53404: 2, 53405: 3,
     # Upper Delkfutt's Tower (158)
     5519: 5, 5520: 5,
+    # Ordelle's Caves (193): no number on its pictures, so the one players use (BG Wiki's Maps 1-4, compared by eye):
+    # Map 1 is the exit at K-3, Map 2 the one at H-2, Map 3 the one at G-10, Map 4 the small piece
+    5437: 1, 5438: 2, 5439: 3, 5531: 4,
 }
 
 

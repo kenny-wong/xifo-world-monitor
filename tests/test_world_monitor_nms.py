@@ -84,8 +84,11 @@ check([x["map"] for x in shipped.get(54, [])] == [1, 10, 11, 2, 3, 4, 5, 6, 7, 8
 check([x["label"] for x in shipped.get(9, [])][:7] == ["1", "3", "5", "6", "8", "9", "10"]
       and [x["label"] for x in shipped[9]][-5:] == ["16a", "16b", "16c", "16d", "16e"],
       "shipped table: Pso'Xja's numbers, its five Map #16 maps told apart by a letter")
+check([(x["map"], x["label"]) for x in shipped.get(193, [])] == [(15, "1"), (1, "2"), (2, "3"), (14, "4")],
+      "shipped table: Ordelle's Caves numbered as players know it (K-3 exit, H-2 exit, G-10 exit, the small piece)")
 check([x["label"] for x in shipped.get(158, [])] == ["1", "2", "3", "4", "5a", "5b"], "shipped table: Delkfutt's two stairs maps")
-check(all([x["label"] for x in ms] == [str(k + 1) for k in range(len(ms))] for z, ms in shipped.items() if z not in (9, 54, 158)),
+check(all([x["label"] for x in ms] == [str(k + 1) for k in range(len(ms))] for z, ms in shipped.items()
+          if z not in (9, 54, 158)),
       "everywhere else a map's number is its place in the list")
 fake = [{"map": 1, "file": 1}, {"map": 2, "file": 53304}, {"map": 3, "file": 3}]
 check([(x["map"], x["label"]) for x in maps.label_maps(fake)] == [(1, "1"), (3, "3"), (2, "4")],

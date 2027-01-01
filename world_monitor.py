@@ -1002,7 +1002,9 @@ import world_monitor_walk as walk_info
 #          it is and where it lands you (user, 2027-01-01); real ways in place of the guess "enter from the area beside it"
 #          (Middle Delkfutt's Tower, the Throne Room), ways over Ru'Aun's isles and through Riverne, and what one asks for
 #          (the Delkfutt key, a Giant Scale); atlas/public/game/rides.json. Two more teleporters marked in Riverne
-VERSION = "2.129.0"
+#   2.129.1 Ordelle's Caves: its maps had the wrong numbers (Map 1 showed Map 2, Map 2 showed Map 3, Map 4 showed Map 1;
+#          user, 2027-01-01); they are now numbered as players know them, on the NMs tab and the World map
+VERSION = "2.129.1"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
