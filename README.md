@@ -63,7 +63,16 @@ sharing, on every tab, and turns it on or off.
 
 ### Bots
 
-Who is online, by nation, region and area, on a map of Vana'diel. San d'Oria, Bastok, Windurst and Jeuno each tint
+**Watch** shows the world as it lives. A camera goes to the liveliest place by itself: a hard fight, a level up, a
+knockout, a catch. You see the bots on the area's map, the monster they fight with its level and health, and what they say.
+
+- **Choose what to see.** Click a party, a region or a bot, or **Next scene**. **Stay here** keeps the camera in its place.
+- **Around the camera:** the world map with what happens where, every party and the monster it fights, the bots' stories,
+  the day's boards (the most dangerous areas, the race to level 75, the linkshells), and who grew while you were away.
+- **Fishing and crafting.** What each bot caught and made, and from what.
+- **Favourites.** Click the star of a bot to follow its life. They are kept in your browser.
+
+**List** is the full list, with filters and a page for each bot: who is online, by nation, region and area, on a map of Vana'diel. San d'Oria, Bastok, Windurst and Jeuno each tint
 their lands and regions, with each city drawn as its nation's crest, and your region has a gold ring. Aht Urhgan has
 a map of its own, east of the main one. The area you are in shows its own game map by default; pick another area to
 open its map in a column beside the list, with every bot (and you) where it really stands, coloured by what it is
@@ -101,6 +110,9 @@ times it killed you.
   first; point at one for its details), how the NM spawns, family, job, HP and behaviour.
 - **Sort the lists.** Click a column heading in the area's NMs, Up now or the NMs found by name: again for the other way
   round, a third time for the usual order.
+- **Your team.** The third list on the right: every bot that was in your party, how often, the NMs you beat together and
+  who gave the last hit. Star them one by one or all at once. Who was at each kill is written down by the server add-on
+  from 2.135.0; for older kills it is worked out from who joined your party that day.
 - **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as
   Remapster's 2048 x 2048 maps, they are the pack's maps, the same as the game's map screen.
 - **Zoom and drag.** The area map zooms with the mouse wheel (up to 8x) or the - / + buttons and moves by dragging;
@@ -302,7 +314,8 @@ The monitor works with a plain XI: Forever Offline server. Its live data comes f
 | NM list, maps, drops, saved NM timers, your checklist | yes | yes |
 | Commands, server programs and performance, local AI | yes | yes |
 | Live NM state (up, HP, place, respawn, cooldown) and the NM log, where you are on the NM maps | no | yes |
-| Live bots: positions on the map, HP/MP, level, party, what each is doing | no | yes |
+| Live bots: positions on the map, HP/MP, level, party, what each is doing, the monster it fights | no | yes |
+| Bots' catches, crafts and words | no | when the server's bots do them |
 | World map: the atlas with its NMs, areas, routes and monster library | yes | yes |
 | World map: you on the map, live NMs, your travel history and heatmap | no | yes |
 | Live Players (other people who share) | no | yes |
@@ -380,7 +393,7 @@ only when it starts). The page says so until you do.
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `online-service/` | the shared service of the Live Players tab ([its README](online-service/README.md)); not needed on your PC |
 | `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |
-| `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `player_trail.lua` |
+| `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `player_trail.lua`, `kill_log.lua`, `bot_watch.lua` |
 | `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
 | `tools/` | data makers (`make_nm_data.py` with `nm_quest_pops.py`, `make_item_book.py` (what every item is used for), `make_spell_book.py` (where every spell comes from), `make_map_table.py`, `make_regions.py`), `nm_data_check.py` (are the NM list's mob ids the server's?), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
 | `tests/` | one script per part |

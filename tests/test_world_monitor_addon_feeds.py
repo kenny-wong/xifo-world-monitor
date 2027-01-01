@@ -219,8 +219,30 @@ check((full["Ally"]["kind"], full["Ally"]["doing"]) == ("your party", "in a part
 check(full["Rester"]["kind"] == "quest" and full["Shopper"]["kind"] == "battlefield", "a quest, a battlefield")
 check((full["Lead"]["kind"], full["Lead"]["doing"]) == ("party hunt", "hunting in a bot party"), "leading a bot party hunt")
 check((full["Walker"]["kind"], full["Walker"]["doing"]) == ("hunt", "out in the field"), "no plan right now: seen from the game")
+check("mob" not in full["Solo"] and "work" not in full["Solo"] and "says" not in d4, "no monster and no bot_watch.lua: left out")
 check("ls" not in full["Ally"], "no linkshell: none written (the plans' answer wins over xi.bots.lsName)")
 check(d4["crowds"] == {"235": {"crowd": 12}, "102": {"field": [{"lvl": 15, "jobs": "WAR/WHM"}]}}, "crowds and field parties")
+
+print("== the monster a bot fights, and what bot_watch.lua adds (2.135.0)")
+lua.execute("""
+xi.objType = { PC = 1, MOB = 4 }
+local hare = { getObjType = function() return 4 end, getID = function() return 17187000 end, getName = function() return 'Forest_Hare' end,
+               getMainLvl = function() return 9 end, getHPP = function() return 61 end }
+bots[16000001].getTarget = function() return hare end
+bots[16000002].getTarget = function() return you end
+xi.botWatch = { work = function(id) return id == 16000002 and { caught = 2, skill = 7 } or nil end,
+                says = function() return { { n = 1, t = 4990, id = 16000002, ch = 1, text = 'LFG' } } end,
+                kills = function() return { { id = 17187000, t = 4995 } } end }
+xi.worldStatus.reset()
+""")
+check(lua.eval("xi.worldStatus.tick(5000)") is True, "writes")
+with open(out, "r", encoding="utf-8") as f:
+    d5 = json.load(f)
+more = {b["name"]: b for b in d5["bots"]}
+check(more["Ally"]["mob"] == {"id": 17187000, "name": "Forest_Hare", "lvl": 9, "hpp": 61}, "its monster: name, level, HP (%s)" % more["Ally"])
+check("mob" not in more["Solo"] and "mob" not in more["Lead"], "not a player it targets, nor one that does not fight")
+check(more["Solo"]["work"] == {"caught": 2, "skill": 7} and d5["says"][0]["text"] == "LFG" and d5["kills"] == [{"id": 17187000, "t": 4995}],
+      "what it catches, what bots say, what they beat")
 
 print("== party_feed.lua")
 feed = os.path.join(tmp, "squad_chat_feed.log")

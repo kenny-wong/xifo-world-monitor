@@ -29,7 +29,7 @@ python tools/make_icon.py                               # world_monitor/icon.ico
 - **Works with a plain XIFO server.** `world_monitor_features.py` reads which feeds the
   server's `modules/init.txt` loads; the page says what is missing (`featureMissing` in `monitor-state.js`).
 - **No changes to the server (user, 2026-12-03, 2.3.0).** Everything that writes a monitor file lives
-  in `server-addon/` (canonical here): `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, with
+  in `server-addon/` (canonical here): `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `bot_watch.lua`, with
   their tests (`tests/test_world_monitor_addon_feeds.py`, `tests/lua/` via `test_world_monitor_addon_lua.py`).
   New monitor features go in the add-on. When a server shares `xi.bots.plans`, `xi.crowds.status` or calls
   `squadChatLog`, the add-on uses them; without them the page works the same with less detail.
@@ -212,6 +212,21 @@ the updater's backups, saved at once; null = nothing found = every feature. `GET
 steps looked at are done, the rest come at the next page load. Never on other devices (`viewOnly`). The Live Players tab's "See an
 example" opens that one part. Not in the retail monitor: it has no releases, so nobody updates from an old version there.
 Only for big features a player would not find alone, not for every version.
+
+## Bots tab, Watch view, and Your team (user, 2027-01-01, 2.135.0: "make it more interesting to watch", 11 ideas, "build all")
+
+- Page: `bots-core.js` (DOM-free: groups, what just happened, monsters, which scene next, the words), `bots-watch.js` (camera
+  and stage), `bots-side.js` (parties, favourites, stories, boards, fishing and crafting), `bots-map.js` (world map),
+  `favs.js` (the stars), `nm-team.js` (Your team), `bots.css` (names start with `bw-` or `nt-`). Watch or List is kept in
+  `xifo:wm:bots-view:v1` and as `view=` in the address.
+- Program: `world_monitor_bots.py`. GET `/api/bots/stage?zone=` (everyone in one area, no database, every 5 s),
+  `/api/bots/side?favs=`, `/api/bots/team`. Map log joins are kept in the kit's `logs/bots/team.json`, since the map log starts
+  again at each server start (the one before is `map-server.old.log`).
+- Server add-on: `bot_watch.lua` (`log/bot_work.jsonl`, `xi.botWatch`), `world_status.lua` (`mob`, `work`, `says`, `kills`),
+  `nm_events.lua` (`with`: the bots at your kill). What a catch was is worked out from the bot's bag.
+- `arrange()` keeps who the camera looks at inside the stage and out from behind the signs over it.
+- The bots play only while you do: the view must also look right with nobody online ("The bots are asleep").
+- Tests: `tests/test_world_monitor_bots.py`, `tests/test_world_monitor_bots_page.py`, `tests/lua/test_bot_watch.lua`.
 
 ## NMs tab, only here
 

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Example: Watch the bots</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/bots.css">
+  <link rel="stylesheet" href="example.css">
+  <style>
+    :root { --bg: #0f1218; --panel: #171b24; --panel-2: #1d2230; --line: #2a3142; --text: #e6e9ef; --muted: #98a1b5; --accent: #d9b45a; --on: #4fc38a; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { display: grid; grid-template-columns: minmax(0, 1fr) 31%; gap: 10px; padding: 10px 10px 62px; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+    button { font: inherit; color: inherit; }
+    h3, p { margin: 0; }
+    .box { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); min-height: 0; }
+    .box h2 { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .left { display: flex; flex-direction: column; }
+    .side { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+    #map { position: absolute; inset: 0; background: url(tiles/overview.webp) 34% 50% / 320% auto; filter: brightness(.9); transition: opacity .25s; }
+    .next #map { background-position: 64% 62%; }
+    #bw-stage.cut > :not(.bw-st-top) { opacity: 0; }
+    .bw-tok, .bw-foe-tok { transition: transform .9s ease-in-out; }
+    .bw-d svg, .row svg, .who svg { width: 26px; height: 26px; color: #c9d2e6; position: relative; }
+    .bw-body img { max-width: 120px; max-height: 104px; }
+    .bw-plate .bw-hp { display: block; width: 120px; border-radius: 3px; background: #2a0f0e; overflow: hidden; }
+    .bw-plate .bw-hp i { display: block; height: 100%; width: 100%; transition: width .8s linear; }
+    .who { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border-top: 1px solid var(--line); flex: none; }
+    .who div { position: relative; display: flex; align-items: center; gap: 7px; padding: 9px 24px 9px 9px; background: var(--panel); font-weight: 600; min-width: 0; }
+    .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 30px; align-items: center; gap: 9px; padding: 7px 12px; border-bottom: 1px solid #222838; }
+    .row b, .row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row small { color: var(--muted); font-size: 12px; }
+    .row img { width: 28px; height: 28px; }
+    .row.new { background: #17404c; transition: background .6s; }
+    #none { padding: 9px 12px; color: var(--muted); font-size: 13px; }
+    .left #bw-stage { flex: 1 1 0; height: auto; min-height: 0; }
+    #bw-cap { max-width: 70%; }
+    .ex-tag { left: 50%; top: 20px; translate: -50% 0; margin-left: -15%; }
+    @media (max-width: 640px), (max-height: 480px) { body { gap: 6px; padding: 6px 6px 46px; font-size: 12px; } #bw-cap h3 { font-size: 15px; } #bw-cap { padding: 6px 10px; } .box h2 { padding: 5px 8px; font-size: 12px; } .row { padding: 4px 8px; } .who div { padding: 5px 20px 5px 6px; } .bw-pill { display: none; } .bw-st-top { justify-content: flex-end; top: 7px; right: 7px; } #bw-stage .bw-ctl button { padding: 3px 8px; } .bw-tok > *, .bw-foe-tok > * { zoom: .68; } #bw-cap { left: 7px; bottom: 7px; } #bw-cap p:not(.why) { display: none; } .ex-tag { left: 8px; top: 9px; translate: none; margin: 0; } }
+    @media (max-width: 640px) { body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.7fr) minmax(0, 1fr); } .side { grid-template: minmax(0, 1fr) / 1fr 1fr; } .who svg, #bw-cap { display: none; } }
+  </style>
+  <script type="module" src="js/example-bots.js"></script>
+</head>
+<body>
+  <!-- (monitor 2.135.0) the Watch view of the Bots tab, for the popup that introduces it. The bots are made up. -->
+  <p class="ex-tag">Example</p>
+  <section class="box left" aria-hidden="true">
+    <div id="bw-stage"><div id="map"></div><div id="tokens"></div>
+      <div class="bw-st-top"><span class="bw-pill"><b>Camera</b><span>picks the next scene by itself</span></span><span class="bw-ctl"><button type="button" id="next" tabindex="-1">Next scene</button></span></div>
+      <div id="bw-cap"><h3></h3><p></p><p class="why"></p></div></div>
+    <div class="who"></div>
+  </section>
+  <div class="side" aria-hidden="true">
+    <section class="box"><h2>Your favourites</h2><p id="none">Star any bot to add it</p><div id="favs"></div></section>
+    <section class="box"><h2>Fishing and crafting</h2><div id="work"></div></section>
+  </div>
+</body>
+</html>

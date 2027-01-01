@@ -13,6 +13,7 @@
 --      me, j, l, sj, sl (2.84.0, kenny-wong: "For each NM, your deaths and kills should also log the job/subjob and my
 --      lv at that time"): on a kill that is yours, your character (the killer, its master, or the player who is not a
 --      bot in the killing bot's party) with its main job and level and its support job and level ("" and 0 without one)
+--      with (2.135.0): "Ally,Bob": the bots in your party or alliance at a kill that is yours, for your NM team
 --   {"t":time,"e":"drop","id":...,"zone":...,"name":...,"item":item id,"to":"Kenny","mine":1}
 --      (2026-12-05, kenny-wong: "on each NM can show history of kill and history of drop") one item the NM's kill put
 --      in a treasure pool (the TREASUREPOOL listener), to the player whose pool it is; mine as above
@@ -192,6 +193,18 @@ function xi.nmEvents.mine(entity)
     return xi.nmEvents.yours(entity) ~= nil and 1 or 0
 end
 
+-- (2.135.0) The names of the bots in a player's party or alliance
+function xi.nmEvents.team(player)
+    local names = {}
+    for _, member in ipairs(player:getAlliance() or {}) do
+        if member:getObjType() == xi.objType.PC and xi.nmEvents.isBot(member) then
+            table.insert(names, member:getName())
+        end
+    end
+
+    return names
+end
+
 -- (2.84.0) Adds a player's main job and level and support job and level to an event's fields: j, l, sj, sl ("" and
 -- 0 without a support job)
 function xi.nmEvents.addJobs(fields, player)
@@ -270,6 +283,11 @@ function xi.nmEvents.attach()
                         for _, field in ipairs(more) do
                             table.insert(fields, field)
                         end
+                    end
+
+                    local okTeam, team = pcall(xi.nmEvents.team, yours)
+                    if okTeam and #team > 0 then
+                        table.insert(fields, { 'with', table.concat(team, ',') })
                     end
                 end
 

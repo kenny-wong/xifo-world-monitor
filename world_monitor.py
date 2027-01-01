@@ -67,6 +67,7 @@ import world_monitor_addon as addon_info
 import world_monitor_ai as ai_info
 import world_monitor_atlas as atlas_info
 import world_monitor_bags as bags_info
+import world_monitor_bots as bots_info
 import world_monitor_commands as commands_info
 import world_monitor_control as control_info
 import world_monitor_fame as fame_info
@@ -1027,7 +1028,13 @@ import world_monitor_walk as walk_info
 #          one is next, the fame it needs beside yours, its items with the ones you have ticked, and what to do step by
 #          step. The quest guide also lists the items of 110 more quests and missions, and has guides for the Gobbiebag
 #          and Borghertz quests, which were empty.
-VERSION = "2.134.0"
+#   2.135.0 Bots tab: a Watch view (user, 2027-01-01: "suggest any change on the Bots tab to make it more interesting to
+#          watch", then "build all"). A camera goes to the liveliest place by itself and shows the bots on the area's map,
+#          the monster they fight with its level and health, and what they say; round it the world map with what happens
+#          where, every party and its monster, your favourite bots, the stories, the boards of the day, who grew while you
+#          were away, and what the bots catch and make. The list as before is one click away. NMs tab: Your team, the bots
+#          that were in your party and the NMs you beat together. The server add-on has a new file, bot_watch.lua
+VERSION = "2.135.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
@@ -1207,7 +1214,7 @@ def merge(roster, live, retired=(), server_up=None):
         row["online"] = lv is not None or (server_up is not False and not live.get("ok") and bool(r.get("session")))
         if lv:
             for k in ("lvl", "job", "sub", "slvl", "zone", "area", "x", "y", "z", "hpp", "mpp", "kind", "doing",
-                      "fight", "gil", "ls", "leader", "rank"):
+                      "fight", "gil", "ls", "leader", "rank", "mob", "work"):
                 if lv.get(k) is not None:
                     row[k] = lv[k]
         rows.append(row)
@@ -1747,6 +1754,11 @@ class Monitor:
                                          recent=lambda: self.atlas_store().names()[:8], place=self.placed_players,
                                          url=os.environ.get("XIFO_ONLINE_URL") or cfg.get("online_service_url") or None,
                                          version=VERSION)
+        # (2.135.0) the Bots tab's Watch view and your team on the NMs tab (kept in the kit's logs/bots/, or beside a test's stats)
+        self.bots = bots_info.Bots(self.paths, parse_story, self.db.query, self.nms,
+                                   os.path.join(os.path.dirname(os.path.abspath(self.stats_dir)), "bots") if stats_dir else paths.kit_file("logs", "bots"),
+                                   self.item_names, lambda: [p["name"] for p in self.db.players()])
+        self.bot_walks = maps_info.Walks()
         self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
         self.restart_error = None                   # why the last restart failed (this copy took the port back)
         self.lan = None                             # (2.118.0) the page on other PCs, view only (set by main)
@@ -1809,6 +1821,8 @@ class Monitor:
         except Exception as e:
             roster, zone_names, db_error = [], {}, db_problem(self.cfg, e)
         rows = merge(roster, live, read_retired(self.paths["retired"]), server_up)
+        if getattr(self, "bots", None) is not None:
+            self.bots.monsters.dress(rows)
         totals, zones = summarize(rows, live, zone_names)
         # (2026-12-03) the Online tile: "current / setting", and what the server aims for (bots_life.lua onlineTarget)
         setting = read_bot_config(self.paths.get("config", "")).get("online")
@@ -1820,7 +1834,43 @@ class Monitor:
                 "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
                 "players": players, "last": [] if players else self.last_seen(), "now": int(time.time()),
                 "world_file": self.world_file(), "east_file": self.east_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state(),
+                # (2.135.0) what bots said and the monsters they beat, the last seconds (the server add-on's bot_watch.lua)
+                "says": live.get("says") or [], "kills": live.get("kills") or [],
                 "online": self.online.brief()}      # (2.94.0) the top bar's sharing switch
+
+    def item_names(self, iid):
+        return {"en": self.nms.item_name(iid), "ja": (self.nms.items_ja.text(iid) or {}).get("name") or ""}
+
+    def stage(self, zone):
+        """(2.135.0) GET /api/bots/stage: everyone in one area as the live file has them, each at its spot on the area's maps
+        ("map", "c"), for the Watch view's camera. No database: the camera asks every 5 seconds."""
+        live = read_live(self.paths["live"])
+        ok = bool(live.get("ok")) and not live.get("stale")
+        maps = self.maps if self.maps.available() else None
+        here = lambda key: [r for r in live.get(key) or [] if r.get("zone") == zone] if ok else []
+        bots = maps_info.place_players(here("bots"), maps, self.nms.floor_heights, self.bot_walks)
+        for row in bots:
+            row.pop("walk", None)
+        return {"zone": zone, "time": live.get("time"), "maps_ok": maps is not None, "maps": maps.maps_of(zone) if maps else [],
+                "bots": self.bots.monsters.dress(bots), "players": self.placed_players(here("players"), walking=True), "map_v": self.map_version()}
+
+    def bots_side(self, favs=()):
+        """(2.135.0) GET /api/bots/side: stories, boards, catches and crafts, and the lives of the favourites (bot ids)."""
+        cached = getattr(self, "_fav_roster", None)     # (the names and jobs of those offline: read again after a minute)
+        if favs and (cached is None or time.time() - cached[0] > 60):
+            cached = self._fav_roster = (time.time(), {r["id"]: r for r in self.db.roster()})
+        lives = {b.get("id"): b for b in read_live(self.paths["live"]).get("bots") or []}
+        known = dict(cached[1]) if favs else {}
+        known.update((i, lives[i]) for i in favs if i in lives)
+        return self.bots.side([(known[i]["name"], known[i].get("job")) for i in favs if i in known],
+                              items=[(b.get("work") or {}).get("item") for b in lives.values()])
+
+    def bots_team(self):
+        """(2.135.0) GET /api/bots/team: the bots of your parties, and the NMs you beat with them."""
+        live = self.live_players()
+        seen = live or self.last_seen()
+        me = seen[0]["name"] if seen else next((p["name"] for p in self.db.players()), None)
+        return self.bots.team_report(me)
 
     def placed_players(self, players, walking=False):
         """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players).
@@ -2160,6 +2210,7 @@ class Monitor:
                 self.track_skills()
             except Exception as e:
                 print("[world monitor] keeping your skills failed: %s" % e, file=sys.stderr)
+            self.bots.ingest_team()     # (2.135.0) who joined your party, before the map log starts again
             time.sleep(every)
 
     def me(self, char_id=None):
@@ -2717,6 +2768,14 @@ def make_handler(monitor):
                     return self.send(200, data, "image/png", "max-age=86400")
                 if url.path == "/api/news":
                     return self.send(200, monitor.news())
+                if url.path == "/api/bots/stage":             # (2.135.0) the Bots tab's Watch view
+                    zone = (parse_qs(url.query).get("zone") or [""])[0]
+                    return self.send(200, monitor.stage(int(zone))) if zone.isdecimal() else self.send(400, {"error": "zone must be a number"})
+                if url.path == "/api/bots/side":
+                    favs = [int(x) for x in (parse_qs(url.query).get("favs") or [""])[0].split(",") if x.isdecimal()][:30]
+                    return self.send(200, monitor.bots_side(favs))
+                if url.path == "/api/bots/team":
+                    return self.send(200, monitor.bots_team())
                 if url.path == "/api/bot":
                     q = parse_qs(url.query)
                     try:

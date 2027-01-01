@@ -5,10 +5,11 @@ and write files the monitor reads. Nothing in the game or the database is change
 
 | File | Writes | Shown as |
 |---|---|---|
-| `world_status.lua` | `log/world_status.json` every 5 s | **Bots** tab: each online bot's area, position on the map, HP/MP, level, jobs, gil, linkshell, party leader and what it is doing. Also the real players online, and the town crowds and field parties |
+| `world_status.lua` | `log/world_status.json` every 5 s | **Bots** tab: each online bot's area, position on the map, HP/MP, level, jobs, gil, linkshell, party leader and what it is doing. Also the real players online, and the town crowds and field parties, the monster each one fights (name, level, HP), what the fishers and crafters are at, the last words said and the monsters beaten |
+| `bot_watch.lua` | `log/bot_work.jsonl`, always | **Bots** tab: each fish caught and each thing made by a bot. It also gives `world_status.lua` the monster of each fight, the bots' words and the kills |
 | `party_feed.lua` | `log/squad_chat_feed.log`, a line at a time | **Local AI** tab, bottom: what your squad says in party chat and on the linkshell, and what you say to them |
 | `nm_status.lua` | `log/nm_status.json` every 10 s, only while the NMs tab is open | **NMs** tab: each NM up or not, its HP and place, respawn timer, lottery cooldown; where the lottery NMs' placeholders stand |
-| `nm_events.lua` | `log/nm_events.jsonl`, always | **NMs** tab: the NM log: spawns, kills (and who killed them, and whether you did), drops (each item put in a treasure pool), despawns, placeholder rolls, your deaths to an NM |
+| `nm_events.lua` | `log/nm_events.jsonl`, always | **NMs** tab: the NM log: spawns, kills (and who killed them, and whether you did), drops (each item put in a treasure pool), despawns, placeholder rolls, your deaths to an NM, and the bots that were with you at a kill |
 | `player_trail.lua` | `log/player_trail.jsonl`, always | **World map** tab: where each real player goes (a line every few seconds while moving, one a minute while standing still), when you log out and when you are knocked out, for your travel lines, the heatmap and replays |
 | `kill_log.lua` | `log/kill_log.jsonl`, always | **My stats** tab: each monster your party defeats (its name, level and area, NM or not, whether you held the claim), with your level and job |
 
@@ -42,6 +43,7 @@ python world_monitor.py --no-addon                              # start the moni
 | Travel log (`player_trail.lua`) | full |
 | Kill log (`kill_log.lua`) | full |
 | Live bots (`world_status.lua`) | positions, HP/MP, level, jobs, gil, party, linkshell, and what each bot is doing as the game shows it (fighting, resting, knocked out, in your party, in town, in the field) |
+| The Bots tab's fights, catches and crafts (`bot_watch.lua`) | the monster each bot fights and the kills: full. Catches, crafts and the bots' words only when the server has bots that do them |
 | Party chat feed (`party_feed.lua`) | empty: the server reports no squad lines |
 
 ### Optional inputs
@@ -50,7 +52,8 @@ The add-on reads more when a server shares it, and works without it:
 
 | Input | What the add-on does with it |
 |---|---|
-| `xi.bots.plans` (`state`, `describe(st)`, `realLeader(bot)`, `linkshellOf(bot)`) | `world_status.lua` shows each bot's plan in its own words (a quest, a battlefield, crafting, fishing, a bot party hunt) |
+| `xi.bots.plans` (`state`, `describe(st)`, `realLeader(bot)`, `linkshellOf(bot)`) | `world_status.lua` shows each bot's plan in its own words (a quest, a battlefield, crafting, fishing, a bot party hunt). `bot_watch.lua` reads the plan's `task` for what is fished and made |
+| the global `BotChat(bot, channel, text)` | `bot_watch.lua` keeps the last words for the speech bubbles |
 | `xi.crowds.status()` | `world_status.lua` adds crowd sizes and field parties per area |
 | calls to the global `squadChatLog(kind, name, text, channel)` | `party_feed.lua` defines it and writes each line to the party chat feed |
 
@@ -61,7 +64,7 @@ them: the installer leaves those feeds out, and `world_status.lua` stands aside 
 
 - `tests/test_world_monitor_addon_feeds.py`: `world_status.lua` (basic and full) and `party_feed.lua` in LuaJIT, and
   the server's Lua style check on every file here.
-- `tests/test_world_monitor_addon_lua.py`: runs `tests/lua/test_nm_status.lua`, `test_nm_events.lua` and
-  `test_player_trail.lua`.
+- `tests/test_world_monitor_addon_lua.py`: runs `tests/lua/test_nm_status.lua`, `test_nm_events.lua`,
+  `test_player_trail.lua`, `test_kill_log.lua` and `test_bot_watch.lua`.
 - `tests/test_world_monitor_features.py`: installing, updating, moving and the feed detection, also against real copies
   of real game servers' `modules/`.

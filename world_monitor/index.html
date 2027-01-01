@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="magic.css">
 <link rel="stylesheet" href="fame.css">
 <link rel="stylesheet" href="bags.css">
+<link rel="stylesheet" href="bots.css">
 </head>
 <body>
 <header class="top">
@@ -67,6 +68,67 @@
 
 <div class="view view-world" data-view="world">
   <p id="notice" class="notice" hidden></p>
+  <!-- (2.135.0, user 2027-01-01) the Watch view: bots-watch.js, bots-side.js, bots-map.js; List is the page below it -->
+  <section id="bw" class="bw" aria-label="Watch the bots" hidden>
+    <div id="bw-away" class="bw-away" hidden></div>
+    <div id="bw-topline" class="bw-topline">
+      <div id="bw-nums"></div>
+      <div id="bw-switch" class="bw-switch" role="group" aria-label="Show the bots as">
+        <button type="button" data-bots-view="watch" title="A camera follows the bots on the area maps">Watch</button>
+        <button type="button" data-bots-view="list" title="Every bot in a table, with filters">List</button>
+      </div>
+    </div>
+    <div class="bw-cols">
+      <div class="bw-col">
+        <section class="panel bw-world">
+          <div class="panel-head"><h2>Where it happens</h2><span class="hint">click a region to watch it</span></div>
+          <div class="bw-worldmap"><img id="bw-wm-img" alt="" draggable="false" hidden><svg id="bw-wm" viewBox="0 0 512 512"><g id="bw-wm-base"></g><g id="bw-wm-fx"></g></svg></div>
+        </section>
+        <section class="panel bw-parties">
+          <div class="panel-head"><h2>Parties and what they fight</h2><span class="hint" id="bw-p-count"></span></div>
+          <div class="scroll" id="bw-parties"></div>
+        </section>
+      </div>
+      <div class="bw-col bw-center">
+        <section class="panel bw-stagebox">
+          <div id="bw-stage">
+            <div id="bw-pic"><img id="bw-pic-img" alt="" draggable="false" hidden></div>
+            <svg id="bw-links"></svg>
+            <div id="bw-tokens"></div>
+            <div id="bw-fx"></div>
+            <div id="bw-veil"></div>
+            <div id="bw-ctl" class="bw-st-top">
+              <span class="bw-pill"><b>Camera</b><span id="bw-cam">picks the next scene by itself</span></span>
+              <span class="bw-ctl"><button type="button" id="bw-stay">Stay here</button><button type="button" id="bw-next">Next scene</button></span>
+            </div>
+            <div id="bw-cap" hidden></div>
+            <div id="bw-loc" title="Where this is on the area's map"><img id="bw-loc-img" alt="" hidden><svg id="bw-loc-svg" viewBox="0 0 512 512"></svg></div>
+            <div class="bw-st-time"><i id="bw-time"></i></div>
+            <div id="bw-sleep"><p>Reading the world...</p></div>
+          </div>
+          <div id="bw-members"></div>
+        </section>
+        <section class="panel bw-work">
+          <div class="panel-head"><h2>Fishing and crafting</h2><span class="hint" id="bw-work-hint"></span></div>
+          <div class="bw-two"><div class="scroll"><div id="bw-fishers"></div><p id="bw-no-fish" class="empty">Nobody is fishing now</p></div><div class="scroll" id="bw-crafters"></div></div>
+        </section>
+      </div>
+      <div class="bw-col bw-right">
+        <section class="panel bw-favbox">
+          <div class="panel-head"><h2>Your favourites</h2><span class="hint">star any bot to add it</span></div>
+          <div id="bw-favs"></div>
+        </section>
+        <section class="panel bw-newsbox">
+          <div class="panel-head"><h2>Stories</h2><span class="hint">from the bots' lives</span></div>
+          <div class="scroll" id="bw-news"></div>
+        </section>
+        <section class="panel bw-boardbox">
+          <div class="panel-head"><h2>Today's boards</h2><span class="hint" id="bw-boards-when"></span></div>
+          <div id="bw-boards"></div>
+        </section>
+      </div>
+    </div>
+  </section>
   <section id="tiles" class="tiles" aria-label="Totals"></section>
   <main class="layout">
     <section class="panel areas">
@@ -128,6 +190,7 @@
         <select id="kind" aria-label="Activity"><option value="">Any activity</option></select>
         <select id="job" aria-label="Job"><option value="">Any job</option></select>
         <button id="clear-zone" class="chip" hidden></button>
+        <span id="bw-switch-list"></span>
       </div>
       <div class="scroll">
         <table id="bots" class="grid">
@@ -224,10 +287,11 @@
     <div class="nm-right">
       <section class="panel nm-log-panel">
         <!-- (2.19.0, user 2026-12-04) two tabs: every NM up now across all regions, and the NM log -->
-        <div class="panel-head"><div id="nm-feed-tabs" class="nm-feed-tabs" role="tablist" aria-label="Up now or NM log"></div></div>
+        <div class="panel-head"><div id="nm-feed-tabs" class="nm-feed-tabs" role="tablist" aria-label="Up now, NM log or Your team"></div></div>
         <p id="nm-up-note" class="hint nm-feed-note" hidden></p>
         <div id="nm-log-kinds" class="seg wrap nm-log-kinds" role="group" aria-label="NM log: show"></div>
         <div id="nm-uplist" class="nm-uplist scroll" aria-label="Every NM up now, by region" hidden></div>
+        <div id="nm-team" class="nt scroll" aria-label="Bots that were in your party" hidden></div>
         <ol id="nm-log" class="nm-log scroll" aria-label="What happened to NMs, newest first"></ol>
       </section>
       <aside class="panel nm-pick" hidden aria-label="The picked NM">

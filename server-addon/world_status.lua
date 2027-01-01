@@ -2,7 +2,9 @@
 -- World monitor server add-on (xifo-world-monitor): the live world status for the World monitor's Bots tab.
 --
 -- Every 5 s it writes log/world_status.json:
---   * each online bot player: its area and position, level, jobs, HP/MP, gil, linkshell, party leader, what it is doing
+--   * each online bot player: its area and position, level, jobs, HP/MP, gil, linkshell, party leader, what it is doing;
+--     mob: the monster it fights (id, name, level, HP); work: what it catches or makes (bot_watch.lua)
+--   * says, kills: what bots said and the monsters they beat in the last seconds (bot_watch.lua)
 --   * the real players who are logged in, with their position (the height too: the World monitor's NM maps pick
 --     the player's floor with it), support job, whether they fight and their animation (resting, crafting, fishing)
 --   * the town crowds and field parties of each area, when the server publishes them (xi.crowds.status)
@@ -205,6 +207,20 @@ function xi.worldStatus.row(bot, plans)
         row.leader = leader:getName()
     end
 
+    -- (2.135.0) the monster it fights, and what it catches or makes
+    if row.fight then
+        pcall(function()
+            local mob = bot:getTarget()
+            if mob and mob:getObjType() == xi.objType.MOB then
+                row.mob = { id = mob:getID(), name = mob:getName(), lvl = mob:getMainLvl(), hpp = mob:getHPP() }
+            end
+        end)
+    end
+
+    if xi.botWatch and xi.botWatch.work then
+        row.work = xi.botWatch.work(row.id)
+    end
+
     return row
 end
 
@@ -276,7 +292,13 @@ function xi.worldStatus.status(now)
         end)
     end
 
-    return { time = now, every = writeEvery, basic = plans == nil, bots = bots, players = people, crowds = crowds }
+    local status = { time = now, every = writeEvery, basic = plans == nil, bots = bots, players = people, crowds = crowds }
+    if xi.botWatch and xi.botWatch.says then
+        status.says  = xi.botWatch.says(now)
+        status.kills = xi.botWatch.kills(now)
+    end
+
+    return status
 end
 
 -- Writes the file every few seconds. Returns true when it wrote it.

@@ -19,6 +19,10 @@ import { setupNews } from './whats-new.js';
 import { setupShare } from './share-switch.js';
 import { setupLan } from './lan.js';
 import { keepTab, lastTab, startTab } from './last-tab.js';
+import { redraw as redrawWatch, setupWatch, takeWorld, watchBot } from './bots-watch.js';
+import { setTeamBots } from './nm-team.js';
+import { star } from './favs.js';
+import { KEYS } from './site.js';
 
 const REFRESH_MS = 5000;
 const TABS = ['players', 'world', 'nms', 'map', 'me', 'ai', 'server', 'commands'];
@@ -64,10 +68,36 @@ const view = {
 };
 let world = null;
 
+// (2.135.0) the Bots tab as the Watch view (bots-watch.js) or the List: the address says it, else the one open last
+const VIEW_KEY = `${KEYS}bots-view:v1`;
+let botsView = params.get('view');
+if (botsView !== 'watch' && botsView !== 'list') {
+  // (an address with one of the List's filters is a link to the List)
+  const filter = ['q', 'show', 'kind', 'job', 'zone', 'place', 'sort', 'dir', 'bot'].some((k) => params.has(k));
+  try { botsView = filter || localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'watch'; } catch { botsView = filter ? 'list' : 'watch'; }
+}
+const watching = () => view.tab === 'world' && botsView === 'watch';
+function showBotsView(which) {
+  botsView = which;
+  try { localStorage.setItem(VIEW_KEY, which); } catch { /* storage blocked: this visit only */ }
+  applyBotsView();
+  saveView();
+  drawAll();
+  if (watching() && world) takeWorld(world);
+}
+function applyBotsView() {
+  const watch = botsView === 'watch';
+  $('.view-world').classList.toggle('watching', watch);
+  $('#bw').hidden = !watch;
+  (watch ? $('#bw-topline') : $('#bw-switch-list')).append($('#bw-switch'));
+  for (const b of document.querySelectorAll('[data-bots-view]')) b.setAttribute('aria-pressed', String(b.dataset.botsView === botsView));
+}
+
 function saveView() {
   if (view.tab === 'commands') return; // (commands.js keeps that tab's address)
   const p = new URLSearchParams();
   p.set('tab', view.tab); // (Bots too since 2.93.0: a plain address means the tab open last)
+  if (view.tab === 'world') p.set('view', botsView);
   if (view.q) p.set('q', view.q);
   if (view.show !== 'online') p.set('show', view.show);
   if (view.kind) p.set('kind', view.kind);
@@ -97,7 +127,7 @@ function drawLive(w) {
       : '') || (!w.live.ok ? (featureMissing(w.features?.world_status)
       ? `${featureMissing(w.features.world_status)} Showing the database only: who is online, levels, jobs and last areas.`
       : `${w.live.reason}. Showing the database only: who is online, levels and last areas. Activities, positions and HP need the live file (bots_status.lua, from the next server start).`) : '');
-  notice.hidden = !text;
+  notice.hidden = !text || (watching() && !w.db_error && (stopped || !!w.live.asleep)); // (the Watch view says these itself)
   notice.textContent = text;
 }
 
@@ -299,7 +329,7 @@ async function drawDetail() {
     ['Last seen', b.online ? 'now' : (b.last_seen || '-')],
   ];
   $('#detail-body').innerHTML = `
-    <h2>${esc(b.name)}</h2>
+    <h2>${esc(b.name)} ${star(b.id, 'in')}${b.online ? `<button type="button" class="chip d-watch" data-see="${b.id}">Watch</button>` : ''}</h2>
     <p class="d-sub">Lv${b.lvl} ${esc(b.job)}${b.sub ? `/${esc(b.sub)}${b.slvl}` : ''} <span class="tag ${k.cls}">${esc(b.online ? k.label : (b.retired ? 'Retired' : 'Offline'))}</span></p>
     <dl class="facts">${facts.map(([d, v]) => `<dt>${esc(d)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
     <h3>Job levels</h3><div class="jobs">${jobs}</div>
@@ -309,13 +339,14 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.134.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.135.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
   if (!world) return;
   drawHeader(world);
   drawLive(world);
+  if (watching()) return; // (the List draws when it is shown)
   drawTiles(world.totals, world.now);
   drawAreas(world.zones);
   const jobs = [...new Set(world.bots.map((b) => b.job).filter((j) => j && j !== '?'))].sort();
@@ -331,7 +362,7 @@ function drawAll() {
 // the open tab's own data (each tab's panels draw only while they can be seen)
 function refreshTab() {
   if (view.tab === 'world') {
-    drawNews();
+    if (watching()) { if (world) takeWorld(world); } else drawNews();
     if (view.selected) drawDetail();
   } else if (view.tab === 'nms') {
     refreshNms();
@@ -357,6 +388,7 @@ async function refresh() {
   try {
     world = await pending;
     setNmPlayers(youOrLast(world.players, world.last)); // (2.83.0) logged out: where you were last
+    setTeamBots(world.bots);
     drawAll();
   } catch (e) {
     setNmPlayers([]);
@@ -436,7 +468,7 @@ document.addEventListener('keydown', (e) => {
 const frames = [$('#atlas-frame'), $('#players-frame')];
 const tellFrame = (f) => { if (f.getAttribute('src')) f.contentWindow?.postMessage({ wmLang: lang() }, location.origin); };
 for (const f of frames) f.addEventListener('load', () => tellFrame(f));
-window.addEventListener('wm-lang', () => { drawAll(); frames.forEach(tellFrame); });
+window.addEventListener('wm-lang', () => { drawAll(); redrawWatch(); frames.forEach(tellFrame); });
 
 // the World map: a quest guide's map square or an area opens there, and an area's NMs open here (atlas-link.js)
 setupAtlasLink({ frame: $('#atlas-frame'), showMap: () => { showTab('map'); saveView(); }, counts: nmCounts });
@@ -452,6 +484,21 @@ window.addEventListener('hashchange', () => {
   refreshTab();
 });
 
+// (2.135.0) the Watch view and the List
+$('#bw-switch').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bots-view]');
+  if (b && b.dataset.botsView !== botsView) showBotsView(b.dataset.botsView);
+});
+$('#detail-body').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-see]');
+  if (!b) return;
+  if (botsView !== 'watch') showBotsView('watch');
+  await takeWorld(world);
+  watchBot(b.dataset.see);
+});
+window.addEventListener('wm-favs', () => { if (view.selected) drawDetail(); });
+applyBotsView();
+setupWatch({ openBot: (id) => { view.selected = id; saveView(); drawDetail(); } });
 showTab(view.tab);
 if (!location.hash) saveView(); // (so F5 stays on this tab, whatever another window of the page has open)
 // (2.119.0) after an update, a popup introduces the features newer than the version before; the Live Players tab's

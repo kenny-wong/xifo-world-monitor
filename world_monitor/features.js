@@ -40,4 +40,13 @@ export const FEATURES = [
     example: '/atlas/example-pcs.html',
     go: { label: 'Show me the button', press: '.lan-btn' },
   },
+  {
+    id: 'watch-bots', since: '2.135.0', name: 'Watch the bots',
+    title: 'Watch the bots: a camera on the living world',
+    lead: 'The Bots tab now opens on a camera that goes to the liveliest place by itself: a hard fight, a level up, a catch. Around it you see every party and what it fights, a map of where the bots are, their stories, and what they fish and make.',
+    how: ['Open the <b>Bots</b> tab while you are in the game.', 'Click a party, a region or a bot to look at it, or <b>Next scene</b>. <b>Stay here</b> keeps the camera there.', 'Click the star of a bot to add it to your favourites and follow its life.', 'On the <b>NMs</b> tab, <b>Your team</b> lists the bots of your parties and the NMs you beat together.'],
+    note: 'The list with filters is still there: click <b>List</b> at the top right. The monster of each fight shows after the game server has restarted once.',
+    example: '/atlas/example-bots.html',
+    go: { label: 'Open the Bots tab', tab: 'world' },
+  },
 ];

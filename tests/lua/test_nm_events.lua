@@ -245,6 +245,11 @@ ok(last():find('"me":"Kenny","j":"WAR","l":12,"sj":"NIN","sl":6}', 1, true) ~= n
 ok(mineOf(newEntity(16, { name = 'Ayame', objType = 0x20, master = partyBot })) == '1', 'mine: a party bot\'s squad member')
 local otherBot = newEntity(79, { name = 'Gubie', objType = 1 })
 bots[79] = true
+-- (2.135.0) who was with you: the bots of your party or alliance, not you and not another player
+ok(last():find('"with"', 1, true) == nil, 'alone: nobody was with you')
+you.alliance = { you, partyBot, newEntity(80, { name = 'Friend', objType = 1 }), otherBot }
+ok(mineOf(you) == '1' and last():find('"with":"Chungy,Gubie"}', 1, true) ~= nil, string.format('the bots with you (%s)', last()))
+you.alliance = nil
 otherBot.alliance = { otherBot, botty }
 ok(mineOf(otherBot) == '0', 'mine: a bot in a party of bots only')
 ok(last():find('"j":', 1, true) == nil, 'a bot kill: no jobs')

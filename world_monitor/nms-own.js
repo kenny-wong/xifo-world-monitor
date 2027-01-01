@@ -8,6 +8,7 @@ import { $, esc, fmt } from './me-format.js';
 import { featureMissing } from './monitor-state.js';
 import { countText, eventText, mapPixel, markSpots, nextUpdateIn, phLabel, popsBySpawn, stateRank, stateText, upNow, upSince, worldDeltas } from './nm-state.js';
 import { markHeads, sortRows } from './nm-sort.js';
+import { beatenWith, drawTeam, refreshTeam, setupTeam, teamCount } from './nm-team.js';
 import { clock, levelText } from './nm-text.js';
 import { S, area, doneBox, drawAll, infoCells, INFO_HEADS, keepNm, lootCells, LOOT_HEADS, markOf, nameCell, pickZone, ratesText, refreshNms, regionOf, rollsOf, sortValue as sharedSortValue, store, thText, zoneName } from './nms.js';
 
@@ -27,7 +28,7 @@ export const SORTS = ['area', 'up', 'found'];
 export const ownState = (saved) => ({
   live: null, // the newest /api/nms/live answer
   eventsReason: null, // why there is no log, when there is none
-  feed: saved.feed === 'log' ? 'log' : 'up', // (2.19.0) the right panel: the Up now list or the NM log
+  feed: ['log', 'team'].includes(saved.feed) ? saved.feed : 'up', // (2.19.0) the right panel: the Up now list, the NM log or (2.135.0) your team
   prevWorld: null, // each region's NM counts at the last drawing of the world map (for the +1 / -1 animation)
   worldSig: '', // the filters at that drawing: a change of filters is not animated
   anims: {}, // region -> { d: +n / -n, start: performance.now() } while its animation runs
@@ -196,16 +197,19 @@ export const dropTo = (x) => (x.to ? ` <span class="muted">to ${esc(x.to)}${x.mi
 
 // (2.19.0, user 2026-12-04: "add a list of every up NM across all regions") the right panel has two
 // tabs: Up now (every NM up, grouped by region, the filters' hidden ones marked) and the NM log
-export const feedName = () => (S.feed === 'log' ? 'NM log' : 'Up now'); // (what Back on an NM's card goes back to)
+export const feedName = () => ({ log: 'NM log', team: 'Your team' }[S.feed] || 'Up now'); // (what Back on an NM's card goes back to)
 function drawFeed() {
   const tabs = $('#nm-feed-tabs');
   if (!tabs) return;
   const ups = upNow(S.cat.nms, S.live?.states, (n) => keepNm(n, { ...S, q: '' }, S.checklist), regionOf, zoneName);
   const tab = (key, label, count) => `<button type="button" role="tab" data-feed="${key}" class="${S.feed === key ? 'on' : ''}" aria-selected="${S.feed === key}">${label} <span class="muted">${count}</span></button>`;
-  tabs.innerHTML = tab('up', 'Up now', fmt(ups.length)) + tab('log', 'NM log', S.events.length ? fmt(S.events.length) : '');
+  tabs.innerHTML = tab('up', 'Up now', fmt(ups.length)) + tab('log', 'NM log', S.events.length ? fmt(S.events.length) : '') + tab('team', 'Your team', teamCount() ? fmt(teamCount()) : '');
   $('#nm-log-kinds').hidden = S.feed !== 'log';
   $('#nm-log').hidden = S.feed !== 'log';
   $('#nm-uplist').hidden = S.feed !== 'up';
+  $('#nm-team').hidden = S.feed !== 'team';
+  refreshTeam();
+  if (S.feed === 'team') drawTeam($('#nm-team'));
   const note = $('#nm-up-note');
   const hidden = ups.filter((u) => u.hidden).length;
   note.hidden = S.feed !== 'up';
@@ -399,7 +403,7 @@ export function cardRows(n) {
     top: [['Now', s.text ? `<span class="${s.cls}">${esc(s.text)}</span>${st?.src === 'saved' ? ' <span class="muted">(saved timer)</span>' : ''}` : '']],
     hp: st?.s === 'up' && st.maxhp ? `${fmt(st.maxhp)} <span class="muted">(live, ${st.hpp}% now)</span>` : '',
     how: [['How (yours)', esc(n.yours)]],
-    more: [['Era default', n.retail !== n.yours ? esc(n.retail) : '']],
+    more: [['Era default', n.retail !== n.yours ? esc(n.retail) : ''], ['Beaten with', beatenWith(n.i)]],
     end: [['Restart', n.kept ? 'its timer or cooldown is kept when the server restarts' : ''], ['Mob id', esc((n.ids || []).join(', '))]],
     note: n.on ? '' : '<p class="hint">Not on your server (its expansion or content is off in RULES, or the area is closed).</p>',
   };
@@ -434,6 +438,7 @@ export function drawMore() {
 // checklistClick(e): a tick box in a list; sortBy(root, table): its column headers sort it
 export function setup({ checklistClick, sortBy }) {
   new ResizeObserver(spanRegions).observe($('#nm-uplist'));
+  setupTeam();
   sortBy($('#nm-uplist'), 'up');
   // (2.19.0) the Up now / NM log tabs, and an NM in the Up now list opens it on its map
   const showFeed = (feed) => {
