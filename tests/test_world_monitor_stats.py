@@ -189,6 +189,33 @@ xi.mission.id =
     check(st.chapter_ja(chapters, lists["m"]) == {6: {101: "第1章 誘うは古のほむら", 118: "第2章 忘らるる聖者の島"}},
           "chapter titles in Japanese, found by their English title")
 
+    print("== where quests start")
+    zones = {80: "Southern San d'Oria [S]", 105: "Batallia Downs", 84: "Batallia Downs [S]", 107: "South Gustaberg", 50: "Aht Urhgan Whitegate",
+             165: "Throne Room", 175: "The Eldieme Necropolis [S]", 195: "The Eldieme Necropolis", 230: "Southern San d'Oria",
+             231: "Northern San d'Oria", 234: "Bastok Mines", 235: "Bastok Markets", 15: "Abyssea-Konschtat", 1: "?"}
+    keys = st.zone_keys(zones)
+
+    def starts(text, past=False):
+        return st.start_zone(text, keys, past)
+
+    check(starts("Client: Elki (Bat's Lair Inn,\n Bastok Mines)\nSummary:\n Go to South Gustaberg and") == 234,
+          "the area in the client's line, not one in the summary")
+    check(starts("Client: Olbergieut (Cathedral Manuscript\n Room, N. San d'Oria)\nSummary:\n x") == 231, "a shortened name")
+    check(starts("Client: Nashmeira (Throne Room,\n Imperial Ward)\nSummary:\n x") == 50, "the Imperial Ward's Throne Room")
+    check(starts("Client: Rashid (Camp Courage,\n Abyssea - Konschtat)\nSummary:\n x") == 15, "other spaces and dashes")
+    check(starts("Client: Erlene (Eldieme Necropolis,\n Batallia Downs)\nSummary:\n x", True) == 175,
+          "the first area named counts; in the past's log its [S] one")
+    check(starts("Client: Romualdo (Cannon Battery\n Batallia Downs)\nSummary:\n x", True) == 84, "a comma left out")
+    check(starts("Mission Orders:\n Go to Bastok Mines") is None and starts("Summary:\n Bastok Mines") is None
+          and starts("") is None and starts(None) is None, "no client: not known")
+    items = [{"zone": z} for z in (107, 235, None, 107, 234, 230, 107)]
+    check(st.start_areas(1, items, zones) == [[234, "Bastok Mines"], [235, "Bastok Markets"], [107, "South Gustaberg"],
+                                              [230, "Southern San d'Oria"], [None, ""]],
+          "its own towns first, then by number of quests, the unknown last (%s)" % st.start_areas(1, items, zones))
+    check(st.start_areas(4, [{"zone": 0}], zones) == [[0, "Mog House"]] and st.start_areas(10, [{"zone": None}], zones) == [],
+          "the Mog House; no areas when none is known")
+    check(st.quest_starts("", zones)[1][82] == 245 and 0 not in st.quest_starts("", zones)[1], "no client: only those by hand")
+
     print("== the database's bit fields")
     quests = bytearray(64 * 11)
     quests[3 * 64:3 * 64 + 32] = bits(129, 128)              # current: 128 also done (done wins), 129
@@ -235,6 +262,9 @@ xi.mission.id =
           == [("In Defiant Challenge", True, False), ("Atop the Highest Mountains", False, True)]
           and jeuno["done_n"] == 1 and jeuno["of"] == 2, "every quest of a log with done and current (%s)" % jeuno)
     check([l["log"] for l in st.quest_lists(dq, qn, rec)] == [0, 3, 6], "all on: the Aht Urhgan log too, nothing done")
+    placed = st.quest_lists(dq, qn, rec, starts={0: {0: 230, 15: 231}}, zone_names=zones)
+    check(placed[0]["areas"] == [[230, "Southern San d'Oria"], [231, "Northern San d'Oria"]]
+          and [i["zone"] for i in placed[0]["items"]][:1] == [230] and placed[1]["areas"] == [], "each quest with the area it starts in")
     check(6 in [l["log"] for l in st.quest_lists({6: {"done": [5], "current": []}}, qn, None, lambda k: k != "toau")],
           "a log of an expansion that is off still shows when you did any of it")
 

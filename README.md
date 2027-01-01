@@ -260,7 +260,8 @@ Japanese):
 - **Missions**: every mission of your nation's story (by rank, 1-1 to 9-2) and of each expansion your server has on
   (Promathia by chapter), with a tick on each one done and the current one marked. The other two nations' stories are
   there too, after yours: click one to open it. They count in your totals once you have done any of them. **Quests**: every quest of each
-  quest log, ticked when done. Quest, mission and chapter names come from your game client's own quest and mission
+  quest log, grouped by the area it starts in (Bastok Mines, Bastok Markets...) with how many you did there, ticked when
+  done; the find box takes area names too. Quest, mission and chapter names come from your game client's own quest and mission
   logs, in English and Japanese: with **JP** on, the Japanese name comes first.
 - **A guide for each one**: click a mission, quest or limit break and a panel opens with the game's own log text in
   English and Japanese, a checklist of the items and key items it needs (ticked when you have them, with the bag

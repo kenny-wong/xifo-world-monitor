@@ -145,11 +145,30 @@ def mission_names(server, chapters=None):
 # (the files skip ids, and not the same ones in both languages, so the place in the file is not the id); ids the game
 # has no quest for hold a placeholder ("SDクエスト32"). Promathia's log also holds its chapter titles.
 CLIENT_QUESTS = {0: (55586, 55706), 1: (55587, 55707), 2: (55588, 55708), 3: (55589, 55709), 4: (55590, 55710),
-                 5: (55591, 55711), 6: (55592, 55712)}                 # quest log: (Japanese file id, English file id)
+                 5: (55591, 55711), 6: (55592, 55712), 7: (55602, 55722), 8: (55593, 55713), 9: (55619, 55739),
+                 10: (55620, 55740)}                                   # quest log: (Japanese file id, English file id)
 CLIENT_MISSIONS = {0: (55595, 55715), 1: (55596, 55716), 2: (55597, 55717), 3: (55598, 55718), 6: (55599, 55719),
                    7: (55600, 55720), 4: (55601, 55721)}               # mission log: the same
 PLACEHOLDER = re.compile(r"シナリオ\d|ミッション\d|クエスト\d|Quest #?\d|を始めるには|^To (Begin|Commence) ")
 CHAPTER_JA = re.compile(r"^第(\d+)章＜(.*)＞$")
+
+# Where each quest starts: its text in the client's log names who gives it, the place and the area ("Client: Elki (Bat's
+# Lair Inn, Bastok Mines)"). Words there that stand for an area, looked at first ("Throne Room, Imperial Ward"):
+PLACE_ZONES = {"nsandoria": 231, "tavnazia": 26, "imperialward": 50, "salaheemssentinels": 50}
+MOG_HOUSE = 0                   # (not an area of its own: every town has one)
+# ... and the quests whose text names no area, or another one than where you accept it (read from LandSandBoat's scripts)
+START_BY_HAND = {
+    (0, 63): 100, (0, 64): 100, (0, 65): 100,           # the three Teamworks: Vilatroire stands in West Ronfaure
+    (0, 88): 233, (0, 89): 233,                         # Prelude of Black and White, Pieuje's Decision: Chateau d'Oraguille
+    (1, 28): 234, (1, 47): 234, (1, 59): 147,           # Blade of Darkness and of Death: Bastok Mines; of Evil: Beadeaux
+    (1, 82): 245,                                       # Chips: Ghebi Damomohe, Lower Jeuno
+    (4, 100): MOG_HOUSE, (4, 101): MOG_HOUSE, (4, 102): MOG_HOUSE,      # the Moogle's three
+    (6, 22): 50, (6, 40): 50,                           # Omens, The Beast Within: the text says ???
+    (7, 64): 230, (7, 68): 84, (7, 69): 80, (7, 70): 87, (7, 72): 230,  # Her Memories
+}
+PAST_LOG = 7                    # the Crystal War's log leaves out the "[S]" of its areas
+# each log's own towns, listed first
+HOME_ZONES = {0: (230, 231, 232, 233), 1: (234, 235, 236, 237), 2: (238, 239, 240, 241, 242), 3: (243, 244, 245, 246)}
 
 
 def read_dmsg(path, every=False):
@@ -242,6 +261,76 @@ def chapter_ja(chapters, lists):
             if c:
                 out.setdefault(log, {})[mid] = "第%s章 %s" % (c.group(1), c.group(2))
     return out
+
+
+_LETTERS = {c: None for c in range(128) if not chr(c).isalnum()}
+
+
+def _place_key(text):
+    """An area's name or a place as letters only, "[S]" kept: "The Eldieme Necropolis [S]" -> "eldiemenecropolis[s]"."""
+    text = str(text or "").lower()
+    past = "[s]" if "[s]" in text else ""
+    return re.sub(r"^the ", "", re.sub(r"\s+", " ", text.replace("[s]", "")).strip()).translate(_LETTERS) + past
+
+
+def zone_keys(zone_names):
+    """{_place_key(name): zone id}."""
+    out = {}
+    for zone, name in sorted(zone_names.items()):
+        if len(_place_key(name)) > 3:
+            out.setdefault(_place_key(name), zone)
+    return out
+
+
+def start_zone(text, keys, past=False):
+    """The area a quest starts in, from its text in the client's log, or None. The first place named there that is an area
+    counts ("Eldieme Necropolis, Batallia Downs"), else the last one that ends with an area's name."""
+    head, found, _ = str(text or "").partition("Summary")
+    if not found:
+        return None
+    parts = [_place_key(p) for p in re.split(r"[,()]", head)]
+    of = lambda key: (keys.get(key + "[s]") if past else None) or keys.get(key)
+    for part in parts:
+        if part in PLACE_ZONES:
+            return PLACE_ZONES[part]
+    for part in parts:
+        if of(part):
+            return of(part)
+    names = {k.replace("[s]", "") for k in keys}
+    for part in reversed(parts):
+        ends = [k for k in names if part.endswith(k)]
+        if ends:
+            return of(max(ends, key=len))
+    return None
+
+
+def quest_starts(game, zone_names, dat_path=maps_info.dat_path):
+    """{quest log: {quest id: the zone id it starts in}} from the client's English logs, with START_BY_HAND."""
+    out = {}
+    keys = zone_keys(zone_names)
+    for log, (_, en_id) in CLIENT_QUESTS.items() if game else ():
+        for qid, texts in read_dmsg(dat_path(game, en_id), every=True).items():
+            zone = start_zone("\n".join(texts[1:]), keys, log == PAST_LOG)
+            if zone is not None:
+                out.setdefault(log, {})[qid] = zone
+    for (log, qid), zone in START_BY_HAND.items():
+        out.setdefault(log, {})[qid] = zone
+    return out
+
+
+def start_areas(log, items, zone_names):
+    """The areas a log's quests start in, as the page lists them: [[zone id, name]]; its own towns first, then those with
+    the most quests, [None, ""] last for quests whose area is not known. [] when none is known."""
+    count = {}
+    for it in items:
+        count[it["zone"]] = count.get(it["zone"], 0) + 1
+    home = HOME_ZONES.get(log, ())
+    known = sorted((z for z in count if z is not None),
+                   key=lambda z: (0, home.index(z), 0) if z in home else (1, -count[z], z))
+    if not known:
+        return []
+    names = {**zone_names, MOG_HOUSE: "Mog House"}
+    return [[z, names.get(z, "?")] for z in known] + ([[None, ""]] if None in count else [])
 
 
 # ---------------------------------------------------------------- the database's bit fields
@@ -572,10 +661,11 @@ def limit_breaks(quests, progress, lv, genkai, local=None):
     return out
 
 
-def quest_lists(quests, names, progress, enabled=lambda key: True, local=None):
+def quest_lists(quests, names, progress, enabled=lambda key: True, local=None, starts=None, zone_names=None):
     """(2.71.0, user 2026-12-14: "Show all ... with tick when it is done") Every quest of each quest log whose
     expansion is on (and of any log with a quest done or begun), in the file's order:
-    [{"log", "name", "exp", "done_n", "of", "items": [{"id", "name", "done", "current", "at"}]}]."""
+    [{"log", "name", "exp", "done_n", "of", "areas": start_areas(), "items": [{"id", "name", "done", "current", "at",
+    "zone": where it starts (None: not known)}]}]. starts: quest_starts()."""
     seen = (progress or {}).get("q") or {}
     out = []
     for log, log_name in QUEST_LOGS:
@@ -588,9 +678,11 @@ def quest_lists(quests, names, progress, enabled=lambda key: True, local=None):
             continue
         done, cur = set(rec["done"]), set(rec["current"])
         loc = (local or {}).get(log) or {}
+        at = (starts or {}).get(log) or {}
         items = [{"id": q, "name": (loc.get(q) or (n, ""))[0], "ja": (loc.get(q) or (n, ""))[1], "done": q in done,
-                  "current": q in cur, "at": seen.get("%d:%d" % (log, q)) or None} for q, n in ln.items()]
-        out.append({"log": log, "name": log_name, "exp": exp, "done_n": len(done), "of": len(items), "items": items})
+                  "current": q in cur, "at": seen.get("%d:%d" % (log, q)) or None, "zone": at.get(q)} for q, n in ln.items()]
+        out.append({"log": log, "name": log_name, "exp": exp, "done_n": len(done), "of": len(items),
+                    "areas": start_areas(log, items, zone_names or {}), "items": items})
     return out
 
 

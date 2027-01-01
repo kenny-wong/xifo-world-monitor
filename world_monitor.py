@@ -1017,7 +1017,11 @@ import world_monitor_walk as walk_info
 #   2.132.1 World map, Items: the job filter has Geomancer and Rune Fencer too
 #   2.132.2 Live Players: the level stands in a light box in front of the name, in one tag, no longer on a dark plate that
 #          ran into the name (user, 2027-01-01: "the name and LV badge mixed together")
-VERSION = "2.132.2"
+#   2.133.0 My stats, Quests: each quest log is grouped by the area its quests start in, such as Bastok Mines and Bastok
+#          Markets, with how many you did there (user, 2027-01-01: "sub-group like which area to accept the quest"). An
+#          area folds with a click, and the find box takes area names. Crystal War, Abyssea and Adoulin quests have their
+#          Japanese names and log texts too. The lists no longer jump back to the top while you scroll
+VERSION = "2.133.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
@@ -1722,7 +1726,7 @@ class Monitor:
         self.skill_table = None
         self.backups_dir = paths.kit_file("backups")
         self.stats_lock = threading.Lock()
-        self.quest_ids = self.mission_ids = None
+        self.quest_ids = self.mission_ids = self.quest_areas = None
         self.mission_chapters = {}
         self.quest_local, self.mission_local, self.chapters_ja = {}, {}, {}
         self.guide_parts = None                     # (2.73.0) the quest guide: scripts, enums, client texts, wiki
@@ -2067,6 +2071,16 @@ class Monitor:
                     print("[world monitor] reading the quest names from the game client failed: %s" % e, file=sys.stderr)
             return self.stats_parts
 
+    def quest_starts(self, zone_names):
+        """(2.133.0) {quest log: {quest id: the area it starts in}}, read once from the game client's quest log."""
+        if self.quest_areas is None:
+            try:
+                self.quest_areas = stats_info.quest_starts(self.cfg.get("ffxi_client_dir") or "", zone_names)
+            except Exception as e:      # (the page then lists the quests without their areas)
+                print("[world monitor] reading where the quests start failed: %s" % e, file=sys.stderr)
+                self.quest_areas = {}
+        return self.quest_areas
+
     def level_backups(self):
         """(2.116.0) Your jobs' levels from before the travel log (world_monitor_level_history.py), made once."""
         with self.stats_lock:
@@ -2178,6 +2192,9 @@ class Monitor:
         feats = self.features()
         settings = nms_info.read_settings(self.paths["server"])
 
+        # (the client's own names, where it has them: the database leaves out apostrophes)
+        area_names = {**zone_names, **{int(z): n["en"] for z, n in self.maps.area_names().items() if n.get("en")}}
+
         def enabled(key):
             """(2.71.0) An expansion's content is on unless RESTRICT_CONTENT is on and its ENABLE_ switch is off."""
             return nms_info.content_on(key, settings)
@@ -2196,7 +2213,8 @@ class Monitor:
             "timeline": {"start": c["created"], "days": trail["job_days"],
                          "early": self.level_backups().of(char_id, c["created"], trail["since"] or time.time())},
             "limit": stats_info.limit_breaks(quests, prog, trail["lv"], c["genkai"], self.quest_local),
-            "quests": stats_info.quest_lists(quests, self.quest_ids, prog, enabled, self.quest_local),
+            "quests": stats_info.quest_lists(quests, self.quest_ids, prog, enabled, self.quest_local,
+                                              self.quest_starts(area_names), area_names),
             "missions": stats_info.mission_lists(missions, self.mission_ids, prog, c.get("nation_id"), enabled,
                                                  self.mission_chapters, self.mission_local, self.chapters_ja),
             "expansions_off": stats_info.expansions_off(enabled),

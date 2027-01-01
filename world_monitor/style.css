@@ -1184,7 +1184,7 @@ svg .mark .dot, svg .dot { fill: var(--c); }
   .me-limit li { padding: 5px 0; }
   .view-me > .me-full:not([hidden]) { flex: 1 1 0; min-height: 0; margin-bottom: 0; }
   .me-full .me-book { flex: 1; min-height: 0; overflow: auto; }
-  .me-cards .me-ticks { max-height: max(300px, calc(100vh - 420px)); }
+  .me-cards .me-ticks, .me-cards .me-areas { max-height: max(300px, calc(100vh - 420px)); }
 }
 @media (min-width: 1600px) and (min-height: 640px) {
   .me-grid { grid-template-columns: minmax(0, 1.05fr) repeat(3, minmax(0, 1fr));
@@ -1203,6 +1203,15 @@ svg .mark .dot, svg .dot { fill: var(--c); }
 .me-story summary h3::before { content: "\25B8"; color: var(--muted); font-size: 10px; margin-right: 6px; }
 .me-story[open] summary h3::before { content: "\25BE"; }
 .me-story h4 { margin: 8px 0 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+/* quests by the area they start in: a heading that folds and stays in view while its quests scroll by */
+.me-cards .me-areas { max-height: max(360px, calc(100vh - 330px)); overflow: auto; padding-right: 6px; }
+.me-cards .me-areas .me-ticks { max-height: none; overflow: visible; padding-right: 0; }
+.me-area > summary { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 8px; padding: 6px 0 3px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.me-story .me-area h4 { flex: 1; margin: 0; }
+.me-area > summary:hover h4 { color: var(--text); }
+.me-area > summary h4::before { content: "\25B8"; margin-right: 6px; }
+.me-area[open] > summary h4::before { content: "\25BE"; }
+.me-area + .me-area { margin-top: 6px; }
 .me-count { flex: none; font-size: 11px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .me-prog { flex: 1; height: 5px; border-radius: 3px; background: #2b3242; overflow: hidden; }
 .me-prog i { display: block; height: 100%; background: var(--on); }

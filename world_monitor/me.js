@@ -2,7 +2,7 @@
 // visited, the limit break quests and when they were done, and the missions and quests finished. All of it comes from
 // /api/me (world_monitor_stats.py); this file only draws. What differs between programs, and the Character, Maps and
 // Teleports pages' data, is in me-own.js. Area and quest-log names follow the EN | JP switch.
-import { dual } from './lang.js';
+import { areaJa, dual } from './lang.js';
 import { openGuide, setupGuide } from './guide.js';
 import { setupCharacter } from './character.js';
 import { setupMaps } from './magic-maps.js';
@@ -136,13 +136,14 @@ function drawPlaces(d) {
     + `<td class="me-when">${p.first ? when(p.first, false) : '<span class="muted">earlier</span>'}</td></tr>`).join('');
 }
 
-// a row of a mission or quest list: a tick box, its number, its name, and when it was done
-function tickRow(it, before, guide = '') {
+// a row of a mission or quest list: a tick box, its number, its name, and when it was done; where: the area a quest starts
+// in, for the find box
+function tickRow(it, before, guide = '', where = '') {
   const cls = it.done ? 'done' : it.current ? 'now' : '';
   const box = `<span class="me-tick ${cls}" aria-label="${it.done ? 'Done' : it.current ? 'Current' : 'Not done'}">${it.done ? '&#10003;' : it.current ? '&#9654;' : ''}</span>`;
   const date = it.done ? (it.at ? when(it.at, false) : '') : (it.current ? 'now' : '');
   const title = it.done ? (it.at ? `Done ${when(it.at)}` : `Done ${before}`) : (it.current ? 'Your current one' : 'Not done yet');
-  const find = `${it.name} ${it.ja || ''}`.toLowerCase();
+  const find = `${it.name} ${it.ja || ''} ${where}`.toLowerCase();
   const open = guide ? ` data-guide="${guide}|${it.id}" tabindex="0" role="button"` : '';
   return `<li class="${cls}${it.leg ? ' leg' : ''}${guide ? ' g-row' : ''}" title="${esc(title)}. Click for the guide" data-find="${esc(find)}"${open}>${box}<span class="me-no">${esc(it.no || '')}</span>`
     + `<span class="me-name">${dual(it.name, it.ja)}</span><span class="me-at">${date}</span></li>`;
@@ -167,9 +168,11 @@ function bar(done, of) {
 
 const questOpen = new Map(); // quest log -> open or not, once you clicked it (else: open)
 const nationOpen = new Map(); // another nation's story -> the same (else: open when any of it is done)
+const areaOpen = new Map();   // "quest log:area" a quest starts in -> the same (else: open)
 
 // whether a block that opens and closes is open: as you left it, else its usual way
 function isOpen(box) {
+  if (box.dataset.area !== undefined) return areaOpen.get(box.dataset.area) ?? true;
   const log = Number(box.dataset.log);
   if (box.dataset.other === undefined) return questOpen.get(log) ?? true;
   return nationOpen.get(log) ?? box.dataset.other === 'begun';
@@ -183,15 +186,38 @@ function missionStory(l, before) {
     + `<summary title="Another nation's missions: click to open or close"><h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}</summary>${body}</details>`;
 }
 
+// a quest log's quests by the area they start in, in the program's order: [{ zone, name, done, items }]; zone null for
+// those whose area is not known; [] when it is known of none
+export function startGroups(l) {
+  return (l.areas || []).map(([zone, name]) => {
+    const items = l.items.filter((it) => (it.zone ?? null) === zone);
+    return { zone, name, done: items.filter((it) => it.done).length, items };
+  });
+}
+
+function questLog(l, before) {
+  const rows = (items, where = '') => `<ol class="me-ticks">${items.map((it) => tickRow(it, before, `q|${l.log}`, where)).join('')}</ol>`;
+  const groups = startGroups(l).map((g) => `<details class="me-area" data-area="${l.log}:${g.zone ?? ''}">`
+    + `<summary title="Quests that start here: click to open or close"><h4>${g.zone === null ? 'Start area not known' : area(g.zone, g.name)}</h4>`
+    + `<span class="me-count">${g.done} / ${g.items.length}</span></summary>${rows(g.items, `${g.name} ${areaJa(g.zone) || ''}`)}</details>`).join('');
+  return `<details class="me-story" data-log="${l.log}"><summary><h3>${logName(l.name)}</h3>${bar(l.done_n, l.of)}</summary>`
+    + `${groups ? `<div class="me-areas">${groups}</div>` : rows(l.items)}</details>`;
+}
+
+// only when something changed, so a list you scrolled stays where it is
+const drawn = new Map();
+function fill(sel, html) {
+  if (drawn.get(sel) === html) return;
+  drawn.set(sel, html);
+  $(sel).innerHTML = html;
+  document.querySelectorAll(`${sel} details`).forEach((box) => { box.open = isOpen(box); });
+}
+
 function drawLists(d) {
   const before = d.tracking_since ? `before ${when(d.tracking_since, false)}` : 'earlier';
   own.drawMissionsHint(d);
-  $('#me-missions').innerHTML = d.missions.map((l) => missionStory(l, before)).join('') || `<p class="muted">No missions${own.HERE}</p>`;
-  $('#me-quests').innerHTML = d.quests.map((l) => `<details class="me-story" data-log="${l.log}"><summary><h3>${logName(l.name)}</h3>`
-    + `${bar(l.done_n, l.of)}</summary>`
-    + `<ol class="me-ticks">${l.items.map((it) => tickRow(it, before, `q|${l.log}`)).join('')}</ol></details>`).join('')
-    || `<p class="muted">No quests${own.HERE}</p>`;
-  document.querySelectorAll('#me-missions details, #me-quests details').forEach((box) => { box.open = isOpen(box); });
+  fill('#me-missions', d.missions.map((l) => missionStory(l, before)).join('') || `<p class="muted">No missions${own.HERE}</p>`);
+  fill('#me-quests', d.quests.map((l) => questLog(l, before)).join('') || `<p class="muted">No quests${own.HERE}</p>`);
   const sum = (lists) => lists.reduce((a, l) => [a[0] + l.done_n, a[1] + l.of], [0, 0]);
   const [md, mo] = sum(countedMissions(d.missions));
   const [qd, qo] = sum(d.quests);
@@ -200,8 +226,8 @@ function drawLists(d) {
   document.querySelectorAll('.view-me .me-find').forEach(applyFind);
 }
 
-// the find box of the Missions and Quests pages: only the rows whose English or Japanese name holds the
-// text, the headings without any hidden, and every quest log open while it looks
+// the find box of the Missions and Quests pages: only the rows whose English or Japanese name (or, for a quest, the area it
+// starts in) holds the text, the headings without any hidden, and every quest log open while it looks
 export function matches(findText, rowText) {
   const words = String(findText || '').toLowerCase().split(/\s+/).filter(Boolean);
   return words.every((w) => String(rowText || '').includes(w));
@@ -218,7 +244,7 @@ function applyFind(input) {
     const head = ol.previousElementSibling;
     if (head && head.tagName === 'H4') head.hidden = none;
   });
-  root.querySelectorAll('.me-story').forEach((box) => {
+  root.querySelectorAll('.me-story, .me-area').forEach((box) => {
     box.hidden = !!text && !box.querySelector('li[data-find]:not([hidden])');
     if (box.tagName === 'DETAILS') box.open = text ? true : isOpen(box);
   });
@@ -313,12 +339,14 @@ export function setupMe() {
     refreshMe(true);
   });
   window.addEventListener('wm-lang', drawMe);
-  // a quest log or a nation's story opened or closed by hand stays so when the tab draws again (not what a find opens)
+  // a quest log, an area in it or a nation's story opened or closed by hand stays so when the tab draws again (not what a find opens)
   for (const [sel, kept] of [['#me-quests', questOpen], ['#me-missions', nationOpen]]) {
     $(sel).addEventListener('toggle', (e) => {
-      const box = e.target.closest('details[data-log]');
+      const box = e.target.closest('details');
       const finding = document.querySelector(`.view-me .me-find[data-find="${sel}"]`).value.trim();
-      if (box && !finding && box.open !== isOpen(box)) kept.set(Number(box.dataset.log), box.open);
+      if (!box || finding || box.open === isOpen(box)) return;
+      if (box.dataset.area !== undefined) areaOpen.set(box.dataset.area, box.open);
+      else kept.set(Number(box.dataset.log), box.open);
     }, true);
   }
 }

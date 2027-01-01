@@ -91,7 +91,7 @@
   "world_monitor/map-pop.js": "a56256fd8ef84dffe5a914a60043cfd0889bde4ba51befc91a1a605ffade1c10",
   "world_monitor/map-zoom.js": "190a986c7ac0c64b8ac35b20d16430301d0f14e9dea4d3881b8bf061b5382a68",
   "world_monitor/me-format.js": "938aafcef0ad776ecd1092b4f244029688bd7b46f79bdcc0d57dc0f49b20be2a",
-  "world_monitor/me.js": "818b73a848c2ace984383a790db3cc73fcd3a77076a22aa99ca7ffc876f244cb",
+  "world_monitor/me.js": "e86d4716bdc9e3ab686536745acd844b8655bdefab2816b143db6e93fb62455e",
   "world_monitor/nm-areas.js": "c229bd6e53ffcde86cc46afae06423eac204b4b9432d8e1213c2dbfb72f2cb9a",
   "world_monitor/nm-sort.js": "55fd8112bc348b0c37ddf855a85242ed153e0c3e2d94b32418f3fb5e6c7dfd9c",
   "world_monitor/nm-text.js": "f9168fcf272c29b693a3da43444074f3c801e18647a89385fc6116ee3e076096",
@@ -111,6 +111,6 @@
   "world_monitor_nms.py": "0d6bb9c6bbb63c95370432d86287cb58a54fa24409be2725d754d9eb615d2eec",
   "world_monitor_skills.py": "815b3536e9742200c647faa7095a6238bf9f8bf2d771260d7e0376607e2fb554",
   "world_monitor_spells.py": "01f94cacede9868e7eb166f81febd8073db233119325959c04f98ca5cbf05325",
-  "world_monitor_stats.py": "67469c83bcfc70b4f0359051e5845b8fac7f0e0f7f20fce9e851152000a0be8c"
+  "world_monitor_stats.py": "6b191b15d7ba2369cec6c4cb4135f8e1d421a9a716b82a65f2881798d481008a"
  }
 }
