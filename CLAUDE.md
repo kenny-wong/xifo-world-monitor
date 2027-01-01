@@ -169,6 +169,10 @@ python tools/make_icon.py                               # world_monitor/icon.ico
   online.js): a heading per activity in `DOING`'s order with its count, rows by level and without their tag; you stay
   on top, outside the groups.
   2.121.1: it is the default (`startOrder`; the setting is `order`, the old `sort: "lv"` is ignored) and rows indented.
+- **Level on each icon, 2.132.0** (user, 2027-01-01, picked C of `level-badge.html`: the "Lv45" plate under the icon; "add
+  option to turn lv badge off"): `.lvb`, shown by `.levels` on #map (setting `showLevels`, on by default, "Level badges").
+  With it the activity dot sits in the top corner and names start lower: `markBoxes` / `nameTop` / `nameUp` in online.js
+  must match players.css. Bots and the tags at the map's edge have none.
 - **Your bots on this map, 2.95.0** (user, picked option F of `bot-options.html`: "the colour one
   that grows as you zoom in", "can default on"): `botLook(s)` in online.js (12 px / .6 to 20 px / .75) sets `--bot` / `--bot-o`
   on #map; saved as `showBots` (the old `bots` is ignored: any choice saved it as off); `drawBots()` runs per read, not per

@@ -101,6 +101,16 @@ input[type="text"], input[type="search"], select { min-width: 0; height: 32px; p
 .mark.named .name, .mark:hover .name, .mark.sel .name { display: block; }
 .mark:hover, .mark.sel { z-index: 8; }
 .mark.sel::before { content: ""; position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border: 2px dashed #fff; border-radius: 50%; }
+/* (2.132.0) the level on a plate across the icon's lower edge; the dot goes up to the corner and the name down a little
+   (markBoxes, nameTop in online.js) */
+.lvb { display: none; position: absolute; left: 0; top: 7px; transform: translateX(-50%); padding: 0 5px; border-radius: 5px; white-space: nowrap; font: 800 11px/14px "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff; background: #0b0e14; box-shadow: 0 0 0 1.5px #fff; }
+.lvb small { margin-right: 1px; font-size: 9px; font-weight: 700; opacity: .85; }
+.levels .lvb { display: block; }
+.levels .mark .ico[data-do]::after { top: -3px; bottom: auto; }
+.levels .mark .name { top: calc(24px + var(--ny, 0px)); }
+.levels .mark.off .name { top: 20px; }
+.mark.off .lvb { top: 4px; color: #c3c9d6; box-shadow: 0 0 0 1.5px #8b92a1; }
+.mark.me .lvb { top: 9px; color: #1b1608; background: #ffcf4d; box-shadow: 0 0 0 1.5px #1b1608; }
 /* offline: grey, smaller and under the players, where they were last */
 .mark.off { z-index: 4; opacity: .9; }
 #map .mark.off:not(.me, .bot) .ico { left: -11px; top: -11px; width: 22px; height: 22px; }

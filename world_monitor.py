@@ -1012,7 +1012,9 @@ import world_monitor_walk as walk_info
 #          its frame. Switch on the Map page: Region frames
 #   2.131.0 Character page: your fame as a rank from 1 to 9 in San d'Oria, Bastok, Windurst, Jeuno, Selbina and Rabao, and
 #          Norg (Adoulin where it is open), with the points and how many more the next rank takes (user, 2027-01-01)
-VERSION = "2.131.0"
+#   2.132.0 Live Players: each player's level is on their icon (Lv45), gold for you and grey for who is offline; untick
+#          "Level badges" under the map to hide it (user, 2027-01-01)
+VERSION = "2.132.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

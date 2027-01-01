@@ -4,7 +4,7 @@
 // players.html?example shows only the map, with made-up players (players-example.js).
 import { LANG_KEY, WORDS, areaName, startLang, t as words, wordsFor } from "./i18n.js";
 import { shortTime, worldSpot } from "./live.js";
-import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, byDoing, codeOf, countPlayers, doingOf, edgePins, fanOut, isToday, jobText, listAt, listPlayers, offFold, offlineNow, placeNames, present, regionCounts, startOrder } from "./online.js";
+import { COUNT_FROM, DOING, FAR_S, JOBS, POLL_MS, ageOf, askAgainMs, botLook, byDoing, codeOf, countPlayers, doingOf, edgePins, fanOut, isToday, jobText, listAt, listPlayers, markBoxes, nameTop, nameUp, offFold, offlineNow, placeNames, present, regionCounts, startOrder } from "./online.js";
 import { EXAMPLE_BOX, exampleWorld } from "./players-example.js";
 import { bbox } from "./catalog.js";
 import { MapViewer } from "./viewer.js";
@@ -36,6 +36,8 @@ const opts = {
   showBots: saved.showBots !== false && !EXAMPLE,
   // off until ticked (2.104.0): leaves out who is offline, on the map and in the lists
   onlineOnly: saved.onlineOnly === true && !EXAMPLE,
+  // the level on each icon: on until turned off (2.132.0)
+  showLevels: saved.showLevels !== false || EXAMPLE,
   hide: new Set((Array.isArray(saved.hide) && !EXAMPLE ? saved.hide : []).filter((d) => DOING.includes(d) || d === "offline")),
   icons: typeof saved.icons === "string" ? saved.icons : null,
   order: startOrder(saved),
@@ -79,6 +81,7 @@ async function main() {
       : `<img src="${API}/job?set=${set}&job=${job}" alt="" draggable="false">`;
     return `<span class="ico${set === "Classic" ? " px" : ""}${cls}"${doing ? ` data-do="${doing}"` : ""}>${img}</span>`;
   }
+  const levelHtml = (r) => (r.lvl ? `<b class="lvb"><small>${esc(tr("plLv"))}</small>${esc(r.lvl)}</b>` : "");
   // your bots' own icons, with an edge drawn into them (bot-icons.js): drawn once, before the bots that need them
   const botHtml = new Map(); // "set|job" -> the icon
   const botIcon = (job) => botHtml.get(`${iconSet()}|${job}`) || iconHtml(job);
@@ -122,6 +125,8 @@ async function main() {
   function sizeBots() {
     $("map").style.setProperty("--bot", `${botLook(viewer.view.s)}px`);
   }
+  const showLevels = () => $("map").classList.toggle("levels", opts.showLevels);
+  showLevels();
   const shade = document.createElement("div");
   shade.className = "shade";
   viewer.tileLayer.after(shade);
@@ -162,21 +167,21 @@ async function main() {
     const offs = fanOut([...spots, ...away], 18);
     for (const { r, at } of away) {
       if (crowded && r.id !== sel) continue;
-      const el = put(`o:${r.id}`, `mark off${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job)}<span class="name">${esc(nameOf(r))}</span>`, seen);
+      const el = put(`o:${r.id}`, `mark off${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job)}${levelHtml(r)}<span class="name">${esc(nameOf(r))}</span>`, seen);
       const [dx, dy] = offs.get(r.id) || [0, 0];
       el.style.setProperty("--dx", `${dx}px`);
       el.style.setProperty("--dy", `${dy}px`);
     }
     for (const { r, at } of spots) {
       if (counts && r.id !== sel) continue;
-      const el = put(`p:${r.id}`, `mark${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job, doingOf(r))}<span class="name">${esc(nameOf(r))}</span>`, seen);
+      const el = put(`p:${r.id}`, `mark${r.id === sel ? " sel" : ""}`, at, `${iconHtml(r.job, doingOf(r))}${levelHtml(r)}<span class="name">${esc(nameOf(r))}</span>`, seen);
       const [dx, dy] = offs.get(r.id) || [0, 0];
       el.style.setProperty("--dx", `${dx}px`);
       el.style.setProperty("--dy", `${dy}px`);
     }
     for (const g of counts ? regionCounts(spots) : []) put(`r:${g.region}`, "region", g.at, `<button type="button">${g.n}</button>`, seen);
     const me = data?.me, mine = me && me.zone != null ? spotOf(me) : null;
-    if (mine) put("me", "mark me", mine.at, `${iconHtml(me.job, doingOf(me))}<span class="you">${esc(tr("plYou"))}</span>`, seen);
+    if (mine) put("me", "mark me", mine.at, `${iconHtml(me.job, doingOf(me))}${levelHtml(me)}<span class="you">${esc(tr("plYou"))}</span>`, seen);
     drop(seen, false);
     nameSoon();
     drawEdges(spots, counts, mine);
@@ -269,13 +274,13 @@ async function main() {
           el.classList.remove("named"); // (out of view: the tag at the edge names who is online)
           continue;
         }
-        icons.push(key === "me" ? { key, x: x - 22, y: y - 40, w: 44, h: 55 } : { key, x: x - 15, y: y - 15, w: 30, h: 30 }); // (yours with the YOU tag over it)
+        icons.push(...markBoxes(key, x, y, opts.showLevels));
         if (key[0] !== "p" && key[0] !== "o") continue;
         const w = el.querySelector(".name").textContent.length * 7.6 + 16;
-        tags.push({ el, key, x: x - w / 2, y: y + 18, w, h: 21, prio: key.slice(2) === sel ? 999 : key[0] === "p" ? 1 : 0 });
+        tags.push({ el, key, x: x - w / 2, y: y + nameTop(key, opts.showLevels), w, h: 21, prio: key.slice(2) === sel ? 999 : key[0] === "p" ? 1 : 0 });
       }
       for (const p of pins.values()) icons.push({ key: "edge", ...p.box });
-      const names = placeNames(tags, icons);
+      const names = placeNames(tags, icons, nameUp(opts.showLevels));
       for (const tag of tags) {
         tag.el.classList.toggle("named", names.has(tag.key));
         tag.el.style.setProperty("--ny", `${names.get(tag.key) || 0}px`);
@@ -717,6 +722,13 @@ async function main() {
     save();
     askAt = botsAt = 0;
     drawBots();
+  });
+  $("onLevel").checked = opts.showLevels;
+  $("onLevel").addEventListener("change", (ev) => {
+    opts.showLevels = ev.target.checked;
+    save();
+    showLevels();
+    drawMarks();
   });
   $("onOnly").checked = opts.onlineOnly;
   $("onOnly").addEventListener("change", (ev) => {

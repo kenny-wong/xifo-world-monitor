@@ -92,16 +92,17 @@ export function countPlayers(rows) {
 // online name shows (2.104.3): under its icon when there is room, else above it or a line or more away, clear of the
 // other names and of the icons of who is playing (it may cover who is offline). An offline name shows only where it
 // covers no icon and no name (a picked one's always). Returns a Map: the key of each name to show -> its shift down.
-// 16 lines below the icon and 16 above it, the nearest first: 0, -56, 23, -79, ...
-export const NAME_SHIFTS = Array.from({ length: 16 }, (_, k) => [23 * k, -56 - 23 * k]).flat();
+// 16 lines below the icon and 16 above it, the nearest first: 0, -56, 23, -79, ... (up: the first one above it)
+const nameShifts = (up) => Array.from({ length: 16 }, (_, k) => [23 * k, up - 23 * k]).flat();
 const over = (a, b, dy = 0) => a.x < b.x + b.w && b.x < a.x + a.w && a.y + dy < b.y + b.h && b.y < a.y + dy + a.h;
-export function placeNames(tags, icons) {
+export function placeNames(tags, icons, up = -56) {
+  const shifts = nameShifts(up);
   const there = icons.filter((i) => i.key[0] !== "o"), taken = [], out = new Map();
   const online = tags.filter((t) => t.key[0] === "p").sort((a, b) => b.prio - a.prio || a.y - b.y || a.x - b.x);
   for (const tag of online) {
     const clear = (boxes, dy) => !boxes.some((b) => over(tag, b, dy));
     // (packed too tight for that: clear of the names at least, and at worst under its icon anyway)
-    const dy = NAME_SHIFTS.find((d) => clear(taken, d) && clear(there, d)) ?? NAME_SHIFTS.find((d) => clear(taken, d)) ?? 0;
+    const dy = shifts.find((d) => clear(taken, d) && clear(there, d)) ?? shifts.find((d) => clear(taken, d)) ?? 0;
     taken.push({ ...tag, y: tag.y + dy });
     out.set(tag.key, dy);
   }
@@ -110,6 +111,16 @@ export function placeNames(tags, icons) {
   for (const key of declutter(rest)) out.set(key, 0);
   return out;
 }
+
+// (2.132.0) The level on an icon, "Lv45" on a plate across its lower edge (players.css). plates: whether they are on.
+// What an icon takes up on the map, for placeNames: boxes round its middle (x, y), yours with the YOU tag over it.
+export function markBoxes(key, x, y, plates) {
+  if (key === "me") return [{ key, x: x - 22, y: y - 40, w: 44, h: plates ? 66 : 55 }];
+  return [{ key, x: x - 15, y: y - 15, w: 30, h: 30 }, ...(plates ? [{ key, x: x - 18, y: y + (key[0] === "o" ? 3 : 6), w: 36, h: 17 }] : [])];
+}
+// How far under the middle its name starts, and the first shift that takes it above the icon.
+export const nameTop = (key, plates) => (!plates ? 18 : key[0] === "o" ? 20 : 24);
+export const nameUp = (plates) => (plates ? -62 : -56);
 
 // Who is online but outside the part of the map in view (2.105.0): a tag each at the edge, towards them. items:
 // [{key, px, py (screen px), w (the tag's width), prio}]; view: {w, h}; blocked: boxes {x, y, w, h} to leave free. The
