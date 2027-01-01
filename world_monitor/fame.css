@@ -1,0 +1,16 @@
+/* Fame on the Character page (fame.js): under the jobs, a row for each place with its rank as a bar of nine steps. */
+.ch-side { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.fm-list { list-style: none; margin: 0; padding: 2px 12px 8px; }
+.fm-row { padding: 9px 0; border-bottom: 1px solid rgba(42, 49, 66, .6); }
+.fm-row:last-child { border-bottom: 0; }
+.fm-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.fm-name { font-weight: 600; min-width: 0; }
+.fm-rank { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fm-rank b { color: var(--text); font-size: 16px; }
+.fm-bar { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; margin: 5px 0 4px; }
+.fm-bar i { height: 6px; border-radius: 2px; overflow: hidden; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.fm-bar b { display: block; height: 100%; background: var(--accent); }
+.fm-row.none .fm-bar { opacity: .5; }
+.fm-note { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 12px; color: var(--muted); }
+.fm-who { font: inherit; font-weight: 600; color: #8fb6ff; background: none; border: 0; border-radius: 3px; padding: 0 3px; margin: 0 -3px; cursor: pointer; }
+.fm-who:hover { background: rgba(143, 182, 255, .12); }

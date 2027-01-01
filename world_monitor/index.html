@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="nms.css">
 <link rel="stylesheet" href="lan.css">
 <link rel="stylesheet" href="magic.css">
+<link rel="stylesheet" href="fame.css">
 </head>
 <body>
 <header class="top">
@@ -303,10 +304,16 @@
     <p id="ch-note" class="notice" hidden></p>
     <section id="ch-tiles" class="tiles me-tiles" aria-label="Your character"></section>
     <div class="ch-grid">
+      <div class="ch-side">
       <section class="panel ch-jobs-panel" aria-label="Jobs">
         <div class="panel-head"><h2>Jobs</h2><span class="hint">main and support job highlighted</span></div>
         <div id="ch-jobs" class="ch-jobs"></div>
       </section>
+      <section class="panel ch-fame-panel" aria-label="Fame" hidden>
+        <div class="panel-head"><h2>Fame</h2><span class="hint">rank 1 to 9</span></div>
+        <ul id="ch-fame" class="fm-list"></ul>
+      </section>
+      </div>
       <section class="panel ch-keys-panel" aria-label="Key items">
         <div class="panel-head"><h2>Key items <span class="muted" id="ch-keys-count"></span></h2><input type="search" id="ch-keys-q" class="ch-find" placeholder="Find (English or 日本語)" aria-label="Find a key item"></div>
         <div class="scroll me-scroll"><ul id="ch-keys" class="ch-keys"></ul></div>

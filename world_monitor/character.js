@@ -1,5 +1,6 @@
-// The Character page of My stats: every job's level, gil and rank, the key items and everything in the bags, from
+// The Character page of My stats: every job's level, gil and rank, fame, the key items and everything in the bags, from
 // the program's record of your character. Names follow the EN | JP switch.
+import { drawFame, setupFame } from './fame.js';
 import { setupItemTip } from './item-tip.js';
 import { dual } from './lang.js';
 import { KEYS, NO_JOB } from './site.js';
@@ -100,11 +101,13 @@ export function drawCharacter(character, job = '', support = '') {
   drawn = sig;
   drawTiles();
   drawJobs();
+  drawFame(data.fame);
   drawKeys();
   drawItems();
 }
 
 export function setupCharacter() {
+  setupFame();
   $('#ch-keys-q').addEventListener('input', () => { if (data) drawKeys(); });
   $('#ch-items-q').addEventListener('input', () => { if (data) drawItems(); });
   $('#ch-bag').addEventListener('change', (e) => {

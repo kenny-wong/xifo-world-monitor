@@ -68,6 +68,7 @@ import world_monitor_ai as ai_info
 import world_monitor_atlas as atlas_info
 import world_monitor_commands as commands_info
 import world_monitor_control as control_info
+import world_monitor_fame as fame_info
 import world_monitor_features as features_info
 import world_monitor_guide as guide_info
 import world_monitor_item_book as book_info
@@ -1009,7 +1010,9 @@ import world_monitor_walk as walk_info
 #          longer lists its first map twice
 #   2.130.0 World map: one frame around each region, such as Ronfaure or Zulkheim (user, 2027-01-01); a region's name lights
 #          its frame. Switch on the Map page: Region frames
-VERSION = "2.130.0"
+#   2.131.0 Character page: your fame as a rank from 1 to 9 in San d'Oria, Bastok, Windurst, Jeuno, Selbina and Rabao, and
+#          Norg (Adoulin where it is open), with the points and how many more the next rank takes (user, 2027-01-01)
+VERSION = "2.131.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
@@ -1360,6 +1363,25 @@ def db_problem(cfg, error):
             "from the launcher. (%s)" % (cfg.get("db_host", "127.0.0.1"), cfg.get("db_port", 3306), error))
 
 
+def fame_ranks(server):
+    """(2.131.0) The points each fame rank starts at on this server: the old, steeper ones (before February 2014) while
+    its content ends before Rhapsodies of Vana'diel, as its era module sets them."""
+    old = spells_info.server_setting(server, "RESTRICT_CONTENT", 0) and not spells_info.server_setting(server, "ENABLE_ROV", 1)
+    files = [os.path.join("scripts", "data", "fame.lua")]
+    if old:
+        files.insert(0, os.path.join("modules", "era", "lua", "data", "fame_rank_points.lua"))
+    for name in files:
+        try:
+            with open(os.path.join(server, name), "r", encoding="utf-8", errors="replace") as f:
+                block = re.search(r"rankPoints\s*=\s*\{(.*?)\}", f.read(), re.S)
+        except OSError:
+            continue
+        found = {int(k): int(v) for k, v in re.findall(r"\[(\d+)\]\s*=\s*(\d+)", block.group(1))} if block else {}
+        if sorted(found) == list(range(1, 10)):
+            return tuple(found[k] for k in range(1, 10))
+    return fame_info.RANKS
+
+
 class Database:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -1554,6 +1576,12 @@ class Database:
     def rank_points(self, char_id):
         r = self.query("SELECT rank_points FROM char_profile WHERE charid = ?", (char_id,))
         return int(r[0][0] or 0) if r else None
+
+    def fame(self, char_id):
+        """(2.131.0) {"sandoria", "bastok", "windurst", "norg", "adoulin": points} of a character, or None."""
+        cols = ("sandoria", "bastok", "windurst", "norg", "adoulin")
+        r = self.query("SELECT %s FROM char_profile WHERE charid = ?" % ", ".join("fame_" + c for c in cols), (char_id,))
+        return {c: int(v or 0) for c, v in zip(cols, r[0])} if r else None
 
     def gil_and_keys(self, char_id):
         """(2.73.0) (gil, chars.keyitems blob) of a character."""
@@ -2269,10 +2297,26 @@ class Monitor:
                 items[iid].setdefault("worn", []).append(slot)
         by_name = lambda r: r["en"].lower()
         return {"char": char_id, "jobs": self.db.all_jobs(char_id), "gil": gil, "rank": c["rank"],
-                "rankpoints": self.db.rank_points(char_id), "keyitems": sorted(keys, key=by_name),
+                "rankpoints": self.db.rank_points(char_id), "fame": self.fame(char_id),
+                "keyitems": sorted(keys, key=by_name),
                 "items": sorted(items.values(), key=by_name), "bags": guide_info.open_bags(*self.db.bag_slots(char_id)),
                 "teleports": self.teleports.of(char_id, self.zone_open(), self.db.zones(), self.maps.region_names(),
                                                self.spot_on_map, self.floor_spot)}
+
+    def fame(self, char_id):
+        """(2.131.0) The Character page's fame: the database's points, as ranks by the server's own table."""
+        try:
+            points = self.db.fame(char_id)
+        except Exception:               # (a server without one of these columns: the rest of the page still comes)
+            points = None
+        if points is None:
+            return []
+        points.update(fame_info.shared(points))
+        server = self.paths["server"]
+        soa = nms_info.content_on("soa", {k: spells_info.server_setting(server, k, d)
+                                          for k, d in (("RESTRICT_CONTENT", 0), ("ENABLE_SOA", 1))})
+        return fame_info.rows({k: {"points": v} for k, v in points.items()}, fame_ranks(server),
+                              skip=() if soa else ("adoulin",))
 
     def item_box(self, iid):
         """(2.102.0) GET /api/item/box?id=: an item as the game shows it, what it is used for and its crafts, by this

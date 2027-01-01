@@ -242,6 +242,7 @@ class CharacterTests(unittest.TestCase):
             all_jobs = lambda self, cid: {"WAR": 60}
             rank_points = lambda self, cid: 4000
             zones = lambda self: {234: "Bastok Mines"}
+            fame = lambda self, cid: {"sandoria": 100, "bastok": 300, "windurst": 20, "norg": 0, "adoulin": 60}
         mon.db = Db()
         mon.travel.query = mon.teleports.query = Db.query
         out = mon.character(99)                                     # not one of yours: your first
@@ -253,13 +254,27 @@ class CharacterTests(unittest.TestCase):
                                        {"bag": "Mog Wardrobe 2", "used": 0, "size": 80}])
         self.assertEqual(out["items"][0]["worn"], [4, 12])            # by equipment slot; (9 is not in the bags)
         self.assertTrue(out["teleports"]["lands"])
+        fame = lambda: {r["key"]: (r["points"], r["rank"], r["next"]) for r in mon.fame(7)}
+        self.assertEqual(fame(), {"sandoria": (100, 2, 125), "bastok": (300, 4, 325), "windurst": (20, 1, 50), "jeuno": (210, 3, 225),
+                                  "selbina": (266, 4, 325), "norg": (0, 1, 50), "adoulin": (60, 2, 125)})
+        self.assertEqual([r["key"] for r in out["fame"]], list(fame()))
         json.dumps(out)
         self.assertEqual(mon.teleport_marks([{"name": "Tester"}])["Tester"]["234:home:0"], 1)
         # the item box: the server's own values, a recipe of content it has off left out; without a database none
         settings = os.path.join(tmp, "server", "settings", "main.lua")
         os.makedirs(os.path.dirname(settings), exist_ok=True)
         with open(settings, "w", encoding="utf-8") as f:
-            f.write("xi.settings.main = {\n    RESTRICT_CONTENT = 1,\n    ENABLE_SOA = 0,\n}\n")
+            f.write("xi.settings.main = {\n    RESTRICT_CONTENT = 1,\n    ENABLE_SOA = 0,\n    ENABLE_ROV = 0,\n}\n")
+        # before Rhapsodies a rank takes more points, by the server's era module; no Adoulin while it is off
+        self.assertEqual(fame()["bastok"], (300, 4, 325))           # (a server without that module)
+        era = os.path.join(tmp, "server", "modules", "era", "lua", "data")
+        os.makedirs(era)
+        with open(os.path.join(era, "fame_rank_points.lua"), "w", encoding="utf-8") as f:
+            f.write("xi.data.fame.rankPoints =\n{\n%s}\nfameConversionPoints = { [1] = 0 }\n" % "".join(
+                "    [%d] = %d,\n" % r for r in enumerate((0, 200, 500, 900, 1300, 1700, 1950, 2200, 2450), 1)))
+        self.assertEqual((fame()["bastok"], "adoulin" in fame()), ((300, 2, 500), False))
+        mon.db.fame = lambda cid: None
+        self.assertEqual(mon.fame(7), [])
         mon.db.item_facts = lambda iid: {"t": 1, "c": 38, "stack": 12, "rare": True}
         made = lambda result, tag: (0, 0, 2, 0, 0, 0, 0, 0, 0, 4096, 640, result, tag)
         mon.db.item_recipes = lambda iid, ok: wm.Database.item_recipes(mon.db, iid, ok)

@@ -233,7 +233,8 @@ Japanese):
   and drawn dashed. **Skills, crafts and more** at the top switches to a small graph for fishing and each craft, each
   weapon, defence and magic skill with its cap for your jobs, gil, rank, conquest points, fame, monsters defeated and
   knockouts, with what you gained in the last 7 days.
-- **Character**: your gil, rank and rank points, the level of every job you have unlocked, every key item you hold, and
+- **Character**: your gil, rank and rank points, the level of every job you have unlocked, your fame (rank 1 to 9) in each
+  nation, Jeuno, Selbina and Rabao, and Norg, with the points the next rank takes, every key item you hold, and
   every item you own with its count and which bags it is in; pick one bag to see only that, and how
   full it is. Point at an item to see it as the game shows it (slot, races, stats, level, jobs), what it is used for
   (the NM it calls, quests, missions, battlefields, trades, crafts and guild points) and where you have it, or what you
