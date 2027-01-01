@@ -52,7 +52,7 @@ check(maps.grid(-5, 10) == "", "no grid square off the map")
 table_file = os.path.join(tmp, "map_table.json")
 with open(table_file, "w") as f:
     json.dump({"maps": [[100, 0, 1, 0, 1, 1, -312, -248], [2, 1, 1, 0, 1, 430, -272, -216],
-                        [2, 0, 0, 0, 1, 377, -272, -216], [7, 0, 1, 3, 2, 5, 0, 0],
+                        [2, 0, 0, 0, 1, 372, -272, -216], [7, 0, 1, 3, 2, 5, 0, 0],
                         [3, 0, 0, 0, 1, 378, -272, -216], [3, 1, 1, 0, 1, 379, -272, -504]]}, f)
 table = maps.load_table(table_file)
 check(table[100][0]["file"] == 0x14C0 + 1, "picture file id = base (category 0) + picture index")
@@ -86,6 +86,9 @@ check([x["label"] for x in shipped.get(9, [])][:7] == ["1", "3", "5", "6", "8", 
       "shipped table: Pso'Xja's numbers, its five Map #16 maps told apart by a letter")
 check([(x["map"], x["label"]) for x in shipped.get(193, [])] == [(15, "1"), (1, "2"), (2, "3"), (14, "4")],
       "shipped table: Ordelle's Caves numbered as players know it (K-3 exit, H-2 exit, G-10 exit, the small piece)")
+check([[x["map"] for x in shipped.get(z, [])] for z in (2, 34, 62, 204, 208)]
+      == [[1, 2], [15, 16, 1], [1, 2, 4, 3], [1, 15, 14], [1, 2, 3, 8, 4, 7, 5, 6]],
+      "shipped table: Carpenters' Landing, Hu'Xzoi, Halvung, Fei'Yin and Quicksand Caves numbered as players know them")
 check([x["label"] for x in shipped.get(158, [])] == ["1", "2", "3", "4", "5a", "5b"], "shipped table: Delkfutt's two stairs maps")
 check(all([x["label"] for x in ms] == [str(k + 1) for k in range(len(ms))] for z, ms in shipped.items()
           if z not in (9, 54, 158)),
@@ -201,7 +204,7 @@ check(zlib.decompress(idat[:idat.index(b"IEND") - 8]) == b"\x00" + bytes([1, 2, 
 game = os.path.join(tmp, "game")
 os.makedirs(os.path.join(game, "ROM", "3"))
 vt, ft = bytearray(0x14C0 + 500), bytearray((0x14C0 + 500) * 2)
-for file_id, name in ((0x14C0 + 377, 1), (0x14C0 + 430, 2), (0x14C0 + 378, 3), (0x14C0 + 379, 4)):
+for file_id, name in ((0x14C0 + 372, 1), (0x14C0 + 430, 2), (0x14C0 + 378, 3), (0x14C0 + 379, 4)):
     vt[file_id] = 1
     struct.pack_into("<H", ft, file_id * 2, 3 * 128 + name)
 with open(os.path.join(game, "VTABLE.DAT"), "wb") as f:
@@ -228,13 +231,13 @@ tex = maps.find_texture(open(os.path.join(game, "ROM", "0", "2.DAT"), "rb").read
 check(tex is not None and tex[:2] == (256, 256) and tex[2][:4] == bytes([0, 255, 0, 255]), "a named texture found in a DAT")
 check(maps.find_texture(b"nothing here", "ex1jp") is None, "a missing texture")
 check(maps.crop(4, bytes(range(64)), 1, 2, 2, 1) == bytes(range(36, 44)), "cropping a picture")
-check(maps.dat_path(game, 0x14C0 + 377).endswith(os.path.join("ROM", "3", "1.DAT")), "file id to DAT path")
+check(maps.dat_path(game, 0x14C0 + 372).endswith(os.path.join("ROM", "3", "1.DAT")), "file id to DAT path")
 check(maps.dat_path(game, 0x14C0 + 10) is None, "a file the client does not have")
 
 mp = maps.Maps(game, cache_dir=os.path.join(tmp, "cache"), table=table)
 check(mp.available(), "maps available with a table and a game folder")
-png0 = mp.png(0x14C0 + 377)
-check(png0 and png0.startswith(b"\x89PNG") and os.path.isfile(os.path.join(tmp, "cache", "%d-%s.png" % (0x14C0 + 377, maps.DECODE_MARK))),
+png0 = mp.png(0x14C0 + 372)
+check(png0 and png0.startswith(b"\x89PNG") and os.path.isfile(os.path.join(tmp, "cache", "%d-%s.png" % (0x14C0 + 372, maps.DECODE_MARK))),
       "a picture is made once and kept on disk")
 # zone 2: offX -272 -> px = x / 5 + 272. x = -1000 -> px 72 (left half), x = 600 -> px 392 (right half)
 check(mp.place(2, [(-1000, -100), (-990, -110)]) == 0, "a spawn area on the inked part of floor 0 is on floor 0")
@@ -267,23 +270,23 @@ with open(os.path.join(dats, "Maps HD", "ROM", "3", "1.DAT"), "wb") as f:
 with open(os.path.join(dats, "Other", "ROM", "3", "2.DAT"), "wb") as f:
     f.write(b"not a map")
 hd = maps.Maps(game, cache_dir=os.path.join(tmp, "cache-hd"), table=table, overlays=packs)
-check(hd.source(0x14C0 + 377) == (os.path.join(dats, "Maps HD", "ROM", "3", "1.DAT"), os.path.join(dats, "Maps HD")),
+check(hd.source(0x14C0 + 372) == (os.path.join(dats, "Maps HD", "ROM", "3", "1.DAT"), os.path.join(dats, "Maps HD")),
       "a map picture a pack has comes from the pack")
 check(hd.source(0x14C0 + 10) == (None, None), "a file the client does not have: none, packs or not")
 png_w = lambda data: struct.unpack(">II", data[16:24])
-big = hd.shown_png(0x14C0 + 377)
-small = hd.shown_png(0x14C0 + 377, 512)
+big = hd.shown_png(0x14C0 + 372)
+small = hd.shown_png(0x14C0 + 372, 512)
 check(big and png_w(big) == (1024, 1024) and small and png_w(small) == (512, 512),
       "the pack's picture, whole and as a 512 copy for the small maps")
-check(len([n for n in os.listdir(os.path.join(tmp, "cache-hd")) if n.startswith("%d-" % (0x14C0 + 377))]) == 2,
+check(len([n for n in os.listdir(os.path.join(tmp, "cache-hd")) if n.startswith("%d-" % (0x14C0 + 372))]) == 2,
       "both kept on disk under names of their own")
 check(hd.shown_png(0x14C0 + 430) == mp.png(0x14C0 + 430), "a pack file that is not a map: the game's own picture")
 check(hd.shown_png(0x14C0 + 430, 512) == mp.png(0x14C0 + 430), "a game picture already small enough is not copied")
 hd.decoded.clear()
 placed = hd.place(2, [(-1000, -100), (-990, -110)])
-check(placed == 0 and not hd.decoded and hd.pixels(0x14C0 + 377) is not None,
+check(placed == 0 and not hd.decoded and hd.pixels(0x14C0 + 372) is not None,
       "(2.40.1) finding a floor reads single pixels: no whole picture decoded")
-check(hd.place(2, [(-1000, -100), (-990, -110)]) == 0 and hd.picture(0x14C0 + 377)[0] == 64,
+check(hd.place(2, [(-1000, -100), (-990, -110)]) == 0 and hd.picture(0x14C0 + 372)[0] == 64,
       "floors are still found on the game's own pictures")
 check(hd.version() != mp.version() == "game" and len(hd.version()) == 8, "a mark of the packs in use for the page's addresses")
 # (2026-12-03) the frame (outer 16 px, grid letters) is ink on every floor: it does not count. x = -1320 -> px 8
@@ -1170,17 +1173,17 @@ mp.decoded.clear()      # (the pictures decoded above: only the run's own are le
 n_warm = warm.warm_places(pause=0)
 check(n_warm >= 1 and os.path.isfile(places_file) and not mp.decoded,
       "the start's background run works out every area, keeps them, and lets go of the decoded pictures")
-status, ctype, body = get("/api/map?file=%d" % (0x14C0 + 377))
+status, ctype, body = get("/api/map?file=%d" % (0x14C0 + 372))
 check(status == 200 and ctype == "image/png" and body.startswith(b"\x89PNG"), "/api/map: the picture as a PNG")
 try:
     get("/api/map?file=99")
     check(False, "/api/map: a file that is not a map is refused")
 except urllib.error.HTTPError as e:
     check(e.code == 404, "/api/map: a file that is not a map is refused")
-status, ctype, body = get("/api/map?file=%d&size=512&v=game" % (0x14C0 + 377))
+status, ctype, body = get("/api/map?file=%d&size=512&v=game" % (0x14C0 + 372))
 check(status == 200 and body.startswith(b"\x89PNG"), "/api/map: size=512 for the small maps")
 try:
-    get("/api/map?file=%d&size=4000" % (0x14C0 + 377))
+    get("/api/map?file=%d&size=4000" % (0x14C0 + 372))
     check(False, "/api/map: another size is refused")
 except urllib.error.HTTPError as e:
     check(e.code == 400, "/api/map: another size is refused")

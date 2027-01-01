@@ -95,13 +95,15 @@ DUMMY_FILES = frozenset({5353, 5408})
 # Ranperre's Tomb (190) has no HD picture but the same kind of piece with only one floor at its offset. Ordelle's Caves,
 # Outer Horutoto and Fei'Yin also have a map 14 piece, but two floors share its offset and nothing says which one it
 # belongs to, so they stay as they are.
+# Carpenters' Landing's map 0 is its map 1 once more, without the names of the landings: same drawing, scale and offset.
 SAME_FLOOR = {5425: 5429,     # King Ranperre's Tomb 14 -> 2
               5427: 5431,     # Dangruf Wadi 14 -> 1
               5533: 5442,     # The Eldieme Necropolis 14 -> 16 ("Map #2")
               5534: 5444,     # Gusgen Mines 14 -> 15 ("Map #2")
               5535: 5528,     # Crawlers' Nest 14 -> 17 ("Map #3")
               5536: 5450,     # Maze of Shakhrami 14 -> 16 ("Map #2")
-              5537: 5461}     # Garlaige Citadel 14 -> 3 ("Map #3")
+              5537: 5461,     # Garlaige Citadel 14 -> 3 ("Map #3")
+              5689: 5742}     # Carpenters' Landing 0 -> 1
 
 # (2.65.0) The number each map is shown with: the "Map #N" the HD pack writes on it (user, 2026-12-13: "match the map 1 to
 # map 3 to actual map label on the map"). It is the map's place in the area's list (pieces left out) except in these
@@ -115,9 +117,19 @@ MAP_LABELS = {
     53303: 1, 53304: 4, 53305: 5, 53398: 6, 53399: 7, 53400: 8, 53401: 9, 53402: 10, 53403: 11, 53404: 2, 53405: 3,
     # Upper Delkfutt's Tower (158)
     5519: 5, 5520: 5,
-    # Ordelle's Caves (193): no number on its pictures, so the one players use (BG Wiki's Maps 1-4, compared by eye):
-    # Map 1 is the exit at K-3, Map 2 the one at H-2, Map 3 the one at G-10, Map 4 the small piece
+    # These have no number on their pictures, so the one players use: BG Wiki's Map 1, 2, 3..., its pictures compared with
+    # the client's (by shape, then by eye; 2027-01-01). The other areas whose wiki pictures were found agree, but for
+    # Mamook, Pso'Xja and Upper Delkfutt's Tower: there the number written on the HD pack's picture counts, not the wiki's
+    # Ordelle's Caves (193): the exit at K-3, the one at H-2, the one at G-10, the small piece
     5437: 1, 5438: 2, 5439: 3, 5531: 4,
+    # Grand Palace of Hu'Xzoi (34): the ground level, the basement, the way in from Al'Taieu
+    5733: 1, 5734: 2, 5741: 3,
+    # Halvung (62): 3 is the passage from Mount Zhayolm to Bhaflau Thickets, 4 the rooms behind the Decorative Bronze Gate
+    53329: 1, 53330: 2, 53415: 3, 53407: 4,
+    # Fei'Yin (204): 3 is the small piece
+    5454: 1, 5455: 2, 5538: 3,
+    # Quicksand Caves (208)
+    5671: 1, 5672: 2, 5673: 3, 5687: 4, 5674: 5, 5686: 6, 5675: 7, 5676: 8,
 }
 
 
