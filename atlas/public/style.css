@@ -68,6 +68,15 @@ h1, h2, h3 { margin: 0; }
 .zone.sel { fill-opacity: calc(var(--fill) + 0.25); stroke: #fff; stroke-width: calc(3px * var(--inv)); }
 .zone.old { fill-opacity: calc(var(--fill) * 0.25); stroke-opacity: 0.25; }
 .zone.off, #map.hide-shapes .zone { display: none; }
+/* one frame around each region (region-frames.js): a light line on a dark edge; pointing at the region's name lights it */
+.region-frames { pointer-events: none; }
+.region-frames path { fill: none; stroke-linejoin: round; }
+.rf-case { stroke: #1a1206; stroke-opacity: .6; stroke-width: calc(5px * var(--inv)); }
+.rf-line { stroke: #fff0c8; stroke-width: calc(2.4px * var(--inv)); }
+.rf-case.hot { stroke-opacity: .85; stroke-width: calc(8px * var(--inv)); }
+.rf-line.hot { stroke: #fff; stroke-width: calc(4.5px * var(--inv)); }
+:is(#map.route-focus, #map.mob-focus, #map.grp-focus) .region-frames { opacity: .3; }
+body.heat-mode .region-frames { display: none; }
 
 .marker {
   position: absolute;

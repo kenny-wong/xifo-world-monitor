@@ -191,6 +191,9 @@ the area's walkable ground, round walls and between floors, so a mine or a tower
 rest of the map (other areas, NMs, travel lines) fades until you close it; **Fade the rest while a route is shown**
 turns that off. A hint at the bottom of the map tells of the right click until you close it.
 
+**Region frames** (Map page): one line around each region, such as Ronfaure or Zulkheim. Point at a region's name to
+light its frame.
+
 **Map background** (Map page): **Original**, the map's own colours; **Soft**, calmer and a little darker, so lines and
 marks stand out (the usual one); **Night**, dark land and sea with light names. NMs that are not up and have no timer
 about to end are paler than the ones that are up, and your travels before the last day are thinner than that day's.

@@ -52,6 +52,8 @@ export const STRINGS = {
   heatSwitch: { en: "Heatmap", ja: "ヒートマップ" },
   heatSwitchTip: { en: "Show only where you go and stay, as a red glow (everything else on the map is hidden until you turn it off)", ja: "よく行く・長くいる場所だけを赤い光で表示（オフにするまで地図のほかの表示は隠れます）" },
   heatEmpty: { en: "Nothing recorded yet: play a while and your ways show here", ja: "まだ記録がありません。しばらく遊ぶと通った場所がここに表示されます" },
+  regions: { en: "Region frames", ja: "地方の枠" },
+  tip_showRegions: { en: "One line around each region, such as Ronfaure or Zulkheim", ja: "ロンフォールやザルクヘイムなど、各地方を囲む線" },
   tip_showShapes: { en: "Fill each drawn area with its colour (expansion, land, region or type)", ja: "描かれた各エリアをその色（拡張、地方、地域、種類）で塗る" },
   tip_showCities: { en: "City markers and their names", ja: "都市の印と名前" },
   tip_showDungeons: { en: "Dungeon markers and their names", ja: "ダンジョンの印と名前" },

@@ -1007,7 +1007,9 @@ import world_monitor_walk as walk_info
 #   2.129.2 Carpenters' Landing, Grand Palace of Hu'Xzoi, Halvung, Fei'Yin and Quicksand Caves: their maps have the
 #          numbers players use too, those of BG Wiki's maps; Carpenters' Landing no
 #          longer lists its first map twice
-VERSION = "2.129.2"
+#   2.130.0 World map: one frame around each region, such as Ronfaure or Zulkheim (user, 2027-01-01); a region's name lights
+#          its frame. Switch on the Map page: Region frames
+VERSION = "2.130.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

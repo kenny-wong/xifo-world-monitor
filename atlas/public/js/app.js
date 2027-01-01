@@ -5,6 +5,7 @@ import {
   START_STEP, ringsToPath, timelineIndex, upTo,
 } from "./catalog.js";
 import { GROUP_MODES, LAND_BY_KEY, byKindThenName, groupColor, groupKey, groupOrder, groupZones, landOf, regionAnchors, regionColors, regionOrder } from "./groups.js";
+import { setupRegionFrames } from "./region-frames.js";
 import { clusterOffsets, declutter, edgePointer, labelPriority, placeBeside, spreadNear } from "./labels.js";
 import { ALL_PEOPLE, EXTRA_GROUPS, SOURCE_NOTE } from "./site.js";
 import { ordinals, unlockClass, unlockState } from "./unlocks.js";
@@ -62,6 +63,7 @@ function saveSettings() {
   const s = {
     opacity: $("opacity").value,
     shapes: $("showShapes").checked,
+    regions: $("showRegions").checked,
     cities: $("showCities").checked,
     dungeons: $("showDungeons").checked,
     other: $("showOther").checked,
@@ -325,7 +327,13 @@ async function main() {
   };
   for (const [a, b, kind] of data.ships || []) addWay(a, b, kind);
   for (const [a, b, kind] of data.entrances || []) addWay(a, b, kind);
-  viewer.svg.append(linkG, gateG); // above the coloured areas, below the markers
+  // one frame around each region, over the coloured areas
+  const frameG = document.createElementNS(SVGNS, "g");
+  frameG.setAttribute("class", "region-frames");
+  const frames = setupRegionFrames(frameG, ringsToPath);
+  const updateFrames = () => frames.show($("showRegions").checked ? zones.filter((z) => state.exps.has(z.exp)) : null);
+  mapEl.addEventListener("pointerover", (ev) => frames.hot(ev.target.closest?.(".lbl.region")?.dataset.region ?? null));
+  viewer.svg.append(frameG, linkG, gateG); // above the coloured areas, below the markers
   const graph = buildGraph(data);
   // the marker areas that stay on the zoomed-out map with their connections: undrawn fields, and areas on the way
   // between two main areas (so the map shows how to get everywhere without clicking)
@@ -658,6 +666,7 @@ async function main() {
     renderLegend();
     updateLinks();
     updateLabels();
+    updateFrames();
     drawMinimap();
     writeHash();
     if (infoCard?.data && peopleIndex?.[infoCard.z.id]) renderPointsUi(); // the people a later expansion added
@@ -682,6 +691,10 @@ async function main() {
       saveSettings();
     });
   }
+  $("showRegions").addEventListener("change", () => {
+    updateFrames();
+    saveSettings();
+  });
   $("showLinks").addEventListener("change", (ev) => {
     state.links = ev.target.checked;
     $("showGates").disabled = !state.links;
@@ -2694,6 +2707,7 @@ async function main() {
     if (typeof saved[key] === "boolean") $(id).checked = saved[key];
     mapEl.classList.toggle(layerToggles[id], !$(id).checked);
   }
+  if (typeof saved.regions === "boolean") $("showRegions").checked = saved.regions;
   setPanel(saved.panel ?? window.innerWidth > 720);
   setPanelWidth(saved.panelW ?? PANEL_WIDTH);
   setInfoWidth(saved.infoW ?? INFO_WIDTH);
