@@ -9,7 +9,7 @@ For each character (times and ways are the page's job, atlas/public/js/travel.js
   links   [{way, name, from, to}]      one way only: outpost, outpost_home, runic
   warp    {name, by, to} | None        to = the home point set in the game
   crags   {zone: {name, by}}
-  keys    {airship, kazham, boarding, adoulin}
+  keys    {airship, kazham, boarding, adoulin, delkfutt, brands, pioneer}
   mount, off, seen
 """
 import os
@@ -24,6 +24,8 @@ BOT_ID_BASE = 16000000
 
 # data/enums/key_item.yaml
 PASSES = {"airship": 8, "kazham": 9, "boarding": 781, "adoulin": 2156}
+# what the teleporters and doors on the way ask for (atlas/public/game/rides.json "need"): all of these
+DOOR_KEYS = {"delkfutt": (1111,), "brands": (710, 711), "pioneer": (2157,)}
 CHOCOBO_LICENSE = 138
 MOUNT_KEYS = range(3072, 3123)
 RUNIC_ACCESS = (782, 909)   # the Runic Portal use permit, the captain's badge
@@ -373,7 +375,8 @@ class Travel:
             "links": links,
             "crags": crags,
             "warp": warp,
-            "keys": {key: has_key(keys, ki) for key, ki in PASSES.items()},
+            "keys": {**{key: has_key(keys, ki) for key, ki in PASSES.items()},
+                     **{key: all(has_key(keys, ki) for ki in kis) for key, kis in DOOR_KEYS.items()}},
             "mount": mlvl >= 20 and has_key(keys, CHOCOBO_LICENSE) and any(has_key(keys, ki) for ki in MOUNT_KEYS),
             "off": st["off"],
         }

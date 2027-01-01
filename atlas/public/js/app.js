@@ -2727,6 +2727,10 @@ async function main() {
   trip = setupTrip({
     viewer, mapEl, byId, graph, keys: mobsData?.keys, exits: exitsData, tr, esc, nameOf, extOf, spotAt, flyToBox, look, nmsHereText, openNms,
     shown: () => state.exps,
+    floorName: (zone, map) => {
+      const floors = gameMaps?.[zone] || [], i = floors.findIndex((f) => f.map === map);
+      return floors.length > 1 && i >= 0 ? tr("floor", { n: floors[i].label ?? String(i + 1) }) : "";
+    },
     showPin: (p) => {
       tripPin = p;
       drawPins();

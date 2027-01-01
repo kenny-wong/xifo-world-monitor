@@ -1,5 +1,6 @@
 // Ways to a spot on the map from where you are, with the teleports you have unlocked: walking through zone lines,
 // ships and airships, home points, survival guides, waypoints, crag teleports, outposts, Runic Portals and Warp.
+// Teleporters, portals, ladders and doors on the way count as well (rides.js, q.rides).
 // Only the game's own ways. DOM-free. What the character has comes from the monitor: points (your unlocked ones, each
 // { zone, kind, name, x, z, grid }) and can: { keys, mount, crags, warp, links, off }, every part of it optional.
 // Places are { zone, x, z } in game coordinates (x east, z north); x null = somewhere in that area. Where you start and
@@ -11,6 +12,7 @@ export const WALK_SPEED = 5; // yalms a second on foot
 export const MOUNT_SPEED = 10; // on a mount (field areas only)
 export const DETOUR = 1.35; // a path against the straight line
 export const ACROSS = 120; // a walk whose ends are not known
+const GUESS = 7200; // what a walk the ground has no way for counts for when ways are compared: as few of them as can be
 export const TIMES = {
   zone: 8, tp: 15, airship: 600, boat: 1200, maw: 20, door: 20, device: 20, portal: 20, vortex: 20, waypoint: 20,
   entry: 30, spell: 35, ring: 45, scroll: 25, outpost: 20, outpost_home: 20, runic: 20,
@@ -96,9 +98,9 @@ class Heap {
 // The whole world as nodes and timed steps for one question.
 // { zones: Map id -> area, graph: routes.js buildGraph, points: can.points, can, from, to,
 //   allow: Set of METHODS, ban: Set "kind:zone" of arrivals left out, open: ignore missing passes,
-//   shown: Set of the expansions the map shows (none given: all), walk: walk.js readWalk,
+//   shown: Set of the expansions the map shows (none given: all), walk: walk.js readWalk, rides: rides.js readRides,
 //   blind: walk where the ground has no way (a straight-line guess, marked on the leg) }
-function build({ zones, graph, points, can, from, to, allow, ban, open, shown, walk, blind }) {
+function build({ zones, graph, points, can, from, to, allow, ban, open, shown, walk, blind, rides }) {
   const nodes = [];
   const inZone = new Map();
   const add = (zone, x, z, extra) => {
@@ -131,11 +133,14 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown, w
       if (kind === "maw" && !pastOk) continue;
       // with your own waypoints and their kinds (wp) known, they say where Jeuno's can take you
       if (kind === "waypoint" && (!adoulin || (attuned && zones.get(b)?.exp === "soa"))) continue;
+      if (kind === "entry" && b === from.zone) continue; // you are there: going out and in again only guesses at a place
+      if (kind === "entry" && (zones.get(a)?.parent === b ? rides?.known.has(a) : rides?.known.has(b))) continue; // a teleporter really goes there
       if (kind === "entry" && !(zones.get(a)?.parent === b ? inside.has(a) : inside.has(b))) continue;
       const need = needs(kind, a, b, can);
       if (need && !open) continue;
       const gates = (zones.get(a)?.gates || []).filter((g) => g[0] === b && g[3] === kind);
       const back = (zones.get(b)?.gates || []).find((g) => g[0] === a);
+      if (!gates.length && rides?.direct.has(`${a}>${b}`)) continue; // the teleporter says where
       for (const g of gates.length ? gates : [null]) {
         const exit = add(a, g?.[1], g?.[2], { role: "exit", toward: b });
         const lands = g && g[4] != null ? [g[4], g[5]] : back ? [back[1], back[2]] : [null, null];
@@ -143,6 +148,19 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown, w
         step(exit, into, TIMES[kind === "walk" ? "zone" : kind] ?? TIMES.door, { type: kind === "walk" ? "zone" : "way", way: kind, need, note: way.note });
       }
     }
+  }
+
+  // teleporters, portals, ladders and doors: several rides may share a spot
+  const spots = new Map();
+  const spotNode = (p, extra) => {
+    const key = `${extra.role}:${p.zone}:${p.x}:${p.y}:${p.z}`;
+    return spots.get(key) || spots.set(key, add(p.zone, p.x, p.z, { ...extra, y: p.y ?? undefined, map: p.map ?? undefined, grid: p.grid })).get(key);
+  };
+  for (const r of rides?.list || []) {
+    if (shut(r.from.zone) || shut(r.to.zone)) continue;
+    const need = r.need && !can?.keys?.[r.need] ? r.need : null;
+    if (need && !open) continue;
+    step(spotNode(r.from, { role: "exit", toward: -1 }), spotNode(r.to, { role: "arrive", came: -2 }), r.time, { type: "ride", way: r.kind, need, note: r.note });
   }
 
   // your teleports
@@ -205,32 +223,34 @@ function build({ zones, graph, points, can, from, to, allow, ban, open, shown, w
     }
   }
 
-  // walking between everything in one area
-  for (const [zone, list] of inZone) {
+  // walking from a place to everything else in its area, asked for when a way gets there: most areas never are
+  const walks = (a) => {
+    const zone = a.zone, out = [];
+    if (zone == null || a.role === "exit" || a.role === "end") return out; // you walk to these, never from them
     const speed = can?.mount && zones.get(zone)?.kind === "field" ? MOUNT_SPEED : WALK_SPEED;
-    for (const a of list) {
-      if (a.role === "exit" || a.role === "end") continue; // you walk to these, never from them
-      for (const b of list) {
-        if (a === b || b.role === "start" || b.role === "arrive") continue;
-        // straight back the way you came, at a place not known, would pass for a short cut across the area
-        if (a.role === "arrive" && b.role === "exit" && b.toward === a.came && (a.x == null || b.x == null)) continue;
-        // "somewhere in the area" is reached on getting there; another unknown end is a walk across
-        if ((b === end && b.x == null) || a.x == null || b.x == null) {
-          step(a, b, b === end && b.x == null ? 0 : ACROSS, { type: "walk" });
-          continue;
-        }
-        const way = walk?.yalms(zone, a, b) ?? null; // null: no data, Infinity: the ground does not join them
-        if (way === Infinity && !blind) continue;
-        const far = way == null || way === Infinity ? Math.hypot(a.x - b.x, a.z - b.z) * DETOUR : way;
-        step(a, b, far / speed, way === Infinity ? { type: "walk", blind: true } : { type: "walk" });
+    const go = (b, time, leg, more = 0) => out.push({ to: b, time, leg, cost: time + more });
+    for (const b of inZone.get(zone)) {
+      if (a === b || b.role === "start" || b.role === "arrive") continue;
+      // straight back the way you came, at a place not known, would pass for a short cut across the area
+      if (a.role === "arrive" && b.role === "exit" && b.toward === a.came && (a.x == null || b.x == null)) continue;
+      // "somewhere in the area" is reached on getting there; another unknown end is a walk across
+      if ((b === end && b.x == null) || a.x == null || b.x == null) {
+        go(b, b === end && b.x == null ? 0 : ACROSS, { type: "walk" });
+        continue;
       }
+      const way = walk?.yalms(zone, a, b) ?? null; // null: no data, Infinity: the ground does not join them
+      if (way === Infinity && !blind) continue;
+      const far = way == null || way === Infinity ? Math.hypot(a.x - b.x, a.z - b.z) * DETOUR : way;
+      if (way === Infinity) go(b, far / speed, { type: "walk", blind: true }, GUESS);
+      else go(b, far / speed, { type: "walk" });
     }
-  }
-  return { start, end };
+    return out;
+  };
+  return { start, end, walks };
 }
 
 // The quickest way in such a world: [{ time, leg, from: node, to: node }] or null.
-function quickest({ start, end }) {
+function quickest({ start, end, walks }) {
   const best = new Map([[start, 0]]), prev = new Map(), done = new Set();
   const heap = new Heap();
   heap.push(0, start);
@@ -239,8 +259,8 @@ function quickest({ start, end }) {
     if (done.has(n)) continue;
     done.add(n);
     if (n === end) break;
-    for (const e of n.out) {
-      const t = d + e.time;
+    for (const e of [...n.out, ...walks(n)]) {
+      const t = d + (e.cost ?? e.time);
       if (best.has(e.to) && best.get(e.to) <= t) continue;
       best.set(e.to, t);
       prev.set(e.to, { from: n, e });
@@ -257,9 +277,11 @@ function quickest({ start, end }) {
 }
 
 const place = (n) => (n.zone == null ? null : { zone: n.zone, x: n.x, z: n.z });
+const square = (n) => ({ map: n.map ?? null, grid: n.grid || "" });
 
 // Steps into legs: walking and its zone lines are one leg ({ type: "walk", time, path: [places], hops:
-// [{ from, to, x, z }] }); every teleport, ship and Warp is its own ({ type, way, to, time, ... }).
+// [{ from, to, x, z }] }); every teleport, ship and Warp is its own ({ type, way, to, time, ... }), and so is a ride
+// ({ type: "ride", way: its kind, from, to, spot, land: { map, grid }, note }).
 export function toLegs(steps) {
   const legs = [];
   let walk = null, used = null; // used: the crystal or guide you walk to before a teleport
@@ -284,6 +306,7 @@ export function toLegs(steps) {
       ...s.leg, time: s.time, from: place(s.from),
       to: place(s.to),
       ...(p ? { point: p } : {}),
+      ...(s.leg.type === "ride" ? { spot: square(s.from), land: square(s.to) } : {}),
       ...(at ? { at } : {}),
     });
   }
@@ -291,10 +314,15 @@ export function toLegs(steps) {
   return legs.filter((l) => l.type !== "walk" || l.hops.length || l.time >= 3);
 }
 
+// the areas a route walks through, zone lines and teleporters alike
+export const zonesThrough = (legs) => legs.flatMap((l) => (l.hops ? l.hops.map((h) => h.to) : l.type === "ride" && l.to.zone !== l.from.zone ? [l.to.zone] : []));
+// a teleporter in an area's own ground is part of the walk: it makes no other route
+const onFoot = (l) => l.type === "walk" || l.type === "ride";
+
 // what tells two routes apart: the teleports and ships taken, else the areas walked through
 function signature(legs) {
-  const acts = legs.filter((l) => l.type !== "walk").map((l) => `${l.type}:${l.way}:${l.point?.zone ?? l.to?.zone ?? ""}`);
-  return acts.length ? acts.join("|") : `walk:${legs.flatMap((l) => l.hops || []).map((h) => h.to).join(",")}`;
+  const acts = legs.filter((l) => !onFoot(l)).map((l) => `${l.type}:${l.way}:${l.point?.zone ?? l.to?.zone ?? ""}`);
+  return acts.length ? acts.join("|") : `walk:${zonesThrough(legs).join(",")}`;
 }
 
 // a leg that puts you somewhere, rather than a walk, a ship or a door
@@ -329,7 +357,7 @@ export function planRoutes(q, most = 5) {
   }
   if (!found.size) keep(run(METHODS, new Set(), true)); // only with a pass you don't have: say which
   if (!found.size) keep(run(METHODS, new Set(), true, true)); // the ground does not join: a guess, and say so
-  const hops = (r) => r.legs.filter((l) => l.type !== "walk").length;
+  const hops = (r) => r.legs.filter((l) => !onFoot(l)).length;
   const score = (r) => r.time + 15 * hops(r);
   const lastPoint = (r) => {
     const l = [...r.legs].reverse().find(arrives);

@@ -123,7 +123,11 @@ Plain HTML/CSS/JS modules in `public/`, no build step, no runtime dependencies.
   player; landings inside an area come from the client's event files (file 5820 + zone, 84735 + zone from 256; opcode 0x47
   moves the player: x, z, height, heading in 1/1000). Run it after `extract_points.py` / `extract_ways.py` (it leaves out what
   they have). `joinWarps` (points.js) adds it to both lists in the page; exits.json stays zone lines only, since the NMs
-  tab reads which areas lie inside which from it. The route planner does not use the teleporters.
+  tab reads which areas lie inside which from it.
+  The same run writes `game/rides.json` for Suggest route (2.129.0): every one in game coordinates, those that stay on one map
+  too, read by `rides.js`. `need` = a key item or story progress (`NEEDS`), `note` = what anyone can do there (`NOTES`). The
+  stand-in who has nothing finds which ones ask for something; **one that is in neither list stops the run**: read its script
+  and say what it asks for. It cannot see doors a click or a fight opens (`getAnimation`): grep the scripts for `OPEN_DOOR`.
   Walking distances for routes: `python tools/extract_walk.py` -> `game/walk.bin.gz` (the navmeshes as points about 12
   yalms apart, with the ways between them; it reuses extract_ways' navmesh reader, lifts, gates and doors). `walk.js`
   reads it; its `SMOOTH` (0.88) takes off the zigzag through the points, set against 270 exact paths in eight areas

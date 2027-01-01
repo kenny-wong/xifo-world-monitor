@@ -225,7 +225,8 @@ class TravelTests(unittest.TestCase):
     def test_mount_passes_and_names(self):
         out = self.of(keys=keyitems(8, 138, 3073))
         self.assertTrue(out["mount"])
-        self.assertEqual(out["keys"], {"airship": True, "kazham": False, "boarding": False, "adoulin": False})
+        self.assertEqual(out["keys"], {"airship": True, "kazham": False, "boarding": False, "adoulin": False,
+                                       "delkfutt": False, "brands": False, "pioneer": False})
         self.assertFalse(self.of(keys=keyitems(138))["mount"])
         self.assertIsNone(tv.Travel(self.server, FakeDb()).of("Nobody"))
 

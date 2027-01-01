@@ -998,7 +998,11 @@ import world_monitor_walk as walk_info
 #   2.128.0 World map: an area's big map marks its teleporters too, and the doors, ladders and lifts that are no plain
 #          zone line: Delkfutt's Tower, Ru'Avitau, Ru'Hmet, Riverne, Alzadaal and more, 215 of them (user, 2027-01-01);
 #          atlas/public/game/warps.json, made by atlas/tools/extract_warps.py
-VERSION = "2.128.0"
+#   2.129.0 World map, Suggest route: it takes teleporters, portals, ladders, lifts and doors too, and says which one, where
+#          it is and where it lands you (user, 2027-01-01); real ways in place of the guess "enter from the area beside it"
+#          (Middle Delkfutt's Tower, the Throne Room), ways over Ru'Aun's isles and through Riverne, and what one asks for
+#          (the Delkfutt key, a Giant Scale); atlas/public/game/rides.json. Two more teleporters marked in Riverne
+VERSION = "2.129.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

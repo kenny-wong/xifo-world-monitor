@@ -4,8 +4,9 @@ import { linkPath, routeLines, smoothPath } from "./curves.js";
 import { worldSpot } from "./live.js";
 import { wayZones } from "./look.js";
 import { exitsTowards } from "./routes.js";
+import { readRides } from "./rides.js";
 import { travelNotes, travelPoints } from "./site.js";
-import { fromPicture, mapTable, planRoutes, toPicture } from "./travel.js";
+import { fromPicture, mapTable, planRoutes, toPicture, zonesThrough } from "./travel.js";
 import { loadWalk } from "./walk.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -19,7 +20,7 @@ function gridOf(px, py) {
 }
 
 // ctx: viewer, mapEl, byId, graph, keys, exits, tr, esc, nameOf, extOf, spotAt(ev), flyToBox, showPin, clearAreaRoute,
-// closeInfo, look (look.js: the areas on the way stand out), nmsHereText(area), openNms(area) (the menu's "NMs here")
+// closeInfo, floorName(zone, map) ("Map 2", "" where the area has one map), look (look.js: the areas on the way stand out), nmsHereText(area), openNms(area) (the menu's "NMs here")
 export function setupTrip(ctx) {
   const { viewer, mapEl, byId, tr, esc, nameOf } = ctx;
   let table = {}; // the area maps' scale and offsets, from the World monitor
@@ -28,6 +29,9 @@ export function setupTrip(ctx) {
 
   let walkData = null; // the areas' walkable ground, loaded when a route is first asked for
   const walkReady = () => (walkData ||= loadWalk("game/walk.bin.gz"));
+  let ridesData = null; // the teleporters, portals, ladders and doors on the way, the same
+  const ridesReady = () => (ridesData ||= fetch("game/rides.json").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    .then((raw) => readRides(raw, byId, ctx.graph)));
 
   const st = { info: null, to: null, from: null, routes: [], pick: 0, at: null }; // from: a spot chosen as the start
   const line = document.createElementNS(SVGNS, "g");
@@ -121,13 +125,13 @@ export function setupTrip(ctx) {
   // ---- working out the ways ----
   async function plan({ fly = false, keep = false } = {}) {
     await tableReady;
-    const walk = await walkReady();
+    const [walk, rides] = await Promise.all([walkReady(), ridesReady()]);
     if (!st.to) return; // closed while it loaded
     const from = origin();
     const was = keep ? st.routes[st.pick]?.sig : null;
     st.at = from;
     const can = st.info?.can;
-    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: travelPoints(st.info, ctx.keys), can, from, to: st.to, shown: ctx.shown(), walk }) : [];
+    st.routes = from && st.to ? planRoutes({ zones: byId, graph: ctx.graph, points: travelPoints(st.info, ctx.keys), can, from, to: st.to, shown: ctx.shown(), walk, rides }) : [];
     st.adoulin = ctx.shown().has("soa");
     st.pick = Math.max(0, st.routes.findIndex((r) => r.sig === was));
     render();
@@ -145,14 +149,17 @@ export function setupTrip(ctx) {
     if (leg.type === "crag" || leg.type === "warp") return leg.name;
     return wayName(leg.way);
   }
-  const routeName = (r) => [...new Set(r.legs.filter((l) => l.type !== "walk" && l.way !== "entry").map(actName))].join(" + ") || tr("tripOnFoot");
+  // a teleporter, door or ladder on the way: its word, and where it is or lands you ("Map 4, F-10")
+  const rideName = (leg) => tr(`ride_${leg.way}`);
+  const squareAt = (zone, at) => [ctx.floorName(zone, at.map), at.grid].filter(Boolean).join(", ");
+  const routeName = (r) => [...new Set(r.legs.filter((l) => l.type !== "walk" && l.type !== "ride" && l.way !== "entry").map(actName))].join(" + ") || tr("tripOnFoot");
   const pointName = (p) => `${p.name}${p.grid ? ` (${p.grid})` : ""}`;
   function routeHint(r) {
     const last = [...r.legs].reverse().find((l) => l.point);
     const ride = [...r.legs].reverse().find((l) => l.point || l.type === "warp" || l.type === "link");
     if (ride && !ride.point) return tr("tripArrive", { a: zoneName(ride.to.zone) });
     if (last) return tr("tripVia", { p: pointName(last.point), a: zoneName(last.point.zone) });
-    const zones = r.legs.flatMap((l) => l.hops || []).map((h) => zoneName(h.to));
+    const zones = zonesThrough(r.legs).map(zoneName);
     return zones.length ? tr("tripThrough", { a: zones.length > 3 ? `${zones.slice(0, 3).join(", ")}…` : zones.join(", ") }) : "";
   }
   // the exit to take: the square of the zone line's mark nearest where it is in the game
@@ -172,6 +179,10 @@ export function setupTrip(ctx) {
   function walkTitle(next) {
     if (!next) return tr("tripWalkDest");
     if (next.at) return tr("tripWalkTo", { p: next.at.name, a: zoneName(next.at.zone) });
+    if (next.type === "ride") {
+      const at = squareAt(next.from.zone, next.spot);
+      return tr("tripWalkTo", { p: `${rideName(next)}${at ? ` (${at})` : ""}`, a: zoneName(next.from.zone) });
+    }
     if (next.type === "link") return tr("tripWalkTo", { p: tr(`tripAt_${next.way}`), a: zoneName(next.from.zone) });
     if (next.type === "way" && next.way !== "entry") return tr("tripWalkTo", { p: wayName(next.way), a: zoneName(next.from.zone) });
     return tr("tripWalkDest");
@@ -193,6 +204,12 @@ export function setupTrip(ctx) {
     }
     if (leg.type === "crag") return [tr(leg.by === "spell" ? "tripCast" : "tripUse", { n: leg.name }), `${tr("tripCragTo", { a: zoneName(leg.point.zone) })} · ${time}${leg.by === "spell" && leg.learned === false ? ` · ${tr("tripLearned")}` : ""}`];
     const dest = zoneName(leg.to.zone);
+    if (leg.type === "ride") {
+      const at = squareAt(leg.to.zone, leg.land);
+      const a = leg.to.zone !== leg.from.zone ? `${dest}${at ? ` (${at})` : ""}` : at || dest;
+      const more = [leg.need && tr(`tripNeed_${leg.need}`), leg.note && tr(`rideNote_${leg.note}`)];
+      return [tr("tripTake", { w: rideName(leg), a }), [time, ...more].filter(Boolean).join(" · ")];
+    }
     const note = leg.need ? tr(`tripNeed_${leg.need}`) : leg.way === "maw" ? tr("tripMawNote") : "";
     const title = leg.way === "entry" ? tr("tripEnter", { a: dest }) : tr("tripTake", { w: wayName(leg.way), a: dest });
     return [title, [time, note].filter(Boolean).join(" · ")];
@@ -304,8 +321,9 @@ export function setupTrip(ctx) {
       if (!to) continue; // Warp: where your home point is, is not known; the teleport after it draws the whole hop
       const from = spot(leg.from) || at;
       const cls = leg.way === "boat" || leg.way === "airship" ? "k-boat" : "k-portal";
-      if (from) paths.push([cls, linkPath(from, to, null, 0.18)]);
-      marks.push([to, i + 1]);
+      if (from && Math.hypot(from[0] - to[0], from[1] - to[1]) > 0.5) paths.push([cls, linkPath(from, to, null, 0.18)]);
+      // (a teleporter inside an area has no number of its own: they would lie on top of each other)
+      if (leg.type !== "ride" || leg.to.zone !== leg.from?.zone) marks.push([to, i + 1]);
       at = to;
     }
     line.innerHTML = routeLines(paths);

@@ -128,7 +128,7 @@ python tools/extract_points.py          # about a minute and a half: NMs and tho
                                         # the drops' item details and icons (public/game/items/)
 python tools/extract_people.py          # seconds: shops with their goods, guilds, services, townspeople (public/game/people*)
 python tools/extract_ways.py            # about two minutes: the ways between an area's own maps (public/game/ways.json)
-python tools/extract_warps.py           # seconds, after the two above: teleporters, portals, ladders and doors (public/game/warps.json)
+python tools/extract_warps.py           # seconds, after the two above: teleporters, portals, ladders and doors (public/game/warps.json, and rides.json for the routes)
 python tools/extract_walk.py            # a few minutes: every area's walkable ground, for route times (public/game/walk.bin.gz)
 python tools/extract_mobs.py            # about 5 minutes: the monster library, key places (public/game/mobs*)
 python tools/extract_drops.py           # about a minute, after extract_mobs: every monster drop (public/game/drops.json)
