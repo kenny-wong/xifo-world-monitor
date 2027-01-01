@@ -95,7 +95,15 @@ export function howLine(h, story = 'quest') {
   }
 }
 
-function needRow(n, done, nested = false, story = 'quest') {
+// The ways to get a need with at most so many of its drops, and how many were left out
+export function fewerDrops(how, most) {
+  let drops = 0;
+  const ways = how.filter((h) => h.kind !== 'drop' || !most || ++drops <= most);
+  return [ways, how.length - ways.length];
+}
+
+// most: how many places to list that drop it, the rest left to the full guide (0: all)
+export function needRow(n, done, nested = false, story = 'quest', most = 0) {
   const ok = n.owned;
   const box = `<span class="g-box ${ok ? 'ok' : done ? 'gone' : 'no'}" aria-label="${ok ? 'You have it' : 'You do not have it'}">${ok ? '&#10003;' : done ? '' : '&#10007;'}</span>`;
   const icon = n.type === 'item' && n.id ? `<img class="g-icon" src="/api/item/icon?id=${n.id}" alt="" width="20" height="20" loading="lazy">`
@@ -106,12 +114,13 @@ function needRow(n, done, nested = false, story = 'quest') {
   else if (n.type === 'gil') have = `You have ${fmt(n.have)} gil`;
   else have = ok ? 'You have it' : (n.taken && done ? 'Taken back when the quest was done' : 'Not yet');
   const desc = n.desc || n.desc_ja ? `<div class="g-desc" title="${esc(n.desc_ja)}">${esc(n.desc)}</div>` : '';
+  const [ways, more] = fewerDrops(n.how, most);
   const how = n.how.length && !(done && ok)
-    ? `<ul class="g-how">${n.how.map((h) => `<li>${howLine(h, story)}</li>`).join('')}</ul>`
+    ? `<ul class="g-how">${ways.map((h) => `<li>${howLine(h, story)}</li>`).join('')}${more ? `<li class="muted">${more} more ${more === 1 ? 'place' : 'places'} to hunt it: see the full guide</li>` : ''}</ul>`
     : (n.how.length ? '' : (n.type === 'gil' ? '' : '<ul class="g-how"><li class="muted">No source found: see the walkthrough below</li></ul>'));
   const parts = (n.parts || []).length ? `<ol class="g-parts">${n.parts.map((p) => `<li>${needRow(p, done, true, story)}</li>`).join('')}</ol>` : '';
   return `<div class="g-need${ok ? ' ok' : ''}${nested ? ' nested' : ''}">${box}${icon}<div class="g-need-body">`
-    + `<div class="g-need-name">${dual(n.name, n.ja)}${count}<span class="g-have">${have}</span></div>${desc}${how}${parts}</div></div>`;
+    + `<div class="g-need-name">${dual(n.name, n.ja)}${count}${n.place ? ' <span class="muted">to place in your Mog House</span>' : ''}<span class="g-have">${have}</span></div>${desc}${how}${parts}</div></div>`;
 }
 
 export function readyCount(needs) {
@@ -162,6 +171,8 @@ function drawLocal(g) {
     ? `<section class="g-sec"><h3>What you need <span class="muted">${st.done ? 'done: not needed any more' : `${ready} of ${all} ready`}</span></h3>`
       + g.needs.map((n) => needRow(n, st.done, false, g.kind === 'q' ? 'quest' : 'mission')).join('') + '</section>'
     : (g.scripted ? '<section class="g-sec"><h3>What you need</h3><p class="muted">No items or key items are needed: talking to the people below is enough.</p></section>' : '');
+  const instead = (g.instead || []).length
+    ? `<section class="g-sec"><h3>Taken instead <span class="muted">${g.needs.length > 1 ? 'of the items above' : 'of the one above'}</span></h3>${g.instead.map((n) => needRow(n, st.done)).join('')}</section>` : '';
   const where = g.where.length
     ? `<section class="g-sec"><h3>Where to go</h3><ul class="g-where">${g.where.map((p) => `<li><b>${esc(p.name)}</b> ${area(p.zone, p.area)}${spotLink(p, p.name)}</li>`).join('')}</ul></section>`
     : '';
@@ -178,7 +189,7 @@ function drawLocal(g) {
     .map((l) => `<a class="g-google" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" title="Search Google for it">Google: ${esc(l.label)}</a>`).join('');
   $('#g-head').innerHTML = `<div class="g-title"><span class="muted">${kindName}</span>${chip}${doneAt}<h2>${dual(g.name, g.ja)}</h2>`
     + `<div class="g-google-row">${google}</div></div>${controls()}`;
-  $('#g-local').innerHTML = logText + needs + where + reward
+  $('#g-local').innerHTML = logText + needs + instead + where + reward
     + (g.scripted ? '' : '<p class="muted g-note">No steps found for this one: the walkthroughs below say what to do.</p>');
   drawLangs();
 }

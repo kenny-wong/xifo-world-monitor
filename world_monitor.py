@@ -66,6 +66,7 @@ import world_monitor_paths as paths  # (first: it finds the kit and its launcher
 import world_monitor_addon as addon_info
 import world_monitor_ai as ai_info
 import world_monitor_atlas as atlas_info
+import world_monitor_bags as bags_info
 import world_monitor_commands as commands_info
 import world_monitor_control as control_info
 import world_monitor_fame as fame_info
@@ -1021,7 +1022,12 @@ import world_monitor_walk as walk_info
 #          Markets, with how many you did there (user, 2027-01-01: "sub-group like which area to accept the quest"). An
 #          area folds with a click, and the find box takes area names. Crystal War, Abyssea and Adoulin quests have their
 #          Japanese names and log texts too. The lists no longer jump back to the top while you scroll
-VERSION = "2.133.0"
+#   2.134.0 My stats has a Bags page: the ten Gobbiebag quests that make your bag bigger (30 to 80) and the three Moogle
+#          quests that make the Mog Safe bigger (50 to 80). It shows how big each is now, which quests are done and which
+#          one is next, the fame it needs beside yours, its items with the ones you have ticked, and what to do step by
+#          step. The quest guide also lists the items of 110 more quests and missions, and has guides for the Gobbiebag
+#          and Borghertz quests, which were empty.
+VERSION = "2.134.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
@@ -2341,6 +2347,30 @@ class Monitor:
         return fame_info.rows({k: {"points": v} for k, v in points.items()}, fame_ranks(server),
                               skip=() if soa else ("adoulin",))
 
+    def bags(self, char_id=None):
+        """(2.134.0) GET /api/me/bags: the quests that make your bag and Mog Safe bigger (world_monitor_bags.py)."""
+        ids = [p["id"] for p in self.db.players()]
+        if not ids:
+            return {"char": None}
+        char_id = char_id if char_id in ids else ids[0]
+        g, server = self.guide_data(), self.paths["server"]
+        settings = nms_info.read_settings(server)
+        texts = []
+        for path in commands_info.loaded_module_files(server):
+            if not re.search(r"gobbiebag|moogle", os.path.basename(path)):
+                continue
+            text = stats_info._read(path)
+            pre = re.search(r"Module:new\s*\([^,()]+,\s*xi\.pre\s*\(\s*xi\.expansion\.(\w+)", text)
+            if pre and not nms_info.content_on(pre.group(1), settings):
+                texts.append(text)
+        old = bags_info.old_rules(texts)
+        jeuno = (guide_info.log_ids(server)[0][1].get(3) or {}) if old["fame"] else {}
+        old["fame"] = {(3, jeuno[name]): rank for name, rank in old["fame"].items() if name in jeuno}
+        nation = self.db.char_stats(char_id).get("nation_id")
+        return {"char": char_id, "lines": bags_info.page(
+            self.db.bag_slots(char_id)[1], lambda log, qid: self.guide(char_id, "q", log, qid),
+            lambda log, qid: (g["index"].scripts.get(("q", log, qid)) or {}).get("fame"), self.fame(char_id), nation, old)}
+
     def item_box(self, iid):
         """(2.102.0) GET /api/item/box?id=: an item as the game shows it, what it is used for and its crafts, by this
         server's own values where the database has them (world_monitor_item_book.py)."""
@@ -2414,8 +2444,7 @@ class Monitor:
         texts = (g["q_texts"] if kind == "q" else g["m_texts"]).get(log) or ({}, {})
         ja_text, en_text = guide_info.log_text(texts[0].get(qid)), guide_info.log_text(texts[1].get(qid))
         enums = g["enums"]
-        item_ids = [enums["item"][n] for n in list((script or {}).get("trade") or {}) + list((script or {}).get("items_checked") or [])
-                    if n in enums["item"]]
+        item_ids = guide_info.item_ids(script, enums["item"])
         owned = self.db.owned_items(char_id, item_ids) if char_id else {}
         gil, keys = self.db.gil_and_keys(char_id) if char_id else (0, b"")
         en_items = self.nms.items
@@ -2568,13 +2597,13 @@ def make_handler(monitor):
                     return self.send(200, monitor.world())
                 if url.path.startswith("/api/guide"):         # (2.73.0) the My stats tab's quest guide
                     return self.guide_get(url)
-                if url.path in ("/api/me", "/api/me/maps", "/api/me/magic", "/api/me/character"):   # (2.70.0) the My stats tab's pages
+                if url.path in ("/api/me", "/api/me/maps", "/api/me/magic", "/api/me/character", "/api/me/bags"):   # (2.70.0) the My stats tab's pages
                     try:
                         cid = int((parse_qs(url.query).get("char") or ["0"])[0])
                     except ValueError:
                         cid = 0
                     page = {"/api/me": monitor.me, "/api/me/maps": monitor.magic_maps,
-                            "/api/me/magic": monitor.magic}.get(url.path, monitor.character)
+                            "/api/me/magic": monitor.magic, "/api/me/bags": monitor.bags}.get(url.path, monitor.character)
                     return self.send(200, page(cid or None))
                 if url.path.startswith("/api/atlas/"):        # (2.31.0) the World map's live data and history
                     return self.atlas_get(url)

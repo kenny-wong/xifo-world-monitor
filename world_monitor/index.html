@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="lan.css">
 <link rel="stylesheet" href="magic.css">
 <link rel="stylesheet" href="fame.css">
+<link rel="stylesheet" href="bags.css">
 </head>
 <body>
 <header class="top">
@@ -256,6 +257,7 @@
     <button type="button" role="tab" data-me-page="teleports">Teleports <span class="me-pg-n" id="me-pg-teleports"></span></button>
     <button type="button" role="tab" data-me-page="missions">Missions <span class="me-pg-n" id="me-pg-missions"></span></button>
     <button type="button" role="tab" data-me-page="quests">Quests <span class="me-pg-n" id="me-pg-quests"></span></button>
+    <button type="button" role="tab" data-me-page="bags">Bags <span class="me-pg-n" id="me-pg-bags"></span></button>
   </div>
   <!-- (2.76.0, user 2026-12-15: "Make it one page and no need scroll down to view") the overview fills the window,
        each table scrolling inside its panel -->
@@ -362,6 +364,11 @@
     <div class="panel-head"><h2>Quests</h2><input type="search" class="me-find" data-find="#me-quests" placeholder="Find a quest or area (or 日本語)" aria-label="Find a quest, or the area it starts in"><span class="hint">every quest, by the area it starts in; click a log or an area to open or close it</span></div>
     <div id="me-quests" class="me-book me-cards"></div>
   </section>
+  <!-- (2.134.0) the quests that make your bag and Mog Safe bigger, and how to do each (bags.js) -->
+  <div class="me-page bg-page" data-page="bags" hidden>
+    <p id="bg-note" class="notice" hidden></p>
+    <div class="bg-lines"><div id="bg-bag"></div><div id="bg-safe"></div></div>
+  </div>
   <!-- (2.73.0, user 2026-12-14: "When I click on the mission/quests, it directly show me how to do the quest/mission")
        guide.js fills it -->
   <aside id="me-guide" class="me-guide" hidden aria-label="Quest guide">

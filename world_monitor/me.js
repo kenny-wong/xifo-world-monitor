@@ -4,6 +4,7 @@
 // Teleports pages' data, is in me-own.js. Area and quest-log names follow the EN | JP switch.
 import { areaJa, dual } from './lang.js';
 import { openGuide, setupGuide } from './guide.js';
+import { drawBags, refreshBags, setupBags } from './bags.js';
 import { setupCharacter } from './character.js';
 import { setupMaps } from './magic-maps.js';
 import { setupMagic } from './magic.js';
@@ -18,7 +19,7 @@ import * as own from './me-own.js';
 const ASK_EVERY_MS = 30000;
 const KEY = `${KEYS}me-char:v1`;
 const PAGE_KEY = `${KEYS}me-page:v1`;
-const PAGES = ['overview', 'timeline', 'character', 'magic', 'maps', 'teleports', 'missions', 'quests',
+const PAGES = ['overview', 'timeline', 'character', 'magic', 'maps', 'teleports', 'missions', 'quests', 'bags',
   ...own.MORE_PAGES];             // (what only one program has)
 
 // Quest and mission logs as the Japanese client names them (only the ones known for sure; the rest stay English)
@@ -280,6 +281,7 @@ export function drawMe() {
   drawTimeline($('#me-timeline'), data);
   drawSkills($('#me-skills'), data.skills, data.timeline?.start, data.now, own.NO_SKILLS);
   drawLists(data);
+  drawBags();
   own.drawPages(data);
 }
 
@@ -294,7 +296,10 @@ export async function refreshMe(force = false) {
     data = body;
     askedAt = Date.now();
     drawMe();
-    if (data.char) own.askPages(data); // on its own: nothing here waits for it
+    if (data.char) {                    // on their own: nothing here waits for them
+      own.askPages(data);
+      refreshBags(data.char.id);
+    }
   } catch (e) {
     const empty = $('#me-empty');
     empty.textContent = `Could not read your stats: ${e.message || e}`;
@@ -326,6 +331,7 @@ export function setupMe() {
     $(sel).addEventListener('keydown', pick);
   }
   setupGuide(() => data?.char?.id);
+  setupBags(() => data?.char?.id);
   setupMaps(() => data?.char?.id);
   setupMagic(own.MAGIC_UNKNOWN);
   setupCharacter();

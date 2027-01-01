@@ -56,6 +56,7 @@ KEY_ITEM_BITS, KEY_TABLE_BYTES = 512, 128   # chars.keyitems: tables of 512 (64 
 KI_REF = r"xi\.(?:keyItem|ki)\.([A-Z0-9_]+)"
 
 ITEM_REF = r"xi\.item\.([A-Z0-9_]+)"
+TRADE_CALL = r"(?:tradeHasExactly|tradeHas|tradeHasOnly|tradeMatches)\s*\("
 
 
 # ---------------------------------------------------------------- the server's enums
@@ -135,23 +136,64 @@ def _balanced(text, start):
 
 
 def places(text):
-    """The places listed at a script's top: [{"name", "x", "y", "z", "zone"}] from "-- Maat : !pos 8 3 118 243"."""
+    """The places listed at a script's top: [{"name", "x", "y", "z", "zone"}] from "-- Maat : !pos 8 3 118 243" and the
+    other ways it is written ("-- NPC: Maat: !pos 8 3 118 243", "-- Qutiba, Whitegate, !pos 92 -7 -130 50")."""
     out = []
-    for m in re.finditer(r"^--\s*(.+?)\s*:\s*!pos\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(\d+)", text, re.M):
-        out.append({"name": m.group(1).strip(), "x": round(float(m.group(2))), "y": round(float(m.group(3))),
+    num = r"(-?\d*\.?\d+)"
+    for m in re.finditer(r"^--[ \t]*(?:NPC[ \t]*:[ \t]*)?(\S.*?)[ \t]*[:,]?[ \t]*!pos:?[ \t]+" + r"[ \t,]+".join([num] * 3)
+                         + r"[ \t]+(\d+)", text, re.M):
+        name = re.split(r"\s*[,:]", m.group(1))[0].strip()
+        if name.endswith(" Region"):        # (an area to walk into, not somebody to talk to)
+            continue
+        out.append({"name": name, "x": round(float(m.group(2))), "y": round(float(m.group(3))),
                     "z": round(float(m.group(4))), "zone": int(m.group(5))})
     return out
 
 
+def filled_in(text, classes):
+    """A script that only fills in a class several quests share ("local params = { questId = ... }" and
+    "xi.jeuno.helpers.GobbiebagQuest:new(params)") as one script: the class's own code with the values in place of
+    params.<name>. classes: {class name: its code} (shared_classes). Any other script comes back as it is."""
+    code = "\n".join(_code(line) for line in text.splitlines())
+    m = re.search(r"xi\.(\w+\.helpers\.\w+):new\s*\(\s*params\s*\)", code)
+    body = classes.get(m.group(1)) if m else None
+    at = re.search(r"\blocal\s+params\s*=\s*\{", code)
+    if not body or not at:
+        return text
+    table = _balanced(code, at.end() - 1)[1:-1]
+    values, depth, i = {}, 0, 0
+    while i < len(table):                   # (only the table's own names, not those of a table inside it)
+        m = re.compile(r"(\w+)\s*=\s*").match(table, i) if depth == 0 else None
+        if m:
+            i = m.end()
+            value = _balanced(table, i) if table[i:i + 1] == "{" else re.match(r"[^,\n]*", table[i:]).group(0)
+            values[m.group(1)] = " ".join(value.split())
+            i += len(value)
+            continue
+        depth += {"{": 1, "}": -1}.get(table[i], 0)
+        i += 1
+    top = "\n".join(line for line in text.splitlines() if line.startswith("--"))
+    return top + "\n" + re.sub(r"\bparams\.(\w+)", lambda p: values.get(p.group(1), "nil"), body)
+
+
+def shared_classes(text):
+    """{"jeuno.helpers.GobbiebagQuest": the code of its new(params)} of a helpers.lua."""
+    return {m.group(1): m.group(2) for m in
+            re.finditer(r"^function\s+xi\.(\w+\.helpers\.\w+):new\s*\(\s*params\s*\)\n(.*?)^end\b", text, re.M | re.S)}
+
+
 def read_script(text, zones=None):
     """What a quest or mission script asks for and hands out:
-    {"places", "npcs": [[zone name, npc]], "trade": {ITEM: count}, "gil": n, "items_checked": [ITEM],
+    {"places", "who": [[name, where in words]] ("-- Moogle : (Mog House, Home Nation)"), "npcs": [[zone name, npc]],
+     "trade": {ITEM: count}, "instead": {ITEM: count} (taken in place of those), "fame": n (the rank asked for first)
+     or 0, "gil": n, "items_checked": [ITEM],
      "ki_checked": [KI], "ki_given": {KI: [[zone, npc]]}, "item_given": {ITEM: [[zone, npc]]}, "ki_taken": [KI],
      "reward": {"items": [ITEM], "gil", "ki": [KI], "title", "exp", "fame"}}
     Names are the enum names (xi.item.X, xi.keyItem.X, xi.zone.X); zones and NPCs come from the "[xi.zone.X] = {
     ['NPC'] = {" blocks a line sits in. A key item named in an NPC block other than as a check or a take is taken to
     be handed out there (scripts pass it to a helper that gives it)."""
-    out = {"places": places(text), "npcs": [], "trade": {}, "gil": 0, "items_checked": [], "ki_checked": [],
+    out = {"places": places(text), "who": [[m.group(1), m.group(2)] for m in re.finditer(
+        r"^--[ \t]*(\w[\w' ]*?)[ \t]*:[ \t]*\(([^()\n]+)\)[ \t]*$", text, re.M)], "npcs": [], "trade": {}, "instead": {}, "fame": 0, "gil": 0, "items_checked": [], "ki_checked": [],
            "ki_given": {}, "item_given": {}, "ki_taken": [], "made_from": {}, "reward": {}}
     code_lines = [_code(line) for line in text.splitlines()]
     code = "\n".join(code_lines)
@@ -204,16 +246,26 @@ def read_script(text, zones=None):
             npc_at = None
         if zone_at and zone_at[2] and depth <= zone_at[1]:
             zone_at, npc_at = None, None
-    for m in re.finditer(r"(?:tradeHasExactly|tradeHas|tradeHasOnly)\s*\(", code):
+    last = 0                            # where the trade check before this one ended
+    for m in re.finditer(TRADE_CALL, code):
         call = _balanced(code, m.end() - 1)
-        for item, count in re.findall(r"\{\s*" + ITEM_REF + r"\s*,\s*(\d+)\s*\}", call):
-            out["trade"][item] = max(out["trade"].get(item, 0), int(count))
-        rest = re.sub(r"\{\s*" + ITEM_REF + r"\s*,\s*\d+\s*\}", "", call)
-        for item in re.findall(ITEM_REF, rest):
-            out["trade"].setdefault(item, 1)
-        gil = re.search(r"\{\s*['\"]gil['\"]\s*,\s*(\d+)\s*\}", call)
+        gil = re.search(r"\{\s*(?:['\"]gil['\"]|xi\.item\.GIL)\s*,\s*(\d+)\s*\}", call)
         if gil:
             out["gil"] = max(out["gil"], int(gil.group(1)))
+            call = call.replace(gil.group(0), "")
+        # ("tradeHasExactly(trade, all of these) or tradeHasExactly(trade, that one)")
+        other = last and re.fullmatch(r"\s*or\s+(?:npcUtil\.)?", code[last:m.start()])
+        last = m.start() + len(m.group(0)) - 1 + len(_balanced(code, m.end() - 1))
+        into = out["instead" if other else "trade"]
+        for item, count in re.findall(r"\{\s*" + ITEM_REF + r"\s*,\s*(\d+)\s*\}", call):
+            into[item] = max(into.get(item, 0), int(count))
+        rest = re.sub(r"\{\s*" + ITEM_REF + r"\s*,\s*\d+\s*\}", "", call)
+        for item in re.findall(ITEM_REF, rest):
+            into.setdefault(item, 1)
+    out["instead"] = {k: n for k, n in out["instead"].items() if k not in out["trade"]}
+    fame = re.search(r"getFameLevel\s*\((?:[^()]|\([^()]*\))*\)\s*>=\s*(\d+)", code)
+    if fame:
+        out["fame"] = int(fame.group(1))
     for item, count in re.findall(r"hasItemQty\s*\(\s*" + ITEM_REF + r"\s*,\s*(\d+)", code):
         out["trade"][item] = max(out["trade"].get(item, 0), int(count))
     m = re.search(r"\b(?:quest|mission)\.reward\s*=\s*\{", code)
@@ -235,6 +287,18 @@ def read_script(text, zones=None):
             r["title"] = title.group(1)
         out["reward"] = r
     return out
+
+
+def asked_items(rec):
+    """The items a read script asks for, in the order its guide lists them: enum names, numbers for furniture."""
+    rec = rec or {}
+    return list(dict.fromkeys(list(rec.get("placed") or []) + list(rec.get("trade") or {})
+                              + list(rec.get("items_checked") or []) + list(rec.get("instead") or {})))
+
+
+def item_ids(rec, items):
+    """The numbers of asked_items(rec). items: {NAME: id}."""
+    return [i for i in (n if isinstance(n, int) else items.get(n) for n in asked_items(rec)) if i is not None]
 
 
 def script_owner(text, quest_names, mission_names):
@@ -303,12 +367,33 @@ class ScriptIndex:
         if site.KEPT_SCRIPTS and re.search(site.KEPT_SCRIPTS, text):
             self.kept_texts[os.path.relpath(path, self.server).replace("\\", "/")] = text
 
+    def _furniture(self, folder, quest_names):
+        """Furniture whose own script counts placing it for a quest (the beds of the Moogle quests): its item numbers in
+        rec["placed"] (the enum does not name every one)."""
+        area_log, names = quest_names
+        for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            text = stats_info._read(os.path.join(folder, f)) if f.endswith(".lua") else ""
+            if "onFurniturePlaced" not in text:
+                continue
+            head = re.search(r"^--\s*ID:\s*(\d+)", text, re.M)
+            if not head:
+                continue
+            for area, name in dict.fromkeys(re.findall(r"xi\.quest\.id\.(\w+)\.([A-Z0-9_]+)", text)):
+                log = area_log.get(area)
+                rec = self.scripts.get(("q", log, (names.get(log) or {}).get(name)))
+                if rec is not None:
+                    rec.setdefault("placed", []).append(int(head.group(1)))
+
     def build(self):
         with self.lock:
             if self.ready:
                 return self
             root = os.path.join(self.server, "scripts")
             qn, mn = log_ids(self.server)
+            classes = {}
+            for dirpath, _, files in os.walk(os.path.join(root, "quests")):
+                if "helpers.lua" in files:
+                    classes.update(shared_classes(stats_info._read(os.path.join(dirpath, "helpers.lua"))))
             for sub in ("quests", "missions"):
                 for dirpath, _, files in os.walk(os.path.join(root, sub)):
                     for f in files:
@@ -316,10 +401,11 @@ class ScriptIndex:
                             continue
                         path = os.path.join(dirpath, f)
                         text = stats_info._read(path)
-                        owner = script_owner(text, qn, mn)
+                        whole = filled_in(text, classes)
+                        owner = script_owner(whole, qn, mn)
                         if owner is None:
                             continue
-                        rec = read_script(text)
+                        rec = read_script(whole)
                         rec["file"] = os.path.relpath(path, self.server).replace("\\", "/")
                         self._keep(path, text)
                         self.scripts.setdefault(owner, rec)
@@ -327,6 +413,7 @@ class ScriptIndex:
                             for where in wheres:
                                 self.ki_sources.setdefault(ki, []).append(
                                     {"kind": owner[0], "log": owner[1], "id": owner[2], "zone": where[0], "npc": where[1]})
+            self._furniture(os.path.join(root, "items"), qn)
             data_zones = os.path.join(self.server, "data", "zones")
             for z in (os.listdir(data_zones) if os.path.isdir(data_zones) else []):
                 self.npc_at.update(read_npcs(stats_info._read(os.path.join(data_zones, z, "npcs.yaml"))))
@@ -779,17 +866,17 @@ def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned
                 "owned": bool(ki_owned(kid)), "collect": bool((rec.get("ki_given") or {}).get(ki)),
                 "taken": ki in (rec.get("ki_taken") or []), "how": how}
 
-    needs = []
+    needs, instead = [], []
     if rec.get("gil"):
         needs.append({"type": "gil", "name": "Gil", "ja": "ギル", "count": rec["gil"], "have": gil,
                       "owned": gil >= rec["gil"], "how": []})
     reward = rec.get("reward") or {}
-    item_names = list(rec.get("trade") or {}) + [i for i in rec.get("items_checked") or [] if i not in (rec.get("trade") or {})]
-    for item in item_names:
-        iid = (enums.get("item") or {}).get(item)
+    for item in asked_items(rec):
+        iid = item if isinstance(item, int) else (enums.get("item") or {}).get(item)
         if iid is None:
             continue
-        count = (rec.get("trade") or {}).get(item, 1)
+        other = item in (rec.get("instead") or {})
+        count = (rec.get("instead" if other else "trade") or {}).get(item, 1)
         bags = owned.get(iid) or {}
         have = sum(bags.values())
         en, ja = names["item"](iid)
@@ -803,12 +890,16 @@ def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned
         for s in (shops.get(item) or [])[:6]:
             zid = zone_of(s["zone"], zone_ids)
             how.append(dict(area(zid), kind="shop", npc=npc_label(s["npc"]), price=s["price"], **source(zid, s["npc"])))
-        how += [{"kind": "craft", "craft": c["craft"], "level": c["level"]} for c in src.get("crafts") or []]
+        how += [{"kind": "craft", "craft": craft, "level": level} for craft, level in
+                dict.fromkeys((c["craft"], c["level"]) for c in src.get("crafts") or [])]   # (recipes alike: one row)
         if (src.get("ah") or {}).get("count"):
             how.append(dict(src["ah"], kind="ah"))
-        needs.append({"type": "item", "id": iid, "name": en, "ja": ja, "count": count, "have": have,
-                      "owned": have >= count, "bags": [{"bag": BAGS.get(b, "Bag %d" % b), "count": n}
-                                                       for b, n in sorted(bags.items())], "how": how, "parts": parts})
+        need = {"type": "item", "id": iid, "name": en, "ja": ja, "count": count, "have": have,
+                "owned": have >= count, "bags": [{"bag": BAGS.get(b, "Bag %d" % b), "count": n}
+                                                 for b, n in sorted(bags.items())], "how": how, "parts": parts}
+        if item in (rec.get("placed") or []):
+            need["place"] = True            # (furniture to set out at home, not to hand over)
+        (instead if other else needs).append(need)
     reward_kis = set(reward.get("ki") or [])
     part_kis = {k for kis_ in (rec.get("made_from") or {}).values() for k in kis_}
     kis = [k for k in (rec.get("ki_checked") or []) + list(rec.get("ki_given") or {})
@@ -830,6 +921,7 @@ def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned
                    for w in where)
         if not near:
             where.append(dict(area(p["zone"]), name=npc_label(p["name"]), **stand(p["zone"], [p["x"], p["y"], p["z"]])))
+    where += [{"zone": None, "area": words, "name": name, "pos": None} for name, words in rec.get("who") or []]
     seen, uniq = set(), []
     for w in where:
         k = (w["zone"], w["name"], tuple(w["pos"] or ()))
@@ -851,4 +943,4 @@ def build_guide(kind, log, qid, *, rec, title, state, texts, enums, names, owned
         rw["title"] = stats_info.pretty(reward["title"])
     return {"kind": kind, "log": log, "id": qid, "name": title[0], "ja": title[1], "state": state,
             "log_text": {"en": texts[1], "ja": texts[0]}, "scripted": bool(rec), "file": rec.get("file", ""),
-            "needs": needs, "where": uniq, "reward": rw}
+            "needs": needs, "instead": instead, "where": uniq, "reward": rw}

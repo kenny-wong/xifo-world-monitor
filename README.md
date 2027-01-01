@@ -216,9 +216,9 @@ The atlas's area maps and item icons come from your game client through the moni
 
 ### My stats
 
-Your character's own record, one of your characters at a time, on eight pages: **Overview**, **Timeline**, **Character**,
-**Magic**, **Maps**, **Teleports**, **Missions** and **Quests** (all but the first two with a find box that takes English or
-Japanese):
+Your character's own record, one of your characters at a time, on nine pages: **Overview**, **Timeline**, **Character**,
+**Magic**, **Maps**, **Teleports**, **Missions**, **Quests** and **Bags** (Character to Quests with a find box that takes
+English or Japanese):
 
 - **Totals**: monsters defeated, NMs beaten, knockouts, time online, time on the move, areas visited, quests and
   missions done.
@@ -263,6 +263,10 @@ Japanese):
   quest log, grouped by the area it starts in (Bastok Mines, Bastok Markets...) with how many you did there, ticked when
   done; the find box takes area names too. Quest, mission and chapter names come from your game client's own quest and mission
   logs, in English and Japanese: with **JP** on, the Japanese name comes first.
+- **Bags** has the quests that make your bags bigger: the ten Gobbiebag quests (your own bag, 30 to 80 slots) and the three
+  Moogle quests (the Mog Safe, 50 to 80). It shows how big each is now, which quests are done and which is next, and for each
+  one what to do step by step: the fame it needs beside yours, its items with the ones you have ticked and where to get the
+  rest, and how long to wait on your server.
 - **A guide for each one**: click a mission, quest or limit break and a panel opens with the game's own log text in
   English and Japanese, a checklist of the items and key items it needs (ticked when you have them, with the bag
   they are in) and how to get each one (where the quest hands it out, with its map square; the key items an item is
@@ -372,7 +376,7 @@ only when it starts). The page says so until you do.
 | Path | What |
 |---|---|
 | `world_monitor.py` | the web server and the World tab's data |
-| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab), `guide` (its quest guides), `spells` (its Magic page), `magic_maps` (its Maps page), `teleports` (its Teleports page), `travel` (what Suggest route may use), `walk` (travel lines around walls) |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is), `atlas` (the World map's files, live data and travel history), `stats` (the My stats tab), `guide` (its quest guides), `spells` (its Magic page), `magic_maps` (its Maps page), `teleports` (its Teleports page), `bags` (its Bags page), `travel` (what Suggest route may use), `walk` (travel lines around walls) |
 | `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
 | `online-service/` | the shared service of the Live Players tab ([its README](online-service/README.md)); not needed on your PC |
 | `atlas/` | the Vana'diel Atlas, served as the World map at `/atlas/` ([its README](atlas/README.md)); vanadiel-map.pages.dev keeps an older copy, no longer updated |
