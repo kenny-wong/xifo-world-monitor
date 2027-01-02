@@ -68,6 +68,8 @@ const at2 = world([bot(1, 'Anna', { kind: 'craft', work: { item: 50, made: 0, le
   bot(3, 'Cara', { kind: 'craft', doing: 'crafting (bonecraft, Beetle Mask)' }), bot(4, 'Dora', { kind: 'town' })]);
 const log = [{ id: 1, n: 'Anna', t: 9, last: 9, item: 50, made: 0, parts: [] }, { id: 2, n: 'Bob', t: 5, last: 8, item: 70, made: 4, parts: [] }, { id: 4, n: 'Dora', t: 2, last: 3, item: 80, made: 1, parts: [] }, { id: 4, n: 'Dora', t: 1, last: 1, item: 81, made: 0, parts: [] }];
 out.crafts = [c.craftRows(at2, log).map((r) => [r.n, r.item ?? null, r.made, !!r.now]), c.craftRows(at2, log, 2).length, c.craftRows(new Map(), log).map((r) => r.item)];
+const gr = (key, zone, top, type = 'party') => ({ key, zone, type, lv: [1, top] });
+out.areas = c.byArea([gr('a', 1, 20), gr('b', 2, 30), gr('c', 1, 40), gr('d', 3, 10), gr('me', 3, 5, 'you')], (g) => ({ 1: 'Zeruhn', 2: 'Altepa', 3: 'Jugner' })[g.zone]).map((a) => [a.name, a.rows.map((r) => r.key)]);
 out.words = [c.poss('Lars'), c.poss('Anna'), c.few(1, 'party', 'parties'), c.few(2, 'party', 'parties')];
 console.log(JSON.stringify(out));
 """
@@ -121,6 +123,9 @@ class Page(unittest.TestCase):
 
     def test_the_spot_for_the_world_map(self):
         self.assertEqual(self.got["spot"], [{"zone": 100, "name": "N", "map": 1, "x": 10, "y": 20, "grid": "A-1"}, {"zone": 5, "name": "N"}])
+
+    def test_the_parties_under_their_areas(self):
+        self.assertEqual(self.got["areas"], [["Jugner", ["me", "d"]], ["Altepa", ["b"]], ["Zeruhn", ["c", "a"]]])
 
     def test_who_crafts_now_comes_first(self):
         # (Bob's row in the log is an older job; Cara has none; Dora's empty job is left out)

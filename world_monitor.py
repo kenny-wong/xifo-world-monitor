@@ -1040,7 +1040,10 @@ import world_monitor_walk as walk_info
 #          was missing (user, 2027-01-02)
 #   2.136.1 Bots tab: the crafting list looks like the fishing list (user, 2027-01-02: "the icon of each crafting replace job"):
 #          the craft's picture, the bot's name and where it is on the left, then what goes in, what comes out and its skill
-VERSION = "2.136.1"
+#   2.137.0 Bots tab: the parties stand under their areas with their leader's name (user, 2027-01-02: "Can it group by area?
+#          Show the leader name there"); your own area first, then A to Z, and "Busiest" puts the hardest fights on top as
+#          before. The crafts have the game's guild symbols, from BG Wiki, in a colour each
+VERSION = "2.137.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

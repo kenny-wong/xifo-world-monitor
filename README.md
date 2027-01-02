@@ -71,6 +71,7 @@ knockout, a catch. You see the bots on the area's map, the monster they fight wi
   goes to where it stands at that moment.
 - **Around the camera:** the world map with what happens where, every party and the monster it fights, the bots' stories,
   the day's boards (the most dangerous areas, the race to level 75, the linkshells), and who grew while you were away.
+- **Parties by area.** Each party with its leader's name, under the area it is in. **Busiest** puts the hardest fights on top.
 - **Fishing and crafting.** What each bot caught and made, and from what.
 - **Favourites.** Click the star of a bot to follow its life. They are kept in your browser.
 
@@ -419,5 +420,5 @@ a world's stop request) run only when the kit has them, and print a "skipped" li
 GNU GPL v3 (see `LICENSE`). Final Fantasy XI and its pictures belong to Square Enix. The monitor reads the area map
 pictures and item icons from your own game client. The atlas (`atlas/`) carries a fan-made world map of Vana'diel
 (author unknown), the expansion logos and area names read from the game client, and NM pictures from BG Wiki,
-FFXIclopedia and the Final Fantasy Wiki (credited on the page); this is an unofficial fan project, not affiliated with
+FFXIclopedia and the Final Fantasy Wiki (credited on the page); the Bots tab's craft symbols are BG Wiki's, coloured; this is an unofficial fan project, not affiliated with
 Square Enix. The screenshots above show those pictures as the page draws them.

@@ -1,14 +1,15 @@
 // Watch view: the panels round the camera. Parties and their monsters, your favourites, the stories, the boards of the day,
 // who grew while you were away, fishing and crafting, and who is on the stage. The sums and words: bots-core.js.
-import { craftRows, few, levels, linkshells, nameOf, poss, race, say, storyLines, title } from './bots-core.js';
+import { byArea, craftRows, few, levels, linkshells, nameOf, poss, race, say, storyLines, title } from './bots-core.js';
 import { itemName, itemPic, watchBot, watchGroup, W } from './bots-watch.js';
-import { CRAFTS, craftPic } from './craft-pics.js';
 import { favList, star } from './favs.js';
 import { jobPic } from './job-pics.js';
 import { areaEn, areaJa, order } from './lang.js';
 import { $, esc, fmt } from './me-format.js';
 import { KEYS } from './site.js';
 
+const CRAFTS = ['', 'woodworking', 'smithing', 'goldsmithing', 'clothcraft', 'leathercraft', 'bonecraft', 'alchemy', 'cooking']; // (the server's numbers; pictures: crafts/)
+const PARTY_KEY = `${KEYS}bots-parties:v1`; // 'area' or 'busy'
 const AWAY_KEY = `${KEYS}bots-away:v1`; // the return whose line was closed
 const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (t) => new Date(t * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' });
@@ -56,7 +57,14 @@ export function drawMembers(g, one) {
 }
 
 // ------------------------------------------------------------------ parties and what they fight
-let lineUp = [], ordered = -99;
+let lineUp = [], ordered = -99, grouped = true;
+try { grouped = localStorage.getItem(PARTY_KEY) !== 'busy'; } catch { /* storage blocked: by area */ }
+function groupParties(on) {
+  grouped = on;
+  try { localStorage.setItem(PARTY_KEY, on ? 'area' : 'busy'); } catch { /* storage blocked: until the page closes */ }
+  drawParties();
+  $('#bw-parties').scrollTop = 0;
+}
 function drawParties() {
   const ps = W.groups.filter((g) => (g.type === 'party' || g.type === 'you') && g.ids.length > 1);
   const t = performance.now() / 1000;
@@ -64,13 +72,18 @@ function drawParties() {
   if (t - ordered > 12) { lineUp = ps.slice().sort((a, b) => heat(b) - heat(a)).map((g) => g.key); ordered = t; } // (not at every answer: a line must not run from under the mouse)
   ps.sort((a, b) => (lineUp.indexOf(a.key) + 1 || 999) - (lineUp.indexOf(b.key) + 1 || 999));
   $('#bw-p-count').textContent = ps.length ? `${few(ps.length, 'party', 'parties')}, ${ps.filter((g) => g.fights).length} fighting` : '';
-  put($('#bw-parties'), ps.map((g) => {
+  for (const b of document.querySelectorAll('[data-parties]')) b.setAttribute('aria-pressed', String((b.dataset.parties === 'area') === grouped));
+  const line = (g) => {
     const [text, cls] = W.statusOf(g), foe = W.foeOf(g);
-    return `<button type="button" class="bw-party ${W.scene?.key === g.key ? 'now' : ''}" data-key="${esc(g.key)}" title="Click: watch. Right-click: route there, or the World map"><span class="a">${g.type === 'you' ? '<em>Your party</em> ' : ''}${areaHtml(W.all.get(g.ids[0]))}</span>`
+    return `<button type="button" class="bw-party ${W.scene?.key === g.key ? 'now' : ''}" data-key="${esc(g.key)}" title="Click: watch. Right-click: route there, or the World map"><span class="a">${g.type === 'you' ? `<em>Your party</em> <small>led by ${esc(g.lead)}</small>` : esc(title(g, W.all))}${grouped ? '' : `${g.type === 'you' ? '<small>,</small>' : ''} <small>${areaHtml(W.all.get(g.ids[0]))}</small>`}</span>`
       + `<span class="m">${g.ids.slice(0, 6).map((i) => W.all.get(i)).map((p) => `<span class="bw-mm ${p.hpp <= 0 ? 'ko' : ''}" title="${esc(nameOf(p))}, Lv ${p.lvl} ${esc(p.job)}"><img src="${jobPic(p.job)}" alt="">${bar(p.hpp ?? 100)}</span>`).join('')}</span>`
       + `<span class="bw-foe ${foe ? (foe.down ? 'down' : '') : 'none'}"${foe ? ` title="${esc(foe.name)} Lv ${foe.lvl}, ${esc(foe.tough)}"` : ''}>${foe?.pic ? `<img src="${esc(foe.pic)}" alt="">` : ''}${foe && !foe.down ? bar(foe.hpp, 'foe') : ''}</span>`
       + `<span class="s ${cls}">${levels(g)} &middot; ${esc(text)}</span></button>`;
-  }).join('') || '<p class="empty">No party is out now</p>');
+  };
+  put($('#bw-parties'), (grouped ? byArea(ps, (g) => areaOf(W.all.get(g.ids[0]))).map(({ name, rows }) => {
+    const n = rows.filter((g) => g.fights).length;
+    return `<h3 class="bw-area">${esc(name)}<span>${few(rows.length, 'party', 'parties')}${n ? `, ${n} fighting` : ''}</span></h3>${rows.map(line).join('')}`;
+  }).join('') : ps.map(line).join('')) || '<p class="empty">No party is out now</p>');
 }
 
 // ------------------------------------------------------------------ your favourites
@@ -164,7 +177,7 @@ function drawWork() {
     const craft = c.craft || Math.max(0, CRAFTS.indexOf(what[1])), many = c.parts.length > 3 ? 2 : 3;
     const end = !c.now ? (t - c.last > 64800 ? day(c.last) : clock(c.last)) : `<em>Now</em>${c.left == null ? '' : c.left ? `${c.left} to go` : 'last one'}`;
     return `<button type="button" class="bw-craft ${c.now ? 'now' : ''} ${c.made && t - c.last < 8 ? 'fresh' : ''}" data-watch="${p ? c.id : ''}" title="${p ? 'Watch this bot' : 'This bot is offline now'}">`
-      + `<img src="${craftPic(craft)}" alt="${CRAFTS[craft]}" title="${CRAFTS[craft]}"><span class="w"><b>${esc(c.n)}</b><small>${c.now ? areaHtml(p) : c.zone ? areaHtml({ zone: c.zone, area: '' }) : ''}</small></span>`
+      + `${craft ? `<img src="crafts/${CRAFTS[craft]}.png" alt="${CRAFTS[craft]}" title="${CRAFTS[craft]}">` : '<i></i>'}<span class="w"><b>${esc(c.n)}</b><small>${c.now ? areaHtml(p) : c.zone ? areaHtml({ zone: c.zone, area: '' }) : ''}</small></span>`
       + `<span class="mix">${pic(c.crystal, 'cr')}${c.parts.slice(0, many).map(([i, n]) => `<span class="it">${pic(i)}${n > 1 ? `<i>${n}</i>` : ''}</span>`).join('')}${c.parts.length > many ? `<small>+${c.parts.length - many}</small>` : ''}`
       + `<svg class="ar" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h16M12 1.500L17 6l-5 4.500"/></svg></span><span class="made">${pic(c.item)}</span>`
       + `<span class="w what"><b>${esc(c.item ? itemName(c.item) : what[2] || 'Crafting')}</b> ${c.made > 1 || (c.now && c.made) ? `<u>x${c.made}</u>` : c.now ? '<u class="none">none yet</u>' : ''}<small>${c.craft ? `skill ${c.skill}, recipe ${c.need}` : esc(CRAFTS[craft])}</small></span><time>${end}</time></button>`;
@@ -203,7 +216,8 @@ export function setupSide({ openBot }) {
   $('#bw').addEventListener('click', (e) => {
     const q = (s) => e.target.closest(s);
     let b;
-    if ((b = q('[data-open]'))) openBot(Number(b.dataset.open));
+    if ((b = q('[data-parties]'))) groupParties(b.dataset.parties === 'area');
+    else if ((b = q('[data-open]'))) openBot(Number(b.dataset.open));
     else if (q('[data-away]')) {
       closed = W.side.away.back;
       try { localStorage.setItem(AWAY_KEY, String(closed)); } catch { /* storage blocked: until the page closes */ }

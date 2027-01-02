@@ -84,7 +84,10 @@
 .bw-party { display: grid; grid-template-columns: 1fr auto 56px; gap: 3px 12px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #222838; border-left: 3px solid transparent; padding: 7px 12px 7px 9px; }
 .bw-party:hover { background: var(--panel-2); }
 .bw-party.now { background: #26230f; border-left-color: var(--accent); }
-.bw-party .a { font-weight: 600; }
+.bw-party .a { font-weight: 600; min-width: 0; } .bw-party .a small { font-weight: 400; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.bw-parties .panel-head { flex-wrap: wrap; } .bw-parties .seg { flex: none; margin-left: 10px; font-size: 12.5px; } .bw-parties .seg [aria-pressed="true"] { background: var(--accent); color: #1b1608; font-weight: 600; }
+.bw-area { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 5px 12px; font-size: 13.5px; font-weight: 600; color: #cfe0ff; background: #222a3d; border-bottom: 1px solid var(--line); }
+.bw-area span { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .bw-party .a em { font-style: normal; color: #f3d98e; }
 .bw-party .s { color: var(--muted); font-size: 12.5px; }
 .bw-party .s.hot { color: #ff9b87; } .bw-party .s.bad { color: #ff7d79; font-weight: 600; } .bw-party .s.good { color: #f3d98e; font-weight: 600; }

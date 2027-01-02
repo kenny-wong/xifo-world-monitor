@@ -43,6 +43,18 @@ export function makeGroups(all) {
       fights: rows.filter((r) => r.fight).length, low: low.id, minHp: low.hpp ?? 100, lv: [Math.min(...lvls), Math.max(...lvls)] };
   });
 }
+// The parties under their areas: [{ name, rows }], your own area first, then A to Z; in an area your party, then the highest
+// level. Nothing in it follows the fights, so no line moves while you read.
+export function byArea(groups, nameOfArea) {
+  const areas = new Map();
+  for (const g of groups) {
+    if (!areas.has(g.zone)) areas.set(g.zone, { name: nameOfArea(g), rows: [] });
+    areas.get(g.zone).rows.push(g);
+  }
+  const you = (g) => (g.type === 'you' ? 0 : 1);
+  for (const a of areas.values()) a.rows.sort((p, q) => you(p) - you(q) || q.lv[1] - p.lv[1] || (p.key < q.key ? -1 : 1));
+  return [...areas.values()].sort((a, b) => you(a.rows[0]) - you(b.rows[0]) || a.name.localeCompare(b.name));
+}
 export const levels = (g) => (g.lv[0] === g.lv[1] ? `Lv ${g.lv[0]}` : `Lv ${g.lv[0]}-${g.lv[1]}`);
 export const nameOf = (p) => (p.you ? `${p.name} (you)` : p.name);
 export function title(g, all) {
