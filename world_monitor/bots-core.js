@@ -72,6 +72,27 @@ export function changes(before, now) {
   return out;
 }
 
+// Where a group or one of its bots stands, for the World map: { zone, map, x, y (on the area's 512 x 512 map), name, grid },
+// or only zone and name when its spot is not known. rows: everyone in that area (/api/bots/stage), ids: whom to look for, the
+// first one found counts.
+export function spotOf({ zone, ids, name }, rows) {
+  const row = ids.map((i) => rows.find((r) => String(r.id) === i && r.c)).find(Boolean);
+  return row ? { zone, name, map: row.map ?? 0, x: row.c[0], y: row.c[1], grid: row.grid || '' } : { zone, name };
+}
+
+// The crafting list: everyone who crafts now first (now: true), also with nothing made yet or nothing written down about it,
+// then what was finished. crafts: the program's rows, newest first
+export function craftRows(all, crafts, most = 16) {
+  const busy = [...all.values()].filter((p) => p.kind === 'craft'), used = new Set();
+  const live = busy.map((p) => {
+    const row = crafts.find((c) => String(c.id) === p.id && (!p.work?.item || c.item === p.work.item));
+    used.add(row);
+    return { t: 0, last: 0, parts: [], item: p.work?.item, doing: p.doing, ...row, id: p.id, n: p.name, now: true, made: p.work?.made ?? row?.made ?? 0, left: p.work?.left ?? null };
+  });
+  live.sort((a, b) => b.t - a.t || (a.id < b.id ? -1 : 1));
+  return [...live, ...crafts.filter((c) => c.made && !used.has(c)).slice(0, Math.max(0, most - live.length))];
+}
+
 // ------------------------------------------------------------------ the monsters
 // How a monster checks for the highest level of a party, about: by the level difference
 export function toughness(level, mob) {

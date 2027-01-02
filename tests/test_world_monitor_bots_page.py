@@ -63,6 +63,11 @@ const t = 9000, news = [[t, 'A', 'got killed in Xarcabard'], [t - 60, 'B', 'got 
 out.stories = c.storyLines(news).map((l) => [l.names, l.zone || l.text, !!l.big]);
 out.race = c.race([bot(1, 'B', { lvl: 75 }), bot(2, 'A', { lvl: 75 }), bot(3, 'C', { lvl: 9 }), bot(4, 'D', { lvl: 80, retired: true })], 2);
 out.ls = c.linkshells([bot(1, 'A', { ls: 'X', lvl: 10 }), bot(2, 'B', { ls: 'X', lvl: 21 }), bot(3, 'C', { ls: 'Y', online: false }), bot(4, 'D')], { gain: { A: 2, C: 5 }, ko: { B: 1 } });
+out.spot = [c.spotOf({ zone: 100, ids: ['1', '2'], name: 'N' }, [{ id: 2, map: 1, c: [10, 20], grid: 'A-1' }, { id: 1 }]), c.spotOf({ zone: 5, ids: ['9'], name: 'N' }, [])];
+const at2 = world([bot(1, 'Anna', { kind: 'craft', work: { item: 50, made: 0, left: 3 } }), bot(2, 'Bob', { kind: 'craft', work: { item: 60, made: 2, left: 1 } }),
+  bot(3, 'Cara', { kind: 'craft', doing: 'crafting (bonecraft, Beetle Mask)' }), bot(4, 'Dora', { kind: 'town' })]);
+const log = [{ id: 1, n: 'Anna', t: 9, last: 9, item: 50, made: 0, parts: [] }, { id: 2, n: 'Bob', t: 5, last: 8, item: 70, made: 4, parts: [] }, { id: 4, n: 'Dora', t: 2, last: 3, item: 80, made: 1, parts: [] }, { id: 4, n: 'Dora', t: 1, last: 1, item: 81, made: 0, parts: [] }];
+out.crafts = [c.craftRows(at2, log).map((r) => [r.n, r.item ?? null, r.made, !!r.now]), c.craftRows(at2, log, 2).length, c.craftRows(new Map(), log).map((r) => r.item)];
 out.words = [c.poss('Lars'), c.poss('Anna'), c.few(1, 'party', 'parties'), c.few(2, 'party', 'parties')];
 console.log(JSON.stringify(out));
 """
@@ -113,6 +118,14 @@ class Page(unittest.TestCase):
         self.assertEqual(self.got["stories"], [[["A", "B"], "Xarcabard", False], [["C"], "Xarcabard", False], [["D"], "reached level 50 on WAR", True],
                                                [["D"], "passed a limit break (can now reach level 55)", True], [["E"], "finished a limit break quest", True]])
         self.assertEqual(self.got["words"], ["Lars'", "Anna's", "1 party", "2 parties"])
+
+    def test_the_spot_for_the_world_map(self):
+        self.assertEqual(self.got["spot"], [{"zone": 100, "name": "N", "map": 1, "x": 10, "y": 20, "grid": "A-1"}, {"zone": 5, "name": "N"}])
+
+    def test_who_crafts_now_comes_first(self):
+        # (Bob's row in the log is an older job; Cara has none; Dora's empty job is left out)
+        self.assertEqual(self.got["crafts"][0], [["Anna", 50, 0, True], ["Bob", 60, 2, True], ["Cara", None, 0, True], ["Bob", 70, 4, False], ["Dora", 80, 1, False]])
+        self.assertEqual(self.got["crafts"][1:], [3, [70, 80]])
 
     def test_the_boards(self):
         self.assertEqual(([b["name"] for b in self.got["race"]["top"]], self.got["race"]["at75"]), (["A", "B"], 2))

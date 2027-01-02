@@ -1034,7 +1034,11 @@ import world_monitor_walk as walk_info
 #          where, every party and its monster, your favourite bots, the stories, the boards of the day, who grew while you
 #          were away, and what the bots catch and make. The list as before is one click away. NMs tab: Your team, the bots
 #          that were in your party and the NMs you beat together. The server add-on has a new file, bot_watch.lua
-VERSION = "2.135.0"
+#   2.136.0 Bots tab, Watch view: right-click a party or a bot (user, 2027-01-01: "Right click the party can suggest route to
+#          them and show on world map") for the ways there from where you are, or to see its spot on the World map. The
+#          crafting list shows everyone who crafts now first, with how many are still to make; a bot with nothing made yet
+#          was missing (user, 2027-01-02)
+VERSION = "2.136.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
@@ -1863,7 +1867,8 @@ class Monitor:
         known = dict(cached[1]) if favs else {}
         known.update((i, lives[i]) for i in favs if i in lives)
         return self.bots.side([(known[i]["name"], known[i].get("job")) for i in favs if i in known],
-                              items=[(b.get("work") or {}).get("item") for b in lives.values()])
+                              items=[(b.get("work") or {}).get("item") for b in lives.values()],
+                              crafting=[i for i, b in lives.items() if b.get("kind") == "craft"])
 
     def bots_team(self):
         """(2.135.0) GET /api/bots/team: the bots of your parties, and the NMs you beat with them."""

@@ -189,9 +189,10 @@ class Work:
                     row["made"] += int(ev.get("k") or 0)
                     row["last"] = ev["t"]
 
-    def report(self, now):
-        """{"fish": {bot id: [[t, item, caught so far], ...] newest first}, "crafts": the newest that made something, "caught",
-        "made": how many in the last 24 hours, "items": every item id named here}"""
+    def report(self, now, busy=()):
+        """{"fish": {bot id: [[t, item, caught so far], ...] newest first}, "crafts": what the bots that craft now (busy: their
+        ids) started last, also with nothing made yet, then the newest that made something, "caught", "made": how many in the
+        last 24 hours, "items": every item id named here}"""
         with self.lock:
             self.read()
             fish, items = {}, set()
@@ -201,7 +202,8 @@ class Work:
                     bag.append([c["t"], c["item"], c["c"]])
                     items.add(c["item"])
             done = sorted((r for r in self.crafts if r["made"]), key=lambda r: -r["last"])
-            crafts = [dict(r) for r in done[:CRAFTS_SHOWN]]
+            at_it = sorted((self.open[i] for i in set(busy) if i in self.open), key=lambda r: -r["t"])
+            crafts = [dict(r) for r in at_it + [r for r in done if r not in at_it][:CRAFTS_SHOWN]]
             for r in crafts:
                 items.update([r["item"], r["crystal"], *[i for i, _ in r["parts"]]])
             return {"fish": fish, "crafts": crafts, "caught": sum(1 for c in self.catches if c["t"] > now - DAY),
@@ -408,12 +410,13 @@ class Bots:
         self.team = Team(folder, server_paths["map_log"], os.path.join(log, "nm_events.jsonl"), names, nms)
         self.reading = None
 
-    def side(self, favs=(), now=None, items=()):
-        """GET /api/bots/side. favs: [(bot name, its job now)]; items: more item ids whose names the page needs."""
+    def side(self, favs=(), now=None, items=(), crafting=()):
+        """GET /api/bots/side. favs: [(bot name, its job now)]; items: more item ids whose names the page needs; crafting: the
+        ids of the bots that craft now."""
         story = self.story.read()
         rows = story.rows
         b = boards(rows)
-        work = self.work.report(now or time.time())
+        work = self.work.report(now or time.time(), crafting)
         wanted = work["items"] | {i for i in items if isinstance(i, int) and 0 < i < 65535}
         work["items"] = {str(i): self.item_name(i) for i in sorted(wanted)}
         return {"news": news(rows), "boards": b, "away": away(rows), "work": work,

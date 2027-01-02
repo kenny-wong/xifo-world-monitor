@@ -4,6 +4,7 @@
 // shows and /api/bots/side for the rest, with each answer of /api/world (every 5 s).
 import { Foes, SCENE_S, YOU, arrange, cameraFor, changes, choose, hull, levels, makeGroups, nameOf, people, score, status, title } from './bots-core.js';
 import { drawWorld, fly, popOnWorld, setupMap, travel } from './bots-map.js';
+import { setupMenu } from './bots-menu.js';
 import { areaOf, drawMembers, drawSide, landed, setupSide } from './bots-side.js';
 import { favList, isFav } from './favs.js';
 import { jobPic, loadJobPics } from './job-pics.js';
@@ -470,6 +471,7 @@ export function setupWatch({ openBot }) {
     if (g) watchGroup(g);
   });
   setupSide({ openBot });
+  setupMenu();
   $('#bw-stay').addEventListener('click', () => { setStay(!stay); if (!stay) sceneAt = now(); });
   $('#bw-next').addEventListener('click', () => { setStay(false); nextScene(true); });
   $('#bw-stage').addEventListener('click', (e) => {

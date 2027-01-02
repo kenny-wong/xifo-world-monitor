@@ -67,6 +67,8 @@ sharing, on every tab, and turns it on or off.
 knockout, a catch. You see the bots on the area's map, the monster they fight with its level and health, and what they say.
 
 - **Choose what to see.** Click a party, a region or a bot, or **Next scene**. **Stay here** keeps the camera in its place.
+- **Right-click a party or a bot** for a route to it from where you are, or to see its spot on the World map. The route
+  goes to where it stands at that moment.
 - **Around the camera:** the world map with what happens where, every party and the monster it fights, the bots' stories,
   the day's boards (the most dangerous areas, the race to level 75, the linkshells), and who grew while you were away.
 - **Fishing and crafting.** What each bot caught and made, and from what.

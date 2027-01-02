@@ -151,6 +151,12 @@
 #bw-sleep h3 { font-size: 22px; }
 #bw-sleep p { color: #b9c1d2; max-width: 440px; }
 
+/* right click on a party or a bot */
+.bw-menu { position: fixed; z-index: 62; min-width: 190px; padding: 5px; border: 1px solid #3a4258; border-radius: 10px; background: #171b24; box-shadow: 0 10px 30px #000a; font-size: 14px; }
+.bw-menu p { margin: 0; max-width: 260px; padding: 4px 9px 6px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; } .bw-menu b { color: var(--text); font-size: 14px; }
+.bw-menu button { display: block; width: 100%; margin-top: 3px; padding: 7px 9px; border: 0; border-radius: 7px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.bw-menu button:hover, .bw-menu button:focus-visible { background: var(--panel-2); outline: none; }
+
 /* the monster on the stage */
 .bw-foe-tok { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; pointer-events: none; }
 .bw-shade { position: absolute; left: -54px; top: 24px; width: 108px; height: 26px; border-radius: 50%; background: #0007; filter: blur(5px); }
@@ -250,6 +256,10 @@
 .bw-craft .ar { width: 20px; fill: none; stroke: #6f7a92; stroke-width: 1.8; } .bw-craft .made img { width: 32px; height: 32px; display: block; }
 .bw-craft u { text-decoration: none; color: #f3d98e; font-weight: 600; } .bw-craft time { color: var(--muted); font-size: 12px; }
 .bw-craft.fresh { animation: bw-new 3s ease-out; } .bw-craft.fresh .made img { animation: bw-synth 1.3s ease-out; } .bw-craft.fresh .cr { animation: bw-crys 1.1s ease-in-out; }
+.bw-craft.now { background: #232036; box-shadow: inset 3px 0 #b79cff; } .bw-craft.now:hover { background: #2c2845; } .bw-craft.now time { color: #d6c8ff; }
+.bw-craft em { font: 700 11px/15px "Segoe UI", sans-serif; background: #b79cff; color: #17122a; border-radius: 4px; padding: 0 5px; } .bw-craft u.none { color: var(--muted); font-weight: 400; }
+.bw-craft.now .cr { animation: bw-glow 2.2s ease-in-out infinite; }
+@keyframes bw-glow { 50% { scale: 1.18; filter: brightness(1.7); } }
 @keyframes bw-synth { 0% { scale: 0; filter: brightness(6); } 45% { scale: 1.5; filter: brightness(2); } 100% { scale: 1; } }
 @keyframes bw-crys { 50% { scale: 1.6; filter: brightness(2.5) drop-shadow(0 0 6px #fff); } }
 

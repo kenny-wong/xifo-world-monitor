@@ -225,6 +225,10 @@ Only for big features a player would not find alone, not for every version.
 - Server add-on: `bot_watch.lua` (`log/bot_work.jsonl`, `xi.botWatch`), `world_status.lua` (`mob`, `work`, `says`, `kills`),
   `nm_events.lua` (`with`: the bots at your kill). What a catch was is worked out from the bot's bag.
 - `arrange()` keeps who the camera looks at inside the stage and out from behind the signs over it.
+- (2.136.0) Right click: `bots-menu.js` asks `/api/bots/stage` for the spot and sends `wm-map-spot`; `route: true` in it makes the
+  World map plan a route there (`goTo` in `travel-ui.js`) instead of only showing the pin. The route does not follow them.
+- (2.136.0) Crafting list: `craftRows` puts who crafts now first, also with nothing made yet (`crafting=` to `Bots.side`).
+- No speech bubbles: look at the server's `QUIET_CHATTER` first; with it on the bots say nothing.
 - The bots play only while you do: the view must also look right with nobody online ("The bots are asleep").
 - Tests: `tests/test_world_monitor_bots.py`, `tests/test_world_monitor_bots_page.py`, `tests/lua/test_bot_watch.lua`.
 

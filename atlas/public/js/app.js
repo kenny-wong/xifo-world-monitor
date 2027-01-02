@@ -1039,12 +1039,20 @@ async function main() {
   // ---- selection and the info panel ----
   // ---- a spot named by the World monitor (a quest guide's map square): its area, floor and large map, and a pin ----
   let pin = null; // { zone, map, x, y (on the 512 picture), name, grid }
-  function showSpot(s) {
+  async function showSpot(s) {
     const z = byId.get(s?.zone);
     if (!z) return;
     closeLightbox();
     live?.leaveMe?.(); // the view stays on the spot, not on you
     select(null);
+    if (s.route) { // the ways there too: on the world map, or on the area's own map when you are in it
+      const near = await trip.goTo({ zone: z.id, map: s.map, px: s.map != null ? s.x : null, py: s.y, name: s.name, grid: s.grid });
+      if (!near) return;
+      select(z.id);
+      const floor = (gameMaps?.[z.id] || []).findIndex((f) => f.map === s.map);
+      if (floor >= 0) infoCard.setFloor(floor);
+      return;
+    }
     pin = s.map != null ? s : null; // (an area without a spot: from the NMs tab)
     select(z.id);
     const idx = (gameMaps?.[z.id] || []).findIndex((f) => f.map === s.map);

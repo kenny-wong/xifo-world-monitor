@@ -1,6 +1,6 @@
 // Watch view: the panels round the camera. Parties and their monsters, your favourites, the stories, the boards of the day,
 // who grew while you were away, fishing and crafting, and who is on the stage. The sums and words: bots-core.js.
-import { few, levels, linkshells, nameOf, poss, race, say, storyLines, title } from './bots-core.js';
+import { craftRows, few, levels, linkshells, nameOf, poss, race, say, storyLines, title } from './bots-core.js';
 import { itemName, itemPic, watchBot, watchGroup, W } from './bots-watch.js';
 import { favList, star } from './favs.js';
 import { jobPic } from './job-pics.js';
@@ -66,7 +66,7 @@ function drawParties() {
   $('#bw-p-count').textContent = ps.length ? `${few(ps.length, 'party', 'parties')}, ${ps.filter((g) => g.fights).length} fighting` : '';
   put($('#bw-parties'), ps.map((g) => {
     const [text, cls] = W.statusOf(g), foe = W.foeOf(g);
-    return `<button type="button" class="bw-party ${W.scene?.key === g.key ? 'now' : ''}" data-key="${esc(g.key)}"><span class="a">${g.type === 'you' ? '<em>Your party</em> ' : ''}${areaHtml(W.all.get(g.ids[0]))}</span>`
+    return `<button type="button" class="bw-party ${W.scene?.key === g.key ? 'now' : ''}" data-key="${esc(g.key)}" title="Click: watch. Right-click: route there, or the World map"><span class="a">${g.type === 'you' ? '<em>Your party</em> ' : ''}${areaHtml(W.all.get(g.ids[0]))}</span>`
       + `<span class="m">${g.ids.slice(0, 6).map((i) => W.all.get(i)).map((p) => `<span class="bw-mm ${p.hpp <= 0 ? 'ko' : ''}" title="${esc(nameOf(p))}, Lv ${p.lvl} ${esc(p.job)}"><img src="${jobPic(p.job)}" alt="">${bar(p.hpp ?? 100)}</span>`).join('')}</span>`
       + `<span class="bw-foe ${foe ? (foe.down ? 'down' : '') : 'none'}"${foe ? ` title="${esc(foe.name)} Lv ${foe.lvl}, ${esc(foe.tough)}"` : ''}>${foe?.pic ? `<img src="${esc(foe.pic)}" alt="">` : ''}${foe && !foe.down ? bar(foe.hpp, 'foe') : ''}</span>`
       + `<span class="s ${cls}">${levels(g)} &middot; ${esc(text)}</span></button>`;
@@ -159,10 +159,15 @@ function drawWork() {
   }
   $('#bw-no-fish').hidden = rows.length > 0;
   const t = W.world.now;
-  put($('#bw-crafters'), work.crafts.map((c) => `<button type="button" class="bw-craft ${t - c.last < 8 ? 'fresh' : ''}" data-watch="${W.all.has(String(c.id)) ? c.id : ''}" title="${W.all.has(String(c.id)) ? 'Watch this bot' : 'This bot is offline now'}">`
-    + `<span class="mix">${pic(c.crystal, 'cr')}${c.parts.slice(0, 3).map(([i, n]) => `<span class="it">${pic(i)}${n > 1 ? `<i>${n}</i>` : ''}</span>`).join('')}${c.parts.length > 3 ? `<small>+${c.parts.length - 3}</small>` : ''}</span>`
-    + `<svg class="ar" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h16M12 1.500L17 6l-5 4.500"/></svg><span class="made">${pic(c.item)}</span>`
-    + `<span class="w"><b>${esc(itemName(c.item))}</b> ${c.made > 1 ? `<u>x${c.made}</u>` : ''}<small>${esc(c.n)}, ${CRAFTS[c.craft] || 'craft'} ${c.skill} (recipe ${c.need})</small></span><time>${t - c.last > 64800 ? day(c.last) : clock(c.last)}</time></button>`).join('')
+  put($('#bw-crafters'), craftRows(W.all, work.crafts).map((c) => {
+    const on = W.all.has(String(c.id)), what = /\(([^,)]+)(?:, ([^)]+))?\)/.exec(c.doing || '') || []; // ("crafting (bonecraft, Beetle Mask)")
+    const how = c.craft ? `${CRAFTS[c.craft] || 'craft'} ${c.skill} (recipe ${c.need})` : what[1] || 'crafting';
+    const end = c.now ? (c.left == null ? '' : c.left ? `${c.left} to go` : 'last one') : t - c.last > 64800 ? day(c.last) : clock(c.last);
+    return `<button type="button" class="bw-craft ${c.now ? 'now' : ''} ${c.made && t - c.last < 8 ? 'fresh' : ''}" data-watch="${on ? c.id : ''}" title="${on ? 'Watch this bot' : 'This bot is offline now'}">`
+      + `<span class="mix">${pic(c.crystal, 'cr')}${c.parts.slice(0, 3).map(([i, n]) => `<span class="it">${pic(i)}${n > 1 ? `<i>${n}</i>` : ''}</span>`).join('')}${c.parts.length > 3 ? `<small>+${c.parts.length - 3}</small>` : ''}</span>`
+      + `<svg class="ar" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h16M12 1.500L17 6l-5 4.500"/></svg><span class="made">${pic(c.item)}</span>`
+      + `<span class="w"><b>${esc(c.item ? itemName(c.item) : what[2] || 'Crafting')}</b> ${c.made > 1 || (c.now && c.made) ? `<u>x${c.made}</u>` : c.now ? '<u class="none">none yet</u>' : ''}<small>${c.now ? '<em>Now</em> ' : ''}${esc(c.n)}, ${esc(how)}</small></span><time>${end}</time></button>`;
+  }).join('')
     || `<p class="empty">${W.world.live.ok && W.world.live.basic ? 'This server does not share what its bots make' : 'Nothing made yet: it is written down from now on'}</p>`);
   const crafting = [...W.all.values()].filter((p) => p.kind === 'craft').length;
   $('#bw-work-hint').textContent = `${rows.length} fishing and ${crafting} crafting now${work.caught || work.made ? `; ${fmt(work.caught)} caught and ${fmt(work.made)} made in the last 24 hours` : ''}`;

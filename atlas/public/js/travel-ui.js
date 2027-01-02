@@ -98,15 +98,18 @@ export function setupTrip(ctx) {
         if (st.to) plan({ fly: true });
         else renderStartOnly();
       } else {
-        st.to = at;
-        setGoal(mark);
-        ctx.clearAreaRoute();
-        ctx.showPin(at.px != null ? { zone: at.zone, map: at.map, x: at.px, y: at.py, name: at.name || tr("tripDest"), grid: at.grid } : null);
         if (at.px == null) ctx.closeInfo(); // picked on the world map: the map is needed for the line
-        plan({ fly: true });
+        aimAt(at, mark);
       }
     };
   });
+  function aimAt(at, mark = null) { // at: from placeOf
+    st.to = at;
+    setGoal(mark);
+    ctx.clearAreaRoute();
+    ctx.showPin(at.px != null ? { zone: at.zone, map: at.map, x: at.px, y: at.py, name: at.name || tr("tripDest"), grid: at.grid } : null);
+    plan({ fly: true });
+  }
   document.addEventListener("pointerdown", (ev) => {
     if (!menu.hidden && !menu.contains(ev.target)) closeMenu();
   }, true);
@@ -354,6 +357,13 @@ export function setupTrip(ctx) {
 
   return {
     clear,
+    // the ways to a spot picked elsewhere in the monitor; true when you are in that area already
+    async goTo(spot) {
+      st.from = null; // from you, not from a start chosen before
+      const near = origin()?.zone === spot.zone;
+      aimAt(await placeOf(spot));
+      return near;
+    },
     // the card's area names are written when it is drawn: draw it again in the other language
     applyLanguage() {
       if (card.hidden) return;

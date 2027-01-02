@@ -1,6 +1,6 @@
 // What the page and the World map in its frame tell each other. To the map: a spot or an area to show (the window's
-// 'wm-map-spot'), and how many NMs each area has, for its "NMs here". From it: that it is ready, and an area whose NMs
-// to open ('wm-open-nm'). Only messages of this address and of that frame are heard.
+// 'wm-map-spot'; with route: true the ways there too), and how many NMs each area has, for its "NMs here". From it: that
+// it is ready, and an area whose NMs to open ('wm-open-nm'). Only messages of this address and of that frame are heard.
 export function setupAtlasLink({ frame, showMap, counts }) {
   let ready = false; // the map has loaded and had its first look
   let spot = null;
