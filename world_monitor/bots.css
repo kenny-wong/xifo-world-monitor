@@ -41,7 +41,7 @@
 .bw-away .x:hover { background: #3a331d; color: #fff; }
 
 /* the three columns */
-.bw-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 25fr) minmax(520px, 48fr) minmax(380px, 27fr); gap: 10px; }
+.bw-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 25fr) minmax(500px, 48fr) minmax(340px, 27fr); gap: 10px; }
 .bw-col { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
 
 /* where it happens */
@@ -265,6 +265,18 @@
 @keyframes bw-glow { 50% { scale: 1.18; filter: brightness(1.7); } }
 @keyframes bw-synth { 0% { scale: 0; filter: brightness(6); } 45% { scale: 1.5; filter: brightness(2); } 100% { scale: 1; } }
 @keyframes bw-crys { 50% { scale: 1.6; filter: brightness(2.5) drop-shadow(0 0 6px #fff); } }
+
+/* the two lists side by side need 1000 px: under that the bag goes and the water gets smaller */
+.bw-work { container-type: inline-size; }
+@container (max-width: 1000px) {
+  .bw-two { grid-template-columns: minmax(0, .78fr) minmax(0, 1.1fr); }
+  .bw-fisher { grid-template-columns: 26px minmax(80px, 1fr) 76px minmax(90px, 1.15fr); gap: 0 8px; } .bw-fisher .bag { display: none; }
+  .bw-craft { grid-template-columns: 26px minmax(80px, 1fr) 112px 32px minmax(96px, 1.3fr) 54px; gap: 0 8px; }
+}
+@container (max-width: 640px) { /* one under the other, in one scroll box */
+  .bw-two { grid-template-columns: minmax(0, 1fr); align-content: start; overflow: hidden auto; } .bw-two > .scroll { overflow: visible; max-height: none; }
+  .bw-two > .scroll + .scroll { border-left: 0; border-top: 1px solid var(--line); }
+}
 
 /* narrower windows */
 @media (max-width: 1800px) {
