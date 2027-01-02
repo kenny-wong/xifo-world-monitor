@@ -127,6 +127,7 @@ class Clicks(unittest.TestCase):
         cfg = {"server_dir": server, "db_host": "127.0.0.1", "db_port": 1}         # (a port nothing listens on)
         mon = wm.Monitor(cfg, perf_csv=os.path.join(TMP, "perf.csv"), atlas_dir=os.path.join(TMP, "atlas"),
                          stats_dir=os.path.join(TMP, "stats"), online_dir=os.path.join(TMP, "online"))
+        cls.mon = mon
         mon.db, mon.status = MadeUpDb(cfg, bots), MadeUpStatus()
         report = mon.control.report
 
@@ -163,6 +164,7 @@ class Clicks(unittest.TestCase):
         cls.stop.set()
         cls.httpd.shutdown()
         cls.httpd.server_close()
+        cls.mon.save_atlas(release=True)            # (its lock file, or the folder cannot go)
 
     def test_everything_can_be_clicked(self):
         for size in SIZES:
