@@ -102,7 +102,7 @@ function drawFavs() {
     const today = [life.up ? `<em>+${life.up} level${life.up > 1 ? 's' : ''}</em> while you were away` : '', life.ko ? `${few(life.ko, 'knockout')} today` : '', life.quests ? `${few(life.quests, 'quest')} today` : ''].filter(Boolean).join(', ');
     return `<div class="bw-fav ${p ? '' : 'off'}"><img src="${jobPic(b.job)}" alt="${esc(b.job)}"><div class="n"><b>${esc(b.name)}</b> <span>Lv ${b.lvl} ${esc(b.job)} &middot; ${p ? areaHtml(b) : 'offline'}</span><p>${esc(doing)}</p><p>${today || 'A quiet day so far'}</p></div>`
       + `${spark(life.curve, b.lvl, b.job)}${star(i, 'in')}<button type="button" class="bw-go ${p && W.scene?.ids.includes(i) ? 'on' : ''}" data-watch="${i}" ${p ? '' : 'disabled'}>Watch</button></div>`;
-  }).join('') || '<p class="bw-tip">Click the star of any bot, under the camera or on the NMs tab under "Your team", to follow its life here.</p>');
+  }).join('') || '<p class="bw-tip">Click the star of any bot, under the camera, in the List or on the NMs tab under "Your team", to follow its life here.</p>');
 }
 
 // ------------------------------------------------------------------ the stories

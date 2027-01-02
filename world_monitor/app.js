@@ -21,7 +21,7 @@ import { setupLan } from './lan.js';
 import { keepTab, lastTab, startTab } from './last-tab.js';
 import { redraw as redrawWatch, setupWatch, takeWorld, watchBot } from './bots-watch.js';
 import { setTeamBots } from './nm-team.js';
-import { star } from './favs.js';
+import { isFav, star } from './favs.js';
 import { KEYS } from './site.js';
 
 const REFRESH_MS = 5000;
@@ -89,7 +89,6 @@ function applyBotsView() {
   const watch = botsView === 'watch';
   $('.view-world').classList.toggle('watching', watch);
   $('#bw').hidden = !watch;
-  (watch ? $('#bw-topline') : $('#bw-switch-list')).append($('#bw-switch'));
   for (const b of document.querySelectorAll('[data-bots-view]')) b.setAttribute('aria-pressed', String(b.dataset.botsView === botsView));
 }
 
@@ -235,7 +234,7 @@ function drawBots(bots) {
     const doing = b.online ? (b.doing || '') : (b.retired ? 'retired' : `offline, last seen ${b.last_seen || '?'}`);
     const hp = b.online && b.hpp != null ? `<span class="hp"><i style="width:${Math.max(0, Math.min(100, b.hpp))}%"></i></span>` : '';
     return `<tr data-id="${b.id}" class="${b.online ? '' : 'dim'} ${view.selected === b.id ? 'sel' : ''}">
-      <td><span class="dot ${b.online ? (b.fight ? 'fight' : 'on') : ''}"></span>${esc(b.name)}</td>
+      <td><span class="dot ${b.online ? (b.fight ? 'fight' : 'on') : ''}"></span>${star(b.id, 'in')}${esc(b.name)}</td>
       <td class="num">${b.lvl || ''}</td>
       <td>${esc(b.job)}${b.sub ? `<span class="muted">/${esc(b.sub)}${b.slvl || ''}</span>` : ''}</td>
       <td>${dual(b.area, areaJa(b.zone))}</td>
@@ -339,7 +338,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.138.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.138.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
@@ -496,7 +495,17 @@ $('#detail-body').addEventListener('click', async (e) => {
   await takeWorld(world);
   watchBot(b.dataset.see);
 });
-window.addEventListener('wm-favs', () => { if (view.selected) drawDetail(); });
+// (2.138.1) a star in the list changes where it stands, so the list keeps its place and the keyboard its star
+window.addEventListener('wm-favs', () => {
+  for (const old of document.querySelectorAll('#bots [data-star]')) {
+    const id = old.dataset.star;
+    if ((old.getAttribute('aria-pressed') === 'true') === isFav(id)) continue;
+    const focused = document.activeElement === old;
+    old.outerHTML = star(id, 'in');
+    if (focused) $(`#bots [data-star="${id}"]`)?.focus();
+  }
+  if (view.selected) drawDetail();
+});
 applyBotsView();
 setupWatch({ openBot: (id) => { view.selected = id; saveView(); drawDetail(); } });
 showTab(view.tab);

@@ -68,16 +68,17 @@
 
 <div class="view view-world" data-view="world">
   <p id="notice" class="notice" hidden></p>
+  <!-- (2.138.1, user 2027-01-02) above both views, so the switch never moves -->
+  <div id="bw-topline" class="bw-topline">
+    <div id="bw-nums"></div>
+    <div id="bw-switch" class="bw-switch" role="group" aria-label="Show the bots as">
+      <button type="button" data-bots-view="watch" title="A camera follows the bots on the area maps">Watch</button>
+      <button type="button" data-bots-view="list" title="Every bot in a table, with filters">List</button>
+    </div>
+  </div>
   <!-- (2.135.0, user 2027-01-01) the Watch view: bots-watch.js, bots-side.js, bots-map.js; List is the page below it -->
   <section id="bw" class="bw" aria-label="Watch the bots" hidden>
     <div id="bw-away" class="bw-away" hidden></div>
-    <div id="bw-topline" class="bw-topline">
-      <div id="bw-nums"></div>
-      <div id="bw-switch" class="bw-switch" role="group" aria-label="Show the bots as">
-        <button type="button" data-bots-view="watch" title="A camera follows the bots on the area maps">Watch</button>
-        <button type="button" data-bots-view="list" title="Every bot in a table, with filters">List</button>
-      </div>
-    </div>
     <div class="bw-cols">
       <div class="bw-col">
         <section class="panel bw-world">
@@ -191,7 +192,6 @@
         <select id="kind" aria-label="Activity"><option value="">Any activity</option></select>
         <select id="job" aria-label="Job"><option value="">Any job</option></select>
         <button id="clear-zone" class="chip" hidden></button>
-        <span id="bw-switch-list"></span>
       </div>
       <div class="scroll">
         <table id="bots" class="grid">

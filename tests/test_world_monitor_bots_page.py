@@ -4,6 +4,7 @@ they fight, which group the camera goes to, where it stands, and the words for i
     python tests/test_world_monitor_bots_page.py
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -135,6 +136,17 @@ class Page(unittest.TestCase):
     def test_the_boards(self):
         self.assertEqual(([b["name"] for b in self.got["race"]["top"]], self.got["race"]["at75"]), (["A", "B"], 2))
         self.assertEqual([(r["name"], r["online"], r["avg"], r["gain"], r["ko"]) for r in self.got["ls"]], [("X", 2, 16, 2, 1), ("Y", 0, None, 5, 0)])
+
+    def test_the_switch_and_the_stars_in_the_list(self):
+        # (2.138.1) the Watch / List switch is above both views, in neither; every name of the List has its star
+        def text(name):
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "world_monitor", name), encoding="utf-8") as f:
+                return f.read()
+        page = text("index.html")
+        self.assertEqual(page.count('id="bw-switch"'), 1)
+        self.assertLess(page.index('id="bw-switch"'), page.index('id="bw"'))
+        self.assertLess(page.index('id="bw-switch"'), page.index('id="tiles"'))
+        self.assertIn("${star(b.id, 'in')}${esc(b.name)}</td>", text("app.js"))
 
 
 if __name__ == "__main__":

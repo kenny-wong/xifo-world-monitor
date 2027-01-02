@@ -1048,7 +1048,9 @@ import world_monitor_walk as walk_info
 #          crafting, quests, battlefields, the auction house), its catches and crafts, the town crowds and field parties, the
 #          squad's party chat feed, and how long a beaten lottery NM still stays away. The server add-on reads it all by
 #          itself; restart the game server once to load it
-VERSION = "2.138.0"
+#   2.138.1 Bots tab: the list has a star in front of every name (user, 2027-01-02: "star any player I like in the player
+#          list, no need click on that player first"), and the Watch / List switch stays on the same spot in both views
+VERSION = "2.138.1"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 
