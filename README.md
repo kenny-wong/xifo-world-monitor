@@ -318,7 +318,8 @@ The monitor works with a plain XI: Forever Offline server. Its live data comes f
 | Commands, server programs and performance, local AI | yes | yes |
 | Live NM state (up, HP, place, respawn, cooldown) and the NM log, where you are on the NM maps | no | yes |
 | Live bots: positions on the map, HP/MP, level, party, what each is doing, the monster it fights | no | yes |
-| Bots' catches, crafts and words | no | when the server's bots do them |
+| Bots' plans (quests, battlefields, crafting, fishing), their catches, crafts and words; town crowds and field parties | no | yes (v0.5.8 or later) |
+| The squad's party chat and linkshell lines (Local AI tab) | no | yes |
 | World map: the atlas with its NMs, areas, routes and monster library | yes | yes |
 | World map: you on the map, live NMs, your travel history and heatmap | no | yes |
 | Live Players (other people who share) | no | yes |

@@ -182,7 +182,7 @@ function drawWork() {
       + `<svg class="ar" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h16M12 1.500L17 6l-5 4.500"/></svg></span><span class="made">${pic(c.item)}</span>`
       + `<span class="w what"><b>${esc(c.item ? itemName(c.item) : what[2] || 'Crafting')}</b> ${c.made > 1 || (c.now && c.made) ? `<u>x${c.made}</u>` : c.now ? '<u class="none">none yet</u>' : ''}<small>${c.craft ? `skill ${c.skill}, recipe ${c.need}` : esc(CRAFTS[craft])}</small></span><time>${end}</time></button>`;
   }).join('')
-    || `<p class="empty">${W.world.live.ok && W.world.live.basic ? 'This server does not share what its bots make' : 'Nothing made yet: it is written down from now on'}</p>`);
+    || `<p class="empty">${W.world.live.ok && W.world.live.basic ? 'This server is too old to say what its bots make' : 'Nothing made yet: it is written down from now on'}</p>`);
   const crafting = [...W.all.values()].filter((p) => p.kind === 'craft').length;
   $('#bw-work-hint').textContent = `${rows.length} fishing and ${crafting} crafting now${work.caught || work.made ? `; ${fmt(work.caught)} caught and ${fmt(work.made)} made in the last 24 hours` : ''}`;
 }

@@ -42,20 +42,21 @@ python world_monitor.py --no-addon                              # start the moni
 | NM state and the NM log (`nm_status.lua`, `nm_events.lua`) | full |
 | Travel log (`player_trail.lua`) | full |
 | Kill log (`kill_log.lua`) | full |
-| Live bots (`world_status.lua`) | positions, HP/MP, level, jobs, gil, party, linkshell, and what each bot is doing as the game shows it (fighting, resting, knocked out, in your party, in town, in the field) |
-| The Bots tab's fights, catches and crafts (`bot_watch.lua`) | the monster each bot fights and the kills: full. Catches, crafts and the bots' words only when the server has bots that do them |
-| Party chat feed (`party_feed.lua`) | empty: the server reports no squad lines |
+| Live bots (`world_status.lua`) | full since v0.5.8: positions, HP/MP, level, jobs, gil, party, linkshell, what each bot plans in its own words, town crowds and field parties. On an older server what a bot does is what the game shows (fighting, resting, knocked out, in your party, in town, in the field) |
+| The Bots tab's fights, catches and crafts (`bot_watch.lua`) | full since v0.5.8; an older server has no catches and crafts |
+| Party chat feed (`party_feed.lua`) | the mates' lines, their pull and skillchain calls, the AI's answers and what you say to them. Not there: the lines about juices and medicines, and the answers to a request |
 
 ### Optional inputs
 
-The add-on reads more when a server shares it, and works without it:
+The add-on uses what a server shares, and finds it by itself where the server does not:
 
-| Input | What the add-on does with it |
-|---|---|
-| `xi.bots.plans` (`state`, `describe(st)`, `realLeader(bot)`, `linkshellOf(bot)`) | `world_status.lua` shows each bot's plan in its own words (a quest, a battlefield, crafting, fishing, a bot party hunt). `bot_watch.lua` reads the plan's `task` for what is fished and made |
-| the global `BotChat(bot, channel, text)` | `bot_watch.lua` keeps the last words for the speech bubbles |
-| `xi.crowds.status()` | `world_status.lua` adds crowd sizes and field parties per area |
-| calls to the global `squadChatLog(kind, name, text, channel)` | `party_feed.lua` defines it and writes each line to the party chat feed |
+| Input | What the add-on does with it | Without it |
+|---|---|---|
+| `xi.bots.plans` (`state`, `describe(st)`, `realLeader(bot)`, `linkshellOf(bot)`) | `world_status.lua` shows each bot's plan in its own words (a quest, a battlefield, crafting, fishing, a bot party hunt). `bot_watch.lua` reads the plan's `task` for what is fished and made | the same from `xi.bots.state(id)`, `xi.bots.lsName(bot)` and the bots files' own `describe(st)` |
+| the global `BotChat(bot, channel, text)` | `bot_watch.lua` keeps the last words for the speech bubbles | no speech bubbles |
+| `xi.crowds.status()` | `world_status.lua` adds crowd sizes and field parties per area | counted from what the `!crowd` command and `crowds_field.lua` hold |
+| calls to the global `squadChatLog(kind, name, text, channel)` | `party_feed.lua` defines it and writes each line to the party chat feed | it listens to the functions the squad speaks through (`squadPartyEcho`, `xi.squad.onPartyChat`, `xi.squad.shell.say` and a few more); each still does its own work |
+| `mob:getLotteryCooldown()` | `nm_status.lua` says how long a beaten lottery NM stays away | counted from its death with `log/nm_cooldowns.txt`, which the installer writes from the monitor's NM list, and the Lottery cooldown setting |
 
 A server that writes these feeds with its own modules (`bots_status.lua`, `nm_status.lua`, `nm_events.lua`) keeps
 them: the installer leaves those feeds out, and `world_status.lua` stands aside for a loaded `bots_status.lua`.
@@ -65,6 +66,7 @@ them: the installer leaves those feeds out, and `world_status.lua` stands aside 
 - `tests/test_world_monitor_addon_feeds.py`: `world_status.lua` (basic and full) and `party_feed.lua` in LuaJIT, and
   the server's Lua style check on every file here.
 - `tests/test_world_monitor_addon_lua.py`: runs `tests/lua/test_nm_status.lua`, `test_nm_events.lua`,
-  `test_player_trail.lua`, `test_kill_log.lua` and `test_bot_watch.lua`.
+  `test_player_trail.lua`, `test_kill_log.lua`, `test_bot_watch.lua` and `test_any_server.lua` (a server that shares
+  nothing by itself).
 - `tests/test_world_monitor_features.py`: installing, updating, moving and the feed detection, also against real copies
   of real game servers' `modules/`.

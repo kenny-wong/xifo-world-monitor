@@ -80,8 +80,8 @@ try:
     check(f["nm_status"]["on"] and f["nm_events"]["on"] and f["nm_status"]["via"] == "addon" and not f["nm_status"]["twice"],
           "NM feeds on, from the add-on, once")
     check(f["world_status"]["on"] and f["world_status"]["basic"], "live bots on, basic (bots.lua publishes no plans)")
-    check(not f["party_feed"]["on"] and "squad code does not report" in f["party_feed"]["why"],
-          "party feed off: the squad code reports no lines (%s)" % f["party_feed"]["why"])
+    check(not f["party_feed"]["on"] and "too old" in f["party_feed"]["why"],
+          "party feed off: nothing to listen to (%s)" % f["party_feed"]["why"])
     code, message, changed = addon.ensure(base)
     check(code == 0 and changed == [] and "up to date" in message, "again: up to date, nothing written (%s)" % changed)
     write(os.path.join(dest, "nm_status.lua"), "-- an older copy\n")
@@ -106,6 +106,20 @@ try:
     f = feats.server_features(hooks)
     check(all(v["on"] and v["via"] == "addon" and not v["twice"] for v in f.values()), "after: all four, from the add-on (%s)" % on(hooks))
     check(not f["world_status"]["basic"], "live bots full (bots.lua publishes its plans)")
+
+    print("== a server that shares only each bot's state and speaks through squadPartyEcho: full too (2.138.0)")
+    state = os.path.join(tmp, "state")
+    write(os.path.join(state, "modules", "init.txt"), INIT)
+    write(os.path.join(state, "modules", "custom", "lua", "squad.lua"), "function squadPartyEcho(player, text, channel, name)\nend\n")
+    write(os.path.join(state, "modules", "custom", "lua", "bots.lua"), "xi.bots.state = function(id)\n    return state[id]\nend\n")
+    os.makedirs(os.path.join(state, "log"))
+    addon.ensure(state)
+    f = feats.server_features(state)
+    check(all(v["on"] and v["via"] == "addon" and not v["basic"] for v in f.values()), "every feed, not basic (%s)" % on(state))
+    rows = [ln.split(" ") for ln in read(os.path.join(state, "log", "nm_cooldowns.txt")).splitlines()]
+    check(len(rows) > 200 and all(len(r) == 2 and int(r[0]) > 16777216 and int(r[1]) > 0 for r in rows),
+          "the lottery NMs' cooldowns for nm_status.lua (%d)" % len(rows))
+    check(addon.write_cooldowns(state) is False and addon.write_cooldowns(base) is False, "  not again, nor without a log folder")
 
     print("== a server with its own modules for the feeds: the add-on stands aside")
     old = os.path.join(tmp, "old")
@@ -239,8 +253,8 @@ try:
             check(addon.ensure(plain)[0] == 0, "the add-on installs")
             f = feats.server_features(plain)
             check(f["nm_status"]["on"] and f["nm_events"]["on"] and not f["nm_status"]["twice"], "NM feeds on, once each")
-            check(f["world_status"]["on"] and f["world_status"]["basic"], "live bots on, basic")
-            check(not f["party_feed"]["on"], "no party chat feed (its squad code reports no lines)")
+            check(f["world_status"]["on"] and not f["world_status"]["basic"], "live bots full")
+            check(f["party_feed"]["on"], "the party chat feed")
         else:
             print("  (no upstream remote: the plain server check skipped)")
     else:

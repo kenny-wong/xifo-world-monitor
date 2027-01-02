@@ -9,7 +9,10 @@
 --   * up: 1 when the NM is spawned, else 0. hpp, x, z (its position), lvl and maxhp only when it is up, else 0.
 --   * respawn: seconds before the area spawns it (its own timer, after the Timed NM wait scale), 0 when none runs.
 --   * cooldown: seconds before a placeholder may roll it again (the spawn slot's cooldown, or the 'pop' local
---     variable of xi.mob.phOnDespawn), 0 when none runs.
+--     variable of xi.mob.phOnDespawn), 0 when none runs. (2.138.0) A map server that cannot say a spawn slot's
+--     cooldown: it is counted here from the NM's death (xi.nmStatus.died, called by nm_events.lua), with the lengths
+--     the World monitor writes into log/nm_cooldowns.txt ("id seconds" a line) and the Lottery cooldown setting.
+--     As in the map server, it is forgotten at a restart.
 -- (2026-12-06, kenny-wong: "add placeholder current position in the mini map of NMs tab") "ph": the live state of
 -- the lottery NMs' placeholders, whose mob ids the World monitor writes on the second line of the request file
 -- (comma separated, from its NM data). up: 1 when spawned; x, z and its name (Tremor_Ram) only then, else 0 and
@@ -31,6 +34,8 @@ xi = xi or {}
 xi.nmStatus = xi.nmStatus or {}
 xi.nmStatus.file = 'log/nm_status.json' -- (relative to the server folder; the tests point these elsewhere)
 xi.nmStatus.want = 'log/nm_status.want'
+xi.nmStatus.lengths = 'log/nm_cooldowns.txt'
+xi.nmStatus.readyAt = xi.nmStatus.readyAt or {} -- [mob id] = when its slot's cooldown ends, for the NMs that died
 
 local nmIds  = nil -- { mob id, ... }
 local nextAt = 0
@@ -79,6 +84,31 @@ local function collect()
     return out
 end
 
+-- (2.138.0) An NM died: notes when its spawn slot's cooldown ends. Returns that time, nil without a cooldown.
+function xi.nmStatus.died(id, now)
+    xi.nmStatus.readyAt[id] = nil
+    local file = io.open(xi.nmStatus.lengths, 'r')
+    if file == nil then
+        return nil
+    end
+
+    local length = nil
+    for line in file:lines() do
+        local mobId, seconds = line:match('^(%d+) (%d+)')
+        if tonumber(mobId) == id then
+            length = tonumber(seconds)
+        end
+    end
+
+    file:close()
+    local rate = xi.settings and xi.settings.main and tonumber(xi.settings.main.NM_LOTTERY_COOLDOWN) or 1
+    if length ~= nil then
+        xi.nmStatus.readyAt[id] = now + math.floor(length * (rate < 0 and 1 or rate))
+    end
+
+    return xi.nmStatus.readyAt[id]
+end
+
 -- one NM's row: [id, up, hpp, x, z, respawn, cooldown, lvl, maxhp]
 local function row(mob, now)
     if mob:isSpawned() then
@@ -101,7 +131,11 @@ local function row(mob, now)
         return mob:getLotteryCooldown()
     end)
 
-    if okSlot and type(slotLeft) == 'number' and slotLeft > cooldown then
+    if not okSlot then
+        slotLeft = (xi.nmStatus.readyAt[mob:getID()] or 0) - now
+    end
+
+    if type(slotLeft) == 'number' and slotLeft > cooldown then
         cooldown = slotLeft
     end
 

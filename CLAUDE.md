@@ -32,7 +32,12 @@ python tools/make_icon.py                               # world_monitor/icon.ico
   in `server-addon/` (canonical here): `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua`, `bot_watch.lua`, with
   their tests (`tests/test_world_monitor_addon_feeds.py`, `tests/lua/` via `test_world_monitor_addon_lua.py`).
   New monitor features go in the add-on. When a server shares `xi.bots.plans`, `xi.crowds.status` or calls
-  `squadChatLog`, the add-on uses them; without them the page works the same with less detail.
+  `squadChatLog`, the add-on uses them; without them it finds the same by itself (2.138.0, user, 2027-01-02: what works on
+  one server must work on every XIFO server): `xi.bots.state`, the `!crowd` command's own table, listeners on what the
+  squad speaks through, an NM's cooldown counted from its death. **A new feature may not need a hook that only some
+  servers have**: test it with `tests/lua/test_any_server.lua` and against a plain server's real files. Still missing on a
+  server without `squadChatLog`: the squad's lines about juices and medicines and its answers to requests (they are
+  printed straight to the player).
 - `world_monitor_addon.py` installs the add-on into `<server>/modules/custom/late/world_monitor/` (no init.txt change;
   `.git/info/exclude` in a checkout) at every monitor start (`--no-addon`, or `XIFO_WM_NO_ADDON=1`, which the tests'
   real starts set). The map server loads it at its next start.

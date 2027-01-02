@@ -10,6 +10,7 @@ packed into the server's own release (package_server.py packs only what git trac
 A file whose feed the server writes with its own (older) module is left out: two copies of the NM files would put
 their listeners on every NM twice. The map server loads the files at its next start (Lua only: no rebuild).
 """
+import json
 import os
 import shutil
 
@@ -22,6 +23,8 @@ OWN_DIR = os.path.join("modules", "world_monitor")
 INIT_LINE = "world_monitor"
 INIT_NOTE = "# World monitor server add-on (xifo-world-monitor world_monitor_addon.py)"
 EXCLUDE_LINE = "/modules/custom/late/world_monitor/"
+NM_DATA = os.path.join(paths.HERE, "world_monitor", "nm_data.json")
+COOLDOWNS = os.path.join("log", "nm_cooldowns.txt")
 
 
 def addon_files(src=ADDON_SRC):
@@ -98,6 +101,33 @@ def _drop_init_line(server):
         write_init(server, kept)
 
 
+def write_cooldowns(server, data=NM_DATA):
+    """(2.138.0) log/nm_cooldowns.txt: "mob id, seconds" for each NM whose spawn slot has a cooldown. nm_status.lua counts
+    with it on a map server that cannot say a slot's cooldown. True when it was written."""
+    folder = os.path.join(server, os.path.dirname(COOLDOWNS))
+    if not os.path.isdir(folder):
+        return False
+    try:
+        with open(data, "r", encoding="utf-8") as f:
+            nms = json.load(f).get("nms") or []
+        rows = {}
+        for nm in nms:
+            length = max([s.get("cooldown") or 0 for s in (nm.get("time") or {}).get("slots") or []] or [0])
+            if length:
+                rows.update({int(i): int(length) for i in nm.get("ids") or []})
+        text = "".join("%d %d\n" % row for row in sorted(rows.items()))
+        path = os.path.join(server, COOLDOWNS)
+        if os.path.isfile(path):
+            with open(path, "r", encoding="ascii", errors="replace") as f:
+                if f.read() == text:
+                    return False
+        with open(path, "w", encoding="ascii", newline="\n") as f:
+            f.write(text)
+        return True
+    except (OSError, ValueError):
+        return False       # (the NMs tab then shows no cooldown on such a server, as before)
+
+
 def ensure(server, src=ADDON_SRC):
     """Installs or updates the add-on. Returns (code, message, changed): code 0 installed or up to date, 1 nothing
     needed (the server writes every feed itself), 2 not a game server folder."""
@@ -118,6 +148,7 @@ def ensure(server, src=ADDON_SRC):
             changed.append("removed")
         return 1, ("This server writes %s with its own modules: the add-on is not needed."
                    % ", ".join(features.FEEDS[k]["own"] for k in own)), changed
+    write_cooldowns(server)
     os.makedirs(dest, exist_ok=True)
     for name in names:
         if not _same(os.path.join(src, name), os.path.join(dest, name)):

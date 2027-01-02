@@ -7,12 +7,12 @@
 --   * says, kills: what bots said and the monsters they beat in the last seconds (bot_watch.lua)
 --   * the real players who are logged in, with their position (the height too: the World monitor's NM maps pick
 --     the player's floor with it), support job, whether they fight and their animation (resting, crafting, fishing)
---   * the town crowds and field parties of each area, when the server publishes them (xi.crowds.status)
+--   * the town crowds and field parties of each area (xi.worldStatus.crowds)
 --
--- What a bot is doing is what the game shows (knocked out, in your party, fighting, resting, in town or out in the
--- field), and the file says "basic": true. When the server shares each bot's plans as xi.bots.plans (state,
--- describe(st), realLeader(bot), linkshellOf(bot)), it is the plan in the bot's own words instead: a quest, a
--- battlefield, crafting, fishing, a bot party hunt.
+-- What a bot is doing is its plan in the bot's own words: a quest, a battlefield, crafting, fishing, a bot party hunt
+-- (xi.worldStatus.plans: from xi.bots.plans, or worked out from xi.bots.state). On a server with neither it is what the
+-- game shows (knocked out, in your party, fighting, resting, in town or out in the field), and the file says
+-- "basic": true.
 --
 -- The bots come from BotList() (bots.cpp). A server without bot players writes nothing. A server that loads its own
 -- bots_status.lua keeps that one, and this file writes nothing.
@@ -31,6 +31,8 @@ local writeEvery = 5        -- seconds between two writes
 local botIdBase  = 16000000 -- bot characters have ids from here (bots.cpp), real players below
 local cityBit    = 1        -- zone_settings type CITY: the first bit of zone:getTypeMask()
 local oldModule  = 'modules/custom/lua/bots_status'
+local fieldFile  = 'modules/custom/lua/crowds_field'
+local planFiles  = { 'modules/custom/lua/bots_bcnm', 'modules/custom/lua/bots_quests', 'modules/custom/lua/bots_craft' }
 
 local jobNames    = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP' }
 local raceNames   = { 'Hume', 'Hume', 'Elvaan', 'Elvaan', 'Tarutaru', 'Tarutaru', 'Mithra', 'Galka' }
@@ -87,7 +89,140 @@ local function zoneName(zone)
     return zoneNames[id]
 end
 
--- What a bot is doing by its plans (xi.bots.plans: state, describe(st), realLeader(bot)): a kind for the page's
+-- the local called name that a function uses (nil when it has none): what a server file keeps to itself. Only read.
+local function innerOf(fn, name)
+    if type(fn) ~= 'function' then
+        return nil
+    end
+
+    for i = 1, 255 do
+        local found, value = debug.getupvalue(fn, i)
+        if found == nil then
+            return nil
+        elseif found == name then
+            return value
+        end
+    end
+
+    return nil
+end
+
+-- A bot's plan in its own words, from the files that made the plan (their describe(st)); nil when none has words for it
+function xi.worldStatus.words(st)
+    for _, path in ipairs(planFiles) do
+        local file = package.loaded[path]
+        if type(file) == 'table' and type(file.describe) == 'function' then
+            local ok, text = pcall(file.describe, st)
+            if ok and text then
+                return text
+            end
+        end
+    end
+
+    return nil
+end
+
+-- The player a bot is out with, or nil: not when a bot leads the party (its own hunt or battlefield, you are a guest)
+function xi.worldStatus.withPlayer(bot)
+    local leader = bot:getPartyLeader()
+    if leader == nil then
+        return nil
+    end
+
+    if leader:getID() < botIdBase then
+        return leader
+    end
+
+    local st = xi.bots.state(leader:getID())
+    local hosts = st and ((st.hunt and st.hunt.leaderOf) or (st.bf and st.bf.role == 'leader'))
+    if hosts then
+        return nil
+    end
+
+    -- (the second or third party of your alliance follows you too)
+    if xi.alliance and type(xi.alliance.controllerOf) == 'function' then
+        local player = xi.alliance.controllerOf(bot)
+        for _, member in pairs(player and bot:getAlliance() or {}) do
+            if member:getID() == player:getID() then
+                return player
+            end
+        end
+    end
+
+    return nil
+end
+
+-- (2.138.0) The bots' plans: { state, describe(st), realLeader(bot), linkshellOf(bot) }, as the server shares them
+-- (xi.bots.plans) or put together from xi.bots.state(id), which every server has since v0.5.8. nil without either.
+function xi.worldStatus.plans()
+    if not xi.bots then
+        return nil
+    end
+
+    if type(xi.bots.plans) == 'table' then
+        return xi.bots.plans
+    end
+
+    if type(xi.bots.state) ~= 'function' or type(BotList) ~= 'function' then
+        return nil
+    end
+
+    local state = {}
+    for id, info in pairs(BotList()) do
+        state[id] = info.online and xi.bots.state(id) or nil
+    end
+
+    return
+    {
+        state       = state,
+        describe    = xi.worldStatus.words,
+        linkshellOf = xi.bots.lsName,
+        realLeader  = function(bot)
+            local ok, player = pcall(xi.worldStatus.withPlayer, bot)
+            return ok and player or nil
+        end,
+    }
+end
+
+-- The town crowds and field parties: { ["zone id"] = { crowd = how many, field = { { lvl, jobs, state, kills, alive } } } },
+-- as the server shares them (xi.crowds.status), or (2.138.0) counted from what its !crowd command and the field parties'
+-- file hold.
+function xi.worldStatus.crowds()
+    if xi.crowds and type(xi.crowds.status) == 'function' then
+        return xi.crowds.status()
+    end
+
+    local out     = {}
+    local command = xi.commands and xi.commands.crowd
+    local towns   = type(command) == 'table' and innerOf(command.onTrigger, 'crowds') or nil
+    for zoneId, crowd in pairs(type(towns) == 'table' and towns or {}) do
+        if type(crowd.count) == 'number' and crowd.count > 0 then
+            out[tostring(zoneId)] = { crowd = crowd.count }
+        end
+    end
+
+    local field = package.loaded[fieldFile]
+    for zoneId, here in pairs(type(field) == 'table' and field.parties or {}) do
+        for _, party in ipairs(here.list or {}) do
+            local jobs  = {}
+            local alive = 0
+            for _, member in ipairs(party.members or {}) do
+                table.insert(jobs, member.job)
+                alive = alive + (member.dead and 0 or 1)
+            end
+
+            local key = tostring(zoneId)
+            out[key] = out[key] or {}
+            out[key].field = out[key].field or {}
+            table.insert(out[key].field, { lvl = party.lvl, jobs = table.concat(jobs, '/'), state = party.state,
+                kills = party.kills, alive = alive })
+        end
+    end
+
+    return out
+end
+
+-- What a bot is doing by its plans (xi.worldStatus.plans: state, describe(st), realLeader(bot)): a kind for the page's
 -- filters and the sentence the bot would use itself; nil when it has no plan right now.
 function xi.worldStatus.planned(plans, bot)
     if plans.realLeader then
@@ -146,7 +281,7 @@ function xi.worldStatus.seen(bot, leader, town)
     return inParty and 'party hunt' or 'hunt', inParty and 'out in the field with a bot party' or 'out in the field'
 end
 
--- one online bot's row. plans: xi.bots.plans, or nil
+-- one online bot's row. plans: xi.worldStatus.plans(), or nil
 function xi.worldStatus.row(bot, plans)
     local zone   = bot:getZone()
     local pos    = bot:getPos()
@@ -226,7 +361,7 @@ end
 
 -- The status now: { time, every, basic, bots, players, crowds }. now: unix seconds
 function xi.worldStatus.status(now)
-    local plans = xi.bots and type(xi.bots.plans) == 'table' and xi.bots.plans or nil
+    local plans = xi.worldStatus.plans()
     local bots  = {}
     for id, info in pairs(BotList()) do
         local bot = info.online and GetPlayerByID(id) or nil
@@ -285,12 +420,8 @@ function xi.worldStatus.status(now)
         end
     end
 
-    local crowds = {}
-    if xi.crowds and xi.crowds.status then
-        pcall(function()
-            crowds = xi.crowds.status()
-        end)
-    end
+    local okCrowds, crowds = pcall(xi.worldStatus.crowds)
+    crowds = okCrowds and crowds or {}
 
     local status = { time = now, every = writeEvery, basic = plans == nil, bots = bots, players = people, crowds = crowds }
     if xi.botWatch and xi.botWatch.says then

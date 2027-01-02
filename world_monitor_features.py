@@ -6,10 +6,11 @@ by the World monitor's server add-on (server-addon/, installed by world_monitor_
 <server>/modules/custom/late/world_monitor/):
 
   world_status   log/world_status.json: each online bot's area, position, HP/MP and what it is doing (world_status.lua).
-                 Basic: what a bot does is seen from the game; full where the server shares the bots' plans
-                 (xi.bots.plans); crowds where it shares them (xi.crowds.status).
-  party_feed     log/squad_chat_feed.log: the squad's party chat and linkshell lines (party_feed.lua). Needs a server
-                 whose squad code reports each line (calls squadChatLog).
+                 What a bot does is its plan (xi.bots.plans, or xi.bots.state, in every server since v0.5.8); basic on
+                 an older one: what a bot does is seen from the game.
+  party_feed     log/squad_chat_feed.log: the squad's party chat and linkshell lines (party_feed.lua). The squad code
+                 reports each line (calls squadChatLog), or the add-on listens to what it speaks through
+                 (squadPartyEcho).
   nm_status      log/nm_status.json: each NM up or not, HP, place, respawn and lottery cooldown (nm_status.lua)
   nm_events      log/nm_events.jsonl: the NM log: spawns, kills, despawns, placeholder rolls (nm_events.lua)
   player_trail   log/player_trail.jsonl: where each real player goes, for the World map (player_trail.lua)
@@ -29,8 +30,8 @@ import world_monitor_commands as commands_info
 ADDON = "the World monitor's server add-on"
 ADDON_DIRS = (os.path.join("modules", "custom", "late", "world_monitor"),   # where it is installed
               os.path.join("modules", "world_monitor"))                    # (2.0.0-2.2.0: its own init.txt line)
-PLANS_MARKER = "xi.bots.plans"          # bots.lua publishes each bot's plans
-HOOK_MARKER = "squadChatLog("           # the squad code reports each line
+PLANS_MARKERS = ("xi.bots.plans", "xi.bots.state")          # bots.lua publishes each bot's plans, or its state
+HOOK_MARKERS = ("squadChatLog(", "function squadPartyEcho(")   # the squad code reports each line, or can be listened to
 
 FEEDS = {
     "world_status": {"own": "bots_status.lua", "addon": "world_status.lua",
@@ -72,8 +73,9 @@ def server_features(server, loaded=None):
     in_addon = [any(os.path.normcase(p).startswith(d) for d in dirs) for p in loaded]
     server_files = [p for p, a in zip(loaded, in_addon) if not a]
     addon_files = [p for p, a in zip(loaded, in_addon) if a]
-    plans = any(os.path.basename(p).lower() == "bots.lua" and PLANS_MARKER in _text(p) for p in server_files)
-    hooked = any(HOOK_MARKER in _text(p) for p in server_files)
+    plans = any(os.path.basename(p).lower() == "bots.lua" and any(m in _text(p) for m in PLANS_MARKERS)
+                for p in server_files)
+    hooked = any(m in _text(p) for p in server_files for m in HOOK_MARKERS)
     out = {}
     for key, feed in FEEDS.items():
         own = [p for p in server_files if os.path.basename(p).lower() == feed["own"]
@@ -83,7 +85,7 @@ def server_features(server, loaded=None):
         if own:
             on, via = True, "server"
         elif add and key == "party_feed" and not hooked:
-            why = "This server's squad code does not report its lines, so there is no party chat feed to show."
+            why = "This server's squad code is too old for the party chat feed. Update the game to see it."
         elif add:
             on, via = True, "addon"
         else:

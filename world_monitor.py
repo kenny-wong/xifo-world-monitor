@@ -1044,7 +1044,11 @@ import world_monitor_walk as walk_info
 #          Show the leader name there"); your own area first, then A to Z, and "Busiest" puts the hardest fights on top as
 #          before. The crafts have the game's guild symbols, from BG Wiki, in a colour each
 #   2.137.1 Bots tab: fishing and crafting fit side by side on a screen 1920 wide (they had a scroll bar and cut off "Now")
-VERSION = "2.137.1"
+#   2.138.0 Every XI: Forever Offline server (v0.5.8 or later) now shows what only some did: what each bot plans (fishing,
+#          crafting, quests, battlefields, the auction house), its catches and crafts, the town crowds and field parties, the
+#          squad's party chat feed, and how long a beaten lottery NM still stays away. The server add-on reads it all by
+#          itself; restart the game server once to load it
+VERSION = "2.138.0"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

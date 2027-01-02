@@ -9,7 +9,7 @@
 --    "item":what it makes,"q":how many a synthesis makes,"crystal":item id,"parts":"id,id,...","left":syntheses planned}
 --   {"t":time,"e":"made","id":...,"s":the craft line's time,"item":item id,"k":how many came into its bag}
 --   craft: 1 wood 2 smith 3 gold 4 cloth 5 leather 6 bone 7 alchemy 8 cook
--- They need the bots' plans (xi.bots.plans); without them no such line is written. When the file passes 1 MB it is
+-- They need the bots' plans (xi.worldStatus.plans); without them no such line is written. When the file passes 1 MB it is
 -- renamed bot_work.jsonl.1 (the one before that is dropped).
 --
 -- world_status.lua asks it for:
@@ -205,7 +205,13 @@ end
 
 -- Looks at every bot that fishes or crafts (the server's tick, 2.4 s)
 function xi.botWatch.look(now)
-    local plans = xi.bots and type(xi.bots.plans) == 'table' and xi.bots.plans or nil
+    local plans = nil
+    if xi.worldStatus and xi.worldStatus.plans then
+        plans = xi.worldStatus.plans()
+    elseif xi.bots and type(xi.bots.plans) == 'table' then
+        plans = xi.bots.plans
+    end
+
     for id, st in pairs(plans and plans.state or {}) do
         local task = type(st) == 'table' and st.task or nil
         if task and (task.kind == 'fish' or task.kind == 'craft') then

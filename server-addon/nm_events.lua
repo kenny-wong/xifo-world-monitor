@@ -270,6 +270,10 @@ function xi.nmEvents.attach()
                 end
 
                 diedAt[nm:getID()] = now
+                if xi.nmStatus.died then
+                    pcall(xi.nmStatus.died, nm:getID(), now)
+                end
+
                 local pos    = nm:getPos()
                 local yours  = xi.nmEvents.yours(killer)
                 local fields = { { 't', now }, { 'e', 'death' }, { 'id', nm:getID() }, { 'zone', nm:getZoneID() },

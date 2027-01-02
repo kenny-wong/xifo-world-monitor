@@ -42,9 +42,9 @@ const KINDS = {
   'online': { label: 'Online', cls: 'k-idle' }, // (no live file: the database only knows it is logged in)
 };
 const kindOf = (k) => KINDS[k] || { label: k || 'Offline', cls: 'k-idle' };
-const basicLiveNote = 'This server does not share what its bots plan, so the server add-on (world_status.lua) shows the basic live status: '
+const basicLiveNote = 'This server is too old to say what its bots plan, so the server add-on (world_status.lua) shows the basic live status: '
   + 'what each bot does is seen from the game: fighting, resting, knocked out, in your party, in town or out in the field. '
-  + 'A server that shares what its bots plan (xi.bots.plans) shows that instead: crafting, quests, battlefields, the auction house.';
+  + 'With a newer XI: Forever Offline (v0.5.8 or later) you see what they plan: crafting, quests, battlefields, the auction house.';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -339,7 +339,7 @@ async function drawDetail() {
 
 // ------------------------------------------------------------------ the monitor program against its files
 // (2026-12-03) the version badge, the Restart monitor and update banners are header.js; this page's own version:
-const PAGE_VERSION = '2.137.1';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
+const PAGE_VERSION = '2.138.0';  // this page's version, for a program too old to say (kept equal to VERSION by a test)
 
 // ------------------------------------------------------------------ refresh
 function drawAll() {
