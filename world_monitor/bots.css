@@ -277,8 +277,8 @@
   .bw-fisher { grid-template-columns: 26px minmax(80px, 1fr) 76px minmax(90px, 1.15fr); gap: 0 8px; } .bw-fisher .bag { display: none; }
   .bw-craft { grid-template-columns: 26px minmax(80px, 1fr) 112px 32px minmax(96px, 1.3fr) 54px; gap: 0 8px; }
 }
-@container (max-width: 640px) { /* one under the other, in one scroll box */
-  .bw-two { grid-template-columns: minmax(0, 1fr); align-content: start; overflow: hidden auto; } .bw-two > .scroll { overflow: visible; max-height: none; }
+@container (max-width: 640px) { /* one under the other, in one scroll box (max-content: each as tall as its rows, or they run over the other) */
+  .bw-two { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow: hidden auto; } .bw-two > .scroll { overflow: visible; max-height: none; }
   .bw-two > .scroll + .scroll { border-left: 0; border-top: 1px solid var(--line); }
 }
 
@@ -299,6 +299,7 @@
   .bw-stagebox { flex: none; } #bw-stage { min-height: 520px; flex: none; }
   .bw-parties, .bw-newsbox { max-height: 460px; flex: none; } .bw-worldmap { max-height: none; } .bw-right { overflow: visible; }
   .bw-work { height: auto; } .bw-work .scroll { max-height: 390px; }
+  .bw-work .bw-two { overflow: visible; } .bw-work .bw-two > .scroll { overflow: auto; } /* (here each list scrolls by itself) */
   .bw-away { flex-wrap: wrap; position: relative; padding-right: 44px; } .bw-away p { white-space: normal; } .bw-away .ups { flex-basis: 100%; } .bw-away .x { position: absolute; right: 6px; top: 6px; }
 }
 @media (max-width: 1250px) and (min-width: 1151px) { .view-world { overflow: auto; scrollbar-gutter: stable; } }

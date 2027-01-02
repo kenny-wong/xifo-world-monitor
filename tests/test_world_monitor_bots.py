@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -159,6 +160,34 @@ class YourTeam(Folder):
                          [(90000, "Dora", ["Dora"], False), (900, "Anna", ["Anna", "Cara"], True), (100, None, ["Anna", "Bob"], False)])
         self.assertEqual([(b["n"], b["joins"], b["with"], b["hits"], b["met"]) for b in got["bots"]],
                          [("Anna", 1, 2, 1, 0), ("Bob", 1, 1, 0, 0), ("Cara", 0, 1, 0, 0), ("Dora", 0, 1, 1, 0), ("Eve", 0, 0, 0, 3)])
+
+    def test_many_pages_ask_at_once(self):
+        # (2.138.1) one asker could get a reading that another had made but not started yet: "cannot join thread"
+        b = bots.Bots.__new__(bots.Bots)
+        b.reading, b.reading_lock, failed = None, threading.Lock(), []
+        b._ingest = lambda: time.sleep(0.001)
+        slow = threading.Thread.start
+
+        def ask():
+            try:
+                for _ in range(20):
+                    b.ingest_team().join(1)
+            except RuntimeError as e:
+                failed.append(str(e))
+
+        def start(thread):
+            if thread.name == "bot-team":
+                time.sleep(0.002)           # (room for the others between making it and starting it)
+            slow(thread)
+
+        threading.Thread.start = start
+        try:
+            askers = [threading.Thread(target=ask) for _ in range(6)]
+            [t.start() for t in askers]
+            [t.join() for t in askers]
+        finally:
+            threading.Thread.start = slow
+        self.assertEqual(failed, [])
 
     def test_no_logs_yet(self):
         t = self.team()

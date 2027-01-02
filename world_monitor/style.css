@@ -559,7 +559,7 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .top .tabs a, .brand h1 { white-space: nowrap; }
 @media (max-width: 1100px) { .top-chips { flex-wrap: wrap; margin-left: 0; } }
 /* the Server tab: every server program and the database */
-.perf-programs { grid-column: 1 / -1; }
+.perf-programs { grid-column: 1 / -1; min-width: 0; overflow-x: auto; } /* (on a phone the table scrolls, not the page) */
 .pg-table td, .pg-table th { padding: 6px 10px; vertical-align: middle; }
 .pg-table tbody tr { cursor: default; }
 /* (2026-12-03) the Server tab's Start / Stop buttons */
@@ -598,7 +598,7 @@ p.warn { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8
 .srv-prog-acts { display: flex; gap: 6px; flex: none; }
 .srv-body { padding: 8px 12px 10px; }
 .srv-body:empty { display: none; }
-.srv-line { margin: 2px 0; color: var(--muted); }
+.srv-line { margin: 2px 0; color: var(--muted); overflow-wrap: anywhere; }
 .srv-ask { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 6px; border: 1px solid rgba(208, 96, 94, .55); border-radius: 8px; background: rgba(208, 96, 94, .08); }
 .srv-ask span { font-weight: 600; margin-right: auto; }
 .srv-log { margin: 6px 0 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; white-space: pre-wrap; }

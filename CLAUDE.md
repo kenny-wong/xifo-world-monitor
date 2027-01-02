@@ -239,6 +239,8 @@ Only for big features a player would not find alone, not for every version.
   `xifo:wm:bots-parties:v1`.
 - (2.138.1, user, 2027-01-02: "should always place on same place to easily switch") The Watch / List switch is in `#bw-topline`, above
   both views; in the List that line has no height, the tiles leave its corner free and it lies above them (z-index), or they take its clicks. The List has a star before each name.
+- (2.138.1) Under 640 px of its own width `.bw-two` is one list under the other in one scroll box: it needs `grid-auto-rows:
+  max-content`, or the lists run over each other (seen on a phone and at 1300 px).
 - No speech bubbles: look at the server's `QUIET_CHATTER` first; with it on the bots say nothing.
 - The bots play only while you do: the view must also look right with nobody online ("The bots are asleep").
 - Tests: `tests/test_world_monitor_bots.py`, `tests/test_world_monitor_bots_page.py`, `tests/lua/test_bot_watch.lua`.
@@ -417,6 +419,18 @@ Only for big features a player would not find alone, not for every version.
   `MapPixels` / `Maps.pixels` (one DXT3 block per pixel; same colours as `decode_map`, tested). Whole decodes are only
   for making PNGs, which are kept on disk. The NMs tab's `places.json` key is the NMs' order, areas and spawns only
   (`places_signature`), so a change to the cards' text keeps it.
+
+## The page in a real browser (user, 2027-01-02, 2.138.1: "why u make the bug? no test covering it?")
+
+- `tests/test_world_monitor_clicks.py` + `browser_clicks.mjs` open every tab in a hidden Chrome or Edge at five window sizes (made-up
+  world, temporary folder, no internet, ~25 s): nothing may lie on what can be clicked, no page wider than the screen, no
+  script error, and the switch, a star, the tabs, the NM filters and the My stats pages work with a real mouse. Left out without
+  Node 22 or a browser.
+- **Pressing a button from a script (`element.click()`) proves nothing**: it works on a covered button too. Use a real mouse
+  (`press` there). A new main button or page gets a `check` line.
+- `KNOWN` in `browser_clicks.mjs` lists what is covered for now: the World map's zoom buttons under an open info card, its
+  hint on a phone, and the NMs tab's size bar over the list in an area without a map picture.
+- It was tried against its own bugs: each one put back in a copy of the program must make it fail.
 
 ## Runs inside the launcher's Python (user, 2026-12-21, 2.80.2)
 

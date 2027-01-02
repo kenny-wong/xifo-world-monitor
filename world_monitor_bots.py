@@ -409,6 +409,7 @@ class Bots:
         self.nms, self.query, self.item_name = nms, query, item_name
         self.team = Team(folder, server_paths["map_log"], os.path.join(log, "nm_events.jsonl"), names, nms)
         self.reading = None
+        self.reading_lock = threading.Lock()
 
     def side(self, favs=(), now=None, items=(), crafting=()):
         """GET /api/bots/side. favs: [(bot name, its job now)]; items: more item ids whose names the page needs; crafting: the
@@ -424,10 +425,11 @@ class Bots:
 
     def ingest_team(self):
         """Reads the logs in the background: the first time they can be over 100 MB."""
-        if self.reading is None or not self.reading.is_alive():
-            self.reading = threading.Thread(target=self._ingest, name="bot-team", daemon=True)
-            self.reading.start()
-        return self.reading
+        with self.reading_lock:         # (2.138.1: two pages asking at the same moment: one got the other's, not yet started)
+            if self.reading is None or not self.reading.is_alive():
+                self.reading = threading.Thread(target=self._ingest, name="bot-team", daemon=True)
+                self.reading.start()
+            return self.reading
 
     def _ingest(self):
         try:
