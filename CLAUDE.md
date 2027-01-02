@@ -238,7 +238,7 @@ Only for big features a player would not find alone, not for every version.
 - (2.137.0) Parties: `byArea` groups them (default), steady on purpose; "Busiest" is the old order by `heat`. Kept in
   `xifo:wm:bots-parties:v1`.
 - (2.138.1, user, 2027-01-02: "should always place on same place to easily switch") The Watch / List switch is in `#bw-topline`, above
-  both views; in the List that line has no height and the tiles leave its corner free. The List has a star before each name.
+  both views; in the List that line has no height, the tiles leave its corner free and it lies above them (z-index), or they take its clicks. The List has a star before each name.
 - No speech bubbles: look at the server's `QUIET_CHATTER` first; with it on the bots say nothing.
 - The bots play only while you do: the view must also look right with nobody online ("The bots are asleep").
 - Tests: `tests/test_world_monitor_bots.py`, `tests/test_world_monitor_bots_page.py`, `tests/lua/test_bot_watch.lua`.

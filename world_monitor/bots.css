@@ -13,9 +13,9 @@
 .bw .scroll, .bw-right, .bw #bw-favs { scrollbar-width: thin; scrollbar-color: #3a435a transparent; }
 
 /* the line on top: numbers and the Watch / List switch, which stays on its spot in both views. In the List the line takes no
-   room of its own: the tiles leave the corner free for the switch. */
+   room of its own: the tiles leave the corner free for the switch. It must lie above them (z-index), or they take its clicks. */
 .bw-topline { flex: none; display: flex; gap: 16px; align-items: flex-start; padding: 12px 18px 0; font-size: 14px; }
-.view-world:not(.watching) > .bw-topline { height: 0; padding-bottom: 0; box-sizing: content-box; justify-content: flex-end; margin-bottom: -12px; }
+.view-world:not(.watching) > .bw-topline { position: relative; z-index: 1; height: 0; padding-bottom: 0; box-sizing: content-box; justify-content: flex-end; margin-bottom: -12px; }
 .view-world:not(.watching) #bw-nums { display: none; }
 .view-world:not(.watching) > #tiles { padding-right: 190px; }
 #bw-nums { display: flex; gap: 8px; flex: 1; flex-wrap: wrap; }

@@ -147,6 +147,9 @@ class Page(unittest.TestCase):
         self.assertLess(page.index('id="bw-switch"'), page.index('id="bw"'))
         self.assertLess(page.index('id="bw-switch"'), page.index('id="tiles"'))
         self.assertIn("${star(b.id, 'in')}${esc(b.name)}</td>", text("app.js"))
+        # in the List the line has no height and lies on the tiles: without a z-index they take the switch's clicks
+        rule = text("bots.css").split(".view-world:not(.watching) > .bw-topline {")[1].split("}")[0]
+        self.assertIn("position: relative; z-index: 1;", rule)
 
 
 if __name__ == "__main__":
