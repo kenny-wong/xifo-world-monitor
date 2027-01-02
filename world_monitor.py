@@ -1038,7 +1038,9 @@ import world_monitor_walk as walk_info
 #          them and show on world map") for the ways there from where you are, or to see its spot on the World map. The
 #          crafting list shows everyone who crafts now first, with how many are still to make; a bot with nothing made yet
 #          was missing (user, 2027-01-02)
-VERSION = "2.136.0"
+#   2.136.1 Bots tab: the crafting list looks like the fishing list (user, 2027-01-02: "the icon of each crafting replace job"):
+#          the craft's picture, the bot's name and where it is on the left, then what goes in, what comes out and its skill
+VERSION = "2.136.1"
 WARM_GUIDE_S = 10           # (2.121.2) the quest guide is read this long after start, after the page's first requests
 STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
 

@@ -229,7 +229,7 @@
 
 /* fishing and crafting */
 .bw-work { flex: none; height: 300px; }
-.bw-two { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); flex: 1; min-height: 0; } .bw-two > .scroll + .scroll { border-left: 1px solid var(--line); }
+.bw-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); flex: 1; min-height: 0; } .bw-two > .scroll + .scroll { border-left: 1px solid var(--line); }
 .bw-fisher, .bw-craft { display: grid; align-items: center; gap: 0 10px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #222838; padding: 4px 10px; height: 48px; }
 .bw-fisher:hover, .bw-craft:hover { background: var(--panel-2); }
 .bw-fisher { grid-template-columns: 28px minmax(86px, 1fr) 104px minmax(96px, 1.15fr) 92px; } .bw-fisher > img { width: 26px; height: 26px; }
@@ -250,14 +250,14 @@
 @keyframes bw-rod { 20% { transform: rotate(9deg); } 45% { transform: rotate(-12deg); } 100% { transform: none; } }
 .bw-fisher .jump { position: absolute; left: 56%; top: 14px; width: 30px; height: 30px; animation: bw-jump 1.4s cubic-bezier(.3, .1, .5, 1) forwards; z-index: 3; }
 @keyframes bw-jump { 0% { translate: 0 12px; scale: .4; opacity: 0; } 20% { opacity: 1; } 45% { translate: -22px -26px; scale: 1.35; rotate: -40deg; } 80% { translate: -48px -4px; scale: 1; rotate: -110deg; opacity: 1; } 100% { translate: -58px 8px; scale: .5; opacity: 0; } }
-.bw-craft { grid-template-columns: 124px 20px 34px minmax(0, 1fr) auto; }
+.bw-craft { grid-template-columns: 28px minmax(86px, 1fr) 118px 32px minmax(96px, 1.2fr) 54px; } .bw-craft > img { width: 26px; height: 26px; }
 .bw-craft .mix { display: flex; gap: 2px; justify-content: flex-end; align-items: center; } .bw-craft .mix img { width: 22px; height: 22px; display: block; }
 .bw-craft .it { position: relative; } .bw-craft .it i { position: absolute; right: -2px; bottom: -4px; font: 700 10px/12px "Segoe UI", sans-serif; background: #0b0d12; border-radius: 4px; padding: 0 3px; }
-.bw-craft .ar { width: 20px; fill: none; stroke: #6f7a92; stroke-width: 1.8; } .bw-craft .made img { width: 32px; height: 32px; display: block; }
-.bw-craft u { text-decoration: none; color: #f3d98e; font-weight: 600; } .bw-craft time { color: var(--muted); font-size: 12px; }
+.bw-craft .ar { width: 18px; flex: none; margin-left: 3px; fill: none; stroke: #6f7a92; stroke-width: 1.8; } .bw-craft .made img { width: 32px; height: 32px; display: block; }
+.bw-craft u { text-decoration: none; color: #f3d98e; font-weight: 600; } .bw-craft time { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; } .bw-craft .what b { font-weight: 400; color: #bfeef5; }
 .bw-craft.fresh { animation: bw-new 3s ease-out; } .bw-craft.fresh .made img { animation: bw-synth 1.3s ease-out; } .bw-craft.fresh .cr { animation: bw-crys 1.1s ease-in-out; }
 .bw-craft.now { background: #232036; box-shadow: inset 3px 0 #b79cff; } .bw-craft.now:hover { background: #2c2845; } .bw-craft.now time { color: #d6c8ff; }
-.bw-craft em { font: 700 11px/15px "Segoe UI", sans-serif; background: #b79cff; color: #17122a; border-radius: 4px; padding: 0 5px; } .bw-craft u.none { color: var(--muted); font-weight: 400; }
+.bw-craft em { display: table; margin: 0 0 2px auto; font: 700 11px/15px "Segoe UI", sans-serif; background: #b79cff; color: #17122a; border-radius: 4px; padding: 0 5px; } .bw-craft u.none { color: var(--muted); font-weight: 400; }
 .bw-craft.now .cr { animation: bw-glow 2.2s ease-in-out infinite; }
 @keyframes bw-glow { 50% { scale: 1.18; filter: brightness(1.7); } }
 @keyframes bw-synth { 0% { scale: 0; filter: brightness(6); } 45% { scale: 1.5; filter: brightness(2); } 100% { scale: 1; } }
@@ -268,7 +268,7 @@
   .bw-party { grid-template-columns: 1fr 56px; } .bw-party .m { grid-row: auto; grid-column: 1; } .bw-foe { grid-row: 1 / 4; grid-column: 2; }
   .bw-fav { grid-template-columns: 36px 1fr auto auto; } .bw-fav > svg { display: none; }
   .bw-fisher { grid-template-columns: 24px minmax(66px, 1fr) 66px minmax(90px, 1.5fr); gap: 0 8px; } .bw-fisher .bag { display: none; } .bw-fisher > img { width: 22px; height: 22px; }
-  .bw-craft { grid-template-columns: 80px 14px 30px minmax(0, 1fr); gap: 0 7px; } .bw-craft time { display: none; } .bw-craft .mix img { width: 19px; height: 19px; } .bw-craft .ar { width: 14px; }
+  .bw-craft { grid-template-columns: 24px minmax(66px, 1fr) 30px minmax(90px, 1.5fr) 50px; gap: 0 8px; } .bw-craft .mix { display: none; } .bw-craft > img { width: 22px; height: 22px; }
   .bw-mem { padding: 9px 7px; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 6px; } .bw-mem > img { width: 22px; height: 22px; } .bw-mem b { padding-right: 14px; font-size: 13px; }
   .bw-mem .bw-star { right: 0; top: 4px; font-size: 15px; }
   #bw-loc { width: 120px; height: 120px; } #bw-cap { max-width: calc(100% - 160px); padding: 8px 13px; } #bw-cap h3 { font-size: 18px; }

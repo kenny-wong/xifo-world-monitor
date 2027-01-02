@@ -228,6 +228,8 @@ Only for big features a player would not find alone, not for every version.
 - (2.136.0) Right click: `bots-menu.js` asks `/api/bots/stage` for the spot and sends `wm-map-spot`; `route: true` in it makes the
   World map plan a route there (`goTo` in `travel-ui.js`) instead of only showing the pin. The route does not follow them.
 - (2.136.0) Crafting list: `craftRows` puts who crafts now first, also with nothing made yet (`crafting=` to `Bots.side`).
+- (2.136.1) Crafting rows look like the fishing rows (user): `craft-pics.js` draws the eight craft symbols, since the game's guild
+  signs look alike at 26 px; the place of finished work is where it was made.
 - No speech bubbles: look at the server's `QUIET_CHATTER` first; with it on the bots say nothing.
 - The bots play only while you do: the view must also look right with nobody online ("The bots are asleep").
 - Tests: `tests/test_world_monitor_bots.py`, `tests/test_world_monitor_bots_page.py`, `tests/lua/test_bot_watch.lua`.

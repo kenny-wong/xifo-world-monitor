@@ -2,13 +2,13 @@
 // who grew while you were away, fishing and crafting, and who is on the stage. The sums and words: bots-core.js.
 import { craftRows, few, levels, linkshells, nameOf, poss, race, say, storyLines, title } from './bots-core.js';
 import { itemName, itemPic, watchBot, watchGroup, W } from './bots-watch.js';
+import { CRAFTS, craftPic } from './craft-pics.js';
 import { favList, star } from './favs.js';
 import { jobPic } from './job-pics.js';
 import { areaEn, areaJa, order } from './lang.js';
 import { $, esc, fmt } from './me-format.js';
 import { KEYS } from './site.js';
 
-const CRAFTS = ['', 'woodworking', 'smithing', 'goldsmithing', 'clothcraft', 'leathercraft', 'bonecraft', 'alchemy', 'cooking'];
 const AWAY_KEY = `${KEYS}bots-away:v1`; // the return whose line was closed
 const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const day = (t) => new Date(t * 1000).toLocaleDateString([], { day: 'numeric', month: 'short' });
@@ -154,19 +154,20 @@ function drawWork() {
     let bag = (work.fish[p.id] || []).filter(([, , c]) => c <= n).slice(0, n);
     if (!bag.length && n && p.work?.item) bag = [[0, p.work.item, n]];
     put(el.querySelector('.got em'), esc(bag.length ? itemName(bag[0][1]) : 'Waiting for a bite'));
-    put(el.querySelector('.got small'), [n ? `${n} caught` : '', p.work?.skill != null ? `fishing skill ${p.work.skill}` : ''].filter(Boolean).join(', '));
+    put(el.querySelector('.got small'), [n ? `${n} caught` : '', p.work?.skill != null ? `skill ${p.work.skill}` : ''].filter(Boolean).join(', '));
     put(el.querySelector('.bag'), bag.slice(0, 5).map(([, i]) => pic(i)).join(''));
   }
   $('#bw-no-fish').hidden = rows.length > 0;
   const t = W.world.now;
   put($('#bw-crafters'), craftRows(W.all, work.crafts).map((c) => {
-    const on = W.all.has(String(c.id)), what = /\(([^,)]+)(?:, ([^)]+))?\)/.exec(c.doing || '') || []; // ("crafting (bonecraft, Beetle Mask)")
-    const how = c.craft ? `${CRAFTS[c.craft] || 'craft'} ${c.skill} (recipe ${c.need})` : what[1] || 'crafting';
-    const end = c.now ? (c.left == null ? '' : c.left ? `${c.left} to go` : 'last one') : t - c.last > 64800 ? day(c.last) : clock(c.last);
-    return `<button type="button" class="bw-craft ${c.now ? 'now' : ''} ${c.made && t - c.last < 8 ? 'fresh' : ''}" data-watch="${on ? c.id : ''}" title="${on ? 'Watch this bot' : 'This bot is offline now'}">`
-      + `<span class="mix">${pic(c.crystal, 'cr')}${c.parts.slice(0, 3).map(([i, n]) => `<span class="it">${pic(i)}${n > 1 ? `<i>${n}</i>` : ''}</span>`).join('')}${c.parts.length > 3 ? `<small>+${c.parts.length - 3}</small>` : ''}</span>`
-      + `<svg class="ar" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h16M12 1.500L17 6l-5 4.500"/></svg><span class="made">${pic(c.item)}</span>`
-      + `<span class="w"><b>${esc(c.item ? itemName(c.item) : what[2] || 'Crafting')}</b> ${c.made > 1 || (c.now && c.made) ? `<u>x${c.made}</u>` : c.now ? '<u class="none">none yet</u>' : ''}<small>${c.now ? '<em>Now</em> ' : ''}${esc(c.n)}, ${esc(how)}</small></span><time>${end}</time></button>`;
+    const p = W.all.get(String(c.id)), what = /\(([^,)]+)(?:, ([^)]+))?\)/.exec(c.doing || '') || []; // ("crafting (bonecraft, Beetle Mask)")
+    const craft = c.craft || Math.max(0, CRAFTS.indexOf(what[1])), many = c.parts.length > 3 ? 2 : 3;
+    const end = !c.now ? (t - c.last > 64800 ? day(c.last) : clock(c.last)) : `<em>Now</em>${c.left == null ? '' : c.left ? `${c.left} to go` : 'last one'}`;
+    return `<button type="button" class="bw-craft ${c.now ? 'now' : ''} ${c.made && t - c.last < 8 ? 'fresh' : ''}" data-watch="${p ? c.id : ''}" title="${p ? 'Watch this bot' : 'This bot is offline now'}">`
+      + `<img src="${craftPic(craft)}" alt="${CRAFTS[craft]}" title="${CRAFTS[craft]}"><span class="w"><b>${esc(c.n)}</b><small>${c.now ? areaHtml(p) : c.zone ? areaHtml({ zone: c.zone, area: '' }) : ''}</small></span>`
+      + `<span class="mix">${pic(c.crystal, 'cr')}${c.parts.slice(0, many).map(([i, n]) => `<span class="it">${pic(i)}${n > 1 ? `<i>${n}</i>` : ''}</span>`).join('')}${c.parts.length > many ? `<small>+${c.parts.length - many}</small>` : ''}`
+      + `<svg class="ar" viewBox="0 0 20 12" aria-hidden="true"><path d="M1 6h16M12 1.500L17 6l-5 4.500"/></svg></span><span class="made">${pic(c.item)}</span>`
+      + `<span class="w what"><b>${esc(c.item ? itemName(c.item) : what[2] || 'Crafting')}</b> ${c.made > 1 || (c.now && c.made) ? `<u>x${c.made}</u>` : c.now ? '<u class="none">none yet</u>' : ''}<small>${c.craft ? `skill ${c.skill}, recipe ${c.need}` : esc(CRAFTS[craft])}</small></span><time>${end}</time></button>`;
   }).join('')
     || `<p class="empty">${W.world.live.ok && W.world.live.basic ? 'This server does not share what its bots make' : 'Nothing made yet: it is written down from now on'}</p>`);
   const crafting = [...W.all.values()].filter((p) => p.kind === 'craft').length;

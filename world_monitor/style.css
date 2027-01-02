@@ -66,7 +66,7 @@ h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .mon-banner span { flex: 1 1 320px; overflow-wrap: anywhere; }
 .mon-banner button { flex: none; font: inherit; font-weight: 600; padding: 4px 14px; border-radius: 6px; border: 0; background: var(--accent); color: #1b1608; cursor: pointer; }
 .mon-banner button:disabled { opacity: .6; cursor: progress; }
-.version.stale { color: var(--warn); border-color: var(--warn); }
+.version.stale { color: var(--warn); border-color: var(--warn); } .version.stale + .by { display: none; } /* (the longer text needs its room) */
 .notice { margin: 10px 18px 0; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); background: rgba(224, 164, 64, .08); }
 
 /* tiles */
